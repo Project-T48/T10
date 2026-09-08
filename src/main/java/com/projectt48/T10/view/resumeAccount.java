@@ -1,0 +1,707 @@
+package com.projectt48.T10.view;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.projectt48.T10.api.*;
+import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.RgpdCategory;
+import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.functions.*;
+import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.records.ApiTokenInfo;
+import com.projectt48.T10.records.ApiTokenIssued;
+import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.PublicUserInfo;
+import com.projectt48.T10.records.WebAuthnCredentialInfo;
+import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
+import com.projectt48.T10.view.part.OtpDisablePartOne;
+import com.projectt48.T10.view.popupContent.DisplayApiToken;
+import com.projectt48.T10.view.popupContent.DisplaySecureKey;
+import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
+import com.projectt48.T10.view.popupContent.OtpGenerate;
+import com.projectt48.modelUnify.enums.ExportFormat;
+import com.projectt48.vaadinUi.utils.T48Theme;
+import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
+import com.projectt48.T10.functions.ViewHeaderFooter;
+import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
+import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
+import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.checkbox.CheckboxGroup;
+import com.vaadin.flow.component.html.Anchor;
+import com.vaadin.flow.component.icon.VaadinIcon;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.select.Select;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.router.HasDynamicTitle;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.server.streams.DownloadHandler;
+import com.vaadin.flow.server.streams.DownloadResponse;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+
+import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
+
+/**
+ * User profile and account security management view.
+ * Handles username changes, 2FA, rescue key regeneration, and switching between realms
+ * the user is authenticated on.
+ */
+@Route("resumeAccount")
+@AccountRealm(bindsRealm = false, requiredRoleForNoPublicAccess = Role.USER, anyRealm = true)
+public class resumeAccount extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
+
+    private final FormComposant globalPart = new FormComposant();
+    private final FormComposant selectPart = new FormComposant();
+    private AppConfig realmConfig;
+    private String idUser;
+    private boolean darkTheme;
+    private Rules rule;
+
+    public resumeAccount() {
+        getContent().setPadding(false);
+        getContent().setMargin(false);
+        getContent().removeAll();
+    }
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        VaadinSession session = event.getUI().getSession();
+
+        this.realmConfig = Realms.getCurrentRealmConfig(session);
+        // Auth.isAuthenticated(), not Accounts.getCurrentUser().isPresent(): the latter stays
+        // present through AWAITING_2FA (a password was verified, the second factor was not), so
+        // using it here would let someone who has not finished 2FA reach password change, 2FA
+        // management, rescue keys and GDPR export/delete on this page.
+        if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), session)) {
+            event.forwardTo(loginView.class);
+            return;
+        }
+        this.idUser = Accounts.getCurrentUser(this.realmConfig.getRealmId(), session)
+                .map(PublicUserInfo::idUser)
+                .orElse(null);
+        this.darkTheme = Prefs.isDarkTheme(session);
+        T48Theme.apply(this.darkTheme);
+        new PlayCircleAnimation(
+                this,
+                PlayCircleAnimation.getAnimationStyleByTheme(this.darkTheme),
+                this::globalPart
+        );
+    }
+
+
+    private void switchRealm(AppConfig newConfig) {
+        if (newConfig == null) return;
+
+        VaadinSession session = VaadinSession.getCurrent();
+
+        // Not authenticated on the new realm: redirect to its login. Recorded first so loginView
+        // (bindsRealm = false, so AccountSecurityFilter will not set it from the annotation)
+        // renders this realm rather than whichever was current before the switch.
+        if (!Auth.isAuthenticated(newConfig.getRealmId(), session)) {
+            Realms.setRequestedRealm(newConfig.getRealmId(), session);
+            getUI().ifPresent(ui -> ui.navigate(loginView.class));
+            return;
+        }
+
+        this.realmConfig = newConfig;
+        // Same reason as above: nothing else here changes route, so without this a reload of this
+        // same page would fall back to the realm that was current before the switch.
+        Realms.setRequestedRealm(newConfig.getRealmId(), session);
+
+        this.idUser = Accounts.getCurrentUser(newConfig.getRealmId(), session)
+                .map(PublicUserInfo::idUser)
+                .orElse(null);
+        this.darkTheme = Prefs.isDarkTheme(session);
+        T48Theme.apply(this.darkTheme);
+        selectContent();
+    }
+
+    private void globalPart() {
+        globalPart.clear();
+        rule = new Rules();
+
+        CardContainer globalTitleCard = new CardContainer();
+        globalTitleCard.createCardParticularDev(rule.createTitle(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyTitleGlobalPart", VaadinSession.getCurrent())
+        ));
+        rule.createRuleCenter(globalTitleCard);
+        rule.createRuleGuideLine();
+
+        Checkbox toggleTheme = new Checkbox();
+        toggleTheme.setValue(darkTheme);
+
+        toggleTheme.addValueChangeListener(e -> {
+            Prefs.updatePreferences(idUser, e.getValue(), Prefs.getLocale(VaadinSession.getCurrent()));
+            T48Theme.toggle();
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+        });
+
+
+        // BRUT is not a document format, and PROPERTIES (new in modelUnify 3.0.0) flattens nested
+        // structures into dotted keys: neither renders a GDPR export faithfully.
+        List<ExportFormat> exportFormats = new java.util.ArrayList<>(List.of(ExportFormat.values()));
+        exportFormats.remove(ExportFormat.BRUT);
+        exportFormats.remove(ExportFormat.PROPERTIES);
+        Select<ExportFormat> selectFormat = new Select<>();
+        selectFormat.setItems(exportFormats);
+        selectFormat.setItemLabelGenerator(Enum::name);
+        selectFormat.setValue(ExportFormat.JSON);
+
+        // Everything ticked by default: the complete export stays the path of least effort, and
+        // narrowing is the deliberate act — the useful default for someone reading their own data,
+        // and the safe one when the alternative is unknowingly handing over a partial document.
+        CheckboxGroup<RgpdCategory> categoryGroup = new CheckboxGroup<>();
+        categoryGroup.setItems(RgpdCategory.values());
+        categoryGroup.setItemLabelGenerator(category ->
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), category.getLabelKey(), VaadinSession.getCurrent()));
+        categoryGroup.setValue(RgpdCategory.all());
+
+        Anchor downloadLink = new Anchor();
+        downloadLink.getElement().setAttribute("download", true);
+        Button downloadButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonDownload", VaadinSession.getCurrent()), VaadinIcon.DOWNLOAD.create());
+        downloadLink.add(downloadButton);
+        downloadLink.setVisible(false);
+
+        Button displayDataUser = new Button();
+        displayDataUser.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RgpdExportRequestButton", VaadinSession.getCurrent()));
+
+        displayDataUser.addClickListener(event -> {
+            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+
+            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
+                popupContainer.close();
+                String fileContent = String.join("\r\n", Rgpd.getDataRGPJ(selectFormat.getValue(), this.realmConfig.getRealmId(), idUser, code));
+                byte[] fileBytes = fileContent.getBytes(StandardCharsets.UTF_8);
+                DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
+                        new DownloadResponse(
+                                new ByteArrayInputStream(fileBytes),
+                                "T10-rgpd." + selectFormat.getValue().name().toLowerCase(),
+                                "text/plain",
+                                fileBytes.length
+                        ));
+                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                downloadLink.setHref(txtHandler);
+                downloadLink.setVisible(true);
+                downloadButton.addClickListener(v -> {
+                    downloadLink.removeHref();
+                    downloadButton.setVisible(false);
+                });
+
+            }, popupContainer::close,popupContainer);
+
+            popupContainer.add(disableForm);
+            popupContainer.open();
+
+
+        });
+
+        Button deleteAllData = new Button();
+        deleteAllData.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10DeleteAllDataButton", VaadinSession.getCurrent()));
+        deleteAllData.addClickListener(event -> {
+            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+
+            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
+                Rgpd.deleteAllRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
+                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                UI.getCurrent().navigate("/");
+            }, popupContainer::close,popupContainer);
+
+            popupContainer.add(disableForm);
+            popupContainer.open();
+
+
+        });
+
+        globalPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingTheme", VaadinSession.getCurrent()), toggleTheme, true));
+
+        globalPart.add(rule.createRuleGuideLine());
+        globalPart.add(new CheckboxGroupRow<>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RgpdCategoriesLabel", VaadinSession.getCurrent()), categoryGroup, false));
+        globalPart.createMultiColumnRow(true, new SelectRow<>(null, selectFormat, false),
+                new ButtonRow(ButtonClass.buttonGreen, displayDataUser, false),
+                new AnchorRow(downloadLink, false));
+
+        globalPart.add(rule.createRuleGuideLine());
+        globalPart.add(new ButtonRow(buttonRed, deleteAllData, false));
+        rule.createRuleCenter(globalPart);
+
+        rule.createRuleGuideLine();
+
+        // The realms this account is authenticated on (see Auth#getAuthenticatedRealms), resolved
+        // to their config via Realms#getRealmConfig. A realmId the registry no longer knows
+        // (removed since login) simply drops out rather than failing the whole list.
+        Select<AppConfig> select = new Select<>();
+        select.setItems(Auth.getAuthenticatedRealms(VaadinSession.getCurrent()).stream()
+                .map(Realms::getRealmConfig)
+                .flatMap(Optional::stream)
+                .toList());
+        select.setItemLabelGenerator(AppConfig::getAppName);
+        select.setValue(this.realmConfig);
+        select.addValueChangeListener(e -> {
+            AppConfig selected = e.getValue();
+            if (selected != null && !selected.getRealmId().equals(this.realmConfig.getRealmId())) {
+                switchRealm(selected);
+            }
+        });
+        rule.createRuleCenter(new CardContainer().createCard70(
+                new SelectRow<AppConfig>( Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent())
+                        , select, true)
+                ));
+
+        rule.createRuleGuideLine();
+
+        CardContainer realmTitleCard = new CardContainer();
+        realmTitleCard.createCardParticularDev(rule.createTitle(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyTitleRealmPart", VaadinSession.getCurrent())
+        ));
+        rule.createRuleCenter(realmTitleCard);
+        rule.createRuleGuideLine();
+        selectContent();
+
+        rule.createRuleCenter(selectPart);
+
+        getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
+    }
+
+    private void selectContent() {
+        selectPart.clear();
+        if (this.idUser == null) {
+            return;
+        }
+        // --- 1. Username field ---
+        TextField usernameField = new TextField();
+        usernameField.setValue(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser));
+        usernameField.setId("username");
+        usernameField.setWidthFull();
+        usernameField.setRequired(true);
+
+        Button userNameButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountConnectSubmit", VaadinSession.getCurrent()));
+        userNameButton.addClickListener(e -> {
+            String newUsername = usernameField.getValue();
+            if (!newUsername.isBlank()) {
+                boolean unchanged = newUsername.equals(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser));
+                if (!unchanged && Accounts.existsByUsername(this.realmConfig.getRealmId(), newUsername)) {
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                    return;
+                }
+
+                if (Accounts.updateUsername(this.realmConfig.getRealmId(), this.idUser, newUsername)) {
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                } else {
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                }
+            }
+        });
+
+        selectPart.createMultiColumnRow(true,
+                new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectTitleChangeRealmSettingPart", VaadinSession.getCurrent()), usernameField, true),
+                new ButtonRow(buttonBlue, userNameButton, false)
+        );
+
+        // --- 1bis. Language selection ---
+        // Combines locales explicitly declared by the realm (LocaleSupport) with those
+        // discovered from present "account" translation files (i18n.discoverAvailableLocales).
+        // Adding an account_<locale>.properties file updates this list automatically.
+        Select<Locale> localeSelect = new Select<>();
+        localeSelect.setItems(i18n.getAvailableLocalesForRealm(this.realmConfig));
+        localeSelect.setItemLabelGenerator(locale -> locale.getDisplayLanguage(locale));
+        localeSelect.setValue(Prefs.getLocale(VaadinSession.getCurrent()));
+
+        localeSelect.addValueChangeListener(e -> {
+            if (!e.isFromClient() || e.getValue() == null) return;
+            Prefs.updatePreferences(idUser, resumeAccount.this.darkTheme, e.getValue());
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+            UI.getCurrent().getPage().reload();
+        });
+
+        selectPart.add(new SelectRow<>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingLanguage", VaadinSession.getCurrent()), localeSelect, true));
+
+        // --- 2. Enable/disable 2FA (OTP) ---
+        boolean is2FaActive = Otp.isUseOtp(this.realmConfig.getRealmId(), this.idUser);
+
+        Checkbox toggleOtp = new Checkbox();
+        toggleOtp.setValue(is2FaActive);
+
+        toggleOtp.addValueChangeListener(e -> {
+            if (e.isFromClient()) {
+                if (Boolean.TRUE.equals(e.getValue())) {
+                    Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+
+                    OtpGenerate contentForm = new OtpGenerate(
+                            this.realmConfig,
+                            Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser),
+                            secret -> {
+                                if (Otp.updateTwoFactorSecret(this.realmConfig.getRealmId(), this.idUser, secret)) {
+                                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                                    popupContainer.close();
+                                } else {
+                                    toggleOtp.setValue(false);
+                                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                                }
+                            },popupContainer
+                    );
+
+                    popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
+                        @Override
+                        public void onOpen() {
+                        }
+
+                        @Override
+                        public void onCloseByButton() {
+                            toggleOtp.setValue(false);
+                        }
+
+                        @Override
+                        public void onClose() {
+                            if (!Otp.isUseOtp(realmConfig.getRealmId(), resumeAccount.this.idUser)) {
+                                toggleOtp.setValue(false);
+                            }
+                        }
+                    });
+                    popupContainer.add(contentForm);
+                    popupContainer.open();
+
+                } else {
+                    toggleOtp.setValue(true);
+
+                    Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+
+                    OtpDisablePartOne disableForm = new OtpDisablePartOne(this.realmConfig, false, false, () -> {
+                        toggleOtp.setValue(false);
+                        popupContainer.close();
+                    },popupContainer);
+
+                    popupContainer.add(disableForm);
+                    popupContainer.open();
+                }
+            }
+        });
+
+        selectPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), toggleOtp, true));
+        selectPart.add(rule.createRuleGuideLine());
+
+        Checkbox resetAllKeys = new Checkbox();
+        resetAllKeys.setValue(false);
+
+        TextField numberOfKey = new TextField();
+        int enumLength = RescueKeys.getRescueKeyLength();
+        numberOfKey.setValue(RescueKeys.countRemainingRescueKeys(this.realmConfig.getRealmId(), this.idUser) + " / " + enumLength);
+        numberOfKey.setId("numberOfKey");
+        numberOfKey.setWidthFull();
+        numberOfKey.setReadOnly(true);
+
+        Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
+        resetKey.addClickListener(e -> {
+            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+            List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.idUser, resetAllKeys.getValue());
+
+            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser,popupContainer);
+            popupContainer.add(contentForm);
+            popupContainer.open();
+
+            popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
+                @Override
+                public void onOpen() {
+                }
+
+                @Override
+                public void onCloseByButton() {
+                }
+
+                @Override
+                public void onClose() {
+                    numberOfKey.setValue(RescueKeys.countRemainingRescueKeys(resumeAccount.this.realmConfig.getRealmId(), resumeAccount.this.idUser) + " / " + enumLength);
+                    resetKey.setEnabled(false);
+                }
+            });
+        });
+        selectPart.createMultiColumnRow(true
+                , new TextFieldRow(null, numberOfKey, true),
+                FormComposant.buildColumn(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyRequest", VaadinSession.getCurrent()), new ToggleButtonRow(null, resetAllKeys, false)),
+                new ButtonRow(buttonGreen, resetKey, false)
+        );
+        selectPart.add(rule.createRuleGuideLine());
+
+        // --- 4. Passkeys (WebAuthn) ---
+        addPasskeySection();
+
+        selectPart.add(rule.createRuleGuideLine());
+
+        // --- 5. API tokens ---
+        addApiTokenSection();
+
+        selectPart.add(rule.createRuleGuideLine());
+
+        Button deleteRealmData = new Button();
+        deleteRealmData.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10DeleteRealmDataButton", VaadinSession.getCurrent()));
+        deleteRealmData.addClickListener(event -> {
+            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+
+            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
+                Rgpd.deleteRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
+                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                UI.getCurrent().navigate("/");
+            }, popupContainer::close,popupContainer);
+
+            popupContainer.add(disableForm);
+            popupContainer.open();
+
+
+        });
+        selectPart.add(new ButtonRow(buttonRed, deleteRealmData, false));
+    }
+
+    /**
+     * Issue, list and revoke API tokens for this account on this realm.
+     * <p>
+     * The role picker offers only the roles the account actually holds: a token can do less than
+     * its owner, never more, and offering a role that would be silently dropped at verification
+     * would be a lie the screen tells.
+     * <p>
+     * The lifetime picker preselects {@link Tokens#DEFAULT_LIFETIME_DAYS} — a token with no term is
+     * available, but it has to be chosen rather than obtained by not thinking about it.
+     */
+    private void addApiTokenSection() {
+        String realmId = this.realmConfig.getRealmId();
+        VaadinSession session = VaadinSession.getCurrent();
+
+        selectPart.add(rule.createTitle(translate("T10ApiTokenTitle")));
+
+        TextField labelField = new TextField();
+        labelField.setWidthFull();
+        labelField.setPlaceholder(translate("T10ApiTokenLabelPlaceholder"));
+
+        Set<Role> heldRoles = Roles.getRoles(realmId, this.idUser);
+        CheckboxGroup<Role> roleGroup = new CheckboxGroup<>();
+        roleGroup.setItems(heldRoles);
+        roleGroup.setValue(heldRoles);
+
+        Select<TokenLifetime> lifetimeSelect = new Select<>();
+        lifetimeSelect.setItems(TokenLifetime.values());
+        lifetimeSelect.setItemLabelGenerator(lifetime -> lifetime.label(realmId, session));
+        lifetimeSelect.setValue(TokenLifetime.DEFAULT);
+
+        Button createButton = new Button(translate("T10ApiTokenCreateButton"));
+        createButton.addClickListener(e -> {
+            String label = labelField.isEmpty() ? translate("T10ApiTokenDefaultLabel") : labelField.getValue();
+            ApiTokenIssued issued = Tokens.issue(realmId, this.idUser, label,
+                    roleGroup.getValue(), lifetimeSelect.getValue().duration());
+
+            Popup popupContainer = new Popup(null, true, IdUtil.generate(Length.idShort));
+            popupContainer.add(new DisplayApiToken(realmId, issued.token(), popupContainer));
+            popupContainer.open();
+            popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
+                @Override
+                public void onOpen() {
+                }
+
+                @Override
+                public void onCloseByButton() {
+                    selectContent();
+                }
+
+                @Override
+                public void onClose() {
+                    selectContent();
+                }
+            });
+        });
+
+        selectPart.createMultiColumnRow(true,
+                new TextFieldRow(translate("T10ApiTokenLabelLabel"), labelField, true),
+                new CheckboxGroupRow<>(translate("T10ApiTokenRolesLabel"), roleGroup, false),
+                new SelectRow<>(translate("T10ApiTokenExpiryLabel"), lifetimeSelect, true),
+                new ButtonRow(buttonGreen, createButton, false)
+        );
+
+        List<ApiTokenInfo> tokens = Tokens.list(realmId, this.idUser);
+        if (tokens.isEmpty()) {
+            return;
+        }
+        selectPart.add(rule.createRuleGuideLine());
+
+        long now = System.currentTimeMillis();
+        for (ApiTokenInfo token : tokens) {
+            TextField summary = new TextField();
+            summary.setValue(describe(token, now));
+            summary.setWidthFull();
+            summary.setReadOnly(true);
+
+            Button revokeButton = new Button(translate("T10ApiTokenRevokeButton"));
+            // Already revoked or expired: nothing left to revoke, and offering the button would
+            // suggest the token is still doing something.
+            revokeButton.setEnabled(token.isUsableAt(now));
+            revokeButton.addClickListener(e -> {
+                if (Tokens.revoke(realmId, this.idUser, token.publicId())) {
+                    new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
+                } else {
+                    new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                }
+                selectContent();
+            });
+
+            selectPart.createMultiColumnRow(true,
+                    new TextFieldRow(null, summary, false),
+                    new ButtonRow(buttonRed, revokeButton, false)
+            );
+        }
+
+        Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
+        revokeAllButton.addClickListener(e -> {
+            int revoked = Tokens.revokeAll(realmId, this.idUser);
+            new SnackBar(translate("T10ApiTokenRevokedCount") + " " + revoked, SnackBar.Type.SUCCESS).show();
+            selectContent();
+        });
+        selectPart.add(new ButtonRow(buttonRed, revokeAllButton, false));
+    }
+
+    /**
+     * One line describing a token: its label, its state, and what it may do. The publicId is shown
+     * because it is the only handle that appears in the logs — it identifies a token without being
+     * able to authenticate anything.
+     */
+    private String describe(ApiTokenInfo token, long now) {
+        String state;
+        if (token.isRevoked()) {
+            state = translate("T10ApiTokenStateRevoked");
+        } else if (token.isExpiredAt(now)) {
+            state = translate("T10ApiTokenStateExpired");
+        } else {
+            state = translate("T10ApiTokenStateActive");
+        }
+        String used = token.wasNeverUsed()
+                ? translate("T10ApiTokenNeverUsed")
+                : translate("T10ApiTokenLastUsed") + " " + new Date(token.lastUsedAt());
+        return (token.label() == null ? "" : token.label() + " — ")
+                + token.publicId() + " — " + state + " — " + used
+                + " — " + (token.roles().isEmpty() ? Role.GUEST.name() : token.roles());
+    }
+
+    /**
+     * The lifetimes the creation form offers. Not a constraint — {@link Tokens#issue} accepts any
+     * term — just the set of answers worth presenting, with the safe one preselected.
+     */
+    private enum TokenLifetime {
+        DAYS_30(Duration.ofDays(30), "T10ApiTokenExpiry30"),
+        DEFAULT(Duration.ofDays(Tokens.DEFAULT_LIFETIME_DAYS), "T10ApiTokenExpiry90"),
+        DAYS_365(Duration.ofDays(365), "T10ApiTokenExpiry365"),
+        NEVER(null, "T10ApiTokenExpiryNever");
+
+        private final Duration duration;
+        private final String labelKey;
+
+        TokenLifetime(Duration duration, String labelKey) {
+            this.duration = duration;
+            this.labelKey = labelKey;
+        }
+
+        Duration duration() {
+            return duration;
+        }
+
+        String label(String realmId, VaadinSession session) {
+            return Prefs.translate(realmId, I18nName.account.getValue(), labelKey, session);
+        }
+    }
+
+    private String translate(String key) {
+        return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key, VaadinSession.getCurrent());
+    }
+
+    /**
+     * Adds a new passkey (browser-side WebAuthn ceremony, see WebAuthnBridge) and lists
+     * passkeys already registered for this account on this realm, with deletion support.
+     */
+    private void addPasskeySection() {
+        String realmId = this.realmConfig.getRealmId();
+
+        TextField passkeyLabelField = new TextField();
+        passkeyLabelField.setWidthFull();
+        passkeyLabelField.setPlaceholder(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyLabelPlaceholder", VaadinSession.getCurrent()));
+
+        Button addPasskeyButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyAddButton", VaadinSession.getCurrent()));
+        addPasskeyButton.addClickListener(e -> {
+            String rpId = RequestOrigin.currentHost();
+            String origin = RequestOrigin.currentOrigin();
+            if (rpId == null || origin == null) {
+                new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                return;
+            }
+            String label = (passkeyLabelField.getValue() == null || passkeyLabelField.getValue().isBlank())
+                    ? Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyDefaultLabel", VaadinSession.getCurrent())
+                    : passkeyLabelField.getValue();
+
+            VaadinSession session = VaadinSession.getCurrent();
+            String username = Accounts.getUsername(realmId, this.idUser);
+            WebAuthnRegistrationChallenge challenge = Passkeys.startPasskeyRegistration(
+                    realmId, this.idUser, username, username, rpId, this.realmConfig.getAppName(), session);
+
+            WebAuthnBridge.create(UI.getCurrent().getPage(), challenge.optionsJSON(), jsonResult -> {
+                JsonObject parsed = JsonParser.parseString(jsonResult).getAsJsonObject();
+                if (parsed.has("error")) {
+                    new SnackBar(parsed.get("error").getAsString(), SnackBar.Type.ERROR).show();
+                    return;
+                }
+                boolean success = Passkeys.finishPasskeyRegistration(realmId, this.idUser, label, origin, rpId, jsonResult, session);
+                if (success) {
+                    new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                } else {
+                    new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                }
+                selectContent();
+            });
+        });
+
+        selectPart.createMultiColumnRow(true,
+                new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), passkeyLabelField, true)
+                , new ButtonRow(buttonGreen, addPasskeyButton, false)
+        );
+        List<WebAuthnCredentialInfo> webAuthnCredentialInfos = Passkeys.listPasskeys(realmId, this.idUser);
+
+        if (!webAuthnCredentialInfos.isEmpty()) {
+            selectPart.add(rule.createRuleGuideLine());
+
+            for (WebAuthnCredentialInfo credential : webAuthnCredentialInfos) {
+                TextField labelField = new TextField();
+                labelField.setValue(credential.label() != null ? credential.label()
+                        : Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyDefaultLabel", VaadinSession.getCurrent()));
+                labelField.setWidthFull();
+                labelField.setReadOnly(true);
+
+                Button deleteButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyDeleteButton", VaadinSession.getCurrent()));
+                deleteButton.addClickListener(e -> {
+                    Passkeys.deletePasskey(realmId, this.idUser, credential.credentialIdBase64());
+                    selectContent();
+                });
+
+                selectPart.createMultiColumnRow(true,
+                        new TextFieldRow(null, labelField, false),
+                        new ButtonRow(buttonRed, deleteButton, false)
+                );
+            }
+        }
+    }
+
+    @Override
+    public String getPageTitle() {
+        return ViewTitle.of(this.realmConfig, "T10PageTitleAccount", VaadinSession.getCurrent());
+    }
+}

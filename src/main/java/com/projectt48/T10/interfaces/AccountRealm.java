@@ -1,0 +1,90 @@
+package com.projectt48.T10.interfaces;
+
+import com.projectt48.T10.enums.RouteAccess;
+import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.realm.T10;
+
+import java.lang.annotation.*;
+
+/**
+ * Declares who may reach a view or a servlet, and which realm it belongs to. Mandatory on both —
+ * a Vaadin view without it is refused at navigation (AccountSecurityFilter), and a servlet without
+ * it stops the application from starting (ServletRealmScanner).
+ * <p>
+ * Every attribute is named for what it actually decides. Two of them apply only in specific
+ * situations, and say so in their own names rather than in a javadoc line nobody reads at the
+ * moment they type them: {@link #requiredRoleForNoPublicAccess()} does nothing on a
+ * {@link RouteAccess#PUBLIC} route, and {@link #allowPendingTwoFactor()} does nothing on a view.
+ */
+@Documented
+@Inherited
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+public @interface AccountRealm {
+
+    /**
+     * The realm this view or servlet belongs to. Defaults to T10's internal realm, which is a
+     * technical fallback rather than a place to put application pages — name your own realm.
+     */
+    Class<? extends FullRealmDefinition> valueRealm() default T10.class;
+
+    /**
+     * Whether reaching this requires authentication. PRIVATE by default: forgetting to state it
+     * closes a page rather than opening one.
+     */
+    RouteAccess access() default RouteAccess.PRIVATE;
+
+    /**
+     * Whether navigating here makes this the session's current realm.
+     * <p>
+     * True (the default) is what a page belonging to one realm wants: arriving on it means the
+     * session is now working in that realm, and the next navigation resolves accordingly.
+     * <p>
+     * False is for a page that must not move the session — T10's own login, account and admin
+     * screens, which are reached from any realm and must leave the visitor where they were. Note
+     * that this does not mean "touch nothing": the currently resolved realm is still pinned to the
+     * session, so a page that would otherwise re-derive a fallback on every navigation stays put.
+     */
+    boolean bindsRealm() default true;
+
+    /**
+     * Whether being authenticated on ANY realm is enough, rather than on this one specifically.
+     * <p>
+     * For pages that span realms — an account summary, a realm switcher — where demanding the exact
+     * realm would lock out the very person the page exists to serve.
+     */
+    boolean anyRealm() default false;
+
+    /**
+     * Role required, on top of authentication, to reach this. GUEST (the default) demands none.
+     * <p>
+     * <b>Has no effect when {@link #access()} is PUBLIC</b> — a public route authenticates nobody,
+     * so there is no account whose roles could be checked. The name says so because setting it on a
+     * public route is a mistake that otherwise looks like protection and provides none: the page
+     * reads as restricted and is open to everyone.
+     * <p>
+     * With {@link #anyRealm()}, the role is looked for on at least one realm the session is
+     * authenticated on, not on all of them.
+     */
+    Role requiredRoleForNoPublicAccess() default Role.GUEST;
+
+    /**
+     * Whether this endpoint accepts a caller who has passed the password but not yet the second
+     * factor — {@code AWAITING_2FA} for a session, {@code AwaitingOtp} for an HTTP Basic login.
+     * <p>
+     * <b>Servlets only</b> (see ServletSecurityFilter). Vaadin views ignore it and always demand
+     * completed authentication: the view surface has no reason to accept a half-authenticated
+     * visitor, since the login view is right there to finish the job. An API token is unaffected
+     * either way — it is a possession factor in itself, so there is no pending state to allow.
+     * <p>
+     * False by default, so an endpoint is strict unless it says otherwise — the same reasoning that
+     * makes this annotation mandatory in the first place. A default of true would make every
+     * servlet accept a password alone unless its author remembered to object.
+     * <p>
+     * Setting it true is a real weakening, and it does not stop at one request: the Basic path opens
+     * a session, so the caller keeps a cookie that goes on working. Never combine it with
+     * {@code requiredRoleForNoPublicAccess = Role.ADMIN}, where the whole point of the second factor
+     * is the damage an administrator can do.
+     */
+    boolean allowPendingTwoFactor() default false;
+}

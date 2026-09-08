@@ -1,0 +1,210 @@
+package com.projectt48.T10.view.part;
+
+import com.projectt48.T10.api.Oidc;
+import com.projectt48.T10.api.Prefs;
+import com.projectt48.T10.Service.OidcConnectivityTester;
+import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.OidcWellKnownProvider;
+import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.interfaces.OidcVerificationException;
+import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
+import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
+import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.select.Select;
+import com.vaadin.flow.component.textfield.PasswordField;
+import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.server.VaadinSession;
+import jakarta.annotation.Nullable;
+
+import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+
+/**
+ * Admin/setup form for the generic OIDC connector — picking a well-known provider (or CUSTOM)
+ * auto-fills the issuer URL; the actual authorization/token/jwks endpoints are never entered by
+ * hand, they're resolved via {@link AppContext#registerOidcProviderByDiscovery} at submit time
+ * (a blocking network call to the issuer's /.well-known/openid-configuration).
+ * <p>
+ * Registration is persisted (see OidcProviderService/confOidcProvider) and idempotent across
+ * restarts (AppContext#registerOidcProvider upserts).
+ * <p>
+ * CAPTCHA protection for this form is enforced at navigation time by AccountSecurityFilter (see
+ * AppContext#resolveCaptchaConfig), not here — reaching this form at all already implies the
+ * gate for oidcConnectorView's realm context was passed.
+ */
+public class OidcConnector extends Composite<VerticalLayout> {
+
+    private final String realmId;
+
+    public OidcConnector(AppConfig realmConfig, @Nullable OidcProviderConfig oidcConfig, boolean displayListOidc, @Nullable Popup popup) {
+        this.realmId = realmConfig.getRealmId();
+        VaadinSession session = VaadinSession.getCurrent();
+
+        getContent().setPadding(false);
+        getContent().setMargin(false);
+        Rules rules = new Rules();
+        FormComposant formContainer = new FormComposant();
+
+        TextField issuerUrlField = new TextField();
+        issuerUrlField.setReadOnly(false);
+
+        if (displayListOidc && !Oidc.listOidcProviders(realmConfig.getRealmId()).isEmpty()) {
+            if (popup != null) {
+                Div cardParticularDev = new CardContainer().createCardParticularDev();
+                cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10KeyOIDCTitleActual", VaadinSession.getCurrent()));
+                popup.addHeader(rules.createRuleCenter(cardParticularDev));
+            } else {
+                CardContainer actualTitleCardContainer = new CardContainer();
+                actualTitleCardContainer.createCardParticularDev(rules.createTitle(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10KeyOIDCTitleActual", VaadinSession.getCurrent())));
+                formContainer.add(actualTitleCardContainer);
+            }
+
+        }
+
+
+        WidgetOidc oidcWidget = new WidgetOidc(realmConfig);
+        oidcWidget.adminAction(true);
+
+        formContainer.add(rules.createTitle(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectTitle", session)));
+        formContainer.add(oidcWidget);
+
+
+        if (oidcConfig == null) {
+            Select<OidcWellKnownProvider> providerSelect = new Select<>();
+            providerSelect.setItems(OidcWellKnownProvider.values());
+            providerSelect.setValue(OidcWellKnownProvider.CUSTOM);
+            formContainer.add(new SelectRow<>(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ProviderLabel", session), providerSelect, true));
+
+            providerSelect.addValueChangeListener(event -> {
+                OidcWellKnownProvider selected = event.getValue();
+                boolean isCustom = selected == null || selected == OidcWellKnownProvider.CUSTOM;
+                issuerUrlField.setReadOnly(!isCustom);
+                issuerUrlField.setValue(isCustom ? "" : selected.getIssuerUrl());
+            });
+        }
+        issuerUrlField.setId("issuerUrl");
+        issuerUrlField.setWidthFull();
+        issuerUrlField.setRequired(true);
+        if (oidcConfig != null) issuerUrlField.setValue(oidcConfig.issuer());
+        issuerUrlField.setPlaceholder(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlPlaceholder", session));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlLabel", session), issuerUrlField, true));
+
+        // Preset providers: issuer is fixed and known, no point letting it be edited/mistyped.
+
+
+        // providerId is an internal identifier (used in the OIDC callback URL) — generated once
+        // at creation via IdUtil and never editable afterwards, so callback URLs stay stable and
+        // collision-free regardless of what the admin later renames displayName to.
+        TextField providerIdField = new TextField();
+        providerIdField.setId("providerId");
+        providerIdField.setValue(oidcConfig != null ? oidcConfig.providerId() : IdUtil.generate(Length.idShort));
+        providerIdField.setWidthFull();
+        providerIdField.setRequired(true);
+        providerIdField.setReadOnly(true);
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdLabel", session), providerIdField, true));
+
+        TextField displayNameField = new TextField();
+        displayNameField.setId("displayName");
+        if (oidcConfig != null) displayNameField.setValue(oidcConfig.displayName());
+
+        displayNameField.setWidthFull();
+        displayNameField.setPlaceholder(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDisplayNamePlaceholder", session));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDisplayNameLabel", session), displayNameField, true));
+
+        TextField clientIdField = new TextField();
+        clientIdField.setId("clientId");
+        if (oidcConfig != null) clientIdField.setValue(oidcConfig.clientId());
+        clientIdField.setWidthFull();
+        clientIdField.setRequired(true);
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdLabel", session), clientIdField, true));
+
+        PasswordField clientSecretField = new PasswordField();
+        clientSecretField.setId("clientSecret");
+        if (oidcConfig != null) clientSecretField.setValue(oidcConfig.clientSecret());
+        clientSecretField.setWidthFull();
+        clientSecretField.setRequired(true);
+        formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), clientSecretField, true));
+
+        // Not all conformant OIDC providers emit email_verified — it's optional per spec, and
+        // several self-hosted/test IdPs never send it even for genuinely verified accounts.
+        // Strict (default): a missing/false claim rejects the login. Relaxed: only used once the
+        // admin has explicitly vetted THIS provider — an explicit false is still never overridden
+        // (see ApiSupport#emailTrustedEnough).
+        Checkbox requireEmailVerifiedCheckbox = new Checkbox();
+        requireEmailVerifiedCheckbox.setValue(oidcConfig == null || oidcConfig.requireEmailVerified());
+        formContainer.add(new ToggleButtonRow(
+                Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedLabel", session),
+                requireEmailVerifiedCheckbox, true));
+
+        // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect" — but
+        // says nothing about whether clientId/clientSecret are actually correct, which
+        // previously only surfaced the first time a real user tried to log in. "Test" runs
+        // discovery UP FRONT plus a client-credentials probe against the token endpoint (see
+        // OidcConnectivityTester), gating Connect behind it — same discipline as DbConfig/
+        // CaptchaConfig's test-before-save.
+        Button testButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonTest", session));
+        Button connectButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonConnect", session));
+        connectButton.setEnabled(false);
+
+        Runnable invalidateTest = () -> connectButton.setEnabled(false);
+        issuerUrlField.addValueChangeListener(event -> invalidateTest.run());
+        providerIdField.addValueChangeListener(event -> invalidateTest.run());
+        clientIdField.addValueChangeListener(event -> invalidateTest.run());
+        clientSecretField.addValueChangeListener(event -> invalidateTest.run());
+
+        testButton.addClickListener(event -> {
+            if (issuerUrlField.isEmpty() || providerIdField.isEmpty() || clientIdField.isEmpty() || clientSecretField.isEmpty()) {
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcFieldsRequired", session), SnackBar.Type.ERROR).show();
+                return;
+            }
+            try {
+                OidcProviderConfig discovered = Oidc.discoverOidcProvider(
+                        providerIdField.getValue(), providerIdField.getValue(), issuerUrlField.getValue(),
+                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue());
+                OidcConnectivityTester.Result result = OidcConnectivityTester.testClientCredentials(discovered);
+                new SnackBar(result.message(), result.success() ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
+                connectButton.setEnabled(result.success());
+            } catch (OidcVerificationException e) {
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDiscoveryFailed", session) + " " + e.getMessage(), SnackBar.Type.ERROR).show();
+                connectButton.setEnabled(false);
+            }
+        });
+        formContainer.add(new ButtonRow(buttonBlue, testButton, false));
+
+        connectButton.addClickListener(event -> {
+            if (issuerUrlField.isEmpty() || providerIdField.isEmpty() || clientIdField.isEmpty() || clientSecretField.isEmpty()) {
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcFieldsRequired", session), SnackBar.Type.ERROR).show();
+                return;
+            }
+
+            String displayName = displayNameField.isEmpty() ? providerIdField.getValue() : displayNameField.getValue();
+
+            try {
+                Oidc.registerOidcProviderByDiscovery(
+                        realmId, providerIdField.getValue(), displayName, issuerUrlField.getValue(),
+                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue());
+                AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.connect",
+                        "providerId=" + providerIdField.getValue() + ", issuer=" + issuerUrlField.getValue());
+                new SnackBar("Connected \"" + providerIdField.getValue() + "\" " + Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectedSuccess", session),
+                        SnackBar.Type.SUCCESS).show();
+            } catch (Exception e) {
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDiscoveryFailed", session) + " " + e.getMessage(), SnackBar.Type.ERROR).show();
+            }
+        });
+        formContainer.add(new ButtonRow(buttonBlue, connectButton, false));
+
+        rules.createRuleCenter(formContainer);
+        getContent().add(rules);
+    }
+}

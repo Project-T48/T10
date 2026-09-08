@@ -1,0 +1,206 @@
+package com.projectt48.T10.context;
+
+import com.projectt48.T10.realm.T10;
+import com.projectt48.T10.realm.T11;
+import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.testing.FakeHttpSession;
+import jakarta.servlet.http.HttpSession;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The session/auth state machine every access check ultimately reads. Its per-realm isolation is
+ * the property that matters most: authenticating on one realm must never grant access to another
+ * within the same browser session, and logging out of one must not sign the user out of the rest.
+ */
+class SecurityContextTest {
+
+    private HttpSession session;
+    private AppConfig realmA;
+    private AppConfig realmB;
+
+    @BeforeEach
+    void setUp() {
+        session = new FakeHttpSession();
+        // Two distinct RealmDefinitions: realm ids are derived from the class (Definitions.idOf),
+        // so two configs sharing one class would collide onto the same session key.
+        realmA = new AppConfig(T10.class).withAppName("Realm A");
+        realmB = new AppConfig(T11.class).withAppName("Realm B");
+    }
+
+    private SecurityContext ctx(AppConfig config) {
+        return SecurityContext.getHttp(session, config, config.getRealmId());
+    }
+
+    @Test
+    @DisplayName("A fresh context is anonymous")
+    void freshContextIsAnonymous() {
+        SecurityContext context = ctx(realmA);
+
+        assertEquals(SecurityContext.AuthStatus.ANONYMOUS, context.getStatus());
+        assertFalse(context.isAuthenticated());
+        assertNull(context.getUser());
+        assertNull(context.getUserId());
+    }
+
+    @Test
+    @DisplayName("A null session is refused rather than silently degraded")
+    void nullSessionIsRefused() {
+        // The explicit contract since the move off VaadinSession: no implicit session resolution,
+        // so a caller that lost its session gets an error instead of unpersisted auth state.
+        assertThrows(IllegalArgumentException.class,
+                () -> SecurityContext.getHttp(null, realmA, realmA.getRealmId()));
+    }
+
+    @Test
+    @DisplayName("The same realm yields the same instance within one session")
+    void sameRealmYieldsSameInstance() {
+        assertSame(ctx(realmA), ctx(realmA), "Le contexte doit être mémorisé dans la session");
+    }
+
+    @Test
+    @DisplayName("Two realms get two independent contexts")
+    void distinctRealmsAreIndependent() {
+        assertNotSame(ctx(realmA), ctx(realmB));
+        assertEquals(realmA.getRealmId(), ctx(realmA).getRealmId());
+        assertEquals(realmB.getRealmId(), ctx(realmB).getRealmId());
+    }
+
+    @Test
+    @DisplayName("Login moves the context to AUTHENTICATED")
+    void loginAuthenticates() {
+        SecurityContext context = ctx(realmA);
+        context.login(new RecordIdUser("user-1"), session);
+
+        assertTrue(context.isAuthenticated());
+        assertEquals(SecurityContext.AuthStatus.AUTHENTICATED, context.getStatus());
+        assertEquals("user-1", context.getUserId());
+    }
+
+    @Test
+    @DisplayName("Authentication does not leak to another realm")
+    void authenticationDoesNotLeakAcrossRealms() {
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        // The core multi-realm guarantee: one browser session, independent authentications.
+        assertTrue(ctx(realmA).isAuthenticated());
+        assertFalse(ctx(realmB).isAuthenticated(),
+                "S'authentifier sur un realm ne doit jamais authentifier l'autre");
+        assertNull(ctx(realmB).getUserId());
+    }
+
+    @Test
+    @DisplayName("Awaiting 2FA is not authenticated")
+    void awaiting2FaIsNotAuthenticated() {
+        SecurityContext context = ctx(realmA);
+        context.setAwaiting2Fa(new RecordIdUser("user-1"), session);
+
+        assertEquals(SecurityContext.AuthStatus.AWAITING_2FA, context.getStatus());
+        // Decisive: a half-finished login must never pass an access check.
+        assertFalse(context.isAuthenticated(),
+                "Un login en attente d'OTP ne doit pas compter comme authentifié");
+        assertEquals("user-1", context.getUserId(), "L'idUser en attente reste connu pour verifyOtp");
+    }
+
+    @Test
+    @DisplayName("Logout returns the context to anonymous")
+    void logoutResetsTheContext() {
+        SecurityContext context = ctx(realmA);
+        context.login(new RecordIdUser("user-1"), session);
+        context.logout(session);
+
+        assertFalse(context.isAuthenticated());
+        assertEquals(SecurityContext.AuthStatus.ANONYMOUS, context.getStatus());
+        assertNull(context.getUserId());
+    }
+
+    @Test
+    @DisplayName("Logging out of one realm keeps the other signed in")
+    void logoutIsScopedToItsRealm() {
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+        ctx(realmB).login(new RecordIdUser("user-1"), session);
+
+        ctx(realmA).logout(session);
+
+        assertFalse(ctx(realmA).isAuthenticated());
+        assertTrue(ctx(realmB).isAuthenticated(),
+                "Se déconnecter d'un realm ne doit pas déconnecter des autres");
+    }
+
+    @Test
+    @DisplayName("isAnyRealmAuthenticated tracks the session-wide registry")
+    void anyRealmAuthenticatedTracksRegistry() {
+        assertFalse(SecurityContext.isAnyRealmAuthenticated(session));
+
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+        assertTrue(SecurityContext.isAnyRealmAuthenticated(session));
+
+        ctx(realmA).logout(session);
+        assertFalse(SecurityContext.isAnyRealmAuthenticated(session),
+                "Le registre doit repasser à faux une fois le dernier realm déconnecté");
+    }
+
+    @Test
+    @DisplayName("The shared idUser survives while any realm is still signed in")
+    void sharedUserIdClearsOnlyWhenFullyLoggedOut() {
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+        ctx(realmB).login(new RecordIdUser("user-1"), session);
+        assertEquals("user-1", SecurityContext.getSharedUserId(session));
+
+        ctx(realmA).logout(session);
+        // Still signed in on B: cross-realm preferences (theme, language) must keep resolving.
+        assertEquals("user-1", SecurityContext.getSharedUserId(session),
+                "L'identité partagée doit subsister tant qu'un realm reste authentifié");
+
+        ctx(realmB).logout(session);
+        assertNull(SecurityContext.getSharedUserId(session),
+                "L'identité partagée doit disparaître une fois tous les realms déconnectés");
+    }
+
+    @Test
+    @DisplayName("A 2FA-pending realm does not keep the shared identity alive")
+    void awaiting2FaDoesNotHoldSharedIdentity() {
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+        ctx(realmB).setAwaiting2Fa(new RecordIdUser("user-1"), session);
+
+        ctx(realmA).logout(session);
+
+        // Only AUTHENTICATED counts in the registry: a realm stuck at the OTP step must not keep
+        // a session looking signed-in after the real login was dropped.
+        assertNull(SecurityContext.getSharedUserId(session));
+        assertFalse(SecurityContext.isAnyRealmAuthenticated(session));
+    }
+
+    @Test
+    @DisplayName("State survives being re-read from the session")
+    void stateSurvivesReRead() {
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        // A later request rebuilds the context from the session attribute rather than the local
+        // reference — this is what actually happens between two HTTP requests.
+        SecurityContext reread = SecurityContext.getHttp(session, realmA, realmA.getRealmId());
+        assertTrue(reread.isAuthenticated());
+        assertEquals("user-1", reread.getUserId());
+    }
+
+    @Test
+    @DisplayName("Logging in twice replaces the identity rather than merging it")
+    void secondLoginReplacesIdentity() {
+        SecurityContext context = ctx(realmA);
+        context.login(new RecordIdUser("user-1"), session);
+        context.login(new RecordIdUser("user-2"), session);
+
+        assertEquals("user-2", context.getUserId());
+        assertEquals("user-2", SecurityContext.getSharedUserId(session));
+    }
+}

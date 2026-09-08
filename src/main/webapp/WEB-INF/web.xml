@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<web-app xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="https://jakarta.ee/xml/ns/jakartaee"
+         xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
+         version="6.0"
+         metadata-complete="false">
+
+    <display-name>T10</display-name>
+
+    <servlet>
+        <servlet-name>VaadinServlet</servlet-name>
+        <servlet-class>com.vaadin.flow.server.VaadinServlet</servlet-class>
+        <init-param>
+            <param-name>productionMode</param-name>
+            <param-value>false</param-value>
+        </init-param>
+        <!-- true: required for Vaadin's push (VAADIN/push) — WebSocket upgrade and long-polling
+             fallback both need async support, false here would reject the upgrade regardless of
+             tomcat-embed-websocket being on the classpath. -->
+        <async-supported>true</async-supported>
+    </servlet>
+
+    <servlet-mapping>
+        <servlet-name>VaadinServlet</servlet-name>
+        <url-pattern>/*</url-pattern>
+    </servlet-mapping>
+
+
+    <servlet>
+        <servlet-name>AltchaChallengeServlet</servlet-name>
+        <servlet-class>com.projectt48.T10.captcha.AltchaChallengeServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>AltchaChallengeServlet</servlet-name>
+        <url-pattern>/altcha-challenge</url-pattern>
+    </servlet-mapping>
+
+    <servlet>
+        <servlet-name>logoutServlet</servlet-name>
+        <servlet-class>com.projectt48.T10.view.logoutServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>logoutServlet</servlet-name>
+        <url-pattern>/logout</url-pattern>
+    </servlet-mapping>
+
+</web-app>

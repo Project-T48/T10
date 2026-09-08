@@ -1,0 +1,231 @@
+# Intégration
+
+Comment brancher T10 dans une application hôte. Pour la liste exhaustive des réglages, voir
+[Configuration](02-CONFIGURATION.md).
+
+---
+
+## 1. Déclarer un realm
+
+Un **realm** est un domaine d'authentification. Il est identifié par une classe qui implémente
+`FullRealmDefinition` — c'est cette classe qui donne son `realmId` (son nom simple), et c'est elle
+que les vues référencent dans `@AccountRealm`.
+
+```java
+public final class MonRealm implements FullRealmDefinition {
+    @Override
+    public List<Locale> getAvailableLocales() {
+        return List.of(Locale.FRANCE, Locale.US);
+    }
+}
+```
+
+T10 fournit une seule implémentation : `T10` (realm technique interne, a usage interne uniquement sans connexion ni création de compte possible)
+
+---
+
+## 2. Enregistrer
+
+```java
+new AccountModuleInitializer()
+        .appPref(new AppConfig(MonRealm.class)
+                .withAppName("Mon Application")
+                .withDefaultRealm())
+        .register();
+```
+
+`register()` est **le chemin de production** : T10 s'initialise, l'hôte garde la main sur son
+propre serveur. (`run()` existe aussi mais est réservé aux tests internes de T10 et exige
+`-Dt10.testMode=true`.)
+
+### La configuration est vérifiée toute seule
+
+Rien à appeler : une configuration que T10 sait cassée ne laisse pas démarrer le serveur.
+
+| Quand | Ce qui est vérifié |
+|---|---|
+| dans `register()` | ce qui est conclusif dès l'enregistrement d'un realm : realm technique déclaré par un hôte, realm technique marqué par défaut, captcha déclaré sans clé, deux realms prétendant être le realm par défaut |
+| fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm porte `withDefaultRealm()` — question qui n'a de réponse qu'une fois tous les `register()` passés |
+| première navigation | filet pour un conteneur sans `StartupEvent` |
+
+`Realms.validateConfiguration()` reste disponible pour obtenir le verdict au moment de votre choix
+(il répond sans condition, là où la vérification automatique s'abstient tant qu'aucun realm hôte
+n'est enregistré).
+
+Ce qu'un administrateur peut produire depuis les écrans d'administration est **journalisé, jamais
+bloquant** : refuser de démarrer sur une valeur enregistrée depuis l'application enfermerait
+dehors la personne qui doit la corriger.
+
+### Plusieurs realms
+
+Appelez `.appPref(...)` autant de fois que nécessaire avant `register()`, ou appelez `register()`
+plusieurs fois. **Un seul** realm peut porter `withDefaultRealm()` — deux prétendants font lever
+`resolveDefaultRealm()`.
+
+### Modifier un realm déjà enregistré
+
+La configuration d'un realm est **persistée à son premier enregistrement**, et cette copie gagne
+ensuite sur le code (c'est ce qui rend les écrans d'administration durables). Conséquence : retirer
+`withDefaultRealm()` du code ne retire rien — le realm reste par défaut, indéfiniment.
+
+```java
+.appPref(new AppConfig(MonRealm.class)
+        .withAppName("Nouveau nom")
+        .withDeleteOldConfig())      // le code redevient la source de vérité
+```
+
+`withDeleteOldConfig()` efface la configuration persistée de ce realm **à chaque enregistrement**,
+avant la fusion : tant qu'il est dans le code, chaque démarrage écrase ce qu'un administrateur a
+changé (nom, thème, auto-inscription, connexion désactivée, realm par défaut, durée de session).
+C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour passée. Les clés captcha
+(saisies par un administrateur, stockage distinct) et les données de comptes ne sont pas touchées.
+
+### Base de données
+
+Par défaut : H2 local chiffré, dans le répertoire de données. Pour autre chose :
+
+```java
+new AccountModuleInitializer()
+        .commonPref(new PrefInitialiseCommon(8050,
+                AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                        "db.interne", 5432, "t10", "motdepasse", 2, 10, 30_000L)))
+        .appPref(config)
+        .register();
+```
+
+Le schéma est créé par Flyway à la première connexion. Un administrateur peut changer la base
+cible depuis le panel — ce réglage-là **prime sur le code hôte** au redémarrage suivant (voir
+[Configuration](02-CONFIGURATION.md#priorité-des-sources)).
+
+---
+
+## 3. Protéger les vues
+
+Toute vue de l'application **doit** porter `@AccountRealm` — une vue sans annotation fait lever une
+exception à la navigation. C'est délibéré : une vue oubliée serait une vue non protégée.
+
+exemple :
+```java
+@Route("factures")
+@AccountRealm(value = MonRealm.class, access = PRIVATE, requiredRole = Role.USER)
+public class FacturesView extends Composite<VerticalLayout> { }
+```
+
+| Attribut | Défaut | Rôle |
+|---|---|---|
+| `value` | `T10.class` | classe du realm ; `T10.class` = résolution par le realm par défaut |
+| `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
+| `requiredRole` | `GUEST` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC` |
+| `allRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
+| `transferContext` | `true` | persiste la classe du realm dans la session |
+
+Tout passe par `AccountSecurityFilter`, un unique `BeforeEnterListener` exécuté à chaque
+navigation, dans un ordre strict — voir [Architecture](ARCHITECTURE.md#accountsecurityfilter).
+
+---
+
+## 4. Piloter depuis le code
+
+L'API publique est faite de **douze classes**, une par domaine, dans `com.projectt48.T10.api`.
+L'opération se lit dans l'appel : `Auth.login(...)`, `Roles.addRole(...)`.
+
+Les méthodes qui prennent une session existent en **deux surcharges**, `HttpSession` et
+`VaadinSession`. Depuis une vue Vaadin, passez la `VaadinSession` directement — aucune conversion
+à écrire, aucune seconde classe à connaître.
+
+```java
+AuthResult result = Auth.login(realmId, email, motDePasse, clientIp, deviceToken, session);
+
+switch (result) {
+    case AuthResult.Success s          -> allerVersApplication(s.idUser());
+    case AuthResult.AwaitingOtp a      -> demanderCode2Fa(a.idUser());
+    case AuthResult.Locked l           -> tropDeTentatives(l.retryAfterSeconds());
+    case AuthResult.Blocked b          -> compteBloque(b.unblockAtEpochMs());
+    case AuthResult.InvalidCredentials i -> identifiantsInvalides();
+    case AuthResult.LoginDisabled d    -> connexionFermeeSurCeRealm();
+    case AuthResult.SystemDisabled d   -> installationDesactivee();
+}
+```
+
+`AuthResult` est une **interface scellée** : ajouter un cas casse la compilation de tous les
+`switch`, ce qui est exactement l'effet recherché sur un type qui décide d'accorder une session.
+
+> **Renouvellement de session.** Après un `Success`, appelez
+> `VaadinService.reinitializeSession(VaadinService.getCurrentRequest())`. T10 ne le fait pas à
+> votre place depuis `login()` : la rotation d'identifiant de session exige la requête HTTP, pas
+> seulement la session. C'est la protection contre la fixation de session, et T10 l'applique déjà
+> dans ses propres vues sur les quatre chemins (mot de passe, OTP, passkey, OIDC).
+
+### Les douze groupes
+
+| Groupe | Ce qu'on y trouve |
+|---|---|
+| `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` |
+| `Accounts` | `registerAccount` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
+| `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
+| `RescueKeys` | `regenerateRescueKeys` · `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` |
+| `Passkeys` | `startPasskeyRegistration` · `finishPasskeyRegistration` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `deletePasskey` |
+| `Oidc` | `listOidcProviders` · `buildOidcAuthorizationUrl` · `handleOidcCallback` |
+| `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` |
+| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setSessionTimeout` · `getSessionTimeout` |
+| `Admin` | `registerAdminAccount` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` |
+| `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
+| `Rgpd` | `getDataRGPJ` · `deleteRealmData` · `deleteAllRealmData` |
+| `Events` | les cinq écouteurs — voir la section suivante |
+
+> **Une cérémonie reste entière.** `loginWithPasskey` et `handleOidcCallback` renvoient un
+> `AuthResult` mais vivent dans `Passkeys` et `Oidc`, pas dans `Auth` : séparer `startPasskeyLogin`
+> de `loginWithPasskey` couperait en deux un unique appel WebAuthn. `Auth` tient la machine à états
+> mot de passe et l'état de session.
+
+---
+
+## 5. Réagir aux événements
+
+Cinq points d'accroche, appelés de façon **asynchrone** sur des threads virtuels. Une exception
+levée par votre écouteur est journalisée et ne remonte jamais dans T10.
+
+```java
+Events.onLoginSuccess((realmId, user) -> auditMetier.connexion(user.idUser()));
+Events.onAccountLocked((realmId, identifiant, delai) -> alerter(identifiant, delai));
+```
+
+| Écouteur | Déclenchement |
+|---|---|
+| `onUserRegistered` | compte créé |
+| `onLoginSuccess` | session accordée |
+| `onLoginFailure` | identifiants refusés |
+| `onAccountLocked` | seuil anti-bruteforce atteint |
+| `onRoleChanged` | rôles modifiés (avec l'état avant et après) |
+
+---
+
+## 6. Traductions
+
+```java
+Prefs.translate(realmId, I18nName.account.getValue(), "maCle", session);
+```
+
+T10 embarque actuellement quatre langues (fr, en, de, it). Pour surcharger ou étendre, fournissez vos propres
+fichiers — un chemin local ou une URL :
+
+exemple pour T10 :
+```java
+config.withTranslationFiles(Map.of(I18nName.account.getValue(), "https://exemple/monApp_fr_FR.properties"))
+```
+
+exemple pour pour vos traductions :
+```java
+config.withTranslationFiles(Map.of("idTraduction", "https://exemple/monApp_fr_FR.properties"))
+```
+
+**Ne codez jamais une chaîne visible en dur dans une vue.** Une clé absente d'un seul fichier de
+langue s'affiche en `[account: maCle]` à l'exécution, uniquement dans cette langue — un test du
+projet (`TranslationConsistencyTest`) refuse la dérive entre les cinq fichiers.
+
+---
+
+## Suite
+
+- [Configuration](02-CONFIGURATION.md) — tous les réglages .
+- [Sécurité](03-SECURITE.md) — les couches de protection, et leurs limites actuelles
