@@ -106,17 +106,52 @@ public final class TargetUrlCache {
         session.setAttribute(ATTR_TARGET_PREFIX + realmId, path);
     }
 
+    /**
+     * The destination recorded for this realm, cleared as it is read, or {@code defaultFallback}
+     * when there is none — <b>or when what was recorded no longer leads anywhere</b>.
+     * <p>
+     * That last case is not theoretical: the value is a path stored in a session that outlives
+     * redeployments and route changes, and it is consumed at the one moment the visitor must not be
+     * left stranded — right after they successfully logged in. A path that resolves to nothing
+     * sends them to the "route not found" page instead of into the application, which reads as
+     * "the login did nothing".
+     */
     public static String consumeLocation(HttpSession session, String realmId, String defaultFallback) {
         if (session == null) return defaultFallback;
 
         String key = ATTR_TARGET_PREFIX + realmId;
         String target = (String) session.getAttribute(key);
+        session.removeAttribute(key);
 
-        if (target != null) {
-            session.removeAttribute(key);
+        if (target != null && resolvesToRoute(target)) {
             return target;
         }
+        if (target != null) {
+            LogAPI.config("TargetUrlCache", "[T10] Destination enregistrée [" + target + "] introuvable "
+                    + "dans les routes : repli sur [" + defaultFallback + "].");
+        }
         return defaultFallback;
+    }
+
+    /**
+     * Whether this path leads to a registered route — the question every redirect T10 performs on
+     * a visitor's behalf should be able to answer before performing it.
+     * <p>
+     * Goes through {@code getRoute} for the same reason {@link #defaultLandingPath()} does, and
+     * answers false rather than throwing when there is no Vaadin context to ask (a host calling
+     * this off a request thread): "I cannot tell" and "it does not exist" lead to the same safe
+     * fallback here.
+     */
+    public static boolean resolvesToRoute(String path) {
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.startsWith("/") ? path.substring(1) : path;
+        try {
+            return RouteConfiguration.forSessionScope().getRoute(normalized).isPresent();
+        } catch (RuntimeException noVaadinContext) {
+            return false;
+        }
     }
 
     /**
@@ -137,7 +172,14 @@ public final class TargetUrlCache {
      * existed, and every caller silently landed on "homeAccount".
      */
     public static String defaultLandingPath() {
-        Optional<Class<? extends Component>> indexTarget = RouteConfiguration.forSessionScope().getRoute("");
+        Optional<Class<? extends Component>> indexTarget;
+        try {
+            indexTarget = RouteConfiguration.forSessionScope().getRoute("");
+        } catch (RuntimeException noVaadinContext) {
+            // Asked from outside a Vaadin request (a host's own code, a servlet): T10's own always
+            // reachable view is the only answer that cannot be wrong.
+            return "homeAccount";
+        }
         if (indexTarget.isEmpty() || isPrivateRoute(indexTarget.get())) {
             return "homeAccount";
         }

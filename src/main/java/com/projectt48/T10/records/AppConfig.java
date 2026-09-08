@@ -298,9 +298,11 @@ public final class AppConfig {
      * realm), and it is the reason to take it back out once the update it was added for has been
      * applied.
      * <p>
-     * Narrow on purpose: it touches only that realm's own configuration override. Captcha keys
-     * live in a separate store an administrator types secrets into
-     * (CaptchaConfigService — reset with {@code Captcha.resetConfig}), and accounts, roles and
+     * Scope: that realm's configuration override, and the password rule an administrator tightened
+     * from the panel (PasswordPolicyOverrideStore) — both are "configuration of this realm", and
+     * leaving the second behind would bring a realm back renamed but still carrying a rule its code
+     * no longer describes. Captcha keys live in a separate store an administrator types secrets
+     * into (CaptchaConfigService — reset with {@code Captcha.resetConfig}), and accounts, roles and
      * tokens are data, not configuration; none of them are affected. {@link
      * com.projectt48.T10.api.Realms#resetRealmConfigOverride} is the same erasure as a runtime
      * call, for a host that would rather do it once by hand than declare it.

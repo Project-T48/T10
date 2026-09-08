@@ -7,6 +7,7 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.InfoAdminUser;
+import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.List;
@@ -100,7 +101,38 @@ public final class AdminAccountBootstrap {
         }
         for (AppConfig realmConfig : AppContext.get().getAllConfigs().values()) {
             ensureAdminAccount(realmConfig);
+            ensureDevRole(realmConfig);
         }
+    }
+
+    /**
+     * Gives the bootstrap administrator the {@link Role#DEV} role, on every start.
+     * <p>
+     * On every start, not only at creation, because the role arrived after the account did: an
+     * installation upgrading to this version has a primary account that predates DEV, and without
+     * this nobody could reach the developer panel — the one panel that holds the database target.
+     * <p>
+     * That it re-applies also means the role cannot be taken away from the browser: an
+     * administrator who removes it gets it back at the next start. That is deliberate. This account
+     * is the one the person installing the application receives, and an installation with no
+     * developer access is an installation nobody can repair. A host that wants none disables the
+     * bootstrap account entirely ({@link #setEnabled(boolean)}), which is a decision taken in code,
+     * where this kind of decision belongs.
+     */
+    private static void ensureDevRole(AppConfig realmConfig) {
+        String realmId = realmConfig.getRealmId();
+        if (realmConfig.isTechnicalRealm() || !bootstrapAdminEnabled) {
+            return;
+        }
+        Accounts.idUserForRescue(realmId, bootstrapAdminEmail(realmId))
+                .map(RecordIdUser::idUser)
+                .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
+                .ifPresent(idUser -> {
+                    Roles.addRole(realmId, idUser, Role.DEV);
+                    LogAPI.info("AdminAccountBootstrap", "[T10] Rôle DEV accordé au compte primaire du realm ["
+                            + realmId + "] — accès au panel développeur (cible de base, transfert, "
+                            + "déclaration du realm).");
+                });
     }
 
     private static void ensureAdminAccount(AppConfig realmConfig) {

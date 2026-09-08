@@ -46,7 +46,8 @@ Deux choses à savoir avant de le laisser en place :
   qu'un administrateur a réglé depuis le panel sur les champs couverts par l'override. C'est
   cohérent (le code est la source de vérité pour ce realm), et c'est la raison de le retirer une
   fois la mise à jour passée ;
-- il est **étroit** : seul l'override de configuration du realm est effacé. Les clés captcha
+- sa portée : l'override de configuration du realm **et** la politique de mot de passe durcie
+  depuis le panel (les deux sont la configuration de ce realm). Les clés captcha
   (stockage distinct, secrets saisis par un administrateur — `Captcha.resetConfig`), les comptes,
   les rôles et les jetons ne sont pas touchés.
 

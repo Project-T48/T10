@@ -25,7 +25,9 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.server.VaadinSession;
 
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 
@@ -48,17 +50,34 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
 
         // ===== Roles =====
         CheckboxGroup<Role> roleGroup = new CheckboxGroup<>();
-        roleGroup.setItems(Role.USER, Role.ADMIN);
+        // DEV is offered only to someone who holds it — Admin#updateRoles refuses the change
+        // anyway, and preserves the target's DEV either way, so this is what keeps an ordinary
+        // administrator from meeting a checkbox that cannot work.
+        List<Role> offered = Admin.canGrantDevRole(session)
+                ? List.of(Role.USER, Role.ADMIN, Role.DEV)
+                : List.of(Role.USER, Role.ADMIN);
+        roleGroup.setItems(offered);
         roleGroup.setItemLabelGenerator(Enum::name);
-        roleGroup.setValue(Roles.getRoles(realmId, user.idUser()));
+        // Only what is offered can be pre-selected: a value outside the item list would either be
+        // dropped or refused by the component.
+        roleGroup.setValue(Roles.getRoles(realmId, user.idUser()).stream()
+                .filter(offered::contains)
+                .collect(Collectors.toSet()));
         formContainer.add(new CheckboxGroupRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementRolesLabel", session), roleGroup, false));
 
         Button saveRolesButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
         saveRolesButton.addClickListener(e -> {
             Set<Role> selected = roleGroup.getValue();
-            Roles.setRoles(realmId, user.idUser(), selected);
+            try {
+                // Through the session-aware API, not Roles.setRoles: it is what enforces "only a
+                // DEV grants DEV", and what preserves the target's DEV when the actor has none.
+                Admin.updateRoles(realmId, user.idUser(), selected, session);
+            } catch (IllegalArgumentException refused) {
+                new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementDevRoleRefused", session), SnackBar.Type.ERROR).show();
+                return;
+            }
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "user.roleChange",
-                    "idUser=" + user.idUser() + ", roles=" + selected);
+                    "idUser=" + user.idUser() + ", roles=" + Roles.getRoles(realmId, user.idUser()));
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", session), SnackBar.Type.SUCCESS).show();
         });
         formContainer.add(new ButtonRow(buttonBlue, saveRolesButton, false));

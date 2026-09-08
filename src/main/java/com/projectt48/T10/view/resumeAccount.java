@@ -9,12 +9,7 @@ import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.*;
 import com.projectt48.T10.interfaces.AccountRealm;
-import com.projectt48.T10.records.ApiTokenInfo;
-import com.projectt48.T10.records.ApiTokenIssued;
-import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.PublicUserInfo;
-import com.projectt48.T10.records.WebAuthnCredentialInfo;
-import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
+import com.projectt48.T10.records.*;
 import com.projectt48.T10.view.part.OtpDisablePartOne;
 import com.projectt48.T10.view.popupContent.DisplayApiToken;
 import com.projectt48.T10.view.popupContent.DisplaySecureKey;
@@ -26,7 +21,6 @@ import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
-import com.projectt48.T10.functions.ViewHeaderFooter;
 import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
@@ -41,9 +35,9 @@ import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.TextField;
-import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.server.streams.DownloadHandler;
@@ -52,11 +46,7 @@ import com.vaadin.flow.server.streams.DownloadResponse;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
 
@@ -206,7 +196,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     downloadButton.setVisible(false);
                 });
 
-            }, popupContainer::close,popupContainer);
+            }, popupContainer::close, popupContainer);
 
             popupContainer.add(disableForm);
             popupContainer.open();
@@ -223,7 +213,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 Rgpd.deleteAllRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
                 new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
                 UI.getCurrent().navigate("/");
-            }, popupContainer::close,popupContainer);
+            }, popupContainer::close, popupContainer);
 
             popupContainer.add(disableForm);
             popupContainer.open();
@@ -262,9 +252,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             }
         });
         rule.createRuleCenter(new CardContainer().createCard70(
-                new SelectRow<AppConfig>( Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent())
+                new SelectRow<AppConfig>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent())
                         , select, true)
-                ));
+        ));
 
         rule.createRuleGuideLine();
 
@@ -356,7 +346,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                                     toggleOtp.setValue(false);
                                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                                 }
-                            },popupContainer
+                            }, popupContainer
                     );
 
                     popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
@@ -387,7 +377,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     OtpDisablePartOne disableForm = new OtpDisablePartOne(this.realmConfig, false, false, () -> {
                         toggleOtp.setValue(false);
                         popupContainer.close();
-                    },popupContainer);
+                    }, popupContainer);
 
                     popupContainer.add(disableForm);
                     popupContainer.open();
@@ -413,7 +403,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
             List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.idUser, resetAllKeys.getValue());
 
-            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser,popupContainer);
+            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
             popupContainer.add(contentForm);
             popupContainer.open();
 
@@ -459,7 +449,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 Rgpd.deleteRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
                 new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
                 UI.getCurrent().navigate("/");
-            }, popupContainer::close,popupContainer);
+            }, popupContainer::close, popupContainer);
 
             popupContainer.add(disableForm);
             popupContainer.open();
@@ -527,10 +517,10 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
         selectPart.createMultiColumnRow(true,
                 new TextFieldRow(translate("T10ApiTokenLabelLabel"), labelField, true),
-                new CheckboxGroupRow<>(translate("T10ApiTokenRolesLabel"), roleGroup, false),
-                new SelectRow<>(translate("T10ApiTokenExpiryLabel"), lifetimeSelect, true),
+                new SelectRow<>(translate("T10ApiTokenExpiryLabel"), lifetimeSelect, false),
                 new ButtonRow(buttonGreen, createButton, false)
         );
+        selectPart.add(new CheckboxGroupRow<>(translate("T10ApiTokenRolesLabel"), roleGroup, false));
 
         List<ApiTokenInfo> tokens = Tokens.list(realmId, this.idUser);
         if (tokens.isEmpty()) {
@@ -544,33 +534,35 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             summary.setValue(describe(token, now));
             summary.setWidthFull();
             summary.setReadOnly(true);
+            if (!token.isRevoked()) {
+                Button revokeButton = new Button(translate("T10ApiTokenRevokeButton"));
+                // Already revoked or expired: nothing left to revoke, and offering the button would
+                // suggest the token is still doing something.
+                revokeButton.setEnabled(token.isUsableAt(now));
+                revokeButton.addClickListener(e -> {
+                    if (Tokens.revoke(realmId, this.idUser, token.publicId())) {
+                        new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
+                    } else {
+                        new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                    }
+                    selectContent();
+                });
 
-            Button revokeButton = new Button(translate("T10ApiTokenRevokeButton"));
-            // Already revoked or expired: nothing left to revoke, and offering the button would
-            // suggest the token is still doing something.
-            revokeButton.setEnabled(token.isUsableAt(now));
-            revokeButton.addClickListener(e -> {
-                if (Tokens.revoke(realmId, this.idUser, token.publicId())) {
-                    new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-                } else {
-                    new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
-                }
+                selectPart.createMultiColumnRow(true,
+                        new TextFieldRow(null, summary, false),
+                        new ButtonRow(buttonRed, revokeButton, false)
+                );
+            }
+        }
+        if (tokens.isEmpty()) {
+            Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
+            revokeAllButton.addClickListener(e -> {
+                int revoked = Tokens.revokeAll(realmId, this.idUser);
+                new SnackBar(translate("T10ApiTokenRevokedCount") + " " + revoked, SnackBar.Type.SUCCESS).show();
                 selectContent();
             });
-
-            selectPart.createMultiColumnRow(true,
-                    new TextFieldRow(null, summary, false),
-                    new ButtonRow(buttonRed, revokeButton, false)
-            );
+            selectPart.add(new ButtonRow(buttonRed, revokeAllButton, false));
         }
-
-        Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
-        revokeAllButton.addClickListener(e -> {
-            int revoked = Tokens.revokeAll(realmId, this.idUser);
-            new SnackBar(translate("T10ApiTokenRevokedCount") + " " + revoked, SnackBar.Type.SUCCESS).show();
-            selectContent();
-        });
-        selectPart.add(new ButtonRow(buttonRed, revokeAllButton, false));
     }
 
     /**
@@ -593,33 +585,6 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         return (token.label() == null ? "" : token.label() + " — ")
                 + token.publicId() + " — " + state + " — " + used
                 + " — " + (token.roles().isEmpty() ? Role.GUEST.name() : token.roles());
-    }
-
-    /**
-     * The lifetimes the creation form offers. Not a constraint — {@link Tokens#issue} accepts any
-     * term — just the set of answers worth presenting, with the safe one preselected.
-     */
-    private enum TokenLifetime {
-        DAYS_30(Duration.ofDays(30), "T10ApiTokenExpiry30"),
-        DEFAULT(Duration.ofDays(Tokens.DEFAULT_LIFETIME_DAYS), "T10ApiTokenExpiry90"),
-        DAYS_365(Duration.ofDays(365), "T10ApiTokenExpiry365"),
-        NEVER(null, "T10ApiTokenExpiryNever");
-
-        private final Duration duration;
-        private final String labelKey;
-
-        TokenLifetime(Duration duration, String labelKey) {
-            this.duration = duration;
-            this.labelKey = labelKey;
-        }
-
-        Duration duration() {
-            return duration;
-        }
-
-        String label(String realmId, VaadinSession session) {
-            return Prefs.translate(realmId, I18nName.account.getValue(), labelKey, session);
-        }
     }
 
     private String translate(String key) {
@@ -703,5 +668,32 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
     @Override
     public String getPageTitle() {
         return ViewTitle.of(this.realmConfig, "T10PageTitleAccount", VaadinSession.getCurrent());
+    }
+
+    /**
+     * The lifetimes the creation form offers. Not a constraint — {@link Tokens#issue} accepts any
+     * term — just the set of answers worth presenting, with the safe one preselected.
+     */
+    private enum TokenLifetime {
+        DAYS_30(Duration.ofDays(30), "T10ApiTokenExpiry30"),
+        DEFAULT(Duration.ofDays(Tokens.DEFAULT_LIFETIME_DAYS), "T10ApiTokenExpiry90"),
+        DAYS_365(Duration.ofDays(365), "T10ApiTokenExpiry365"),
+        NEVER(null, "T10ApiTokenExpiryNever");
+
+        private final Duration duration;
+        private final String labelKey;
+
+        TokenLifetime(Duration duration, String labelKey) {
+            this.duration = duration;
+            this.labelKey = labelKey;
+        }
+
+        Duration duration() {
+            return duration;
+        }
+
+        String label(String realmId, VaadinSession session) {
+            return Prefs.translate(realmId, I18nName.account.getValue(), labelKey, session);
+        }
     }
 }

@@ -42,7 +42,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         toggleIcon.addClassNames("fa-solid", "fa-bars");
         toggleIcon.setId("menuT10Icon");
 
-        Button toggleBtn = new Button();
+        NativeButton toggleBtn = new Button();
         toggleBtn.addClassName("menuT10toggle");
         toggleBtn.getElement().setAttribute("aria-label", "Menu Toggle");
         toggleBtn.setIcon(toggleIcon);

@@ -112,7 +112,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, this.realmConfig.getRealmId());
         if (context.getStatus() == SecurityContext.AuthStatus.AUTHENTICATED) {
-            event.forwardTo("/");
+            // Not "/": that is a path, not a route, and a host with no index route has nothing
+            // registered under it — an already-authenticated visitor opening the login page was
+            // thrown at Vaadin's "route not found" page, which lists the application's routes and
+            // looks exactly like the application breaking. defaultLandingPath() answers with a
+            // route that exists, and falls back to T10's own always-public page when the host has
+            // no index or its index is private.
+            event.forwardTo(Realms.defaultLandingPath());
         }
     }
 

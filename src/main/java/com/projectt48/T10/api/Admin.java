@@ -3,12 +3,16 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
+import com.vaadin.flow.server.VaadinSession;
+import jakarta.servlet.http.HttpSession;
 
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -124,5 +128,75 @@ public final class Admin {
      */
     public static void unblockAccount(String realmId, String idUser) {
         AppContext.get().getUserBlockService().clearBlock(idUser, realmId);
+    }
+
+
+    /**
+     * Replaces an account's roles <b>on behalf of the administrator using this session</b> —
+     * the entry point for a screen, where {@link Roles#setRoles} is the entry point for code.
+     * <p>
+     * The difference is {@link Role#DEV}: it may only be granted, or taken away, by someone who
+     * holds it. Without that rule the separation between the two panels would be decorative — an
+     * administrator would promote themselves in two clicks and walk into the screens that hold the
+     * database target. The rule lives here rather than on {@code Roles.setRoles} because only this
+     * path has a caller to check; the host's own code stays above the panel, as it does everywhere
+     * else in T10.
+     * <p>
+     * An actor without DEV neither adds it nor removes it: the target's current DEV membership is
+     * carried over untouched, so an ordinary administrator saving the roles of a developer account
+     * does not silently demote it. That is the half a UI check alone would have missed — the form
+     * does not offer the role, so every one of its saves omits it, and role saving REPLACES the set.
+     * <p>
+     * Only an actual escalation — asking for DEV on a target that does not have it — is refused,
+     * and loudly.
+     *
+     * @param session the acting administrator's session — its roles decide, not the ones requested
+     * @throws IllegalArgumentException if the request tries to grant DEV without holding it
+     */
+    public static void updateRoles(String realmId, String idUser, Set<Role> roles, HttpSession session) {
+        Set<Role> requested = (roles != null) ? new LinkedHashSet<>(roles) : new LinkedHashSet<>();
+        Set<Role> current = Roles.getRoles(realmId, idUser);
+
+        boolean actorIsDev = Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV);
+        boolean targetIsDev = current.contains(Role.DEV);
+
+        if (!actorIsDev) {
+            // The only refusal is an actual escalation attempt. Everything else preserves what the
+            // target already had: a form that does not OFFER the role sends every save without it,
+            // so treating omission as removal would demote a developer the first time anyone
+            // touched their roles — and refusing every such save would make the screen unusable.
+            if (requested.contains(Role.DEV) && !targetIsDev) {
+                throw new IllegalArgumentException("[T10] Seul un compte DEV peut accorder le rôle DEV.");
+            }
+            if (targetIsDev) {
+                requested.add(Role.DEV);
+            } else {
+                requested.remove(Role.DEV);
+            }
+        }
+
+        Roles.setRoles(realmId, idUser, requested);
+    }
+
+
+    /**
+     * Whether the account on this session may grant {@link Role#DEV} — what a screen asks before
+     * offering the checkbox at all, so the refusal above is a safety net rather than the first
+     * thing an administrator meets.
+     */
+    public static boolean canGrantDevRole(HttpSession session) {
+        return Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV);
+    }
+
+
+    /** VaadinSession overload of {@link #updateRoles(String, String, Set, HttpSession)}. */
+    public static void updateRoles(String realmId, String idUser, Set<Role> roles, VaadinSession session) {
+        updateRoles(realmId, idUser, roles, VaadinSessionBridge.toHttpSession(session));
+    }
+
+
+    /** VaadinSession overload of {@link #canGrantDevRole(HttpSession)}. */
+    public static boolean canGrantDevRole(VaadinSession session) {
+        return canGrantDevRole(VaadinSessionBridge.toHttpSession(session));
     }
 }

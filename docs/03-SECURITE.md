@@ -24,11 +24,53 @@ atteindre le code dont la faille a motivé son engagement.
 
 ## Mots de passe
 
-**Exigences** : 14 caractères minimum, une majuscule, une minuscule, un chiffre, un caractère
-spécial (`Password.isValid`).
+**Exigences par défaut** : 14 caractères minimum, une majuscule, une minuscule, un chiffre, un
+caractère spécial parmi `@$!%*?&#_+=^§-`.
 
-**Stockage** : PBKDF2, niveau `high`, via globalEncrypt. Le hash n'est jamais dans la ligne
-utilisateur — il est éclaté sur **trois emplacements** :
+**La règle appartient au realm.** Elle se redéfinit en implémentant `PasswordPolicySupport`
+(inclus dans `FullRealmDefinition`, tout a un défaut) :
+
+```java
+public class MonRealm implements FullRealmDefinition {
+    @Override public int passwordMinLength()          { return 20; }
+    @Override public boolean passwordRequiresDigit()   { return false; }
+    @Override public String passwordSpecialCharacters(){ return "._-"; }   // "" = aucun exigé
+    @Override public enumLevel passwordHashLevel()     { return enumLevel.critical; }
+    @Override public enumTypeHash passwordHashType()   { return enumTypeHash.PBKDF2; }
+}
+```
+
+Quatre conséquences valent d'être connues :
+
+- **la règle s'applique à l'écriture, jamais à la vérification.** Durcir la règle ne verrouille
+  personne dehors : un compte existant n'est jamais rejugé, la nouvelle règle vaut à partir de son
+  prochain changement de mot de passe ;
+- **le hachage suit la même logique.** Chaque hash stocké porte le niveau et l'algorithme avec
+  lesquels il a été fabriqué, donc relever `passwordHashLevel()` ne coûte son compte à personne —
+  ça coûte du CPU à la connexion, et c'est le but ;
+- **le générateur obéit à la règle.** Le mot de passe du compte admin de bootstrap et celui d'un
+  compte fédéré (OIDC) sont produits contre la politique du realm, jamais contre une règle figée :
+  un realm ne peut pas se retrouver avec un mot de passe généré que sa propre règle refuse ;
+- **le message affiché est construit à partir de la règle vivante**, dans la langue du visiteur
+  (`Accounts.getPasswordRequirements(realmId, session)`) — il n'existe nulle part une copie de la
+  règle à oublier de mettre à jour.
+
+**L'administration peut durcir, jamais affaiblir.** L'écran *Configuration realm* du panel expose
+la longueur minimale, les classes exigées et le niveau de hachage ; chaque valeur est fusionnée
+avec celle du code en gardant **la plus stricte** (`EffectivePasswordPolicy`). Rien qui parte du
+navigateur ne peut retirer une exigence écrite par le développeur — et c'est la fusion qui le
+garantit, pas la validation du formulaire, donc un fichier modifié à la main ne le peut pas non
+plus. L'inverse est aussi vrai : si le code durcit plus tard au-delà de ce qu'un administrateur
+avait réglé, le code reprend la main tout seul, sans migration.
+
+Une seule valeur n'est pas négociable : `passwordMinLength()` en dessous de **8** (minimum du NIST
+SP 800-63B) fait **refuser le démarrage** plutôt que d'être corrigé en silence. Tout le reste, y
+compris n'exiger aucune classe de caractères, est le choix du realm : c'est la longueur qui porte
+l'entropie, et une règle qu'on ne peut respecter sans écrire le mot de passe sur un papier ne
+protège rien.
+
+**Stockage** : PBKDF2, niveau `high` par défaut, via globalEncrypt. Le hash n'est jamais dans la
+ligne utilisateur — il est éclaté sur **trois emplacements** :
 
 | Table | Contenu |
 |---|---|

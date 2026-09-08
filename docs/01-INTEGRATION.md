@@ -22,6 +22,18 @@ public final class MonRealm implements FullRealmDefinition {
 
 T10 fournit une seule implémentation : `T10` (realm technique interne, a usage interne uniquement sans connexion ni création de compte possible)
 
+`FullRealmDefinition` regroupe tout ce qu'un realm peut décider — **chaque méthode a un défaut**,
+un realm ne déclare donc que ce qu'il veut changer :
+
+| Interface | Ce que le realm décide |
+|---|---|
+| `RealmDefinition` | son identité |
+| `LocaleSupport` | ses langues et sa langue par défaut |
+| `ViewHeaderFooterSupport` | un en-tête / pied de page autour des vues T10 |
+| `AccountCreationSupport` | une étape supplémentaire après la création de compte |
+| `ServletGuardSupport` | les servlets dispensés de `@AccountRealm`, et le JSON d'erreur |
+| `PasswordPolicySupport` | la règle de mot de passe et son hachage — voir [Sécurité](03-SECURITE.md#mots-de-passe) |
+
 ---
 
 ## 2. Enregistrer
@@ -113,11 +125,16 @@ public class FacturesView extends Composite<VerticalLayout> { }
 
 | Attribut | Défaut | Rôle |
 |---|---|---|
-| `value` | `T10.class` | classe du realm ; `T10.class` = résolution par le realm par défaut |
+| `valueRealm` | `T10.class` | classe du realm ; `T10.class` = résolution par le realm par défaut |
 | `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
-| `requiredRole` | `GUEST` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC` |
-| `allRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
-| `transferContext` | `true` | persiste la classe du realm dans la session |
+| `requiredRoleForNoPublicAccess` | `GUEST` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
+| `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
+| `bindsRealm` | `true` | persiste la classe du realm dans la session |
+| `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
+
+Rôles disponibles : `GUEST` (aucun rôle exigé au-delà de l'authentification), `USER`, `ADMIN`, et
+`DEV` — voir [Panel d'administration](05-PANEL-ADMIN.md) pour ce que ce dernier sépare, et ce
+qu'il ne sépare pas.
 
 Tout passe par `AccountSecurityFilter`, un unique `BeforeEnterListener` exécuté à chaque
 navigation, dans un ordre strict — voir [Architecture](ARCHITECTURE.md#accountsecurityfilter).
