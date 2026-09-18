@@ -13,6 +13,9 @@ public class UserSessionContext {
     private static final ThreadLocal<SecurityContext> CURRENT_SECURITY_CONTEXT = new ThreadLocal<>();
 
     // --- Realm context (set by @AccountRealm or navigation) ---
+    // Valid for the current request only: ServletSecurityFilter clears it at the start and end of
+    // each one. Left in place, a pooled thread handed a realm to the next request — possibly
+    // another visitor's.
 
     public static void setCurrentRealm(String realmId) {
         CURRENT_REALM.set(realmId);

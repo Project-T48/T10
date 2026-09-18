@@ -131,4 +131,18 @@ class IpRateLimiterTest {
         assertTrue(window.key().startsWith(action + ":"), "La clé doit rester préfixée par l'action");
         assertFalse(window.key().contains(ip), "La clé ne doit jamais contenir l'IP en clair");
     }
+
+    @Test
+    @DisplayName("A realm's view lists that realm's windows only")
+    void windowsAreListedPerRealm() {
+        String realmA = "realmA-" + UUID.randomUUID();
+        String realmB = "realmB-" + UUID.randomUUID();
+        IpRateLimiter.assertNotRateLimited("login:" + realmA, IP, false);
+        IpRateLimiter.assertNotRateLimited("login:" + realmB, IP, false);
+
+        var seenFromA = IpRateLimiter.listActiveWindows(realmA);
+
+        assertEquals(1, seenFromA.size(), "Une seule fenêtre appartient au realm A");
+        assertTrue(seenFromA.getFirst().key().startsWith("login:" + realmA + ":"));
+    }
 }

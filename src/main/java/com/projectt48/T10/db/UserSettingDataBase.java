@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.interfaces.DatabaseAccessException;
 import com.projectt48.T10.records.UserSettingRecord;
-import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
 
 import java.sql.Connection;
@@ -39,19 +39,19 @@ public class UserSettingDataBase {
                 try {
                     int retried = runUpdate(conn, updateSql, value, idUser, key);
                     if (retried == 0) {
-                        throw new RuntimeException("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
+                        throw JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
                     // Retry itself failed (not necessarily the race insertFailed assumed) — keep
                     // the original INSERT failure as the primary cause, attach this one too,
                     // rather than silently discarding insertFailed's diagnostic info.
-                    RuntimeException ex = new RuntimeException("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
+                    DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;
                 }
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Erreur lors de la sauvegarde du paramètre " + key, e);
+            throw JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, e);
         }
     }
 
@@ -74,7 +74,7 @@ public class UserSettingDataBase {
         try (Connection conn = dbManager.getConnection()) {
             runUpdate(conn, deleteSql, idUser);
         } catch (SQLException e) {
-            LogAPI.error("UserSettingDataBase", "Erreur lors de la suppression des paramètres pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Erreur lors de la suppression des paramètres pour l'idUser : " + idUser, e);
         }
     }
 
@@ -102,7 +102,7 @@ public class UserSettingDataBase {
                 }
             }
         } catch (SQLException e) {
-            LogAPI.error("UserSettingDataBase", "Erreur lors de la lecture du thème pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Erreur lors de la lecture du thème pour l'idUser : " + idUser, e);
         }
         return Optional.empty();
     }
@@ -133,7 +133,7 @@ public class UserSettingDataBase {
                 }
             }
         } catch (SQLException e) {
-            LogAPI.error("UserSettingDataBase", "Erreur lors de la lecture des paramètres utilisateur pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Erreur lors de la lecture des paramètres utilisateur pour l'idUser : " + idUser, e);
         }
 
         if (!found) {

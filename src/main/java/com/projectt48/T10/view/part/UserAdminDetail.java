@@ -50,10 +50,10 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
 
         // ===== Roles =====
         CheckboxGroup<Role> roleGroup = new CheckboxGroup<>();
-        // DEV is offered only to someone who holds it — Admin#updateRoles refuses the change
-        // anyway, and preserves the target's DEV either way, so this is what keeps an ordinary
+        // DEV is offered only to someone who holds it on this realm — Admin#updateRoles refuses the
+        // change anyway, and preserves the target's DEV either way, so this is what keeps an ordinary
         // administrator from meeting a checkbox that cannot work.
-        List<Role> offered = Admin.canGrantDevRole(session)
+        List<Role> offered = Admin.canGrantDevRole(realmId, session)
                 ? List.of(Role.USER, Role.ADMIN, Role.DEV)
                 : List.of(Role.USER, Role.ADMIN);
         roleGroup.setItems(offered);
@@ -91,22 +91,33 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
         durationSelect.setValue(BlockDuration.UNBLOCK);
         formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockDurationLabel", session), durationSelect, true));
 
+        // Offered only to a session holding ADMIN on every realm of the account: a global block reaches
+        // all of them. Admin#blockAccount refuses it otherwise anyway.
+        boolean globalOffered = Admin.canBlockGlobally(user.idUser(), session);
         Checkbox globalCheckbox = new Checkbox();
-        formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalLabel", session), globalCheckbox, true));
+        if (globalOffered) {
+            formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalHelp", session), globalCheckbox, true));
+        }
 
         Button saveBlockButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
         saveBlockButton.addClickListener(e -> {
-            String scopeRealm = globalCheckbox.getValue() ? null : realmId;
+            String scopeRealm = (globalOffered && globalCheckbox.getValue()) ? null : realmId;
             BlockDuration selected = durationSelect.getValue();
             String admin = AdminAuditLogger.currentAdminIdUser();
-            if (selected == null || selected == BlockDuration.UNBLOCK) {
-                Admin.unblockAccount(scopeRealm, user.idUser());
-                AdminAuditLogger.log(admin, realmId, "user.unblock",
-                        "idUser=" + user.idUser() + ", scope=" + (scopeRealm == null ? "global" : scopeRealm));
-            } else {
-                Admin.blockAccount(scopeRealm, user.idUser(), admin, selected.getMillis());
-                AdminAuditLogger.log(admin, realmId, "user.block",
-                        "idUser=" + user.idUser() + ", scope=" + (scopeRealm == null ? "global" : scopeRealm) + ", duration=" + selected.name());
+            try {
+                if (selected == null || selected == BlockDuration.UNBLOCK) {
+                    Admin.unblockAccount(scopeRealm, user.idUser(), session);
+                    AdminAuditLogger.log(admin, realmId, "user.unblock",
+                            "idUser=" + user.idUser() + ", scope=" + (scopeRealm == null ? "global" : scopeRealm));
+                } else {
+                    Admin.blockAccount(scopeRealm, user.idUser(), admin, selected.getMillis(), session);
+                    AdminAuditLogger.log(admin, realmId, "user.block",
+                            "idUser=" + user.idUser() + ", scope=" + (scopeRealm == null ? "global" : scopeRealm) + ", duration=" + selected.name());
+                }
+            } catch (IllegalArgumentException refused) {
+                // The session lost a realm's ADMIN since this popup opened, or the account gained a realm.
+                new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockRefused", session), SnackBar.Type.ERROR).show();
+                return;
             }
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", session), SnackBar.Type.SUCCESS).show();
             popup.close();

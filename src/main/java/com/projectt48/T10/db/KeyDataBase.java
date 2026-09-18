@@ -8,6 +8,7 @@ import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,6 +16,10 @@ import java.util.concurrent.Future;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
+/**
+ * Rescue keys. A key's hash lives in the vault (HashVaultDataBase) and is reachable only through its
+ * row: every deletion here takes the hash with it.
+ */
 public class KeyDataBase {
 
     /**
@@ -87,6 +92,10 @@ public class KeyDataBase {
      */
     private String firstMatch(List<KeyCandidate> candidates, String valueKey) {
         if (candidates.isEmpty()) {
+            // Still one derivation. RescuePartOne gives an unknown address a made-up idUser precisely so
+            // that it behaves like a real account — and the real account then spent a hash where the
+            // made-up one answered at once, which told who had an account.
+            PasswordHasher.verifyDummy(valueKey);
             return null;
         }
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
@@ -122,15 +131,28 @@ public class KeyDataBase {
         return null;
     }
 
+    /** Deletes one key — a key used up, typically — and its hash. */
     public void deleteKey(String idUser, String idRealm, String idKey) {
+        String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ? AND idKey = ?";
+        Optional<String> hash = querySingle(dbManager, selectSQL, rs -> rs.getString("valueKey"), idUser, idRealm, idKey);
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ? AND idKey = ?";
-        executeUpdateQuiet(dbManager, deleteSQL, "Erreur lors de la suppression de la clé de secours : " + idKey,
+        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression de la clé de secours : " + idKey,
                 idUser, idRealm, idKey);
+        hash.ifPresent(new HashVaultDataBase(dbManager)::delete);
     }
 
+    /**
+     * Deletes every key of (idUser, idRealm) — a regeneration, or the account's deletion — and their
+     * hashes. The rows first: a hash deleted before a row that then stayed would turn a key its owner
+     * still holds into one that no longer works.
+     */
     public void deleteAllKey(String idUser, String idRealm) {
+        String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?";
+        List<String> hashes = queryList(dbManager, selectSQL, rs -> rs.getString("valueKey"), idUser, idRealm);
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ?";
-        executeUpdateQuiet(dbManager, deleteSQL, "Erreur lors de la suppression des clés de secours pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des clés de secours pour l'idUser : " + idUser,
                 idUser, idRealm);
+        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
+        hashes.forEach(vault::delete);
     }
 }

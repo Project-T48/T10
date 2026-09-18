@@ -56,7 +56,7 @@ public class CaptchaConfig extends Composite<VerticalLayout> {
         providerSelect.setItems(CaptchaProvider.values());
         providerSelect.setValue(effective.getCaptchaProvider());
         providerSelect.addValueChangeListener(event -> container.setVisible(event.getValue() != CaptchaProvider.NONE));
-        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10ProviderLabel", session), providerSelect, true));
+        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10ProviderLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10CaptchaProviderHelp", session), providerSelect, true));
 
         TextField siteKeyField = new TextField();
         siteKeyField.setId("captchaSiteKey");
@@ -87,8 +87,11 @@ public class CaptchaConfig extends Composite<VerticalLayout> {
         };
         refreshGate.run();
         providerSelect.addValueChangeListener(event -> refreshGate.run());
-        siteKeyField.addValueChangeListener(event -> saveButton.setEnabled(false));
-        secretKeyField.addValueChangeListener(event -> saveButton.setEnabled(false));
+        // A key typed in calls for a new test only where there is one to pass (Turnstile). Disabling
+        // Save for every provider left Altcha's disabled once its keys were typed, until the provider
+        // was chosen a second time.
+        siteKeyField.addValueChangeListener(event -> refreshGate.run());
+        secretKeyField.addValueChangeListener(event -> refreshGate.run());
 
         testButton.addClickListener(event -> {
             CaptchaConnectivityTester.Result result = CaptchaConnectivityTester.testTurnstile(secretKeyField.getValue());

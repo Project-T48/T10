@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.60</version>
+    <version>0.0.73</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -20,7 +20,7 @@
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
         <vaadin.version>25.2.6</vaadin.version>
-        <projectt48.vaadinUi.version>2.4.5</projectt48.vaadinUi.version>
+        <projectt48.vaadinUi.version>2.5.0</projectt48.vaadinUi.version>
         <globalEncrypt-vector.version>1.5.0</globalEncrypt-vector.version>
         <modelUnify.version>3.0.0</modelUnify.version>
         <logFacility.version>1.2.2</logFacility.version>
@@ -41,6 +41,9 @@
         <zxing.version>3.5.4</zxing.version>
         <webauthn4j.version>0.31.10.RELEASE</webauthn4j.version>
         <junit.version>6.1.3</junit.version>
+        <snackeyaml.version>2.6</snackeyaml.version>
+        <commonCompress.version>1.27.1</commonCompress.version>
+        <bcprov.version>1.84</bcprov.version>
 
         <plugin.compiler.version>3.13.0</plugin.compiler.version>
         <plugin.surefire.version>3.6.0</plugin.surefire.version>
@@ -91,25 +94,34 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Quarkus : le code principal n'en utilise que StartupEvent (T10StartupListener, qui
+             initialise T10 quand l'application tourne sous Quarkus). provided : compilé contre,
+             jamais transmis — une application sous Quarkus l'apporte elle-même. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-core</artifactId>
+            <scope>provided</scope>
         </dependency>
 
+        <!-- Le reste de Quarkus ne servait qu'à run() (T10 démarrant Quarkus lui-même), retiré :
+             disponible pour les tests uniquement. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-undertow</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
             <groupId>com.vaadin</groupId>
             <artifactId>vaadin-quarkus-extension</artifactId>
             <version>${vaadin.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
@@ -131,6 +143,13 @@
             <artifactId>globalEncrypt-vector</artifactId>
             <version>${globalEncrypt-vector.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+      <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
+            <version>${commonCompress.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!-- Declared explicitly: T10 uses modelUnify types directly (ModelUnify, ExportFormat,
@@ -162,12 +181,14 @@
             <groupId>com.github.bastiaanjansen</groupId>
             <artifactId>otp-java</artifactId>
             <version>${otp.version}</version>
+            <scope>provided</scope>
         </dependency>
 
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <version>${H2.version}</version>
+            <scope>provided</scope>
         </dependency>
 
         <!-- PostgreSQL JDBC driver: previously missing despite DatabaseType.POSTGRESQL_REMOTE
@@ -184,16 +205,19 @@
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>
             <version>${hikaricp.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
             <version>${flyway.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
             <version>${flyway.version}</version>
+            <scope>provided</scope>
         </dependency>
 
         <dependency>
@@ -207,6 +231,7 @@
             <groupId>com.webauthn4j</groupId>
             <artifactId>webauthn4j-core</artifactId>
             <version>${webauthn4j.version}</version>
+            <scope>provided</scope>
         </dependency>
 
         <dependency>
@@ -261,15 +286,42 @@
         </dependency>
 
 
-        <!-- Required for Vaadin's push (VAADIN/push, WebSocket upgrade) — without it the
-             embedded connector has no WebSocket support at all and rejects the Upgrade request
-             (HTTP 501), regardless of async-supported. -->
         <dependency>
             <groupId>org.apache.tomcat.embed</groupId>
             <artifactId>tomcat-embed-websocket</artifactId>
             <version>${tomcat.version}</version>
             <scope>test</scope>
         </dependency>
+
+
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+            <version>${snackeyaml.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bcprov.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>1.84</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetbrains</groupId>
+            <artifactId>annotations</artifactId>
+            <version>${jetbrains-annotations.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
     </dependencies>
 
     <build>
@@ -350,7 +402,6 @@
             </plugin>
         </plugins>
     </build>
-
     <profiles>
         <profile>
             <id>production</id>
@@ -360,29 +411,15 @@
             <build>
                 <plugins>
                     <plugin>
-                        <groupId>io.quarkus</groupId>
-                        <artifactId>quarkus-maven-plugin</artifactId>
-                        <version>${quarkus.platform.version}</version>
-                        <extensions>true</extensions>
-                        <executions>
-                            <execution>
-                                <goals>
-                                    <goal>build</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-
-                    <plugin>
                         <groupId>com.vaadin</groupId>
                         <artifactId>vaadin-maven-plugin</artifactId>
                         <version>${vaadin.version}</version>
                         <executions>
                             <execution>
                                 <goals>
-                                    <goal>prepare-frontend</goal>
                                     <goal>build-frontend</goal>
                                 </goals>
+                                <phase>compile</phase>
                             </execution>
                         </executions>
                     </plugin>
@@ -390,4 +427,5 @@
             </build>
         </profile>
     </profiles>
+
 </project>

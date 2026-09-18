@@ -50,7 +50,7 @@ public class UserDataBase {
      */
     public void deleteGlobalUser(String idUser) {
         String sql = "DELETE FROM confUser WHERE idUser = ?";
-        executeUpdateQuiet(dbManager, sql, "Erreur lors de la suppression de l'identité globale pour l'idUser : " + idUser, idUser);
+        executeUpdate(dbManager, sql, "Erreur lors de la suppression de l'identité globale pour l'idUser : " + idUser, idUser);
     }
 
     /**
@@ -167,9 +167,13 @@ public class UserDataBase {
     }
 
     private Optional<hashOutput> findPasswordHashOutput(String realmId, String idUser) {
-        String sql = "SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        return querySingle(dbManager, sql, rs -> rs.getString("password"), realmId, idUser)
+        return findPasswordIdHash(realmId, idUser)
                 .flatMap(idHash -> new HashVaultDataBase(dbManager).load(idHash));
+    }
+
+    private Optional<String> findPasswordIdHash(String realmId, String idUser) {
+        String sql = "SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
+        return querySingle(dbManager, sql, rs -> rs.getString("password"), realmId, idUser);
     }
 
     /**
@@ -194,10 +198,10 @@ public class UserDataBase {
         return enumAlgoSymmetric.valueOf(data);
     }
     /**
-     * Registers a new realm link for an idUser (freshly created or already existing globally
-     * from registration on another realm). Password is hashed (stored as an idHash — see
-     * PasswordHasher/HashVaultDataBase) and the TOTP secret encrypted before storage.
-     * twoFactorSecretLevel/twoFactorSecretAlgo are stored alongside their value for
+     * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
+     * was entitled to link — see Service.User#registerNewAccount and #linkIdentityToRealm). Password is
+     * hashed (stored as an idHash — see PasswordHasher/HashVaultDataBase) and the TOTP secret encrypted
+     * before storage. twoFactorSecretLevel/twoFactorSecretAlgo are stored alongside their value for
      * SQL-queryable auditing — the password's level/typeHash live in the hash vault instead.
      */
     public void linkUserToRealm(String realmId, RecordUserConnect user,
@@ -212,14 +216,24 @@ public class UserDataBase {
     }
 
     /**
-     * password is stored as an idHash — see PasswordHasher/HashVaultDataBase. Note: the previous
-     * idHash's vault rows become orphaned (never deleted) — same accepted limitation as
-     * EncryptKeyVaultDataBase's orphaned keys on secret rewrite, low volume for password changes.
+     * password is stored as an idHash — see PasswordHasher/HashVaultDataBase. The former password's
+     * hash is deleted once the row points at the new one: nothing leads to it any more, and it used to
+     * stay in the vault for good.
      */
     public void updatePasswordUser(String realmId, String idUser, String password, enumLevel level, enumTypeHash typeHash) {
+        Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
+        String newIdHash = PasswordHasher.hash(dbManager, password, level, typeHash);
         String sql = "UPDATE confUserRealm SET password = ? WHERE realmId = ? AND idUser = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du mot de passe",
-                PasswordHasher.hash(dbManager, password, level, typeHash), realmId, idUser);
+        int updated = executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du mot de passe",
+                newIdHash, realmId, idUser);
+
+        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
+        if (updated == 0) {
+            // No such link: the hash just stored belongs to nothing.
+            vault.delete(newIdHash);
+        } else {
+            previousIdHash.ifPresent(vault::delete);
+        }
     }
 
     public void updateUsername(String realmId, String idUser, String username) {
@@ -230,34 +244,53 @@ public class UserDataBase {
     /**
      * level/algo (see GlobalEncryptCipher) are stored alongside the ciphertext for
      * SQL-queryable auditing.
+     * <p>
+     * The former secret's key leaves the vault once the row points at the new ciphertext — or at none,
+     * when 2FA is turned off. Its idTransactionCallEncrypt lives only in the former blob, so it is read
+     * first; left there, the key stayed in the vault for good.
      */
     public void updateTwoFactorSecret(String realmId, String idUser, String secret, enumLevel level, enumAlgoSymmetric algo) {
+        String selectSecretSql = "SELECT twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
+        Optional<String> previousSecret = querySingle(dbManager, selectSecretSql, rs -> rs.getString("twoFactorSecret"), realmId, idUser);
+
         String sql = "UPDATE confUserRealm SET twoFactorSecret = ?, twoFactorSecretLevel = ?, twoFactorSecretAlgo = ? WHERE realmId = ? AND idUser = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, secret, level, algo);
         executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du secret 2FA",
                 encryptedSecret, encryptedSecret != null ? level.name() : null, encryptedSecret != null ? algo.name() : null,
                 realmId, idUser);
+
+        previousSecret.ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
+    }
+
+    private record LinkSecrets(@Nullable String twoFactorSecret, @Nullable String passwordIdHash) {
     }
 
     /**
      * Deletes idUser's link to this realm (username/password/2FA) — NOT the global confUser
      * identity (idUser may still be linked to other realms; a caller wanting the identity gone
      * too must check findAllRealmByIdUser() is empty first and delete it separately).
-     *
-     * ATTENTION twoFactorSecret / storeKey: the raw encrypted blob is read and its vault entry
-     * deleted via GlobalEncryptCipher.deleteVaultEntry() BEFORE the confUserRealm row itself is
-     * deleted — the vault is keyed by idTransactionCallEncrypt, which lives only inside this
-     * blob (see EncryptKeyVaultDataBase). Deleting the row first would orphan that vault entry
-     * forever, with no way left to find and remove it.
+     * <p>
+     * Everything the row leads to goes with it:
+     * <ul>
+     *   <li>the TOTP secret's key (GlobalEncryptCipher.deleteVaultEntry) — BEFORE the row: the vault
+     *       is keyed by idTransactionCallEncrypt, which lives only inside the blob (see
+     *       EncryptKeyVaultDataBase). Deleting the row first would orphan that key forever;</li>
+     *   <li>the password's hash (HashVaultDataBase) — AFTER the row: a hash deleted before a row that
+     *       then stayed would lock the account out. It used to be left in the vault.</li>
+     * </ul>
      */
     public void deleteRealmLink(String realmId, String idUser) {
-        String selectSecretSql = "SELECT twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        querySingle(dbManager, selectSecretSql, rs -> rs.getString("twoFactorSecret"), realmId, idUser)
+        String selectSql = "SELECT twoFactorSecret, password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
+        Optional<LinkSecrets> secrets = querySingle(dbManager, selectSql,
+                rs -> new LinkSecrets(rs.getString("twoFactorSecret"), rs.getString("password")), realmId, idUser);
+        secrets.map(LinkSecrets::twoFactorSecret)
                 .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
 
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        executeUpdateQuiet(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
                 realmId, idUser);
+
+        secrets.map(LinkSecrets::passwordIdHash).ifPresent(new HashVaultDataBase(dbManager)::delete);
     }
 
     /**

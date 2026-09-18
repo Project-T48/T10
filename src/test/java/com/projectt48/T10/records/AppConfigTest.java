@@ -2,6 +2,7 @@ package com.projectt48.T10.records;
 
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.SessionTimeout;
+import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T11;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -36,7 +38,9 @@ class AppConfigTest {
                 .withLoginDisabled()
                 .withDefaultRealm()
                 .withCaptcha(CaptchaProvider.TURNSTILE, "site-key", "secret-key")
-                .withTechnicalRealm()
+                // Not technical: that marker forces three other fields (see
+                // technicalRealmCarriesItsOwnRestrictions), which would make every other wither
+                // below impossible to observe.
                 .withAdminEmail("admin@mon-entreprise.example")
                 .withSessionTimeout(SessionTimeout.FIVE_MINUTES)
                 .withDeleteOldConfig();
@@ -61,7 +65,9 @@ class AppConfigTest {
                 new Case("withAppName", c -> c.withAppName("Autre Nom"), "appName"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
                 new Case("withCaptcha", c -> c.withCaptcha(CaptchaProvider.ALTCHA, "s2", "k2"), "captcha"),
-                new Case("withTechnicalRealm", AppConfig::withTechnicalRealm, "technicalRealm"),
+                // withTechnicalRealm is deliberately absent: it is the one wither that changes
+                // more than its own field, by design — see technicalRealmCarriesItsOwnRestrictions.
+
                 new Case("withAdminEmail", c -> c.withAdminEmail("autre@example.com"), "adminEmail"),
                 new Case("withSessionTimeout", c -> c.withSessionTimeout(SessionTimeout.SIXTY_MINUTES), "sessionTimeout"),
                 new Case("withDeleteOldConfig", AppConfig::withDeleteOldConfig, "deleteOldConfig"),
@@ -117,6 +123,52 @@ class AppConfigTest {
                 assertEquals(base.isDeleteOldConfig(), result.isDeleteOldConfig(), where + "deleteOldConfig");
             }
         }
+    }
+
+    @Test
+    @DisplayName("A technical realm carries its own three restrictions, whatever the caller asks")
+    void technicalRealmCarriesItsOwnRestrictions() {
+        // The marker means "this realm owns no accounts". Leaving the three consequences to the
+        // caller allowed the contradiction: a realm marked technical with login still open accepts
+        // credentials and has no administrator.
+        AppConfig technical = new AppConfig(T11.class)
+                .withSelfRegistrationEnabled()
+                .withLoginEnabled()
+                .withDefaultRealm()
+                .withTechnicalRealm();
+
+        assertFalse(technical.isSelfRegistrationAllowed(), "aucune création de compte");
+        assertFalse(technical.isLoginAllowed(), "aucune connexion");
+        assertFalse(technical.isDefaultRealm(), "jamais le realm par défaut");
+    }
+
+    @Test
+    @DisplayName("Nothing applied afterwards can reopen what the marker closed")
+    void restrictionsSurviveLaterWithers() {
+        // The order of the withers must not decide, and neither must a persisted admin override —
+        // mergeRealmOverride rebuilds a config through these very withers.
+        AppConfig technical = new AppConfig(T11.class).withTechnicalRealm()
+                .withLoginEnabled()
+                .withSelfRegistrationEnabled()
+                .withDefaultRealm()
+                .withAppName("Console");
+
+        assertFalse(technical.isSelfRegistrationAllowed());
+        assertFalse(technical.isLoginAllowed());
+        assertFalse(technical.isDefaultRealm());
+        assertTrue(technical.isTechnicalRealm());
+        assertEquals("Console", technical.getAppName(), "le reste de la configuration reste libre");
+    }
+
+    @Test
+    @DisplayName("The default-realm placeholder cannot be declared as a realm")
+    void defaultRealmPlaceholderIsRefused() {
+        // Given an AppConfig of its own, "the default realm" would become one more realm, and a page
+        // naming none could resolve to that empty shell.
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> new AppConfig(DefaultRealm.class));
+
+        assertTrue(refused.getMessage().contains("DefaultRealm"), refused.getMessage());
     }
 
     @Test

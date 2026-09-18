@@ -7,11 +7,14 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.Forward;
 import com.projectt48.T10.functions.IdUtil;
 import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.interfaces.CaptchaRequiredException;
+import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
 import com.projectt48.T10.models.UserRegister;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.NewAccount;
@@ -47,8 +50,8 @@ import com.vaadin.flow.data.validator.EmailValidator;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.Route;
-import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.server.VaadinSession;
 
 import java.util.List;
@@ -103,6 +106,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         if (Auth.consumeAccountBlocked(this.realmConfig.getRealmId(), session)) {
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountBlocked", session), SnackBar.Type.ERROR).show();
         }
+        // An OIDC return that failed comes back here through a redirect (OidcCallbackServlet).
+        Oidc.consumeCallbackFailure(session).ifPresent(messageKey -> new SnackBar(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), messageKey, session),
+                SnackBar.Type.ERROR).show());
 
         new PlayCircleAnimation(
                 this,
@@ -118,7 +125,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             // looks exactly like the application breaking. defaultLandingPath() answers with a
             // route that exists, and falls back to T10's own always-public page when the host has
             // no index or its index is private.
-            event.forwardTo(Realms.defaultLandingPath());
+            Forward.to(event, Realms.defaultLandingPath());
         }
     }
 
@@ -154,8 +161,24 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
      */
     private ButtonRow backToIndexRow() {
         Button backButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LoginBackToIndex", VaadinSession.getCurrent()));
-        backButton.addClickListener(e -> UI.getCurrent().navigate(Realms.defaultLandingPath()));
+        backButton.addClickListener(e -> leaveForLandingPage());
         return new ButtonRow(buttonGrey, backButton, false);
+    }
+
+    /**
+     * Leaves the login flow for the landing page with a page load, not a navigation inside this tab.
+     * <p>
+     * A navigation kept what the login page had set up — its realm's theme, the destination recorded
+     * for after the login — and the landing page came up under the right address with the login
+     * page's context. Loading it anew builds that context from the landing page itself. The recorded
+     * destination is dropped as well: the visitor gave up on logging in, and a later login should not
+     * take them back to the page they walked away from.
+     */
+    private void leaveForLandingPage() {
+        Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        String landing = Realms.defaultLandingPath();
+        // Relative to the application's base URL, which Vaadin's bootstrap sets: "./" is its root.
+        UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
     }
 
     public void showLoginStep() {
@@ -185,12 +208,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         switch (result) {
             case AuthResult.Success s -> {
                 if (rejectIfDifferentAccount(s.idUser())) return;
-                // HTTP session ID renewal (session fixation protection), after Auth.login():
-                // reinitializeSession() migrates existing session attributes (including
-                // SecurityContext, already written by login()) to the new session.
-                if (VaadinService.getCurrentRequest() != null) {
-                    VaadinService.reinitializeSession(VaadinService.getCurrentRequest());
-                }
+                // The session id is already renewed: Auth.login() does it (SecurityContext).
                 proceedToApplication();
             }
             case AuthResult.AwaitingOtp a -> {
@@ -211,6 +229,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             }
             case AuthResult.SystemDisabled ignored -> {
                 // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+            }
+            case AuthResult.CaptchaRequired ignored -> {
+                // Already handled by formLogin (the page reloads through the captcha) — nothing to do here.
             }
         }
     }
@@ -243,6 +264,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                     this.dynamicFormArea.removeAll();
                     OtpDisablePartOne rescueForm = new OtpDisablePartOne(
                             this.realmConfig,
+                            null,
                             true,
                             true,
                             () -> showOtpStep(idUser)
@@ -266,10 +288,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 if (s.deviceToken() != null) {
                     RequestOrigin.setResponseHeader(DeviceTokenService.HEADER_NAME, s.deviceToken());
                 }
-                // Session renewal after successful OTP validation (see handleLoginResult).
-                if (VaadinService.getCurrentRequest() != null) {
-                    VaadinService.reinitializeSession(VaadinService.getCurrentRequest());
-                }
+                // The session id is already renewed: verifyOtp() does it (SecurityContext).
                 proceedToApplication();
             }
             case AuthResult.Locked l ->
@@ -278,6 +297,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
             case AuthResult.AwaitingOtp ignored -> {
                 // Never happens: verifyOtp() never returns AwaitingOtp.
+            }
+            case AuthResult.CaptchaRequired ignored -> {
+                // Never happens: verifyOtp() follows the password step, which checked the captcha.
             }
             case AuthResult.LoginDisabled ignored ->
                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
@@ -316,8 +338,11 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private void proceedToApplication() {
         new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserConnect", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
 
-        String targetUrl = Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
-        UI.getCurrent().navigate(targetUrl);
+        // Split, never passed whole to navigate(String): the destination keeps its query string,
+        // which that overload would read as part of the route's name. See
+        // Realms#consumeReturnLocation.
+        Location target = new Location(Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent()));
+        UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
     }
 
     private void createAccount() {
@@ -402,7 +427,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                                     return;
                                 }
 
-                                Popup popupContainer = new Popup(null, true, IdUtil.generate(Length.idShort));
+                                // Not modal: a modal popup has no close button, and the rescue keys offer no
+                                // way on of their own — the visitor was stuck on them, the account's next
+                                // step never reached.
+                                Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
                                 List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser.get(), false);
 
                                 DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
@@ -425,8 +453,15 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                                         afterAccountCreated(idUser.get(), user);
                                     }
                                 });
+                            } catch (IdentityLinkRequiredException e) {
+                                // The address belongs to an account on another realm: its owner links this
+                                // realm from that account ("Mon compte"), nobody else joins it by typing it.
+                                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountLinkRequired", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                             } catch (IllegalArgumentException e) {
                                 new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
+                            } catch (CaptchaRequiredException e) {
+                                // Captcha switched on after this page was shown: the reload goes through it.
+                                UI.getCurrent().getPage().reload();
                             }
                         }
                     }
@@ -434,7 +469,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             });
 
             formContainer.createMultiColumnRow(false,
-                    new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), toggleOTP, true)
+                    new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtpHelp", VaadinSession.getCurrent()), toggleOTP, true)
                     , new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField, true)
                     , new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Username", VaadinSession.getCurrent()), usernameField, true)
                     , new PasswordFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true)
@@ -526,7 +561,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 }
                 new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserCreated", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
 
-                popupContainer.remove(contentForm[0]);
+                contentForm[0].removeFromPopup();
                 List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser.get(), false);
                 DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
                 popupContainer.add(displaySecureKey);
@@ -546,9 +581,15 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                         afterAccountCreated(idUser.get(), user);
                     }
                 });
+            } catch (IdentityLinkRequiredException e) {
+                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountLinkRequired", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                popupContainer.close();
             } catch (IllegalArgumentException e) {
                 new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
                 popupContainer.close();
+            } catch (CaptchaRequiredException e) {
+                // Captcha switched on after this page was shown: the reload goes through it.
+                UI.getCurrent().getPage().reload();
             }
         }, popupContainer);
 
@@ -559,5 +600,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     @Override
     public String getPageTitle() {
         return ViewTitle.of(this.realmConfig, "T10PageTitleLogin", VaadinSession.getCurrent());
+    }
+
+    /**
+     * The realm whose login page this is, or null before the first navigation to it — for
+     * LoginTabReloader, which takes this page off the screen once that realm has been logged into
+     * from another tab.
+     */
+    public String displayedRealmId() {
+        return this.realmConfig != null ? this.realmConfig.getRealmId() : null;
     }
 }

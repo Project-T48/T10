@@ -3,13 +3,16 @@ package com.projectt48.T10.Service;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.testing.AppContextTestBase;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,6 +32,11 @@ class UserServiceTest extends AppContextTestBase {
     private User userService;
     private String email;
     private String username;
+
+    @BeforeAll
+    static void secondRealm() {
+        registerSecondHostRealm();
+    }
 
     @BeforeEach
     void setUp() {
@@ -109,16 +117,27 @@ class UserServiceTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("The same email registered on two realms keeps one identity")
-    void sameEmailAcrossRealmsSharesOneIdentity() {
+    @DisplayName("An admin account provisioned by code joins the identity its email already has")
+    void provisionedAdminJoinsTheExistingIdentity() {
         String first = register();
-        // Same person signing up on a second realm: the global identity (confUser) is reused, so
-        // cross-realm features (shared session identity, GDPR export) see one person.
+        // Code provisioning an administrator (the host's bootstrap): the global identity (confUser) is
+        // reused, so cross-realm features (shared session identity, GDPR export) see one person.
         String second = userService.registerNewAccount(TECHNICAL_REALM, email,
                 "u-" + UUID.randomUUID(), PASSWORD, null, Role.ADMIN);
 
         assertEquals(first, second, "Un même email doit conserver un idUser unique");
         assertEquals(2, userService.realmIds(first).size(), "Les deux liaisons de realm doivent exister");
+    }
+
+    @Test
+    @DisplayName("A self-registration naming an email used on another realm is refused, not joined")
+    void selfRegistrationDoesNotJoinAnExistingIdentity() {
+        String first = register();
+
+        // Nobody verified the address: joining gave whoever typed it the owner's identity.
+        assertThrows(IdentityLinkRequiredException.class,
+                () -> userService.registerNewAccount(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER));
+        assertEquals(List.of(HOST_REALM), userService.realmIds(first), "Rien ne doit avoir été rattaché");
     }
 
     @Test

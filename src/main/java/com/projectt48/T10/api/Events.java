@@ -8,10 +8,6 @@ public final class Events {
         // groupe statique, non instanciable
     }
 
-
-    // ===== Integration callbacks — see T10Callbacks for the contract (observer pattern,
-    // async execution via CALLBACK_EXECUTOR, exceptions never propagate to the T10 caller) =====
-
     public static void onUserRegistered(T10Callbacks.UserRegisteredListener listener) {
         if (listener != null) ApiSupport.USER_REGISTERED_LISTENERS.add(listener);
     }

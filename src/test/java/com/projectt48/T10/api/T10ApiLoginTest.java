@@ -87,21 +87,36 @@ class T10ApiLoginTest extends AppContextTestBase {
                 "Le realm technique doit refuser toute connexion");
     }
 
+    /** A login whose client sent the device-token header — blank, the way a client enrols. */
+    private AuthResult loginEnrollingDevice() {
+        return Auth.login(HOST_REALM, email, PASSWORD, null, "", session);
+    }
+
     @Test
-    @DisplayName("A successful login issues a device token")
-    void successfulLoginIssuesADeviceToken() {
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, login(PASSWORD));
+    @DisplayName("A client that sends the device-token header is issued a token")
+    void clientSendingTheHeaderIsIssuedADeviceToken() {
+        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice());
 
         assertNotNull(success.deviceToken(),
-                "Une connexion réussie doit émettre un jeton à renvoyer au client");
+                "Un client qui envoie l'en-tête doit recevoir un jeton");
         assertTrue(AppContext.get().getDeviceTokenService()
                 .isRecognized(idUser, HOST_REALM, success.deviceToken()));
     }
 
     @Test
+    @DisplayName("A login without the header is issued no device token")
+    void loginWithoutTheHeaderIsIssuedNoDeviceToken() {
+        // A browser page or an HTTP Basic call: it could not keep a token, and issuing one at each of its
+        // logins cost a hash and a stored row every time, for ever.
+        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, login(PASSWORD));
+
+        assertEquals(null, success.deviceToken(), "Sans l'en-tête, aucun jeton ne doit être émis");
+    }
+
+    @Test
     @DisplayName("Presenting a device token rotates it")
     void presentedDeviceTokenIsRotated() {
-        String first = assertInstanceOf(AuthResult.Success.class, login(PASSWORD)).deviceToken();
+        String first = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice()).deviceToken();
 
         AuthResult.Success second = assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, first, new FakeHttpSession()));
@@ -114,7 +129,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     @Test
     @DisplayName("A failed login never consumes the device token")
     void failedLoginDoesNotBurnTheDeviceToken() {
-        String token = assertInstanceOf(AuthResult.Success.class, login(PASSWORD)).deviceToken();
+        String token = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice()).deviceToken();
 
         Auth.login(HOST_REALM, email, "MauvaisMotDePasse1!", null, token, new FakeHttpSession());
 
@@ -127,7 +142,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     @Test
     @DisplayName("A device token is scoped to the realm that issued it")
     void deviceTokenIsRealmScoped() {
-        String token = assertInstanceOf(AuthResult.Success.class, login(PASSWORD)).deviceToken();
+        String token = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice()).deviceToken();
 
         assertFalse(AppContext.get().getDeviceTokenService().isRecognized(idUser, TECHNICAL_REALM, token),
                 "Un jeton émis sur un realm ne doit pas être reconnu sur un autre");
@@ -145,6 +160,16 @@ class T10ApiLoginTest extends AppContextTestBase {
                 "L'échéance communiquée doit être dans le futur");
         assertFalse(Auth.isAuthenticated(HOST_REALM, session),
                 "Aucune session ne doit être ouverte pour un compte bloqué");
+    }
+
+    @Test
+    @DisplayName("A blocked account is told so whatever the password — the answer confirms none")
+    void blockIsToldBeforeThePassword() {
+        AppContext.get().getUserBlockService().setBlock(idUser, HOST_REALM, "admin-1", 3_600_000L);
+
+        // Told only after a right password, "blocked" confirmed that password to whoever was trying them.
+        assertInstanceOf(AuthResult.Blocked.class, login("MauvaisMotDePasse1!"));
+        assertFalse(Auth.isAuthenticated(HOST_REALM, session));
     }
 
     @Test

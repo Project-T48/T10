@@ -3,16 +3,15 @@ package com.projectt48.T10.db;
 import java.util.Optional;
 
 import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
-import static com.projectt48.T10.db.JdbcSupport.executeUpdateQuiet;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
 
 /**
  * Vault for GlobalEncrypt symmetric keys, kept physically separate from the ciphertext they
  * protect (e.g. confUserRealm.twoFactorSecret), indexed by idTransactionCallEncrypt. Without
  * this separation, a leak of the business table alone would be enough to decrypt everything.
- *
- * Known limitation: no automatic cleanup of orphaned keys (e.g. TOTP secret rewritten — old
- * key stays here indefinitely). Low impact for now, but revisit if volume grows.
+ * <p>
+ * A key leaves with its ciphertext: an account's TOTP secret when the realm link is deleted and when
+ * the secret is replaced or removed (UserDataBase), a captcha or OIDC secret when its row is deleted.
  */
 public class EncryptKeyVaultDataBase {
 
@@ -34,13 +33,10 @@ public class EncryptKeyVaultDataBase {
         return querySingle(dbManager, selectSQL, rs -> rs.getString("keySymmetric"), idTransaction);
     }
 
-    /**
-     * Deletes an orphaned transaction's key. Not called automatically yet (see class-level
-     * known limitation); available for manual/future cleanup.
-     */
+    /** Deletes a transaction's key — see GlobalEncryptCipher#deleteVaultEntry, the way callers reach it. */
     public void deleteKey(String idTransaction) {
         String deleteSQL = "DELETE FROM confEncryptKeyVault WHERE idTransaction = ?";
-        executeUpdateQuiet(dbManager, deleteSQL,
+        executeUpdate(dbManager, deleteSQL,
                 "Erreur lors de la suppression de la clé pour la transaction : " + idTransaction,
                 idTransaction);
     }

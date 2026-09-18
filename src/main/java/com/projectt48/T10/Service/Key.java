@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class Key {
 
@@ -24,24 +25,51 @@ public class Key {
      */
     private static final int MAX_PARALLEL_HASHES = 8;
 
+    /**
+     * One regeneration at a time per account (see setKeys) — striped like BruteForceGuard's locks, but
+     * apart from them, so that hashing a new set never holds up an unrelated login sharing a stripe.
+     */
+    private static final int REGENERATION_STRIPES = 64;
+    private static final ReentrantLock[] REGENERATION_LOCKS = new ReentrantLock[REGENERATION_STRIPES];
+
+    static {
+        for (int i = 0; i < REGENERATION_STRIPES; i++) {
+            REGENERATION_LOCKS[i] = new ReentrantLock();
+        }
+    }
+
     private final KeyDataBase keyDataBase;
 
     public Key(AccountDbManager dbManager) {
         this.keyDataBase = new KeyDataBase(dbManager);
     }
 
-    public synchronized ArrayList<String> setKeys(String idUser, String idRealm, boolean removeAllKey) {
+    /**
+     * Tops idUser's rescue keys on this realm up to the full set — after deleting them all when
+     * removeAllKey — and returns the new ones in clear, this once.
+     * <p>
+     * Serialised per account: two regenerations of one account at once would each count the keys
+     * missing and add them. This was a synchronized method, and the service is a singleton — fifteen
+     * hashes held the one lock every rescue-key check of every account was waiting on.
+     */
+    public ArrayList<String> setKeys(String idUser, String idRealm, boolean removeAllKey) {
         ArrayList<String> keys = new ArrayList<>();
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty()) return keys;
 
-        if (removeAllKey) {
-            keyDataBase.deleteAllKey(idUser, idRealm);
-        }
-        int countKey = getCountKey(idUser, idRealm);
+        ReentrantLock lock = REGENERATION_LOCKS[Math.floorMod((idRealm + ":" + idUser).hashCode(), REGENERATION_STRIPES)];
+        lock.lock();
+        try {
+            if (removeAllKey) {
+                keyDataBase.deleteAllKey(idUser, idRealm);
+            }
+            int countKey = getCountKey(idUser, idRealm);
 
-        int missing = getEnumLength().getValue() - countKey;
-        if (missing > 0) {
-            keys.addAll(generateInParallel(idUser, idRealm, missing));
+            int missing = getEnumLength().getValue() - countKey;
+            if (missing > 0) {
+                keys.addAll(generateInParallel(idUser, idRealm, missing));
+            }
+        } finally {
+            lock.unlock();
         }
         return keys;
     }
@@ -114,19 +142,28 @@ public class Key {
         return Length.idMedium;
     }
 
-    public synchronized boolean verifyRescueKey(String idUser, String idRealm, String valueKey, boolean removeKey) {
+    /**
+     * Whether valueKey is one of idUser's rescue keys on this realm — consumed when removeKey.
+     * <p>
+     * Serialised per account through its guard lock, like a password or an OTP code
+     * (User#authenticate): the guard's check-then-record must not interleave for one account. This was
+     * a synchronized method instead, which made it one lock for every rescue-key check in the JVM —
+     * each one a round of PBKDF2 derivations.
+     */
+    public boolean verifyRescueKey(String idUser, String idRealm, String valueKey, boolean removeKey) {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty() || valueKey == null || valueKey.isEmpty())
             return false;
 
         String guardKey = "rescue:" + idRealm + ":" + idUser;
-        BruteForceGuard.assertNotBlocked(guardKey);
+        try (BruteForceGuard.Guard ignored = BruteForceGuard.acquire(guardKey)) {
+            BruteForceGuard.assertNotBlocked(guardKey);
 
-        String keyByUser = keyDataBase.verifyKeyByUser(idUser, idRealm, valueKey);
-        if (keyByUser != null && !keyByUser.isEmpty()) {
-            if (removeKey) keyDataBase.deleteKey(idUser, idRealm, keyByUser);
-            BruteForceGuard.recordSuccess(guardKey);
-            return true;
-        } else {
+            String keyByUser = keyDataBase.verifyKeyByUser(idUser, idRealm, valueKey);
+            if (keyByUser != null && !keyByUser.isEmpty()) {
+                if (removeKey) keyDataBase.deleteKey(idUser, idRealm, keyByUser);
+                BruteForceGuard.recordSuccess(guardKey);
+                return true;
+            }
             BruteForceGuard.recordFailure(guardKey);
             return false;
         }

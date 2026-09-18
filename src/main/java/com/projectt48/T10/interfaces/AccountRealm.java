@@ -2,7 +2,7 @@ package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.realm.T10;
+import com.projectt48.T10.realm.DefaultRealm;
 
 import java.lang.annotation.*;
 
@@ -11,10 +11,9 @@ import java.lang.annotation.*;
  * a Vaadin view without it is refused at navigation (AccountSecurityFilter), and a servlet without
  * it stops the application from starting (ServletRealmScanner).
  * <p>
- * Every attribute is named for what it actually decides. Two of them apply only in specific
- * situations, and say so in their own names rather than in a javadoc line nobody reads at the
- * moment they type them: {@link #requiredRoleForNoPublicAccess()} does nothing on a
- * {@link RouteAccess#PUBLIC} route, and {@link #allowPendingTwoFactor()} does nothing on a view.
+ * Every attribute is named for what it actually decides. Three of them apply only in specific
+ * situations: {@link #requiredRoleForNoPublicAccess()} does nothing on a {@link RouteAccess#PUBLIC}
+ * route, and {@link #allowPendingTwoFactor()} and {@link #captchaExempt()} do nothing on a view.
  */
 @Documented
 @Inherited
@@ -23,10 +22,11 @@ import java.lang.annotation.*;
 public @interface AccountRealm {
 
     /**
-     * The realm this view or servlet belongs to. Defaults to T10's internal realm, which is a
-     * technical fallback rather than a place to put application pages — name your own realm.
+     * The realm this view or servlet belongs to. Left out, it is the application's default realm
+     * ({@link DefaultRealm}), resolved at each request: a page that names no realm follows the
+     * default wherever it is declared or moved.
      */
-    Class<? extends FullRealmDefinition> valueRealm() default T10.class;
+    Class<? extends FullRealmDefinition> valueRealm() default DefaultRealm.class;
 
     /**
      * Whether reaching this requires authentication. PRIVATE by default: forgetting to state it
@@ -87,4 +87,18 @@ public @interface AccountRealm {
      * is the damage an administrator can do.
      */
     boolean allowPendingTwoFactor() default false;
+
+    /**
+     * Whether the account operations this servlet performs skip the captcha its realm puts in front
+     * of them — a login, an account creation, a rescue-key check (see CaptchaGuard).
+     * <p>
+     * <b>Servlets only.</b> Vaadin views ignore it: T10's navigation guard shows the captcha before
+     * the page, where a person can solve it. A servlet is often called by a program — a mobile
+     * client, another service — that has no way to solve one, and this is how it says so.
+     * <p>
+     * False by default, like every weakening this annotation allows: an endpoint gets its realm's
+     * captcha unless its author opts out, in writing, at the endpoint. Set to true, only the rate
+     * limiter and the brute-force guard stand between a robot and that operation.
+     */
+    boolean captchaExempt() default false;
 }

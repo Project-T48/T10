@@ -9,28 +9,23 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 
 /**
- * Applies each realm's configured idle lifetime (see {@link SessionTimeout} and
- * AppConfig#withSessionTimeout) to the actual HTTP session.
+ * Sizes the HTTP session's idle lifetime from the realms' configured timeouts (see
+ * {@link SessionTimeout} and AppConfig#withSessionTimeout).
  * <p>
- * <b>The multi-realm rule: the shortest timeout wins.</b> One browser session can be
+ * <b>The multi-realm rule: the container keeps the longest timeout.</b> One browser session can be
  * authenticated on several realms at once (see SecurityContext's per-realm registry), but the
- * servlet container holds a SINGLE expiry for the whole HttpSession — there is no per-realm
- * expiry to hand it. Taking the shortest of the authenticated realms' timeouts is the only
- * choice that keeps every realm's policy honoured: with any other rule, authenticating on a
- * relaxed realm would silently extend the life of a session that is also authenticated on a
- * strict one, letting the strict realm's own setting be bypassed simply by logging into a
- * second realm. The cost is that the relaxed realm expires sooner than its own setting asks —
- * an inconvenience, where the reverse would be a hole.
+ * servlet container holds a SINGLE expiry for the whole HttpSession. The realms do not rely on it:
+ * RealmIdleExpiry closes each one on its own timeout, before every request. The container only has
+ * to keep the session as long as the most permissive authenticated realm allows — anything shorter
+ * would log the visitor out of that realm because a stricter one ended, which is exactly what a
+ * per-realm setting must not do.
  * <p>
  * With no realm authenticated yet (the login screen itself), the realm being visited supplies
  * the value, so an anonymous session is bounded too.
  * <p>
- * Applied on every navigation from AccountSecurityFilter rather than once at login, for two
- * reasons: the login views renew the HTTP session right after authenticating (session-fixation
- * protection, see loginView#handleLoginResult), and {@code maxInactiveInterval} is a property of
- * the session object — not one of the attributes VaadinService#reinitializeSession carries over —
- * so a value set at login would be lost moments later. Re-applying is idempotent and also picks
- * up an admin's change from the configuration screen without needing anyone to log out.
+ * Applied before every request by SessionRules rather than once at login: the container's timeout
+ * then follows the realms currently open, and picks up an admin's change from the configuration
+ * screen without anyone having to log out. Re-applying is idempotent.
  */
 public final class SessionPolicy {
 
@@ -42,7 +37,7 @@ public final class SessionPolicy {
      * Sets the session's idle timeout to the effective policy for this request.
      *
      * @param session      the live HTTP session; ignored when null
-     * @param visitedRealm realm of the view being entered — used only when no realm in the
+     * @param visitedRealm the realm the session was last sent to — used only when no realm in the
      *                     session is authenticated yet
      */
     public static void apply(HttpSession session, AppConfig visitedRealm) {
@@ -52,7 +47,7 @@ public final class SessionPolicy {
         SessionTimeout effective = resolve(session, visitedRealm);
         int seconds = effective.getSeconds();
         // Guarded: setMaxInactiveInterval on an already-invalidated session throws, and this runs
-        // on every navigation — including ones racing a logout in another tab.
+        // before every request — including ones racing a logout in another tab.
         try {
             if (session.getMaxInactiveInterval() != seconds) {
                 session.setMaxInactiveInterval(seconds);
@@ -63,8 +58,8 @@ public final class SessionPolicy {
     }
 
     /**
-     * The timeout that applies to this session right now — shortest among the realms it is
-     * authenticated on, or the visited realm's when it is authenticated on none.
+     * The timeout the container should hold for this session right now — longest among the realms
+     * it is authenticated on, or the visited realm's when it is authenticated on none.
      */
     public static SessionTimeout resolve(HttpSession session, AppConfig visitedRealm) {
         if (session == null || !AppContext.isInitialized()) {
@@ -76,14 +71,14 @@ public final class SessionPolicy {
             return fallback(visitedRealm);
         }
 
-        SessionTimeout shortest = null;
+        SessionTimeout longest = null;
         for (AppConfig config : authenticated) {
             SessionTimeout candidate = config.getSessionTimeout();
-            if (shortest == null || candidate.getMinutes() < shortest.getMinutes()) {
-                shortest = candidate;
+            if (longest == null || candidate.getMinutes() > longest.getMinutes()) {
+                longest = candidate;
             }
         }
-        return shortest;
+        return longest;
     }
 
     private static SessionTimeout fallback(AppConfig visitedRealm) {

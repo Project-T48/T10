@@ -2,7 +2,10 @@ package com.projectt48.T10.context;
 
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.security.CurrentHttpRequest;
+import com.projectt48.T10.security.RealmIdleExpiry;
 import com.projectt48.T10.security.TargetUrlCache;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
 import java.io.Serializable;
@@ -10,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * LOW-LEVEL ENGINE — migrated to HttpSession, no more VaadinSession dependency. Deliberate
@@ -30,6 +35,16 @@ public class SecurityContext implements Serializable {
     // preferences (theme, language) can find the user's identity. NOT proof of auth for the
     // current realm — a convenience pointer only, not a security check.
     private static final String SHARED_USER_KEY = "T10_SHARED_AUTHENTICATED_USER_ID";
+
+    // Told after a realm of a session has been logged out, whatever closed it: a logout, idle expiry,
+    // an admin block, the kill switch. Set by the Vaadin side (AccountSecurityInitializer) to reload
+    // the tabs that realm was showing; a no-op otherwise, which keeps this class free of Vaadin.
+    private static volatile Consumer<HttpSession> realmClosedListener = closedSession -> { };
+
+    // The mirror: told, with the realm's id, after a realm of a session has been logged into — fully,
+    // not a password still owing its second factor. Set by the Vaadin side to take the session's other
+    // tabs off that realm's login page; a no-op otherwise.
+    private static volatile BiConsumer<HttpSession, String> realmOpenedListener = (openedSession, openedRealm) -> { };
 
     private final AppConfig config;
     private final String realmId;
@@ -85,6 +100,25 @@ public class SecurityContext implements Serializable {
             }
             return ctx;
         }
+    }
+
+    /**
+     * Sets who is told when a realm of a session is logged out; null removes it. A single listener:
+     * T10 installs its own, and a second call replaces it.
+     */
+    public static void onRealmClosed(Consumer<HttpSession> listener) {
+        realmClosedListener = (listener != null) ? listener : closedSession -> { };
+    }
+
+    /**
+     * Sets who is told, with the realm's id, when a realm of a session is fully logged into; null
+     * removes it. A single listener, like onRealmClosed.
+     * <p>
+     * It is told inside the login's request, while the browser still holds the old session id: work
+     * that makes the browser send a request goes through CurrentHttpRequest#afterResponse.
+     */
+    public static void onRealmOpened(BiConsumer<HttpSession, String> listener) {
+        realmOpenedListener = (listener != null) ? listener : (openedSession, openedRealm) -> { };
     }
 
     // ===== Multi-realm registry & queries =====
@@ -199,6 +233,17 @@ public class SecurityContext implements Serializable {
                 session.setAttribute(SHARED_USER_KEY, user.idUser());
             }
         }
+        // A session that just gained rights gets a new id — session-fixation protection, here
+        // because every login path ends here: password, OTP, passkey, OIDC, HTTP Basic, a host's
+        // own views. Outside the session monitor: the container may take its own locks to do it.
+        CurrentHttpRequest.renewSessionId(session);
+        try {
+            realmOpenedListener.accept(session, realmId);
+        } catch (RuntimeException e) {
+            // The login is done; a listener failing must neither undo it nor reach the caller.
+            LogAPI.warn("SecurityContext", "[T10] Suite de la connexion au realm " + realmId
+                    + " en échec : " + e);
+        }
     }
 
     public void setAwaiting2Fa(RecordIdUser user, HttpSession session) {
@@ -208,13 +253,17 @@ public class SecurityContext implements Serializable {
             this.status = AuthStatus.AWAITING_2FA;
             this.save(session);
         }
+        // A password accepted is already a right gained (see login), and some servlets accept it alone.
+        CurrentHttpRequest.renewSessionId(session);
     }
 
     // ===== Keys & private utilities =====
 
     public void logout(HttpSession session) {
         requireSession(session);
+        boolean wasOpen;
         synchronized (session) {
+            wasOpen = this.status != AuthStatus.ANONYMOUS;
             this.user = null;
             this.status = AuthStatus.ANONYMOUS;
             session.removeAttribute(getSessionAttributeKey());
@@ -226,11 +275,24 @@ public class SecurityContext implements Serializable {
                 session.removeAttribute(SHARED_USER_KEY);
             }
         }
+        if (wasOpen) {
+            try {
+                realmClosedListener.accept(session);
+            } catch (RuntimeException e) {
+                // The logout is done; a listener failing must neither undo it nor reach the caller.
+                LogAPI.warn("SecurityContext", "[T10] Suite de la déconnexion du realm " + realmId
+                        + " en échec : " + e);
+            }
+        }
     }
 
     private void save(HttpSession session) {
         session.setAttribute(getSessionAttributeKey(), this);
         updateRegistry(session, realmId, this.status);
+        // Logging in — fully or up to the second factor — is activity on this realm: its idle timeout
+        // counts from here, not from whatever the visitor did before (an identity provider round
+        // trip can outlast a short timeout). See RealmIdleExpiry.
+        RealmIdleExpiry.recordActivity(session, realmId, System.currentTimeMillis());
     }
 
     private String getSessionAttributeKey() {

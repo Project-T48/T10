@@ -10,7 +10,8 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Installs the servlet-side guard, and hands the ServletContext to the rest of T10.
+ * Installs the servlet-side guard, fills in the Vaadin settings T10 relies on (VaadinDefaults), and
+ * hands the ServletContext to the rest of T10.
  * <p>
  * A ServletContainerInitializer rather than {@code @WebFilter}: annotation scanning can be turned
  * off wholesale by a host's {@code metadata-complete} or absolute-ordering, and for an ordinary
@@ -35,6 +36,9 @@ public class T10ServletInitializer implements ServletContainerInitializer {
             return;
         }
         servletContext = context;
+
+        // Before any servlet starts: Vaadin reads its settings when its servlet does.
+        VaadinDefaults.fillGaps(context);
 
         // Already there: a host that declared it explicitly in web.xml keeps its own declaration,
         // rather than getting a second copy of the filter running on every request.

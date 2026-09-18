@@ -26,7 +26,8 @@ import com.projectt48.logFacility.LogAPI;
  * <p>
  * What "refuse to authenticate" covers: every credential path (password, OTP, passkey, OIDC) and
  * account creation return {@link com.projectt48.T10.interfaces.AuthResult.SystemDisabled}, and any
- * session already authenticated is logged out on its next navigation (AccountSecurityFilter).
+ * session already authenticated is logged out on its next request (SessionRules, applied by
+ * ServletSecurityFilter).
  * Public routes keep serving, so the host's own pages stay up and the operator gets a server that
  * answers and says why, rather than a dead process to diagnose.
  */

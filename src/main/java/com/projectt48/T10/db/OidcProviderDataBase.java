@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
@@ -32,14 +33,14 @@ public class OidcProviderDataBase {
 
     public void add(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confOidcProvider (realmId, providerId, displayName, clientId, clientSecret, "
-                + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.clientSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du fournisseur OIDC : " + config.providerId(),
                 realmId, config.providerId(), config.displayName(), config.clientId(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
-                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified());
+                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config));
     }
 
     /**
@@ -50,14 +51,14 @@ public class OidcProviderDataBase {
      */
     public void update(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confOidcProvider SET displayName = ?, clientId = ?, clientSecret = ?, clientSecretLevel = ?, "
-                + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ? "
+                + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ? "
                 + "WHERE realmId = ? AND providerId = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.clientSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du fournisseur OIDC : " + config.providerId(),
                 config.displayName(), config.clientId(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
-                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), realmId, config.providerId());
+                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config), realmId, config.providerId());
     }
 
     /**
@@ -72,13 +73,13 @@ public class OidcProviderDataBase {
                 .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
 
         String deleteSql = "DELETE FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
-        executeUpdateQuiet(dbManager, deleteSql, "Erreur lors de la suppression du fournisseur OIDC : " + providerId,
+        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression du fournisseur OIDC : " + providerId,
                 realmId, providerId);
     }
 
     public Optional<OidcProviderConfig> get(String realmId, String providerId) {
         String sql = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, "
-                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
+                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
         return querySingle(dbManager, sql, this::mapRow, realmId, providerId);
     }
 
@@ -88,7 +89,7 @@ public class OidcProviderDataBase {
      */
     public List<OidcProviderConfig> getAllForRealm(String realmId) {
         String sql = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, "
-                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified FROM confOidcProvider WHERE realmId = ?";
+                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider WHERE realmId = ?";
         return queryList(dbManager, sql, this::mapRow, realmId);
     }
 
@@ -98,7 +99,12 @@ public class OidcProviderDataBase {
                 rs.getString("providerId"), rs.getString("displayName"), rs.getString("clientId"), decryptedSecret,
                 rs.getString("authorizationEndpoint"), rs.getString("tokenEndpoint"), rs.getString("jwksUri"),
                 rs.getString("issuer"), parseScopes(rs.getString("scopes")), rs.getString("userinfoEndpoint"),
-                rs.getBoolean("requireEmailVerified"));
+                rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt")));
+    }
+
+    /** DEFAULT is stored as NULL — what every provider registered before the column existed holds. */
+    private static String storedPrompt(OidcProviderConfig config) {
+        return config.prompt() == OidcPrompt.DEFAULT ? null : config.prompt().name();
     }
 
     private static String serializeScopes(List<String> scopes) {

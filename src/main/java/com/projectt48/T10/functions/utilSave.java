@@ -27,22 +27,9 @@ import static com.projectt48.T10.functions.i18n.getPath;
 
 public class utilSave {
 
-    // Lock striping: a fixed number of locks hashed by path, instead of a map growing unbounded
-    // (one permanent lock per distinct path, never evicted). Trade-off: two different files can
-    // occasionally share a lock (slightly more contention, still correct).
-    private static final int LOCK_STRIPES = 64;
+   private static final int LOCK_STRIPES = 64;
     private static final ReentrantReadWriteLock[] fileLocks = new ReentrantReadWriteLock[LOCK_STRIPES];
-    /**
-     * Reused instance (thread-safe), with HTML escaping OFF.
-     * <p>
-     * Gson escapes {@code = < > & '} to their {@code \\uXXXX} form by default — a defence for JSON
-     * embedded in an HTML page, which none of these files is. It is invisible until a file is
-     * meant to be READ by a person: the administrator's bootstrap credentials
-     * (InfoAdminUser) hold a plaintext password, and a generated one containing {@code =} was
-     * written {@code %=M^!Ad4myJ3qRQ$h}. Every JSON parser decodes that back correctly; the
-     * human copying it into a login form does not, and the password looks broken. Base64 values
-     * (SecretCipher output, padded with {@code =}) had the same problem.
-     */
+
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     static {
@@ -70,59 +57,21 @@ public class utilSave {
         int index = Math.floorMod(path.hashCode(), LOCK_STRIPES);
         return fileLocks[index];
     }
-
-    public static String writeObjectFormatJSON(CommonDir key, String name, Serializable object) {
-        Path filePath = getFilePath(key, name);
-        // Temp file path alongside the target, e.g. config.json.tmp
-        Path tempFilePath = filePath.resolveSibling(filePath.getFileName().toString() + ".tmp");
-
-        Lock writeLock = getFileLock(filePath).writeLock();
-
-        writeLock.lock();
+    public static String writeObjectFormatXML(CommonDir key, String name, Serializable object) {
+        Path filePath = getFilePathXML(key, name);
         try {
-            Files.createDirectories(filePath.getParent());
-            FilePermissions.restrictToOwner(filePath.getParent());
-            // Restricted before it is written to, not after: the ATOMIC_MOVE below carries the
-            // permissions onto the final file, so the secret never sits briefly world-readable.
-            if (!Files.exists(tempFilePath)) {
-                Files.createFile(tempFilePath);
-            }
-            FilePermissions.restrictToOwner(tempFilePath);
-
-            // Write to the temp file in isolation (the real file is never truncated)
-            try (BufferedWriter writer = Files.newBufferedWriter(tempFilePath,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
-                GSON.toJson(object, writer);
-            }
-
-            Files.move(tempFilePath, filePath,
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-
+            writeXml(filePath, object);
         } catch (IOException e) {
-            LogAPI.error("utilSave", "[T10] Échec de l'écriture atomique du fichier : " + filePath, e);
-
-            // Clean up the temp file if the write failed before the move
-            try {
-                Files.deleteIfExists(tempFilePath);
-            } catch (IOException ignored) {
-            }
-
-        } finally {
-            writeLock.unlock();
+            LogAPI.error("utilSave", "[T10] Échec de l'écriture atomique du fichier XML : " + filePath, e);
         }
         return filePath.normalize().toString();
     }
 
     /**
-     * XML counterpart of writeObjectFormatJSON, via modelUnify's ModelUnify facade instead of
-     * Gson — same atomic-write/locking discipline, different serialization format. Used for
-     * realm-intrinsic admin config that must survive a database target change unaffected (see
-     * RealmConfigOverrideStore) — unlike DB-table storage, this never depends on which database
-     * (H2 local or remote) the application happens to be pointed at.
+     * The atomic XML write itself, its failure thrown — for a file whose loss must stop the caller
+     * rather than be logged past (see generatePasswordBase).
      */
-    public static String writeObjectFormatXML(CommonDir key, String name, Serializable object) {
-        Path filePath = getFilePathXML(key, name);
+    private static void writeXml(Path filePath, Serializable object) throws IOException {
         Path tempFilePath = filePath.resolveSibling(filePath.getFileName().toString() + ".tmp");
 
         Lock writeLock = getFileLock(filePath).writeLock();
@@ -151,17 +100,14 @@ public class utilSave {
                     StandardCopyOption.ATOMIC_MOVE);
 
         } catch (IOException e) {
-            LogAPI.error("utilSave", "[T10] Échec de l'écriture atomique du fichier XML : " + filePath, e);
-
             try {
                 Files.deleteIfExists(tempFilePath);
             } catch (IOException ignored) {
             }
-
+            throw e;
         } finally {
             writeLock.unlock();
         }
-        return filePath.normalize().toString();
     }
 
     /**
@@ -252,33 +198,25 @@ public class utilSave {
         return java.util.Collections.emptyList();
     }
 
-    public static Object readObjectFromModel(CommonDir key, String name, Type model) {
-        Path filePath = getFilePath(key, name);
-        Lock readLock = getFileLock(filePath).readLock();
-
-        readLock.lock();
-        try {
-            if (Files.exists(filePath)) {
-                try (BufferedReader reader = Files.newBufferedReader(filePath)) {
-                    return GSON.fromJson(reader, model);
-                }
-            }
-        } catch (IOException e) {
-            LogAPI.error("utilSave", "[T10] Échec de la lecture du fichier : " + filePath, e);
-        } finally {
-            readLock.unlock();
-        }
-        return null;
-    }
-
-
     public static DbCredentials generatePasswordBase(CommonDir key, String dbName, @Nullable AccountDbConfig config) {
+        String credentialName = "credential-" + dbName;
+        Path credentialFile = getFilePathXML(key, credentialName);
 
         DbCredentials credentials = (DbCredentials) utilSave.readObjectFromModelXML(
                 key,
-                "credential-" + dbName,
+                credentialName,
                 DbCredentials.class
         );
+
+        if (credentials == null && Files.exists(credentialFile)) {
+            throw new IllegalStateException("[T10] Fichier d'identifiants présent mais illisible : " + credentialFile
+                    + ". Il n'est pas régénéré : la base chiffrée et les secrets qui en dépendent seraient perdus. "
+                    + "Vérifiez qu'aucun autre processus ne le verrouille, ou restaurez-le depuis une sauvegarde.");
+        }
+        if (credentials != null && (isBlank(credentials.filePasswordHex()) || isBlank(credentials.userPassword()))) {
+            throw new IllegalStateException("[T10] Fichier d'identifiants incomplet : " + credentialFile
+                    + ". Il n'est pas régénéré, pour la même raison qu'un fichier illisible — restaurez-le.");
+        }
 
         if (credentials == null) {
             String filePasswordHex = java.util.UUID.randomUUID().toString().replace("-", "").toLowerCase()
@@ -286,12 +224,21 @@ public class utilSave {
             String userPassword = IdUtil.generate(Length.idLong);
 
             credentials = new DbCredentials(filePasswordHex, userPassword);
-            utilSave.writeObjectFormatXML(key, "credential-" + dbName, credentials);
+            try {
+                writeXml(credentialFile, credentials);
+            } catch (IOException e) {
+                throw new IllegalStateException("[T10] Impossible d'enregistrer les identifiants générés : "
+                        + credentialFile + " — ils ne sont pas utilisés, faute de pouvoir être relus au prochain démarrage.", e);
+            }
         }
         if (config != null) {
             utilSave.writeObjectFormatXML(key, dbName, config);
         }
 
         return credentials;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

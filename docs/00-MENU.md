@@ -41,7 +41,7 @@ Choisissez un document dans le sélecteur ci-dessus.
 ```
 
 puis redémarrer. Les routes publiques continuent d'être servies ; aucune authentification n'est
-plus accordée et les sessions ouvertes se ferment à la navigation suivante. Détails dans
+plus accordée et les sessions ouvertes se ferment à leur requête suivante. Détails dans
 **Exploitation → Couper l'installation**.
 
 ---

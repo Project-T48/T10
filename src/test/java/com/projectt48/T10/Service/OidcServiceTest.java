@@ -1,5 +1,9 @@
 package com.projectt48.T10.Service;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.interfaces.OidcVerificationException;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.sun.net.httpserver.HttpServer;
@@ -10,9 +14,21 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,10 +49,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       {@code "email": null} would have had an account created under the literal address
  *       "null".</li>
  * </ol>
- * Both need a live discovery/UserInfo endpoint, so this spins up the JDK's own HttpServer on a
- * loopback port rather than mocking the HTTP client — it exercises the real request path.
+ * And for the ID token itself, signed here with RSA keys served as a JWKS: a token without an expiry
+ * is refused, and a key the provider rotated in is fetched at once — boundedly.
+ * <p>
+ * All of it needs a live discovery/UserInfo/JWKS endpoint, so this spins up the JDK's own HttpServer on
+ * a loopback port rather than mocking the HTTP client — it exercises the real request path.
  */
 class OidcServiceTest {
+
+    private static final Gson GSON = new Gson();
 
     private HttpServer server;
     private String baseUrl;
@@ -126,6 +147,21 @@ class OidcServiceTest {
 
         assertThrows(OidcVerificationException.class, this::discover,
                 "Un document sans token_endpoint/jwks_uri doit être refusé");
+    }
+
+    @Test
+    @DisplayName("The authorization URL carries the provider's prompt, and none by default")
+    void authorizationUrlCarriesThePrompt() {
+        serveDiscovery(baseUrl);
+        OidcProviderConfig singleSignOn = discover();
+        OidcProviderConfig askingAgain = oidcService.discoverProvider("provider-1", "Provider 1", baseUrl,
+                "client-id", "client-secret", null, true, OidcPrompt.LOGIN);
+
+        // By default the provider's own session decides: sending nothing keeps single sign-on.
+        assertFalse(oidcService.buildAuthorizationUrl(singleSignOn, "https://app.example.com/oidc-callback")
+                .url().contains("prompt="));
+        assertTrue(oidcService.buildAuthorizationUrl(askingAgain, "https://app.example.com/oidc-callback")
+                .url().contains("&prompt=login"));
     }
 
     @Test
@@ -219,5 +255,149 @@ class OidcServiceTest {
         assertFalse(first.state().equals(second.state()), "state doit être unique par tentative");
         assertFalse(first.nonce().equals(second.nonce()), "nonce doit être unique par tentative");
         assertFalse(first.codeVerifier().equals(second.codeVerifier()), "codeVerifier doit être unique");
+    }
+
+    // ===== ID tokens, signed here and checked against a served JWKS =====
+
+    @Test
+    @DisplayName("A properly signed ID token is verified")
+    void signedIdTokenIsVerified() throws Exception {
+        serveDiscovery(baseUrl);
+        KeyPair keys = rsaKeys();
+        serveJwks(new AtomicReference<>(jwks(Map.of("k1", keys))));
+        OidcProviderConfig config = discover();
+
+        Map<String, Object> claims = oidcService.verifyIdToken(config, idToken(keys, "k1", inAnHour()), NONCE);
+
+        assertEquals("user-123", claims.get("sub"));
+    }
+
+    @Test
+    @DisplayName("An ID token without an expiry is refused")
+    void idTokenWithoutExpiryIsRefused() throws Exception {
+        // Accepted as it came, a token without `exp` never stopped being valid.
+        serveDiscovery(baseUrl);
+        KeyPair keys = rsaKeys();
+        serveJwks(new AtomicReference<>(jwks(Map.of("k1", keys))));
+        OidcProviderConfig config = discover();
+        String token = idToken(keys, "k1", null);
+
+        assertThrows(OidcVerificationException.class, () -> oidcService.verifyIdToken(config, token, NONCE));
+    }
+
+    @Test
+    @DisplayName("A key the provider rotated in is fetched at once, not when the cache expires")
+    void rotatedKeyIsFetchedAtOnce() throws Exception {
+        // Before: up to ten minutes of refused logins after the provider rotated its signing key.
+        serveDiscovery(baseUrl);
+        KeyPair before = rsaKeys();
+        KeyPair after = rsaKeys();
+        AtomicReference<String> published = new AtomicReference<>(jwks(Map.of("k1", before)));
+        serveJwks(published);
+        OidcService service = new OidcService(Duration.ZERO);
+        OidcProviderConfig config = service.discoverProvider("provider-1", "Provider 1", baseUrl,
+                "client-id", "client-secret", null, true);
+
+        service.verifyIdToken(config, idToken(before, "k1", inAnHour()), NONCE);
+        published.set(jwks(Map.of("k2", after)));
+
+        Map<String, Object> claims = service.verifyIdToken(config, idToken(after, "k2", inAnHour()), NONCE);
+        assertEquals("user-123", claims.get("sub"), "La nouvelle clé doit être récupérée sans attendre");
+    }
+
+    @Test
+    @DisplayName("Tokens naming unknown key ids do not make every login fetch the key set again")
+    void unknownKeyIdsAreNotFetchedWithinTheInterval() throws Exception {
+        serveDiscovery(baseUrl);
+        KeyPair first = rsaKeys();
+        KeyPair second = rsaKeys();
+        KeyPair stranger = rsaKeys();
+        AtomicInteger fetches = serveJwks(new AtomicReference<>(jwks(Map.of("k1", first, "k2", second))));
+        OidcProviderConfig config = discover();
+
+        oidcService.verifyIdToken(config, idToken(first, "k1", inAnHour()), NONCE);
+        for (int i = 0; i < 3; i++) {
+            String token = idToken(stranger, "inconnue-" + i, inAnHour());
+            assertThrows(OidcVerificationException.class, () -> oidcService.verifyIdToken(config, token, NONCE));
+        }
+
+        assertEquals(1, fetches.get(), "Dans l'intervalle, aucune clé inconnue ne doit relancer la récupération");
+    }
+
+    private static final String NONCE = "nonce-1";
+
+    private static KeyPair rsaKeys() throws GeneralSecurityException {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        return generator.generateKeyPair();
+    }
+
+    private static long inAnHour() {
+        return Instant.now().plusSeconds(3600).getEpochSecond();
+    }
+
+    private static String base64Url(byte[] value) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    /** A JWK integer: big-endian, without the sign byte BigInteger adds. */
+    private static String unsigned(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return base64Url(bytes);
+    }
+
+    private static String jwks(Map<String, KeyPair> keysById) {
+        JsonArray keys = new JsonArray();
+        keysById.forEach((kid, pair) -> {
+            RSAPublicKey key = (RSAPublicKey) pair.getPublic();
+            JsonObject jwk = new JsonObject();
+            jwk.addProperty("kty", "RSA");
+            jwk.addProperty("kid", kid);
+            jwk.addProperty("n", unsigned(key.getModulus()));
+            jwk.addProperty("e", unsigned(key.getPublicExponent()));
+            keys.add(jwk);
+        });
+        JsonObject document = new JsonObject();
+        document.add("keys", keys);
+        return GSON.toJson(document);
+    }
+
+    /** An ID token from the discovered provider, signed with these keys — no expiry when expiresAt is null. */
+    private String idToken(KeyPair keys, String kid, Long expiresAt) throws GeneralSecurityException {
+        JsonObject header = new JsonObject();
+        header.addProperty("alg", "RS256");
+        header.addProperty("kid", kid);
+        JsonObject payload = new JsonObject();
+        payload.addProperty("iss", baseUrl);
+        payload.addProperty("aud", "client-id");
+        payload.addProperty("sub", "user-123");
+        payload.addProperty("nonce", NONCE);
+        if (expiresAt != null) {
+            payload.addProperty("exp", expiresAt);
+        }
+        String signingInput = base64Url(GSON.toJson(header).getBytes(StandardCharsets.UTF_8))
+                + "." + base64Url(GSON.toJson(payload).getBytes(StandardCharsets.UTF_8));
+        Signature signer = Signature.getInstance("SHA256withRSA");
+        signer.initSign(keys.getPrivate());
+        signer.update(signingInput.getBytes(StandardCharsets.US_ASCII));
+        return signingInput + "." + base64Url(signer.sign());
+    }
+
+    /** Serves the JWKS currently held by {@code body}, counting the fetches. */
+    private AtomicInteger serveJwks(AtomicReference<String> body) {
+        AtomicInteger fetches = new AtomicInteger();
+        server.createContext("/jwks", exchange -> {
+            fetches.incrementAndGet();
+            byte[] payload = body.get().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, payload.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(payload);
+            }
+        });
+        return fetches;
     }
 }

@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.Service.OidcService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.OidcVerificationException;
@@ -25,15 +26,6 @@ public final class Oidc {
     }
 
 
-    // ===== Identity federation (OIDC / OAuth2) — see Service/OidcService for the Authorization
-    // Code + PKCE flow. Providers must be pre-registered via
-    // AppContext.get().registerOidcProvider(realmId, config), typically at host startup. =====
-
-    /**
-     * OIDC providers registered for this realm — for a login screen that dynamically renders a
-     * "Sign in with {displayName}" button per configured provider, without hardcoding
-     * providerIds in the view.
-     */
     public static List<OidcProviderConfig> listOidcProviders(String realmId) {
         return AppContext.get().getOidcProviders(realmId);
     }
@@ -47,15 +39,6 @@ public final class Oidc {
     }
 
 
-    /**
-     * Fetches the provider's OpenID discovery document and builds a config from it, WITHOUT
-     * registering anything — for a "test this before saving it" step.
-     * <p>
-     * Blocking network call: never run it on a request thread you are unwilling to hold.
-     *
-     * @param scopes null for the provider's usual defaults
-     * @throws com.projectt48.T10.interfaces.OidcVerificationException if discovery fails
-     */
     public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
                                                           String clientId, String clientSecret, List<String> scopes,
                                                           boolean requireEmailVerified) {
@@ -64,15 +47,16 @@ public final class Oidc {
     }
 
 
-    /**
-     * Discovers and registers a provider on this realm in one step, persisting it — usable for
-     * login from the next call on, with no restart.
-     * <p>
-     * Same blocking network call as {@link #discoverOidcProvider}, and the same warning: not for a
-     * request thread. clientSecret goes to the vault, never stored in the clear.
-     *
-     * @throws com.projectt48.T10.interfaces.OidcVerificationException if discovery fails
-     */
+    public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
+                                                          String clientId, String clientSecret, List<String> scopes,
+                                                          boolean requireEmailVerified, OidcPrompt prompt) {
+        return AppContext.get().getOidcService()
+                .discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified,
+                        prompt);
+    }
+
+
+
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified) {
@@ -81,24 +65,20 @@ public final class Oidc {
     }
 
 
-    /**
-     * Removes a provider from this realm, deleting its persisted row and its clientSecret vault
-     * entry. No-op if it was never registered.
-     * <p>
-     * Accounts that signed in through it keep existing — this closes a door, it does not delete
-     * anyone.
-     */
+    public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
+                                                        String issuerUrl, String clientId, String clientSecret,
+                                                        List<String> scopes, boolean requireEmailVerified,
+                                                        OidcPrompt prompt) {
+        AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
+                clientId, clientSecret, scopes, requireEmailVerified, prompt);
+    }
+
+
     public static void unregisterOidcProvider(String realmId, String providerId) {
         AppContext.get().unregisterOidcProvider(realmId, providerId);
     }
 
 
-    /**
-     * Builds the redirect URL to the OIDC provider and keeps the attempt's state
-     * (state/nonce/codeVerifier/redirectUri) in session until handleOidcCallback().
-     *
-     * @throws IllegalStateException if no provider named providerId is registered for this realm
-     */
     public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
         OidcService.AuthorizationRequest authRequest = AppContext.get().getOidcService().buildAuthorizationUrl(config, redirectUri);
@@ -107,16 +87,7 @@ public final class Oidc {
     }
 
 
-    /**
-     * Handles the OIDC provider's return (code + state): verifies state (anti-CSRF), exchanges
-     * the code for tokens, verifies the ID token (signature/issuer/audience/nonce/expiry, see
-     * OidcService#verifyIdToken), then resolves or creates the matching T10 account by the
-     * claim's email (a password-based account on this realm found via the same email is reused,
-     * not duplicated). Authenticates the session like login()/loginWithPasskey() on success.
-     * Returns InvalidCredentials for any failure (bad/expired state, token exchange/verification
-     * failure, missing email claim, registration closed for a new user) — intentionally
-     * undetailed, same reasoning as login()/verifyOtp() (avoid an exploitable diagnostic oracle).
-     */
+
     public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "handleOidcCallback");
@@ -136,9 +107,7 @@ public final class Oidc {
             OidcService.TokenResponse tokens = oidcService.exchangeCodeForTokens(config, code, authRequest.redirectUri(), authRequest.codeVerifier());
             Map<String, Object> claims = oidcService.verifyIdToken(config, tokens.idToken(), authRequest.nonce());
 
-            // Some providers (e.g. Keycloak-style, unless explicitly configured otherwise) don't
-            // put email/email_verified in the ID token at all — only in UserInfo. Fall back to it
-            // rather than rejecting a login the provider would otherwise have allowed.
+
             if ((claims.get("email") == null || !ApiSupport.isEmailVerified(claims))
                     && config.userinfoEndpoint() != null && !config.userinfoEndpoint().isBlank()
                     && tokens.accessToken() != null) {
@@ -173,8 +142,6 @@ public final class Oidc {
             }
 
             if (ApiSupport.isDisabledBootstrapAdmin(realmId, idUser.get())) {
-                // Same gate as the password and passkey paths: a federated identity carrying the
-                // bootstrap admin's email must not be a way back in once the host disabled it.
                 LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée sur " + realmId
                         + " : le compte admin de bootstrap est désactivé par l'hôte.");
                 return new AuthResult.Blocked(-1);
@@ -186,21 +153,16 @@ public final class Oidc {
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
             return success;
 
-        } catch (OidcVerificationException e) {
-            LogAPI.warn("Oidc", "[T10] Échec de la connexion OIDC via " + providerId + " : " + e);
-            ApiSupport.fireLoginFailure(realmId, providerId);
-            return new AuthResult.InvalidCredentials();
-        } catch (IllegalArgumentException e) {
+        } catch (OidcVerificationException | IllegalArgumentException e) {
             LogAPI.warn("Oidc", "[T10] Échec de la connexion OIDC via " + providerId + " : " + e);
             ApiSupport.fireLoginFailure(realmId, providerId);
             return new AuthResult.InvalidCredentials();
         }
     }
 
-    // ----- Surcharges VaadinSession -----
-    // Le pont vers HttpSession est le seul travail : l'implementation vit dans la
-    // surcharge HttpSession ci-dessus. Adjacentes par construction, pour qu'ajouter
-    // une methode a session rende sa jumelle evidente.
+    public static Optional<String> consumeCallbackFailure(HttpSession session) {
+        return Optional.ofNullable(com.projectt48.T10.security.TargetUrlCache.consumeOidcCallbackFailure(session));
+    }
 
     public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, VaadinSession session) {
         return buildOidcAuthorizationUrl(realmId, providerId, redirectUri, VaadinSessionBridge.toHttpSession(session));
@@ -208,5 +170,9 @@ public final class Oidc {
 
     public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, VaadinSession session) {
         return handleOidcCallback(realmId, providerId, code, state, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<String> consumeCallbackFailure(VaadinSession session) {
+        return consumeCallbackFailure(VaadinSessionBridge.toHttpSession(session));
     }
 }

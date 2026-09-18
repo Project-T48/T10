@@ -52,7 +52,8 @@ Deux choses à savoir avant de le laisser en place :
   les rôles et les jetons ne sont pas touchés.
 
 L'équivalent ponctuel, sans passer par le code de démarrage, reste
-`Realms.resetRealmConfigOverride(realmId)` puis un redémarrage.
+`Realms.resetRealmConfigOverride(realmId)`, avec la même portée : la politique de mot de passe revient
+à celle du code tout de suite, le reste de la configuration au prochain démarrage.
 
 ---
 
@@ -80,9 +81,40 @@ new AppConfig(MonRealm.class)
 | `withSessionTimeout(SessionTimeout)` | 30 min | expiration par inactivité | oui |
 | `withCaptcha(provider, siteKey, secretKey)` | `NONE` | captcha des formulaires anonymes | oui (écran dédié) |
 | `withAdminEmail(String)` | dérivée | adresse du compte admin de bootstrap | **non** |
-| `withTechnicalRealm()` | `false` | realm technique : ni compte admin, ni présence dans le panel | **non** |
+| `withTechnicalRealm()` | `false` | realm sans comptes : ni compte admin créé, ni présence dans les sélecteurs | **non** |
 | `withTranslationFiles(Map)` | vide | fichiers de traduction supplémentaires | **non** |
 | `withDeleteOldConfig()` | `false` | efface la configuration persistée du realm à l'enregistrement | **non** |
+
+### `withTechnicalRealm()` — un realm sans comptes
+
+Pour une application ou un module qui **ne doit pas posséder son propre système de comptes** :
+il déclare un realm, ses vues y sont rattachées, il porte ses traductions — et il n'héberge aucun
+utilisateur. Les administrateurs se connectent sur un realm applicatif et atteignent ses écrans
+via `@AccountRealm(anyRealm = true)`.
+
+```java
+new AppConfig(MaConsoleRealm.class)
+        .withAppName("Console")
+        .withTechnicalRealm()
+```
+
+**Le marqueur porte ses propres conséquences** — il n'y a rien à enchaîner derrière. Sur ce realm :
+
+- **aucune création de compte** possible ;
+- **aucune connexion** possible (`authenticate()` refuse toujours) ;
+- **jamais le realm par défaut** : `withDefaultRealm()` y est sans effet, et le panel refuse de l'y
+  poser.
+
+C'est appliqué à la construction de l'`AppConfig` : ni l'ordre des `withX()`, ni un override
+administrateur persisté ne peuvent en rouvrir un. Garder `withSelfRegistrationDisabled()` et
+`withLoginDisabled()` à côté reste possible — c'est redondant, pas faux.
+
+Deux effets de plus, qui sont l'intérêt du marqueur et non des effets de bord : **aucun compte
+administrateur n'est créé** pour ce realm (le bootstrap le saute), et il **n'apparaît dans aucun
+sélecteur de realm** du panel. L'erreur à éviter est l'inverse : marquer ainsi un realm qui, lui,
+porte des comptes — il enfermerait ses utilisateurs dehors et perdrait son administrateur.
+
+Le realm interne de T10 est de cette forme, mais elle ne lui est pas réservée.
 
 ### `withDefaultRealm()` — le cas particulier
 
@@ -90,6 +122,9 @@ Le drapeau ne peut être porté que par un realm à la fois. Depuis le panel,
 `AppContext.setDefaultRealm(realmId)` le déplace **atomiquement** : il le retire du porteur actuel
 avant de le poser. Un realm technique est refusé — il a la connexion désactivée et ne possède
 aucun compte, en faire la cible de repli enfermerait l'application.
+
+Les pages dont `@AccountRealm` ne nomme aucun realm lui appartiennent (`DefaultRealm`, résolu à
+chaque requête) : déplacer le drapeau déplace aussi ces pages.
 
 ### `withAdminEmail()` — et le multi-realm
 
@@ -104,6 +139,10 @@ realm.
 > par realm ; chaque realm génère le sien au bootstrap. Une seule personne, une seule adresse, mais
 > un mot de passe initial différent par realm.
 
+Ce rattachement par l'adresse est une décision du **code de l'hôte**. Une inscription publique ne
+rattache jamais une adresse déjà connue : son titulaire rattache le realm depuis *Mon compte* — voir
+[Sécurité](03-SECURITE.md#une-identité-sur-plusieurs-realms-à-la-demande).
+
 ### `SessionTimeout` — jeu fermé
 
 `FIVE_MINUTES`, `TEN_MINUTES`, `FIFTEEN_MINUTES`, `TWENTY_MINUTES`, `THIRTY_MINUTES`,
@@ -114,29 +153,71 @@ Un jeu fermé plutôt qu'un champ libre : c'est un paramètre de sécurité dont
 sensées est étroite, et un champ libre invite autant l'inutile (2 secondes) que le dangereux
 (une journée).
 
-**Règle multi-realm : le plus court gagne.** Une session peut être authentifiée sur plusieurs
-realms, mais le conteneur ne tient qu'une seule expiration. Toute autre règle laisserait un realm
-permissif prolonger une session qu'un realm strict détient aussi.
+**Règle multi-realm : chaque realm expire seul.** Une session peut être authentifiée sur
+plusieurs realms. Chacun est déconnecté quand l'inactivité atteint **sa** durée ; les autres
+restent connectés. Le conteneur ne tient qu'une seule expiration : il reçoit la plus longue des
+durées des realms connectés, et T10 ferme les realms plus stricts avant.
+
+L'inactivité se compte comme Vaadin la compte : depuis le dernier message du navigateur (clic,
+saisie, navigation), **battements exclus**. Une connexion et un appel à un servlet protégé
+comptent aussi. La vérification précède chaque requête, Vaadin ou servlet : un realm arrivé à
+échéance est fermé avant que la requête soit traitée, et sa page de connexion affiche « session
+expirée ».
+
+**L'activité se compte par realm.** Un message compte pour le realm de la page où il a lieu : celui
+de la page, pour une page réservée à un realm comme pour une page publique d'un realm ; le realm sur
+lequel la session travaille, pour une page qui les couvre tous (*Mon compte*, panels
+d'administration). Un appel à un servlet compte pour le realm du servlet, une connexion pour le realm
+connecté. Travailler sur Beta ne garde donc plus Alpha ouvert : l'activité était comptée pour toute
+la session.
+
+**Une page ouverte ne survit pas à son realm.** Une page privée dont le realm n'est plus
+connecté — expiration, déconnexion depuis un autre onglet, blocage — est refusée par le filtre
+HTTP à sa requête suivante, avant que Vaadin la traite. Un rôle retiré a le même effet, dans la
+minute. L'action n'est pas exécutée ; le navigateur recharge la page, et la garde de navigation
+l'envoie vers la connexion. Les pages des realms encore connectés ne sont pas touchées.
 
 Trois façons de le régler : `withSessionTimeout()` au démarrage, l'écran *Configuration realm*, ou
 `Realms.setSessionTimeout(realmId, timeout)` à chaud (qui persiste comme une modification admin).
 
-#### Ce que fait T10 pour que l'expiration se produise réellement
+#### Le battement Vaadin et `heartbeatInterval`
 
-Vaadin maintient chaque interface en vie par un **battement toutes les 5 minutes**, et chaque
-battement rafraîchit la session HTTP. Avec le réglage Vaadin par défaut
-(`closeIdleSessions = false`), `maxInactiveInterval` n'est donc **jamais atteint** tant qu'un
-onglet reste ouvert : une session réglée sur trente minutes ne se ferme pas.
+Vaadin maintient chaque interface en vie par un **battement**, et chaque battement rafraîchit la
+session HTTP. Tant qu'un onglet reste ouvert, `maxInactiveInterval` n'est donc **jamais atteint**.
+L'expiration par realm n'en dépend pas : elle ne compte pas les battements.
 
-T10 pose `-Dvaadin.closeIdleSessions=true` au démarrage. Vaadin ferme alors une session dont les
-interfaces sont restées inactives au-delà du délai, au lieu de la maintenir par battements.
+T10 pose un réglage au démarrage : `vaadin.heartbeatInterval=60`, un battement par minute au lieu
+de toutes les 5 minutes.
 
-Deux conséquences :
+**Un hôte qui l'a déjà posé garde son choix**, qu'il l'ait posé en propriété système, en paramètre
+du servlet Vaadin ou en paramètre de contexte. Seul un servlet Vaadin enregistré par code après le
+démarrage échappe à cette détection : réglez-le alors en propriété système.
 
-- **Un hôte qui a déjà posé ce paramètre garde son choix** — T10 ne comble qu'un vide.
-- **La fermeture a lieu sur un battement**, donc au premier battement *après* l'expiration du
-  délai : jusqu'à un intervalle de battement de retard (5 minutes par défaut). Une expiration à
-  5 minutes peut donc se produire au bout de 10.
+**T10 ne pose pas `vaadin.closeIdleSessions`.** Ce réglage fait fermer par Vaadin sa propre session
+quand aucun clic n'est arrivé depuis la durée de la session HTTP : une seconde horloge d'inactivité,
+qui ne compte pas ce que compte T10 (envois de fichiers, appels de servlets, connexions). Les deux
+se faisaient concurrence : un onglet dont le realm expirait partait tantôt sur la connexion, tantôt
+se rechargeait sur place avec son realm toujours connecté, et une page publique se rechargeait sans
+raison. Sans lui, un onglet ne quitte l'écran que quand son realm se ferme.
+
+La contrepartie : une session dont un onglet reste ouvert est gardée en mémoire par les battements,
+comme dans toute application Vaadin ; fermer l'onglet la libère. Un hôte peut poser
+`closeIdleSessions` lui-même — il retrouve alors ces rechargements.
+
+**Quand un realm se ferme, ses onglets ouverts quittent l'écran d'eux-mêmes :**
+
+- **avec le push**, dès la fermeture : T10 recharge les onglets de la session qui n'ont plus le
+  droit de rester ouverts. Une déconnexion est donc immédiate ; une expiration ou un blocage l'est
+  dès qu'une requête de la session les constate ;
+- **sans le push**, à leur battement suivant, une minute au plus.
+
+Entre-temps, plus rien n'y est exécuté : le filtre HTTP refuse toute action venue de ces onglets.
+
+**À l'inverse, quand un realm s'ouvre**, les autres onglets de la session restés sur sa page de
+connexion la quittent d'eux-mêmes, par le push, pour la page d'accueil. L'onglet où la connexion a
+eu lieu suit son propre chemin — l'application, ou les clés de secours d'un compte qui vient d'être
+créé ; un onglet sur la connexion d'un autre realm garde sa saisie ; sans push, l'onglet reste sur le
+formulaire jusqu'à sa prochaine action.
 
 ---
 
@@ -157,6 +238,69 @@ AccountDbConfig.update(type, host, port, user, password,
 Le schéma est créé et migré par **Flyway** à la connexion : rien à installer manuellement, et une
 base PostgreSQL vide suffit.
 
+### Exiger une connexion TLS vérifiée
+
+```java
+AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.interne", 5432, "t10", motDePasse, 2, 10, 30_000L)
+        .withParameter("sslmode", "verify-full")
+        .withParameter("sslrootcert", "/etc/t10/root.crt");
+```
+
+Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRESQL_REMOTE`.
+
+- **Ignorés pour `H2_LOCAL`** : son URL porte le chiffrement du fichier, qu'un paramètre pourrait
+  désactiver. Le journal le signale.
+- **Jamais de secret** : une clé contenant `password` est refusée. Les paramètres sont affichés dans
+  l'écran d'administration et enregistrés en clair.
+- **PostgreSQL sans `sslmode=verify-ca` ou `verify-full`** : T10 démarre, mais l'écrit dans le
+  journal à chaque démarrage — identifiants et données des comptes sont alors exposés à une
+  interception.
+- **Depuis le panel, une liste fermée** (`DbTargetRules`). Pour PostgreSQL : TLS (`sslmode`,
+  `sslrootcert`, `sslcert`, `sslkey`, `channelBinding`, `gssEncMode`), délais et identification
+  (`connectTimeout`, `socketTimeout`, `loginTimeout`, `cancelSignalTimeout`, `tcpKeepAlive`,
+  `ApplicationName`, `currentSchema`, `targetServerType`, `readOnly`, `prepareThreshold`). Aucun pour
+  un serveur H2, dont les réglages comprennent `INIT`. L'hôte n'est qu'un nom d'hôte ou une adresse
+  IP. Un paramètre qui nomme une classe à charger (`socketFactory`, `sslfactory`…) ou un fichier à
+  écrire (`loggerFile`) exécutait du code sur le serveur depuis un navigateur. Le code de
+  l'application n'est pas concerné : il configure ce qu'il veut.
+- **Le mot de passe enregistré depuis le panel est scellé** dans son fichier (`SecretCipher`).
+
+### Fournir sa propre `DataSource`
+
+```java
+new AccountModuleInitializer()
+        .commonPref(PrefInitialiseCommon.of(libertyDbApi.dataSource("T10")))
+        .appPref(config)
+        .register();
+```
+
+T10 utilise alors le pool de l'application au lieu de construire le sien : libertyDbConnect, la
+`DataSource` d'un conteneur, n'importe quel pool JDBC.
+
+- **H2 ou PostgreSQL uniquement.** Le moteur est lu à la première connexion ; tout autre est refusé
+  avant la moindre écriture.
+- **T10 ne ferme jamais ce pool**, et les réglages de pool d'`AccountDbConfig` ne s'y appliquent pas.
+- **Historique Flyway dans `t10_schema_history`**, pour ne pas se mêler aux migrations de
+  l'application. Exception : une base qui contient déjà les tables de T10 (la même base, auparavant
+  décrite) garde son historique dans la table par défaut — le déplacer rejouerait toutes les
+  migrations.
+- **Une base dédiée reste recommandée** : les tables de T10 (`confUser`, `userKey`…) n'ont pas de
+  préfixe.
+- **L'écran *Configuration base* passe en lecture seule** : ce choix appartient au code de
+  l'application.
+
+### Priorité, et moment de la décision
+
+1. une `DataSource` fournie par l'application ;
+2. la cible enregistrée depuis le panel ;
+3. l'`AccountDbConfig` décrite par l'application ;
+4. le H2 local chiffré.
+
+La base est choisie **à sa première utilisation**, pas à l'initialisation de T10 : sous Quarkus, T10
+s'initialise avant l'observateur de démarrage de l'application. Appelez `commonPref(...)` avant le
+premier `register()`. Un appel plus tardif, une fois la base ouverte, reste sans effet jusqu'au
+redémarrage suivant — et le journal le signale.
+
 La cible peut être changée depuis le panel (écran *Configuration base*). Ce réglage est stocké dans
 un fichier local, pas en base — il doit être lisible **avant** toute connexion. Le changement ne
 prend effet **qu'au redémarrage suivant** : `AppContext.dbManager` est `final`, jamais rebranché à
@@ -172,8 +316,7 @@ Ces réglages ne sont pas éditables depuis le panel — c'est le point.
 |---|---|---|
 | `T10_DATA_DIR` | variable d'env. | répertoire de données. Défaut : `%ProgramData%\T10` (Windows), `/var/lib/t10` (Unix) |
 | `-Dt10.disabled=<raison>` | propriété | **coupe-circuit exploitant** : refuse toute authentification. Voir [Exploitation](04-EXPLOITATION.md#couper-linstallation) |
-| `-Dt10.testMode=true` | propriété | autorise `AccountModuleInitializer.run()` (tests internes T10) |
-| `-Dt10.cfg.*` | propriétés | usage interne : transport de la configuration vers le contexte Quarkus isolé. À ne pas poser à la main |
+| `-Dt10.cfg.*` | propriétés | usage interne : restauration des realms après un rechargement à chaud de Quarkus (mode dev). À ne pas poser à la main |
 
 ### Le coupe-circuit en détail
 
@@ -197,6 +340,7 @@ Certains leviers sont volontairement absents du panel et des propriétés systè
 | Compte admin de bootstrap | `Admin.setBootstrapAdminEnabled(false)` | son mot de passe est en clair dans le répertoire de données ; qui atteint le panel pourrait le réactiver |
 | Adresse de l'admin | `AppConfig.withAdminEmail(...)` | détermine quelle identité est reconnue comme administrateur |
 | Realm technique | `AppConfig.withTechnicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
+| Placement du menu des comptes | `AccountMenu.setAutomaticPlacement(false)` | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
 
 ---
 

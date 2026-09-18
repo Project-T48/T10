@@ -32,21 +32,21 @@ public class MenuPart {
         for (RoutePrism routePrism : RoutePrism.values()) {
             Role role = routePrism.getRole();
 
-            // Ajoute l'élément principal (mainItem) une seule fois par rôle
+            // Ajoute le menu déroulant (DROPDOWN_MENU) une seule fois par rôle
             if (processedRoles.add(role)) {
                 items.add(new NavMenuItem(
                         role.name(),
                         role.name(),
-                        NavMenuItem.idNav.mainItem,
+                        NavMenuItem.NavCategory.DROPDOWN_MENU,
                         role.name()
                 ));
             }
 
-            // Ajoute le sous-élément (item) rattaché à son rôle parent
+            // Ajoute le sous-élément (SUB_MENU_ITEM) rattaché à son rôle parent
             items.add(new NavMenuItem(
                     routePrism.getValue(),
                     routePrism.name(),
-                    NavMenuItem.idNav.item,
+                    NavMenuItem.NavCategory.SUB_MENU_ITEM,
                     routePrism.name(),
                     role.name() // parentUrl
             ));

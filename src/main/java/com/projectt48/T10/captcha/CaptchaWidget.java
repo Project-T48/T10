@@ -20,6 +20,19 @@ import com.vaadin.flow.component.html.Div;
  */
 public class CaptchaWidget extends Div {
 
+    /**
+     * Altcha's widget, version 3, at a pinned version. The unversioned address T10 loaded before
+     * followed every release: version 3 moved the file (to dist/main) and changed the protocol, and
+     * that address then served a 404 — the widget stopped loading, with nothing in the server's logs.
+     * <p>
+     * Changing the version means changing the integrity hash with it, and checking AltchaVerifier
+     * against the new library.
+     */
+    static final String ALTCHA_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/altcha@3.2.2/dist/main/altcha.min.js";
+
+    /** Subresource Integrity of {@link #ALTCHA_SCRIPT_URL}: the browser refuses any other content under that address. */
+    static final String ALTCHA_SCRIPT_INTEGRITY = "sha384-jLDlAN4sNEyVuoXL4XWR9bYCXmPdWJF8pbfHbHBAqpWh3En8WFppYuHzwVVFMQO3";
+
     private volatile String token;
 
     public CaptchaWidget(AppConfig config) {
@@ -106,7 +119,8 @@ public class CaptchaWidget extends Div {
                 container.innerHTML = '';
                 
                 const widget = document.createElement('altcha-widget');
-                widget.setAttribute('challengeurl', challengeUrl);
+                // Version 3 : l'attribut « challenge » remplace « challengeurl ».
+                widget.setAttribute('challenge', challengeUrl);
                 widget.addEventListener('statechange', (ev) => {
                     if (ev.detail.state === 'verified') {
                         container.$server.onTokenReceived(ev.detail.payload);
@@ -124,11 +138,19 @@ public class CaptchaWidget extends Div {
                     window.__t10AltchaScriptLoading = true;
                     const script = document.createElement('script');
                     script.type = 'module';
-                    script.src = 'https://cdn.jsdelivr.net/npm/altcha/dist/altcha.min.js';
+                    script.src = $1;
+                    // Empreinte : le navigateur refuse tout autre contenu servi à cette adresse.
+                    script.integrity = $2;
+                    script.crossOrigin = 'anonymous';
+                    script.addEventListener('error', () => {
+                        window.__t10AltchaScriptLoading = false;
+                        container.$server.onTokenReceived(null);
+                        console.error('Échec du chargement du widget Altcha.');
+                    });
                     document.head.appendChild(script);
                 }
                 customElements.whenDefined('altcha-widget').then(render);
             }
-            """, realmId);
+            """, realmId, ALTCHA_SCRIPT_URL, ALTCHA_SCRIPT_INTEGRITY);
     }
 }

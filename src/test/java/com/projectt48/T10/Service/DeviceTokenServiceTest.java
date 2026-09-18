@@ -128,4 +128,19 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         assertFalse(service.isRecognized(idUser, REALM, laptop));
         assertFalse(service.isRecognized(idUser, REALM, phone));
     }
+
+    @Test
+    @DisplayName("Past the cap, the oldest devices are forgotten")
+    void oldestDevicesAreForgottenPastTheCap() {
+        // Without a cap, every login of a client not keeping its token added a row — and every later
+        // recognition scanned them all, one hash comparison each.
+        DeviceTokenService capped = new DeviceTokenService(dbManager, 2);
+        String first = capped.verifyAndRotate(idUser, REALM, null);
+        String second = capped.verifyAndRotate(idUser, REALM, null);
+        String third = capped.verifyAndRotate(idUser, REALM, null);
+
+        assertFalse(capped.isRecognized(idUser, REALM, first), "Le plus ancien appareil doit être oublié");
+        assertTrue(capped.isRecognized(idUser, REALM, second));
+        assertTrue(capped.isRecognized(idUser, REALM, third));
+    }
 }

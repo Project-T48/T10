@@ -156,6 +156,16 @@ public final class IpRateLimiter {
         return result;
     }
 
+    /** listActiveWindows, limited to one realm's actions — see BruteForceGuard#realmOf. */
+    public static List<ActiveWindow> listActiveWindows(String realmId) {
+        if (realmId == null) {
+            return List.of();
+        }
+        return listActiveWindows().stream()
+                .filter(window -> realmId.equals(BruteForceGuard.realmOf(window.key())))
+                .toList();
+    }
+
     public static int getStrictCap() {
         return STRICT_CAP;
     }

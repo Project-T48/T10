@@ -6,9 +6,13 @@ import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,6 +44,83 @@ class SecurityContextTest {
 
     private SecurityContext ctx(AppConfig config) {
         return SecurityContext.getHttp(session, config, config.getRealmId());
+    }
+
+    @AfterEach
+    void removeRealmListeners() {
+        // Process-wide: a listener left behind would run on every later login or logout in this JVM.
+        SecurityContext.onRealmClosed(null);
+        SecurityContext.onRealmOpened(null);
+    }
+
+    @Test
+    @DisplayName("Logging in tells the realm-opened listener, with the realm")
+    void loginNotifiesWithRealm() {
+        List<String> told = new ArrayList<>();
+        SecurityContext.onRealmOpened((openedSession, realmId) -> told.add(realmId));
+
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        assertEquals(List.of(realmA.getRealmId()), told);
+    }
+
+    @Test
+    @DisplayName("A password still owing its second factor opens nothing")
+    void awaiting2FaOpensNothing() {
+        List<String> told = new ArrayList<>();
+        SecurityContext.onRealmOpened((openedSession, realmId) -> told.add(realmId));
+
+        ctx(realmA).setAwaiting2Fa(new RecordIdUser("user-1"), session);
+
+        assertEquals(List.of(), told);
+    }
+
+    @Test
+    @DisplayName("A failing realm-opened listener does not undo the login")
+    void failingOpenedListenerDoesNotUndoLogin() {
+        SecurityContext.onRealmOpened((openedSession, realmId) -> {
+            throw new IllegalStateException("listener failure");
+        });
+
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        assertTrue(ctx(realmA).isAuthenticated());
+    }
+
+    @Test
+    @DisplayName("Logging out of an open realm tells the realm-closed listener, once")
+    void logoutOfOpenRealmNotifies() {
+        List<HttpSession> told = new ArrayList<>();
+        SecurityContext.onRealmClosed(told::add);
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        ctx(realmA).logout(session);
+
+        assertEquals(List.of(session), told);
+    }
+
+    @Test
+    @DisplayName("Logging out of a realm that was not open tells nobody")
+    void logoutOfClosedRealmIsSilent() {
+        List<HttpSession> told = new ArrayList<>();
+        SecurityContext.onRealmClosed(told::add);
+
+        ctx(realmA).logout(session);
+
+        assertEquals(List.of(), told);
+    }
+
+    @Test
+    @DisplayName("A failing listener does not undo the logout")
+    void failingListenerDoesNotUndoLogout() {
+        SecurityContext.onRealmClosed(closedSession -> {
+            throw new IllegalStateException("listener failure");
+        });
+        ctx(realmA).login(new RecordIdUser("user-1"), session);
+
+        ctx(realmA).logout(session);
+
+        assertFalse(ctx(realmA).isAuthenticated());
     }
 
     @Test

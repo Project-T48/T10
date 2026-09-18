@@ -129,29 +129,27 @@ public final class RealmConfigValidator {
 
         // --- Blocking ---
 
-        if (config.isTechnicalRealm() && config.getRealmClass() != T10.class) {
-            // A technical realm is T10's own fallback anchor, not a shape a host realm can take:
-            // it owns no accounts, gets no admin bootstrap (AdminAccountBootstrap) and is hidden
-            // from every admin-facing realm list. A host realm marked this way looks registered
-            // and quietly does nothing.
-            problems.add("- Realm [" + realmId + "] : withTechnicalRealm() est réservé au realm interne de T10. "
-                    + "Un realm hôte marqué ainsi n'a ni compte administrateur créé, ni place dans les écrans "
-                    + "d'administration. Retirez withTechnicalRealm().");
-        }
-
-        if (config.isTechnicalRealm() && config.isDefaultRealm()) {
-            // Same rule AppContext#setDefaultRealm already refuses at runtime, applied where the
-            // configuration is declared: as fallback for every unknown realmId, a realm nobody can
-            // authenticate on sends every one of those visitors nowhere.
-            problems.add("- Realm [" + realmId + "] : un realm technique ne peut pas être le realm par défaut, "
-                    + "la connexion y est impossible. Marquez withDefaultRealm() sur un realm applicatif.");
-        }
+        // No check for "technical AND default" any more: AppConfig makes that state
+        // unrepresentable — the marker clears the default flag as it is built. A host that marked
+        // its only realm both ways still hears about it, through the missing-default-realm check,
+        // which is the accurate complaint in that case.
 
         checkCaptcha(context, config, realmId, problems);
         checkPasswordPolicy(config, realmId, problems);
 
         // --- Warnings: real, but an administrator can produce them from the admin screens, and a
         // refusal would lock them out of the screen where they would undo it. ---
+
+        if (config.isTechnicalRealm() && config.getRealmClass() != T10.class) {
+            // Legitimate, and not T10's alone: a module can ship views and translations without
+            // owning any account — its administrators log in on a host realm and reach the screens
+            // through anyRealm = true (libertyDbConnect-ui's console is exactly that). Stated at
+            // config level rather than warned about, because the consequences are the point of the
+            // flag, not an accident: no bootstrap administrator, and no place in the admin lists.
+            LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "] déclaré technique par l'hôte : "
+                    + "aucun compte administrateur ne sera créé pour lui et il n'apparaîtra dans aucun "
+                    + "sélecteur de realm.");
+        }
 
         if (config.isDefaultRealm() && !config.isLoginAllowed()) {
             LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] : realm par défaut avec la connexion "

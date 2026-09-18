@@ -77,12 +77,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         VaadinSession session = event.getUI().getSession();
 
         this.realmConfig = Realms.getCurrentRealmConfig(session);
-        // Auth.isAuthenticated(), not Accounts.getCurrentUser().isPresent(): the latter stays
-        // present through AWAITING_2FA (a password was verified, the second factor was not), so
-        // using it here would let someone who has not finished 2FA reach password change, 2FA
-        // management, rescue keys and GDPR export/delete on this page.
         if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), session)) {
-            event.forwardTo(loginView.class);
+            Forward.to(event, loginView.class);
             return;
         }
         this.idUser = Accounts.getCurrentUser(this.realmConfig.getRealmId(), session)
@@ -170,6 +166,11 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button downloadButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonDownload", VaadinSession.getCurrent()), VaadinIcon.DOWNLOAD.create());
         downloadLink.add(downloadButton);
         downloadLink.setVisible(false);
+        // Registered once, here: it used to be added at every export, one more listener each time.
+        downloadButton.addClickListener(v -> {
+            downloadLink.removeHref();
+            downloadButton.setVisible(false);
+        });
 
         Button displayDataUser = new Button();
         displayDataUser.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RgpdExportRequestButton", VaadinSession.getCurrent()));
@@ -179,7 +180,10 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
             EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
                 popupContainer.close();
-                String fileContent = String.join("\r\n", Rgpd.getDataRGPJ(selectFormat.getValue(), this.realmConfig.getRealmId(), idUser, code));
+                // The categories ticked above, and the realms this session is logged into as this account
+                // (Rgpd#realmsCovered). The selection used to be ignored: every export was complete.
+                String fileContent = Rgpd.getDataRGPJ(selectFormat.getValue(), this.realmConfig.getRealmId(), idUser, code,
+                        categoryGroup.getValue(), VaadinSession.getCurrent());
                 byte[] fileBytes = fileContent.getBytes(StandardCharsets.UTF_8);
                 DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
                         new DownloadResponse(
@@ -191,10 +195,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
                 downloadLink.setHref(txtHandler);
                 downloadLink.setVisible(true);
-                downloadButton.addClickListener(v -> {
-                    downloadLink.removeHref();
-                    downloadButton.setVisible(false);
-                });
+                // Shown again for this export: the click that took the previous one hid it, and a second
+                // export on the same page had nothing left to click.
+                downloadButton.setVisible(true);
 
             }, popupContainer::close, popupContainer);
 
@@ -230,6 +233,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 new AnchorRow(downloadLink, false));
 
         globalPart.add(rule.createRuleGuideLine());
+        // One identity on one more realm: the owner's explicit request, from this account (linkAccountView).
+        Button linkAccount = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LinkAccountButton", VaadinSession.getCurrent()));
+        linkAccount.addClickListener(event -> UI.getCurrent().navigate(linkAccountView.class));
+        globalPart.add(new ButtonRow(buttonBlue, linkAccount, false));
+
+        globalPart.add(rule.createRuleGuideLine());
         globalPart.add(new ButtonRow(buttonRed, deleteAllData, false));
         rule.createRuleCenter(globalPart);
 
@@ -252,7 +261,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             }
         });
         rule.createRuleCenter(new CardContainer().createCard70(
-                new SelectRow<AppConfig>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent())
+                new SelectRow<AppConfig>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmHelp", VaadinSession.getCurrent())
                         , select, true)
         ));
 
@@ -374,7 +383,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
                     Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
 
-                    OtpDisablePartOne disableForm = new OtpDisablePartOne(this.realmConfig, false, false, () -> {
+                    OtpDisablePartOne disableForm = new OtpDisablePartOne(this.realmConfig, this.idUser, false, false, () -> {
                         toggleOtp.setValue(false);
                         popupContainer.close();
                     }, popupContainer);
@@ -385,7 +394,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             }
         });
 
-        selectPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), toggleOtp, true));
+        selectPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtpHelp", VaadinSession.getCurrent()), toggleOtp, true));
         selectPart.add(rule.createRuleGuideLine());
 
         Checkbox resetAllKeys = new Checkbox();
@@ -425,7 +434,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         });
         selectPart.createMultiColumnRow(true
                 , new TextFieldRow(null, numberOfKey, true),
-                FormComposant.buildColumn(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyRequest", VaadinSession.getCurrent()), new ToggleButtonRow(null, resetAllKeys, false)),
+                FormComposant.buildColumn(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyRequest", VaadinSession.getCurrent()), new ToggleButtonRow(null, Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyHelp", VaadinSession.getCurrent()), resetAllKeys, false)),
                 new ButtonRow(buttonGreen, resetKey, false)
         );
         selectPart.add(rule.createRuleGuideLine());
@@ -464,7 +473,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
      * <p>
      * The role picker offers only the roles the account actually holds: a token can do less than
      * its owner, never more, and offering a role that would be silently dropped at verification
-     * would be a lie the screen tells.
+     * would be a lie the screen tells. None is ticked to begin with: a token carries the roles its
+     * owner chose to give it, not all of them by default.
      * <p>
      * The lifetime picker preselects {@link Tokens#DEFAULT_LIFETIME_DAYS} — a token with no term is
      * available, but it has to be chosen rather than obtained by not thinking about it.
@@ -482,7 +492,6 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Set<Role> heldRoles = Roles.getRoles(realmId, this.idUser);
         CheckboxGroup<Role> roleGroup = new CheckboxGroup<>();
         roleGroup.setItems(heldRoles);
-        roleGroup.setValue(heldRoles);
 
         Select<TokenLifetime> lifetimeSelect = new Select<>();
         lifetimeSelect.setItems(TokenLifetime.values());
@@ -492,8 +501,17 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button createButton = new Button(translate("T10ApiTokenCreateButton"));
         createButton.addClickListener(e -> {
             String label = labelField.isEmpty() ? translate("T10ApiTokenDefaultLabel") : labelField.getValue();
-            ApiTokenIssued issued = Tokens.issue(realmId, this.idUser, label,
-                    roleGroup.getValue(), lifetimeSelect.getValue().duration());
+            ApiTokenIssued issued;
+            try {
+                issued = Tokens.issue(realmId, this.idUser, label,
+                        roleGroup.getValue(), lifetimeSelect.getValue().duration());
+            } catch (IllegalArgumentException roleNotHeld) {
+                // A role taken away since this screen was drawn: say so, and redraw the picker from
+                // what the account holds now.
+                new SnackBar(translate("T10ApiTokenRoleNotHeld"), SnackBar.Type.ERROR).show();
+                selectContent();
+                return;
+            }
 
             Popup popupContainer = new Popup(null, true, IdUtil.generate(Length.idShort));
             popupContainer.add(new DisplayApiToken(realmId, issued.token(), popupContainer));
@@ -554,7 +572,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 );
             }
         }
-        if (tokens.isEmpty()) {
+        // Offered while at least one token still works. It was guarded by tokens.isEmpty() — right after
+        // the return above for exactly that case — and never showed.
+        if (tokens.stream().anyMatch(token -> token.isUsableAt(now))) {
             Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
             revokeAllButton.addClickListener(e -> {
                 int revoked = Tokens.revokeAll(realmId, this.idUser);
@@ -636,7 +656,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         });
 
         selectPart.createMultiColumnRow(true,
-                new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), passkeyLabelField, true)
+                new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitleHelp", VaadinSession.getCurrent()), passkeyLabelField, true)
                 , new ButtonRow(buttonGreen, addPasskeyButton, false)
         );
         List<WebAuthnCredentialInfo> webAuthnCredentialInfos = Passkeys.listPasskeys(realmId, this.idUser);

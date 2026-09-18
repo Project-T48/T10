@@ -4,7 +4,9 @@ import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Captcha;
 import com.projectt48.T10.api.Prefs;
+import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.records.AppConfig;
@@ -25,7 +27,7 @@ import java.util.List;
 
 /**
  * Admin panel landing page — a static overview (realm/user counts, this realm's captcha status,
- * the last 5 audit entries) instead of jumping straight into an edit form.
+ * this realm's last 5 audit entries) instead of jumping straight into an edit form.
  */
 public class AdminDashboard extends Composite<VerticalLayout> {
 
@@ -66,7 +68,10 @@ public class AdminDashboard extends Composite<VerticalLayout> {
         formContainer.add(rules.createRuleGuideLine());
         formContainer.add(rules.createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardRecentAudit", session)));
 
-        List<AdminAuditLogger.Entry> entries = new ArrayList<>(AdminAuditLogger.readAll());
+        // This realm's, like the audit log screen (AuditLogViewer): the last entries of the whole
+        // installation showed an administrator what was being done on every other realm.
+        List<AdminAuditLogger.Entry> entries = new ArrayList<>(AdminAuditLogger.readForRealm(realmId,
+                Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)));
         Collections.reverse(entries);
         int shown = 0;
         for (AdminAuditLogger.Entry entry : entries) {

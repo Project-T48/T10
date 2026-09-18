@@ -6,6 +6,7 @@ import com.projectt48.T10.records.ApiTokenExport;
 import com.projectt48.T10.records.RGPD;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -15,18 +16,28 @@ public class Rgpd {
 
 
     /**
-     * Every category — the historical behaviour, kept as the default so an existing caller keeps
-     * getting a complete export.
+     * Every category, on every realm idUser is linked to — the historical behaviour, kept as the
+     * default so an existing caller keeps getting a complete export.
      */
     public static List<RGPD> getUserInfoAllRealm(String idUser) {
         return getUserInfoAllRealm(idUser, RgpdCategory.all());
     }
 
     /**
-     * The requested categories only. A category left out yields null (or an empty list) on its
-     * fields, and is named in every entry's {@code omittedCategories} — the document says what it
-     * does not contain, rather than leaving the reader to guess whether a blank means "none held"
-     * or "not exported".
+     * The requested categories, on every realm idUser is linked to. A request made for a person goes
+     * through {@link #getUserInfo} instead, with the realms that person has shown to hold (see
+     * api.Rgpd#realmsCovered).
+     */
+    public static List<RGPD> getUserInfoAllRealm(String idUser, Set<RgpdCategory> categories) {
+        if (idUser == null || idUser.isEmpty()) return Collections.emptyList();
+        return getUserInfo(idUser, AppContext.get().getUserService().realmIds(idUser), categories);
+    }
+
+    /**
+     * The requested categories, on the realms of {@code realmIds} idUser is linked to. A category left
+     * out yields null (or an empty list) on its fields, and is named in every entry's
+     * {@code omittedCategories} — the document says what it does not contain, rather than leaving the
+     * reader to guess whether a blank means "none held" or "not exported".
      * <p>
      * Work is skipped for omitted categories, not merely blanked afterwards: an export narrowed to
      * identity should not go and count someone's rescue keys.
@@ -34,8 +45,8 @@ public class Rgpd {
      * @param categories null or empty is treated as "everything" — an export of nothing would be a
      *                   document with no purpose, and is far more likely a caller mistake
      */
-    public static List<RGPD> getUserInfoAllRealm(String idUser, Set<RgpdCategory> categories) {
-        if (idUser == null || idUser.isEmpty()) return Collections.emptyList();
+    public static List<RGPD> getUserInfo(String idUser, Collection<String> realmIds, Set<RgpdCategory> categories) {
+        if (idUser == null || idUser.isEmpty() || realmIds == null) return Collections.emptyList();
 
         Set<RgpdCategory> included = (categories == null || categories.isEmpty())
                 ? RgpdCategory.all()
@@ -48,8 +59,10 @@ public class Rgpd {
         Key keyService = AppContext.get().getKeyService();
         RoleService roleService = AppContext.get().getRoleService();
         UserSetting userSettingService = AppContext.get().getUserSettingService();
-        List<String> idRealms = userService.realmIds(idUser);
-        for (String realmId : idRealms) {
+        for (String realmId : userService.realmIds(idUser)) {
+            if (!realmIds.contains(realmId)) {
+                continue;
+            }
             // One branch per category, and it decides both things at once: whether the work runs,
             // and whether the field is set. An omitted category is a branch not taken — no explicit
             // null anywhere, so there is no way to null the wrong field.
@@ -93,16 +106,40 @@ public class Rgpd {
         AppContext.get().getKeyService().deleteAllKeys(idUser, realmId);
         AppContext.get().getRoleService().deleteRoles(realmId, idUser);
         AppContext.get().getUserService().deleteAccount(realmId, idUser);
+        // This realm's blocks, once nothing opens the account any more: deleted first, a failure on the
+        // way would have left a blocked account unblocked. A global block stays with the identity.
+        AppContext.get().getUserBlockService().deleteForRealm(idUser, realmId);
+        // Sessions still open on this account, elsewhere, close at their next request (SessionRules).
+        AppContext.get().getUserBlockService().accountRemoved();
     }
 
+    /**
+     * Every realm idUser is linked to, then the identity. For code erasing a whole identity on its own
+     * authority; a person's own request goes through api.Rgpd#deleteAllRealmData, which covers only the
+     * realms they have shown to hold.
+     */
     public static void deleteAllReamlAndUser(String idUser) {
-        List<String> idRealms = AppContext.get().getUserService().realmIds(idUser);
+        deleteRealmsAndUser(idUser, AppContext.get().getUserService().realmIds(idUser));
+    }
 
-        for (String realmId : idRealms) {
-            deleteRealm(realmId, idUser);
+    /**
+     * Deletes idUser's data on the realms of {@code realmIds} it is linked to, then — only once no realm
+     * link remains — its blocks, global identity and preferences. An identity still linked to a realm
+     * left out keeps all three.
+     */
+    public static void deleteRealmsAndUser(String idUser, Collection<String> realmIds) {
+        if (idUser == null || idUser.isEmpty() || realmIds == null) return;
+
+        User userService = AppContext.get().getUserService();
+        for (String realmId : userService.realmIds(idUser)) {
+            if (realmIds.contains(realmId)) {
+                deleteRealm(realmId, idUser);
+            }
         }
-        AppContext.get().getUserBlockService().deleteAll(idUser);
-        deleteUser(idUser);
+        if (userService.realmIds(idUser).isEmpty()) {
+            AppContext.get().getUserBlockService().deleteAll(idUser);
+            deleteUser(idUser);
+        }
     }
 
     /**

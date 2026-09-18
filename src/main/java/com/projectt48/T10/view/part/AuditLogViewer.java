@@ -1,8 +1,10 @@
 package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
+import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.IdUtil;
 import com.projectt48.T10.records.AppConfig;
@@ -23,9 +25,12 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Read-only viewer for AdminAuditLogger, unused since it was built earlier this session
- * (write-only until now) — most-recent-first, capped at MAX_ENTRIES for one page render (the log
- * file itself stays unbounded append-only, this only bounds what one load displays).
+ * Read-only viewer for AdminAuditLogger — most-recent-first, capped at MAX_ENTRIES for one page render
+ * (the log file itself stays unbounded append-only, this only bounds what one load displays).
+ * <p>
+ * This realm's entries, and the installation-wide ones for a developer (AdminAuditLogger#readForRealm):
+ * the trail is one file for every realm, and an administrator of one realm has no business reading
+ * what was done on the others.
  */
 public class AuditLogViewer extends Composite<VerticalLayout> {
 
@@ -43,7 +48,8 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
         FormComposant formContainer = new FormComposant();
         formContainer.add(new Rules().createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogTitle", session)));
 
-        List<AdminAuditLogger.Entry> entries = new ArrayList<>(AdminAuditLogger.readAll());
+        List<AdminAuditLogger.Entry> entries = new ArrayList<>(AdminAuditLogger.readForRealm(realmId,
+                Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)));
         Collections.reverse(entries);
         if (entries.size() > MAX_ENTRIES) {
             entries = entries.subList(0, MAX_ENTRIES);

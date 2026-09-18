@@ -5,6 +5,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DatabaseTestBase;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.realm.T11;
+import com.projectt48.T10.realm.T14;
 import com.projectt48.T10.records.AppConfig;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -20,12 +21,14 @@ import org.junit.jupiter.api.BeforeAll;
  * <p>
  * HOST_REALM (T11) is the application realm: login and self-registration open, and the declared
  * default. TECHNICAL_REALM (T10) stands in for T10's own internal fallback realm — login disabled,
- * flagged technical.
+ * flagged technical. SECOND_HOST_REALM (T14) is a second application realm, registered only by the
+ * classes that ask for it (registerSecondHostRealm).
  */
 public abstract class AppContextTestBase extends DatabaseTestBase {
 
     public static final String HOST_REALM = "T11";
     public static final String TECHNICAL_REALM = "T10";
+    public static final String SECOND_HOST_REALM = "T14";
 
     private static volatile boolean realmsRegistered;
 
@@ -47,6 +50,21 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
                     .withDefaultRealm(), dbManager, keyService);
 
             realmsRegistered = true;
+        }
+    }
+
+    /**
+     * Registers T14, a second host realm with login and self-registration open — for tests where one
+     * session is logged into two realms, or one identity is linked to both. Not the default realm.
+     * Called from a class's own @BeforeAll, which runs after this base's; the singleton keeps the realm
+     * for the rest of the run either way.
+     */
+    protected static void registerSecondHostRealm() {
+        synchronized (AppContextTestBase.class) {
+            if (!AppContext.get().isRealmRegistered(SECOND_HOST_REALM)) {
+                AppContext.registerRealm(new AppConfig(T14.class).withAppName("Second realm hôte"),
+                        AppContext.get().getDbManager(), AppContext.get().getKeyService());
+            }
         }
     }
 }

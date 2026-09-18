@@ -54,6 +54,8 @@ public class AltchaChallengeServlet extends HttpServlet {
 
         try {
             String challengeJson = new AltchaVerifier(config.getCaptchaSecretKey()).generateChallenge();
+            // A challenge answers once: a cached copy handed to a second visitor could never be used.
+            resp.setHeader("Cache-Control", "no-store");
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
             resp.getWriter().write(challengeJson);

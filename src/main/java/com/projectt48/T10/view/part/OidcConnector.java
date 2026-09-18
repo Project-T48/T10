@@ -5,6 +5,7 @@ import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.Service.OidcConnectivityTester;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.OidcWellKnownProvider;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.IdUtil;
@@ -84,7 +85,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
             Select<OidcWellKnownProvider> providerSelect = new Select<>();
             providerSelect.setItems(OidcWellKnownProvider.values());
             providerSelect.setValue(OidcWellKnownProvider.CUSTOM);
-            formContainer.add(new SelectRow<>(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ProviderLabel", session), providerSelect, true));
+            formContainer.add(new SelectRow<>(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ProviderLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderHelp", session), providerSelect, true));
 
             providerSelect.addValueChangeListener(event -> {
                 OidcWellKnownProvider selected = event.getValue();
@@ -98,7 +99,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         issuerUrlField.setRequired(true);
         if (oidcConfig != null) issuerUrlField.setValue(oidcConfig.issuer());
         issuerUrlField.setPlaceholder(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlPlaceholder", session));
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlLabel", session), issuerUrlField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlHelp", session), issuerUrlField, true));
 
         // Preset providers: issuer is fixed and known, no point letting it be edited/mistyped.
 
@@ -112,7 +113,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         providerIdField.setWidthFull();
         providerIdField.setRequired(true);
         providerIdField.setReadOnly(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdLabel", session), providerIdField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdHelp", session), providerIdField, true));
 
         TextField displayNameField = new TextField();
         displayNameField.setId("displayName");
@@ -127,14 +128,14 @@ public class OidcConnector extends Composite<VerticalLayout> {
         if (oidcConfig != null) clientIdField.setValue(oidcConfig.clientId());
         clientIdField.setWidthFull();
         clientIdField.setRequired(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdLabel", session), clientIdField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdHelp", session), clientIdField, true));
 
         PasswordField clientSecretField = new PasswordField();
         clientSecretField.setId("clientSecret");
         if (oidcConfig != null) clientSecretField.setValue(oidcConfig.clientSecret());
         clientSecretField.setWidthFull();
         clientSecretField.setRequired(true);
-        formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), clientSecretField, true));
+        formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretHelp", session), clientSecretField, true));
 
         // Not all conformant OIDC providers emit email_verified — it's optional per spec, and
         // several self-hosted/test IdPs never send it even for genuinely verified accounts.
@@ -144,8 +145,18 @@ public class OidcConnector extends Composite<VerticalLayout> {
         Checkbox requireEmailVerifiedCheckbox = new Checkbox();
         requireEmailVerifiedCheckbox.setValue(oidcConfig == null || oidcConfig.requireEmailVerified());
         formContainer.add(new ToggleButtonRow(
-                Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedLabel", session),
+                Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedHelp", session),
                 requireEmailVerifiedCheckbox, true));
+
+        // What the provider is asked at each sign-in. Left at DEFAULT, a provider that still has its
+        // own session sends the same account straight back — the admin decides per provider.
+        Select<OidcPrompt> promptSelect = new Select<>();
+        promptSelect.setItems(OidcPrompt.values());
+        promptSelect.setItemLabelGenerator(prompt -> Prefs.translate(this.realmId, I18nName.account.getValue(), prompt.getLabelKey(), session));
+        promptSelect.setValue(oidcConfig != null ? oidcConfig.prompt() : OidcPrompt.DEFAULT);
+        formContainer.add(new SelectRow<>(
+                Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptHelp", session),
+                promptSelect, true));
 
         // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect" — but
         // says nothing about whether clientId/clientSecret are actually correct, which
@@ -171,7 +182,8 @@ public class OidcConnector extends Composite<VerticalLayout> {
             try {
                 OidcProviderConfig discovered = Oidc.discoverOidcProvider(
                         providerIdField.getValue(), providerIdField.getValue(), issuerUrlField.getValue(),
-                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue());
+                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue(),
+                        promptSelect.getValue());
                 OidcConnectivityTester.Result result = OidcConnectivityTester.testClientCredentials(discovered);
                 new SnackBar(result.message(), result.success() ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
                 connectButton.setEnabled(result.success());
@@ -193,9 +205,11 @@ public class OidcConnector extends Composite<VerticalLayout> {
             try {
                 Oidc.registerOidcProviderByDiscovery(
                         realmId, providerIdField.getValue(), displayName, issuerUrlField.getValue(),
-                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue());
+                        clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue(),
+                        promptSelect.getValue());
                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.connect",
-                        "providerId=" + providerIdField.getValue() + ", issuer=" + issuerUrlField.getValue());
+                        "providerId=" + providerIdField.getValue() + ", issuer=" + issuerUrlField.getValue()
+                                + ", prompt=" + promptSelect.getValue());
                 new SnackBar("Connected \"" + providerIdField.getValue() + "\" " + Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectedSuccess", session),
                         SnackBar.Type.SUCCESS).show();
             } catch (Exception e) {

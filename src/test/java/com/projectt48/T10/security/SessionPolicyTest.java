@@ -4,8 +4,10 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -21,10 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 /**
  * The session-expiry policy: which realm's timeout actually reaches the HTTP session.
  * <p>
- * The rule under test is the multi-realm one — shortest wins — because it is the only part that
- * is not obvious: a browser session can hold authentications on several realms at once while the
- * container tracks a single expiry, and picking anything but the shortest would let a relaxed
- * realm extend the life of a session a strict realm also owns.
+ * The rule under test is the multi-realm one — the container keeps the longest — because it is
+ * the only part that is not obvious: a browser session can hold authentications on several realms
+ * at once while the container tracks a single expiry. Each realm is closed on its own timeout by
+ * RealmIdleExpiry (see RealmIdleExpiryTest), so anything shorter would end the relaxed realms
+ * together with the strictest one.
  */
 class SessionPolicyTest extends AppContextTestBase {
 
@@ -76,6 +79,23 @@ class SessionPolicyTest extends AppContextTestBase {
         // sixty minutes to a session whose only authentication is on the ten-minute realm.
         assertEquals(SessionTimeout.TEN_MINUTES,
                 SessionPolicy.resolve(session, AppContext.get().getConfig(TECHNICAL_REALM)));
+    }
+
+    @Test
+    @DisplayName("A session authenticated on several realms is kept for the longest timeout")
+    void severalRealmsKeepTheLongest() {
+        Realms.setSessionTimeout(HOST_REALM, SessionTimeout.TEN_MINUTES);
+        Realms.setSessionTimeout(TECHNICAL_REALM, SessionTimeout.SIXTY_MINUTES);
+        HttpSession session = new FakeHttpSession();
+        registerAndLogin(session);
+        // The technical realm refuses logins by design; its context is opened directly.
+        SecurityContext.getHttp(session, AppContext.get().getConfig(TECHNICAL_REALM), TECHNICAL_REALM)
+                .login(new RecordIdUser("u-" + UUID.randomUUID()), session);
+
+        // The ten-minute realm is closed on its own (RealmIdleExpiry); ten minutes here would take
+        // the sixty-minute realm down with it.
+        assertEquals(SessionTimeout.SIXTY_MINUTES,
+                SessionPolicy.resolve(session, AppContext.get().getConfig(HOST_REALM)));
     }
 
     @Test

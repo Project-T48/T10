@@ -94,20 +94,31 @@ public class ApiTokenDataBase {
 
     /**
      * Erases this account's tokens on one realm — for account deletion, where revoking is not
-     * enough because the rows themselves must go.
+     * enough because the rows themselves must go. Their secret hashes go with them.
      */
     public void deleteAllForUser(String idUser, String realmId) {
-        executeUpdateQuiet(dbManager, "DELETE FROM userApiToken WHERE idUser = ? AND idRealm = ?",
-                "Erreur lors de la suppression des jetons de l'idUser : " + idUser, idUser, realmId);
+        deleteWithHashes(" WHERE idUser = ? AND idRealm = ?", idUser, idUser, realmId);
     }
 
 
     /**
-     * Erases this account's tokens on every realm.
+     * Erases this account's tokens on every realm, secret hashes included.
      */
     public void deleteAllForUser(String idUser) {
-        executeUpdateQuiet(dbManager, "DELETE FROM userApiToken WHERE idUser = ?",
-                "Erreur lors de la suppression des jetons de l'idUser : " + idUser, idUser);
+        deleteWithHashes(" WHERE idUser = ?", idUser, idUser);
+    }
+
+    /**
+     * The rows, then their hashes: a hash lives in the vault (HashVaultDataBase) and only the row leads
+     * to it. Deleting the rows alone left every token's secret hash behind for good.
+     */
+    private void deleteWithHashes(String where, String idUser, Object... params) {
+        List<String> hashes = queryList(dbManager, "SELECT secretHash FROM userApiToken" + where,
+                rs -> rs.getString("secretHash"), params);
+        executeUpdate(dbManager, "DELETE FROM userApiToken" + where,
+                "Erreur lors de la suppression des jetons de l'idUser : " + idUser, params);
+        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
+        hashes.forEach(vault::delete);
     }
 
     private static String selectColumns() {

@@ -111,10 +111,17 @@ public class HashVaultDataBase {
                 idHash);
     }
 
+    /**
+     * Deletes a hash. Callers hold the only reference to it — the idHash in their own row — so they
+     * call this once that row is gone: nothing else could ever find the hash again.
+     */
     public void delete(String idHash) {
-        executeUpdateQuiet(dbManager, "DELETE FROM confHashValueVault WHERE idHash = ?",
+        if (idHash == null || idHash.isBlank()) {
+            return;
+        }
+        executeUpdate(dbManager, "DELETE FROM confHashValueVault WHERE idHash = ?",
                 "Erreur lors de la suppression du hash : " + idHash, idHash);
-        executeUpdateQuiet(dbManager, "DELETE FROM confHashParameterVault WHERE idHash = ?",
+        executeUpdate(dbManager, "DELETE FROM confHashParameterVault WHERE idHash = ?",
                 "Erreur lors de la suppression des paramètres de hash : " + idHash, idHash);
     }
 }

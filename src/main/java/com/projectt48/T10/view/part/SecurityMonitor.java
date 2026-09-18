@@ -88,9 +88,14 @@ public class SecurityMonitor extends Composite<VerticalLayout> {
         return button;
     }
 
+    /**
+     * This realm's lockouts and rate windows only. The keys carry their realm (BruteForceGuard#realmOf),
+     * and the whole lists gave an administrator of one realm the addresses under attack on every other
+     * realm — with the button to unlock them.
+     */
     private void refresh() {
-        lockoutGrid.setItems(BruteForceGuard.listActiveLockouts());
-        rateLimitGrid.setItems(IpRateLimiter.listActiveWindows());
+        lockoutGrid.setItems(BruteForceGuard.listActiveLockouts(realmId));
+        rateLimitGrid.setItems(IpRateLimiter.listActiveWindows(realmId));
     }
 
     private String translate(String key) {

@@ -1,5 +1,6 @@
 package com.projectt48.T10.view.part;
 
+import com.projectt48.T10.interfaces.CaptchaRequiredException;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.api.*;
 import com.projectt48.T10.api.Otp;
@@ -37,16 +38,25 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 public class OtpDisablePartOne extends Composite<VerticalLayout> {
 
     private final AppConfig realmConfig;
+    private final String accountIdUser;
     private final boolean redirectToLoginAfterSuccess;
 
     /**
+     * @param accountIdUser               the account logged in, when the form is opened from its
+     *                                    settings: the form then acts on that account only, and its
+     *                                    password is enough. Null from the login page, where nobody is
+     *                                    logged in yet — a rescue key is then always asked for.
+     * @param enableOtpPartTwo            ask for a rescue key after the password; always the case
+     *                                    without accountIdUser
      * @param redirectToLoginAfterSuccess true from the login-page recovery flow (user not yet
      *                                    authenticated: redirect to /login expected once 2FA is disabled). false from account
      *                                    settings (user already authenticated): forcing a /login redirect there was a regression,
      *                                    kicking the user off the page they were working on while still actually logged in.
      */
-    public OtpDisablePartOne(AppConfig realmConfig, boolean enableOtpPartTwo, boolean redirectToLoginAfterSuccess, Runnable onCancel, @Nullable Popup popup) {
+    public OtpDisablePartOne(AppConfig realmConfig, @Nullable String accountIdUser, boolean enableOtpPartTwo,
+                             boolean redirectToLoginAfterSuccess, Runnable onCancel, @Nullable Popup popup) {
         this.realmConfig = realmConfig;
+        this.accountIdUser = accountIdUser;
         this.redirectToLoginAfterSuccess = redirectToLoginAfterSuccess;
         getContent().setPadding(false);
         getContent().setMargin(false);
@@ -104,15 +114,15 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
     }
 
     private void handleConfirm(FormComposant formContainer, TextField emailField, PasswordField passwordField, boolean enableOtpPartTwo, Runnable onCancel) {
-        boolean passwordConfirmed = Accounts.verifyPassword(this.realmConfig.getRealmId(), emailField.getValue(), passwordField.getValue());
-        Optional<RecordIdUser> resolvedUser = passwordConfirmed
-                ? Accounts.idUserForRescue(this.realmConfig.getRealmId(), emailField.getValue())
-                : Optional.empty();
+        Optional<String> confirmed = confirmedAccount(this.realmConfig.getRealmId(), emailField.getValue(),
+                passwordField.getValue(), this.accountIdUser);
 
-        if (resolvedUser.isPresent()) {
-            String idUser = resolvedUser.get().idUser();
+        if (confirmed.isPresent()) {
+            String idUser = confirmed.get();
 
-            if (!enableOtpPartTwo) {
+            // A password alone removes the second factor of the account already logged in, and of no
+            // other: from the login page a rescue key is asked for too, whatever the caller requested.
+            if (!enableOtpPartTwo && this.accountIdUser != null) {
                 commonPartRemove2fa(idUser, onCancel);
             } else {
                 formContainer.clear();
@@ -131,6 +141,9 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
                     } catch (TooManyAttemptsException e) {
                         otpInputField.clearAndFocus();
                         new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarTooManyAttempts", VaadinSession.getCurrent()) + " (" + e.getRetryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
+                    } catch (CaptchaRequiredException e) {
+                        // Captcha switched on after this page was shown: the reload goes through it.
+                        UI.getCurrent().getPage().reload();
                     }
                 });
                 otpInputField.focus();
@@ -141,6 +154,22 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         } else {
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorVerifyPasswordRequired", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
         }
+    }
+
+    /**
+     * The account whose second factor the form may remove: the one the email and password designate —
+     * and, from account settings, only if it is the account logged in.
+     * <p>
+     * The email typed used to decide on its own. From the settings of any account of the realm, the
+     * password of another account then switched that other account's second factor off, without its
+     * code: the one thing a second factor exists to make impossible.
+     */
+    static Optional<String> confirmedAccount(String realmId, String email, String password, @Nullable String accountIdUser) {
+        if (!Accounts.verifyPassword(realmId, email, password)) {
+            return Optional.empty();
+        }
+        Optional<String> designated = Accounts.idUserForRescue(realmId, email).map(RecordIdUser::idUser);
+        return (accountIdUser == null) ? designated : designated.filter(accountIdUser::equals);
     }
 
     private void commonPartRemove2fa(String idUser, Runnable onSuccess) {

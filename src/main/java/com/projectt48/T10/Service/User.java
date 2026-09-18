@@ -14,6 +14,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -33,10 +34,15 @@ import jakarta.annotation.Nullable;
 import org.apache.commons.codec.binary.Base32;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class User {
 
@@ -44,6 +50,14 @@ public class User {
     private static final int TOTP_CODE_LENGTH = 6;
     private static final int TOTP_PERIOD_SECONDS = 30;
     private static final int QR_CODE_DIMENSION = 250;
+
+    /**
+     * The last TOTP step accepted per realm and account, keyed like the OTP guard — see
+     * acceptStepOnce. Past STEP_MEMORY_PURGE_THRESHOLD entries, those older than the previous step are
+     * dropped: they can no longer refuse anything.
+     */
+    private static final Map<String, Long> LAST_ACCEPTED_STEP = new ConcurrentHashMap<>();
+    private static final int STEP_MEMORY_PURGE_THRESHOLD = 10_000;
 
     private final UserDataBase userRepository;
 
@@ -93,13 +107,19 @@ public class User {
     }
 
     private boolean validateCode(String secret, String codeSaisi) {
+        return validateCode(secret, codeSaisi, Instant.now());
+    }
+
+    /** Whether the code is the one this secret gives for the time step containing {@code at}. */
+    private boolean validateCode(String secret, String codeSaisi, Instant at) {
         if (secret == null || secret.isBlank() || codeSaisi == null || codeSaisi.isBlank()) {
             return false;
         }
 
         try {
             TOTPGenerator totp = buildTotpGenerator(secret);
-            return totp.verify(codeSaisi);
+            return MessageDigest.isEqual(totp.at(at).getBytes(StandardCharsets.UTF_8),
+                    codeSaisi.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             LogAPI.warn("User", "Échec lors de la validation du code TOTP : " + e);
             return false;
@@ -136,13 +156,34 @@ public class User {
             BruteForceGuard.assertNotBlocked(guardKey);
 
             Optional<String> userOpt = userRepository.findTwoFactorByIdUser(config.getRealmId(), idUser);
-            if (userOpt.isPresent() && validateCode(userOpt.get(), codeSaisi)) {
+            // One instant for both checks, so the step the code is judged in is the step recorded.
+            Instant now = Instant.now();
+            if (userOpt.isPresent() && validateCode(userOpt.get(), codeSaisi, now) && acceptStepOnce(guardKey, now)) {
                 BruteForceGuard.recordSuccess(guardKey);
                 return userOpt.get();
             }
             BruteForceGuard.recordFailure(guardKey);
             return null;
         }
+    }
+
+    /**
+     * Records the time step a code was accepted in, refusing a step already used. A TOTP code stays
+     * valid for its whole 30-second step: without this, the same code — read over a shoulder, or
+     * captured on its way — completed a second login within that step. RFC 6238 §5.2 asks for exactly
+     * this. Called under the account's guard lock, which serialises it per account.
+     */
+    private static boolean acceptStepOnce(String guardKey, Instant at) {
+        long step = at.getEpochSecond() / TOTP_PERIOD_SECONDS;
+        Long previous = LAST_ACCEPTED_STEP.get(guardKey);
+        if (previous != null && previous >= step) {
+            return false;
+        }
+        LAST_ACCEPTED_STEP.put(guardKey, step);
+        if (LAST_ACCEPTED_STEP.size() > STEP_MEMORY_PURGE_THRESHOLD) {
+            LAST_ACCEPTED_STEP.values().removeIf(accepted -> accepted < step - 1);
+        }
+        return true;
     }
 
     // --- Authentication & accounts ---
@@ -303,12 +344,30 @@ public class User {
     }
 
     /**
-     * Registers an account on a realm. If the email already exists globally (registered on
-     * another realm), the existing idUser is reused so the person keeps one identity
-     * everywhere; otherwise a new global identity is created. Username and password stay
-     * per-realm.
+     * Registers an account on a realm — see the overload taking joinExistingIdentity. An email already
+     * known on another realm joins that identity only for an ADMIN account, the one code provisions (the
+     * host's admin bootstrap); a self-registration naming it is refused.
      */
     public String registerNewAccount(String realmId, String email, String username, String rawPassword, @Nullable String verifiedSecret, @Nullable Role role) {
+        return registerNewAccount(realmId, email, username, rawPassword, verifiedSecret, role, role == Role.ADMIN);
+    }
+
+    /**
+     * Registers an account on a realm: a new global identity for a new email. Username and password stay
+     * per-realm.
+     *
+     * @param joinExistingIdentity what an email already known on another realm does. True — for code
+     *                             provisioning an account, and for a login through an identity provider
+     *                             (ApiSupport#resolveOrCreateFederatedAccount) — joins that identity.
+     *                             False — a self-registration — refuses with IdentityLinkRequiredException:
+     *                             nobody verified the address, and joining gave whoever typed it the
+     *                             owner's identity. The owner links a realm from their account instead
+     *                             (#linkIdentityToRealm).
+     * @throws IdentityLinkRequiredException when the email belongs to another realm's account and joining
+     *                                       is not allowed
+     */
+    public String registerNewAccount(String realmId, String email, String username, String rawPassword,
+                                     @Nullable String verifiedSecret, @Nullable Role role, boolean joinExistingIdentity) {
         AppConfig config = getConfig(realmId);
         if (role == null) role = Role.USER;
         if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN)
@@ -329,6 +388,9 @@ public class User {
             if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
                 throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
             }
+            if (!joinExistingIdentity) {
+                throw new IdentityLinkRequiredException();
+            }
         } else {
             idUser = IdUtil.generate(Length.idLong);
             userRepository.createGlobalUser(idUser, email);
@@ -347,6 +409,44 @@ public class User {
         return idUser;
 
 
+    }
+
+    /**
+     * Creates the account of an existing identity on one more realm — its owner's explicit request, from
+     * an account they proved they hold (Accounts#linkAccountToRealm checks that; this method does not).
+     * The same rules as a registration on that realm: open to sign-ups, a username free there, a password
+     * its policy accepts. The new account gets the role USER and no second factor.
+     *
+     * @throws SelfRegistrationDisabledException if the realm does not take sign-ups
+     * @throws IllegalArgumentException          an unknown identity, one already on this realm, a missing or
+     *                                           taken username, a password the realm refuses
+     */
+    public void linkIdentityToRealm(String realmId, String idUser, String username, String rawPassword) {
+        AppConfig config = getConfig(realmId);
+        if (!config.isSelfRegistrationAllowed()) {
+            throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
+        }
+        if (idUser == null || idUser.isBlank() || userRepository.findEmailByIdUser(idUser).isEmpty()) {
+            throw new IllegalArgumentException("Compte d'origine introuvable.");
+        }
+        if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
+            throw new IllegalArgumentException("Ce compte est déjà rattaché à ce realm.");
+        }
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Un nom d'utilisateur est requis.");
+        }
+        if (existsByUsername(realmId, username)) {
+            throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
+        }
+        if (!Password.isValid(config.getRealmId(), rawPassword)) {
+            throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
+        }
+
+        PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
+        userRepository.linkUserToRealm(config.getRealmId(), new RecordUserConnect(idUser, username, rawPassword, null),
+                policy.passwordHashLevel(), policy.passwordHashType(),
+                GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
+        AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, Role.USER);
     }
 
     public boolean updateConnectAccount(String realmId, @Nonnull UserUpdateAccount updateAccount) {

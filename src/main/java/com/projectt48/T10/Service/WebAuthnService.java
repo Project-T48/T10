@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.webauthn4j.WebAuthnManager;
+import com.webauthn4j.converter.AttestedCredentialDataConverter;
 import com.webauthn4j.converter.util.ObjectConverter;
 import com.webauthn4j.credential.CredentialRecord;
 import com.webauthn4j.credential.CredentialRecordImpl;
@@ -11,17 +12,26 @@ import com.webauthn4j.data.AuthenticationData;
 import com.webauthn4j.data.AuthenticationParameters;
 import com.webauthn4j.data.RegistrationData;
 import com.webauthn4j.data.RegistrationParameters;
+import com.webauthn4j.data.attestation.authenticator.AttestedCredentialData;
+import com.webauthn4j.data.attestation.statement.NoneAttestationStatement;
 import com.webauthn4j.data.client.Origin;
 import com.webauthn4j.data.client.challenge.DefaultChallenge;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.WebAuthnCredentialDataBase;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
+import com.projectt48.T10.records.StoredPasskey;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
+import com.projectt48.modelUnify.api.ModelUnify;
+import com.projectt48.modelUnify.enums.ExportFormat;
+import com.projectt48.modelUnify.models.ParameterExport;
+import com.projectt48.modelUnify.models.ParameterImport;
 import com.webauthn4j.server.ServerProperty;
 import com.webauthn4j.verifier.exception.VerificationException;
 import com.projectt48.logFacility.LogAPI;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -51,13 +61,35 @@ public class WebAuthnService {
     private final WebAuthnCredentialDataBase credentialRepository;
     private final WebAuthnManager webAuthnManager = WebAuthnManager.createNonStrictWebAuthnManager();
     private final ObjectConverter objectConverter = new ObjectConverter();
+    private final AttestedCredentialDataConverter attestedCredentialDataConverter =
+            new AttestedCredentialDataConverter(objectConverter);
     private final Gson gson = new Gson();
 
     public WebAuthnService(AccountDbManager dbManager) {
         this.credentialRepository = new WebAuthnCredentialDataBase(dbManager);
     }
 
-    public WebAuthnRegistrationChallenge startRegistration(String idUser, String username, String displayName,
+    /**
+     * The WebAuthn user handle of this account on this realm: SHA-256 of {@code realm:idUser}.
+     * <p>
+     * Not the idUser. An authenticator keeps ONE discoverable passkey per relying party and user
+     * handle, and the relying party is the host name — the same for every realm of the application.
+     * With the global idUser as handle, a passkey registered on a second realm replaced the first
+     * realm's on the device, without a word. The handle is also given to any page that asks the
+     * browser for a passkey: a digest scoped to the realm says nothing of the identity behind it.
+     * <p>
+     * Nothing reads it back: a login finds its account by credential id (finishAuthentication), so
+     * passkeys registered under the former handle keep working.
+     */
+    static byte[] userHandle(String idRealm, String idUser) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest((idRealm + ":" + idUser).getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("[T10] SHA-256 indisponible", e);
+        }
+    }
+
+    public WebAuthnRegistrationChallenge startRegistration(String idRealm, String idUser, String username, String displayName,
                                                      String rpId, String rpName, List<byte[]> excludeCredentialIds) {
         byte[] challengeBytes = randomChallengeBytes();
 
@@ -66,7 +98,7 @@ public class WebAuthnService {
         rp.addProperty("name", rpName);
 
         JsonObject user = new JsonObject();
-        user.addProperty("id", base64Url(idUser.getBytes(StandardCharsets.UTF_8)));
+        user.addProperty("id", base64Url(userHandle(idRealm, idUser)));
         user.addProperty("name", username);
         user.addProperty("displayName", displayName);
 
@@ -83,6 +115,11 @@ public class WebAuthnService {
         options.add("excludeCredentials", credentialDescriptorArray(excludeCredentialIds));
 
         JsonObject authenticatorSelection = new JsonObject();
+        // Discoverable: the login names no account (startAuthentication sends no allowCredentials),
+        // so the browser can only offer a passkey that carries its account itself. Not asked for, a
+        // security key creates a non-discoverable one, and the login then has nothing to offer.
+        authenticatorSelection.addProperty("residentKey", "required");
+        authenticatorSelection.addProperty("requireResidentKey", true);
         authenticatorSelection.addProperty("userVerification", "preferred");
         options.add("authenticatorSelection", authenticatorSelection);
         options.addProperty("attestation", "none");
@@ -173,7 +210,13 @@ public class WebAuthnService {
             return Optional.empty();
         }
 
-        CredentialRecord credentialRecord = fromStorageJson(stored.credentialJson());
+        Optional<CredentialRecord> readable = fromStorageJson(stored.credentialJson());
+        if (readable.isEmpty()) {
+            LogAPI.warn("WebAuthnService", "[T10] Passkey illisible pour le credential " + credentialIdBase64
+                    + " : enregistrée par une version antérieure de T10, elle doit être supprimée puis ajoutée à nouveau.");
+            return Optional.empty();
+        }
+        CredentialRecord credentialRecord = readable.get();
 
         ServerProperty serverProperty = new ServerProperty(Origin.create(origin), rpId, new DefaultChallenge(expectedChallenge));
         AuthenticationParameters authenticationParameters = new AuthenticationParameters(
@@ -194,6 +237,11 @@ public class WebAuthnService {
 
     public List<WebAuthnCredentialDataBase.StoredCredential> listCredentials(String idRealm, String idUser) {
         return credentialRepository.findByUser(idRealm, idUser);
+    }
+
+    /** Whether any account on this realm has registered a passkey. */
+    public boolean hasCredentials(String idRealm) {
+        return credentialRepository.existsForRealm(idRealm);
     }
 
     public void deleteCredential(String idRealm, String idUser, String credentialIdBase64) {
@@ -237,24 +285,43 @@ public class WebAuthnService {
     }
 
     /**
-     * CredentialRecord serialization for DB storage only (never sent to the browser — see
-     * class javadoc). Uses webauthn4j's ObjectConverter rather than manual decomposition.
-     * Verify this with a real round-trip test (register -> login): the library has no
-     * documented example for this exact use case.
+     * CredentialRecord for DB storage only (never sent to the browser — see class javadoc): what a
+     * login needs, as a StoredPasskey written through ModelUnify like the rest of T10's stored models.
+     * The attested credential data (credential id and public key) goes in webauthn4j's own binary form
+     * (AttestedCredentialDataConverter), next to the signature counter and the user-verification and
+     * backup flags.
+     * <p>
+     * The record used to go through Jackson whole. Jackson writes CredentialRecordImpl but cannot read
+     * it back — the class has no creator — so every passkey registered fine and none could ever log
+     * in. Rows written that way are unreadable (fromStorageJson) and have to be registered again.
      */
-    private String toStorageJson(Object value) {
-        try {
-            return objectConverter.getJsonMapper().writeValueAsString(value);
-        } catch (Exception e) {
-            throw new IllegalStateException("[T10] Échec de sérialisation JSON WebAuthn (stockage)", e);
-        }
+    private String toStorageJson(CredentialRecord record) {
+        StoredPasskey stored = new StoredPasskey(
+                Base64.getEncoder().encodeToString(attestedCredentialDataConverter.convert(record.getAttestedCredentialData())),
+                record.getCounter(),
+                Boolean.TRUE.equals(record.isUvInitialized()),
+                Boolean.TRUE.equals(record.isBackupEligible()),
+                Boolean.TRUE.equals(record.isBackedUp()));
+        return ModelUnify.exportModel(ParameterExport.builder(stored)
+                .format(ExportFormat.JSON)
+                .includeXmlDeclaration(true)
+                .build());
     }
 
-    private CredentialRecord fromStorageJson(String json) {
+    /** The stored record, or empty for a row this version cannot read — one written the former Jackson way. */
+    private Optional<CredentialRecord> fromStorageJson(String json) {
         try {
-            return objectConverter.getJsonMapper().readValue(json, CredentialRecordImpl.class);
-        } catch (Exception e) {
-            throw new IllegalStateException("[T10] Échec de désérialisation JSON WebAuthn (stockage)", e);
+            StoredPasskey stored = ModelUnify.importData(ParameterImport.builder(json, StoredPasskey.class).build());
+            if (stored == null || stored.attestedCredentialData() == null) {
+                return Optional.empty();
+            }
+            AttestedCredentialData attestedCredentialData =
+                    attestedCredentialDataConverter.convert(Base64.getDecoder().decode(stored.attestedCredentialData()));
+            return Optional.of(new CredentialRecordImpl(new NoneAttestationStatement(),
+                    stored.uvInitialized(), stored.backupEligible(), stored.backedUp(), stored.counter(),
+                    attestedCredentialData, null, null, null, null));
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
         }
     }
 }

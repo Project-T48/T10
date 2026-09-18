@@ -31,9 +31,9 @@ import java.util.concurrent.CopyOnWriteArraySet;
  * One exemption ships by default: {@code com.vaadin.flow.server.VaadinServlet}. It is not a hole.
  * That class lives in the Vaadin jar, so neither T10 nor the host can annotate it — and every route
  * it serves already goes through {@link AccountSecurityFilter}, which enforces the same mandatory
- * annotation on the view. The rule "nothing is reachable without a declared @AccountRealm" still
- * holds across the whole surface; it is enforced at the layer that has the information — the view
- * for Vaadin traffic, the servlet everywhere else.
+ * annotation on the view. The exemption concerns the annotation only: ServletSecurityFilter still
+ * applies the session rules to Vaadin traffic, and refuses any tab whose declared requirement no
+ * longer holds (OpenTabs).
  */
 public final class UnguardedServlets {
 

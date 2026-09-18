@@ -4,10 +4,12 @@ import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -134,6 +136,31 @@ class BruteForceGuardTest {
         assertDoesNotThrow(() -> BruteForceGuard.assertNotBlocked(key));
         assertTrue(BruteForceGuard.listActiveLockouts().stream().noneMatch(l -> l.key().equals(key)),
                 "La clé débloquée doit disparaître de la vue admin");
+    }
+
+    @Test
+    @DisplayName("A realm's view lists that realm's lockouts only")
+    void lockoutsAreListedPerRealm() {
+        // The whole list gave an administrator of one realm the addresses under attack on every other realm.
+        String realmA = "realmA-" + UUID.randomUUID();
+        String realmB = "realmB-" + UUID.randomUUID();
+        BruteForceGuard.recordFailure("login:" + realmA + ":alice@example.com");
+        BruteForceGuard.recordFailure("login:" + realmB + ":bob@example.com");
+
+        List<String> seenFromA = BruteForceGuard.listActiveLockouts(realmA).stream()
+                .map(BruteForceGuard.ActiveLockout::key)
+                .toList();
+
+        assertEquals(List.of("login:" + realmA + ":alice@example.com"), seenFromA);
+    }
+
+    @Test
+    @DisplayName("A key's realm is its second segment, whatever follows it")
+    void realmIsTheSecondSegment() {
+        assertEquals("T11", BruteForceGuard.realmOf("login:T11:someone@example.com"));
+        assertEquals("T11", BruteForceGuard.realmOf("rescue:T11:un:identifiant"));
+        assertNull(BruteForceGuard.realmOf("test:sans-realm"), "Une clé d'une autre forme n'appartient à aucun realm");
+        assertNull(BruteForceGuard.realmOf(null));
     }
 
     private static long retryAfterFor(String key) {

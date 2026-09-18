@@ -16,6 +16,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -167,16 +168,16 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     // ===== Roles: a token can do less than its owner, never more =====
 
     @Test
-    @DisplayName("Asking for a role the account does not hold grants nothing")
+    @DisplayName("Asking for a role the account does not hold is refused, and issues nothing")
     void cannotEscalateAtIssue() {
         String plainUser = "user-" + UUID.randomUUID();
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER));
 
-        ApiTokenIssued issued = service.issue(REALM, plainUser, "tentative", Set.of(Role.USER, Role.ADMIN), -1);
-
-        assertFalse(issued.info().roles().contains(Role.ADMIN),
-                "Demander ADMIN sans l'avoir ne doit pas l'accorder");
-        assertTrue(issued.info().roles().contains(Role.USER));
+        // Refused rather than narrowed to USER, as it used to be: an account must not be able to
+        // declare a right it does not have, even one that would have been dropped.
+        assertThrows(IllegalArgumentException.class,
+                () -> service.issue(REALM, plainUser, "tentative", Set.of(Role.USER, Role.ADMIN), -1));
+        assertTrue(service.list(REALM, plainUser).isEmpty(), "Aucun jeton ne doit avoir été émis");
     }
 
     @Test
@@ -204,6 +205,32 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         assertFalse(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
                 "Le propriétaire est ADMIN, mais ce jeton-là ne l'est pas");
+    }
+
+    @Test
+    @DisplayName("A token issued with no role grants none, even once its owner is promoted")
+    void emptyRoleSelectionGrantsNothing() {
+        String plainUser = "user-" + UUID.randomUUID();
+        ApiTokenIssued issued = service.issue(REALM, plainUser, "sans rôle", Set.of(), -1);
+        assertEquals(Set.of(), issued.info().roles());
+
+        // Empty used to mean "whatever the account holds at each use": promoted later, the owner
+        // turned this token into an ADMIN one without ever asking for it.
+        roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
+
+        assertEquals(Set.of(), service.verify(issued.token()).orElseThrow().roles());
+    }
+
+    @Test
+    @DisplayName("No role list takes the roles held at issuance, not those given later")
+    void nullRolesTakeTheRolesHeldNow() {
+        String plainUser = "user-" + UUID.randomUUID();
+        roleService.setRoles(REALM, plainUser, Set.of(Role.USER));
+        ApiTokenIssued issued = service.issue(REALM, plainUser, "mes rôles", null, -1);
+
+        roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
+
+        assertEquals(Set.of(Role.USER), service.verify(issued.token()).orElseThrow().roles());
     }
 
     // ===== Ownership and bulk revocation =====

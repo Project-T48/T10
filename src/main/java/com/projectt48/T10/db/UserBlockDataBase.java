@@ -48,21 +48,35 @@ public class UserBlockDataBase {
                 idUser, idRealmOrNull, idUserOrderBlock, timestampStart, timestampEnd);
     }
 
+    /**
+     * Lifts the block of this exact scope. Throws when the database fails: an administrator told an
+     * account was unblocked while the row stayed would be wrong the other way round.
+     */
     public void clearBlock(String idUser, String idRealmOrNull) {
         String sql = idRealmOrNull == null
                 ? "DELETE FROM userBlock WHERE idUser = ? AND idRealm IS NULL"
                 : "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
         if (idRealmOrNull == null) {
-            executeUpdateQuiet(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser);
+            executeUpdate(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser);
         } else {
-            executeUpdateQuiet(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser, idRealmOrNull);
+            executeUpdate(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser, idRealmOrNull);
         }
+    }
+
+    /**
+     * For deleting an account on one realm — see Rgpd#deleteRealm. Only that realm's blocks: a global
+     * block belongs to the identity, and stays while the identity does.
+     */
+    public void deleteForRealm(String idUser, String idRealm) {
+        String sql = "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
+        executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages du realm " + idRealm
+                + " pour l'idUser : " + idUser, idUser, idRealm);
     }
 
     /** For GDPR global identity deletion — see Rgpd#deleteAllReamlAndUser. */
     public void deleteAll(String idUser) {
         String sql = "DELETE FROM userBlock WHERE idUser = ?";
-        executeUpdateQuiet(dbManager, sql, "Erreur lors de la suppression des blocages pour l'idUser : " + idUser, idUser);
+        executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages pour l'idUser : " + idUser, idUser);
     }
 
     private BlockRow mapRow(ResultSet rs) throws SQLException {

@@ -48,7 +48,7 @@ public class RealmConfig extends Composite<VerticalLayout> {
 
         Checkbox darkThemeCheckbox = new Checkbox();
         darkThemeCheckbox.setValue(realmConfig.isDarkTheme());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeLabel", session), darkThemeCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeHelp", session), darkThemeCheckbox, true));
 
         Checkbox defaultRealmCheckbox = new Checkbox();
         defaultRealmCheckbox.setValue(realmConfig.isDefaultRealm());
@@ -81,26 +81,27 @@ public class RealmConfig extends Composite<VerticalLayout> {
                 realmConfig.isDefaultRealm()
                         ? Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigIsDefaultLabel", session)
                         : Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSetDefaultLabel", session),
+                Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDefaultRealmHelp", session),
                 defaultRealmCheckbox, true));
 
 
         Checkbox selfRegistrationCheckbox = new Checkbox();
         selfRegistrationCheckbox.setValue(realmConfig.isSelfRegistrationAllowed());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), selfRegistrationCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegHelp", session), selfRegistrationCheckbox, true));
 
         Checkbox loginEnabledCheckbox = new Checkbox();
         loginEnabledCheckbox.setValue(realmConfig.isLoginAllowed());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), loginEnabledCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledHelp", session), loginEnabledCheckbox, true));
 
-        // Closed set of durations rather than a free field — see SessionTimeout for why. A
-        // session authenticated on several realms takes the shortest of their values, so lowering
-        // it here can shorten sessions that are also open on another realm (SessionPolicy).
+        // Closed set of durations rather than a free field — see SessionTimeout for why. Each
+        // realm of a session expires on its own value (RealmIdleExpiry), so changing it here leaves
+        // the visitor's other realms alone.
         Select<SessionTimeout> sessionTimeoutSelect = new Select<>();
         sessionTimeoutSelect.setItems(SessionTimeout.values());
         sessionTimeoutSelect.setItemLabelGenerator(t -> Prefs.translate(realmId, I18nName.account.getValue(), t.getLabelKey(), session));
         sessionTimeoutSelect.setValue(realmConfig.getSessionTimeout());
         sessionTimeoutSelect.setEmptySelectionAllowed(false);
-        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutLabel", session), sessionTimeoutSelect, true));
+        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutHelp", session), sessionTimeoutSelect, true));
 
         Button saveButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
         saveButton.addClickListener(event -> {

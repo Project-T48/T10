@@ -25,17 +25,6 @@ public final class Passkeys {
     }
 
 
-    // ===== Passkeys (WebAuthn / FIDO2) — see Service/WebAuthnService for ceremony details.
-    // origin/rpId are supplied by the caller on every call (never inferred): only the web host
-    // knows its actual browser-facing origin. Each ceremony's challenge is kept in session
-    // between its start and finish steps, same principle as SecurityContext#setAwaiting2Fa. =====
-
-    /**
-     * Starts registering a new passkey for idUser (account already authenticated — unlike
-     * login(), this ceremony authenticates no one, it adds a login method to an existing
-     * account). Returned JSON is passed to the browser as-is (compatible with
-     * {@code PublicKeyCredential.parseCreationOptionsFromJSON()}).
-     */
     public static WebAuthnRegistrationChallenge startPasskeyRegistration(
             String realmId, String idUser, String username, String displayName,
             String rpId, String rpName, HttpSession session) {
@@ -43,17 +32,11 @@ public final class Passkeys {
                 .map(c -> Base64.getDecoder().decode(c.credentialIdBase64()))
                 .toList();
         WebAuthnRegistrationChallenge challenge = AppContext.get().getWebAuthnService()
-                .startRegistration(idUser, username, displayName, rpId, rpName, excludeCredentialIds);
+                .startRegistration(realmId, idUser, username, displayName, rpId, rpName, excludeCredentialIds);
         session.setAttribute(ApiSupport.webAuthnChallengeKey(realmId, "reg"), challenge.challenge());
         return challenge;
     }
 
-
-    /**
-     * Verifies the registration response and persists the new passkey. Returns false if no
-     * ceremony is pending for this session/realm (challenge missing/already consumed) or if
-     * webauthn4j verification fails (bad signature, origin/rpId mismatch, etc.).
-     */
     public static boolean finishPasskeyRegistration(
             String realmId, String idUser, String label, String origin, String rpId,
             String registrationResponseJSON, HttpSession session) {
@@ -66,11 +49,11 @@ public final class Passkeys {
                 .finishRegistration(idUser, realmId, label, origin, rpId, expectedChallenge, registrationResponseJSON);
     }
 
+    public static boolean isPasskeyLoginAvailable(String realmId) {
+        return AppContext.get().getWebAuthnService().hasCredentials(realmId);
+    }
 
-    /**
-     * Starts a passkey login (discoverable-credential flow: the browser itself offers known
-     * passkeys for this rpId, no prior email/identifier needed).
-     */
+
     public static WebAuthnAuthenticationChallenge startPasskeyLogin(String realmId, String rpId, HttpSession session) {
         WebAuthnAuthenticationChallenge challenge = AppContext.get().getWebAuthnService()
                 .startAuthentication(rpId, null);
@@ -79,11 +62,6 @@ public final class Passkeys {
     }
 
 
-    /**
-     * Verifies the passkey login assertion and authenticates the session — same guarantees as
-     * login()/verifyOtp(), except never returns AuthResult.AwaitingOtp: a passkey already IS
-     * the second factor (device possession + local biometrics/PIN).
-     */
     public static AuthResult loginWithPasskey(String realmId, String origin, String rpId,
                                               String authenticationResponseJSON, HttpSession session) {
         if (KillSwitch.isEngaged()) {
@@ -120,10 +98,6 @@ public final class Passkeys {
     }
 
 
-    /**
-     * Lists idUser's registered passkeys on this realm (label + technical credential id, never
-     * the public/private key itself) — for a host "manage my passkeys" screen.
-     */
     public static List<WebAuthnCredentialInfo> listPasskeys(String realmId, String idUser) {
         return AppContext.get().getWebAuthnService().listCredentials(realmId, idUser).stream()
                 .map(c -> new WebAuthnCredentialInfo(c.credentialIdBase64(), c.label()))
@@ -134,11 +108,6 @@ public final class Passkeys {
     public static void deletePasskey(String realmId, String idUser, String credentialIdBase64) {
         AppContext.get().getWebAuthnService().deleteCredential(realmId, idUser, credentialIdBase64);
     }
-
-    // ----- Surcharges VaadinSession -----
-    // Le pont vers HttpSession est le seul travail : l'implementation vit dans la
-    // surcharge HttpSession ci-dessus. Adjacentes par construction, pour qu'ajouter
-    // une methode a session rende sa jumelle evidente.
 
     public static WebAuthnRegistrationChallenge startPasskeyRegistration(String realmId, String idUser, String username, String displayName, String rpId, String rpName, VaadinSession session) {
         return startPasskeyRegistration(realmId, idUser, username, displayName, rpId, rpName, VaadinSessionBridge.toHttpSession(session));

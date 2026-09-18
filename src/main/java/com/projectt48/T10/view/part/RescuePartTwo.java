@@ -1,5 +1,6 @@
 package com.projectt48.T10.view.part;
 
+import com.projectt48.T10.interfaces.CaptchaRequiredException;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Prefs;
@@ -15,6 +16,7 @@ import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.PasswordField;
@@ -99,6 +101,9 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
             } catch (TooManyAttemptsException e) {
                 otpInputField.clearAndFocus();
                 new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10SnackbarTooManyAttempts", VaadinSession.getCurrent()) + " (" + e.getRetryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
+            } catch (CaptchaRequiredException e) {
+                // Captcha switched on after this page was shown: the reload goes through it.
+                UI.getCurrent().getPage().reload();
             }
         });
         otpInputField.focus();

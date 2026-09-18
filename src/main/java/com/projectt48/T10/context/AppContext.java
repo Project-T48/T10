@@ -1,17 +1,9 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.Service.*;
+import com.projectt48.T10.enums.OidcPrompt;
+
 import com.projectt48.T10.captcha.CaptchaConfigService;
-import com.projectt48.T10.Service.ApiTokenService;
-import com.projectt48.T10.Service.DeviceTokenService;
-import com.projectt48.T10.Service.Key;
-import com.projectt48.T10.Service.OidcProviderService;
-import com.projectt48.T10.Service.UserBlockService;
-import com.projectt48.T10.Service.OidcService;
-import com.projectt48.T10.Service.RealmConfigOverrideService;
-import com.projectt48.T10.Service.RoleService;
-import com.projectt48.T10.Service.User;
-import com.projectt48.T10.Service.UserSetting;
-import com.projectt48.T10.Service.WebAuthnService;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
 import com.projectt48.T10.enums.CaptchaProvider;
@@ -19,6 +11,7 @@ import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.security.UnguardedServlets;
 import com.projectt48.T10.enums.SessionTimeout;
+import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
@@ -53,6 +46,7 @@ public class AppContext {
     private final AccountDbManager dbManager;
     private final Key keyService;
     private final User userService;
+    private final AccountVerifiedService userVerifiedService;
     private final UserSetting userSetting;
     private final RoleService roleService;
     private final WebAuthnService webAuthnService;
@@ -79,15 +73,11 @@ public class AppContext {
         this.dbManager = dbManager;
         this.keyService = keyService;
         this.defaultRealmIdOverride = (defaultRealmId != null && !defaultRealmId.isBlank()) ? defaultRealmId : null;
-        // Initialized before the merge loop below, which needs it. No dbManager dependency —
-        // backed by local XML files (RealmConfigOverrideStore), not a DB table, so this data
-        // survives the application being pointed at a different database (see its javadoc).
+
         this.realmConfigOverrideService = new RealmConfigOverrideService();
 
         if (realmConfigs != null && !realmConfigs.isEmpty()) {
             for (AppConfig config : realmConfigs.values()) {
-                // Persisted admin override (if any) takes priority over the host's static
-                // value at registration time — see mergeRealmOverride.
                 AppConfig merged = mergeRealmOverride(config);
                 this.realmConfigs.put(merged.getRealmId(), merged);
                 if (merged.getRealmClass() != null) {
@@ -98,11 +88,10 @@ public class AppContext {
                 }
             }
         }
-        // No default realm is fixed here; it's resolved on demand by iterating configs (see
-        // resolveDefaultRealm), independent of registration order.
 
         this.userService = new User(dbManager);
         this.userSetting = new UserSetting(dbManager);
+        this.userVerifiedService = new AccountVerifiedService(dbManager);
         this.roleService = new RoleService(dbManager);
         this.webAuthnService = new WebAuthnService(dbManager);
         this.oidcService = new OidcService();
@@ -311,21 +300,21 @@ public class AppContext {
     }
 
     /**
-     * Remaps T10.class — the "unspecified" sentinel of {@code @AccountRealm.value()} (Java
-     * forces a constant default) — to the host's declared default realm, when resolved. Any
-     * other class passes through unchanged.
+     * Resolves {@link DefaultRealm} — what {@code @AccountRealm} means when it names no realm — to
+     * the application's default realm. Any other class, {@link T10} included, is taken at its word.
      * <p>
-     * Without this, unannotated internal T10 views would resolve to the locked T10 realm
-     * instead of the host's realm, corrupting session context and, for views with
-     * bindsRealm()=true (default), persisting T10.class in the navigation cache
-     * (TargetUrlCache).
+     * T10.class used to be that placeholder, so asking for T10's own internal realm by class
+     * answered with the application's default realm instead: one class, two realms.
      * <p>
-     * If no default realm is declared, T10.class passes through unchanged (old behavior);
-     * that case is reported separately by AppLifecycleObserver.requireExplicitDefaultRealm().
+     * With no default realm yet (a request served while the application is still registering its
+     * realms), resolves to T10's internal realm, the one realm that always exists. An application
+     * that registers realms of its own does not start without a default one
+     * (AppLifecycleObserver.requireExplicitDefaultRealm), so past startup only T10 running alone
+     * gets here.
      */
     @SuppressWarnings("unchecked")
     public Class<? extends FullRealmDefinition> resolveAnnotationDefaultRealmClass(Class<? extends FullRealmDefinition> realmClass) {
-        if (realmClass != T10.class) {
+        if (realmClass != DefaultRealm.class) {
             return realmClass;
         }
 
@@ -335,12 +324,12 @@ public class AppContext {
             return defaultRealmOpt.get().getRealmClass();
         }
 
-        return realmClass;
+        return T10.class;
     }
 
     /**
      * Strict resolution by RealmDefinition — no silent fallback to a different realm, except
-     * T10.class which is first remapped via {@link #resolveAnnotationDefaultRealmClass}. Used
+     * DefaultRealm, which is first resolved via {@link #resolveAnnotationDefaultRealmClass}. Used
      * by @AccountRealm to find the config matching the view's declared RealmDefinition.
      */
     public AppConfig getConfigByRealmClass(Class<? extends FullRealmDefinition> realmClass) {
@@ -400,7 +389,11 @@ public class AppContext {
      * and CaptchaVerifier.forConfig (verification) for the same submission — resolving twice
      * independently could pick different realms between render and verify.
      */
-    public synchronized AppConfig resolveCaptchaConfig(AppConfig realmConfig, boolean allRealm) {
+    public AppConfig resolveCaptchaConfig(AppConfig realmConfig, boolean allRealm) {
+        // Not synchronized. Every navigation and every password login asks this, and it reads the
+        // database: behind this context's monitor they all queued, one after the other, for as long as
+        // the database took to answer — the whole application, with a pool waiting on connections. Only
+        // the scan below reads the registered realms, and it does so from a snapshot.
         if (!allRealm) {
             return effectiveCaptchaConfig(realmConfig);
         }
@@ -410,13 +403,14 @@ public class AppContext {
             return defaultRealm.get();
         }
 
-        for (AppConfig config : realmConfigs.values()) {
+        Map<String, AppConfig> registered = getAllConfigs();
+        for (AppConfig config : registered.values()) {
             AppConfig effective = effectiveCaptchaConfig(config);
             if (effective.getCaptchaProvider() == CaptchaProvider.TURNSTILE) {
                 return effective;
             }
         }
-        for (AppConfig config : realmConfigs.values()) {
+        for (AppConfig config : registered.values()) {
             AppConfig effective = effectiveCaptchaConfig(config);
             if (effective.getCaptchaProvider() == CaptchaProvider.ALTCHA) {
                 return effective;
@@ -481,19 +475,24 @@ public class AppContext {
                 realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, current.isDefaultRealm(),
                 effective.getMinutes()));
         // registerAppConfig re-runs mergeRealmOverride, so the new timeout is live on the
-        // registered AppConfig immediately — SessionPolicy reads it on the next navigation.
+        // registered AppConfig immediately — RealmIdleExpiry reads it on the next request.
         registerAppConfig(current);
     }
 
     /**
-     * Admin-facing: removes realmId's persisted override — reverts to the host's static
-     * AppConfig values (appName/darkTheme/allowSelfRegistration/loginDisabled/defaultRealm) at
-     * next registration. Does NOT retroactively update the live registered AppConfig — the host
+     * Admin-facing: removes what the panel stored for realmId — its configuration override, and the
+     * password rule an administrator tightened (PasswordPolicyOverrideStore): the scope
+     * AppConfig#withDeleteOldConfig documents, which Realms#resetRealmConfigOverride promised and this
+     * did not keep for the password rule.
+     * <p>
+     * The password rule reverts at once. The other values revert to the host's static AppConfig at next
+     * registration only: this does NOT retroactively update the live registered AppConfig — the host
      * would need to re-register this realm (e.g. restart) to see the static value again, since
      * mergeRealmOverride only runs at registration time, not on removal.
      */
     public synchronized void resetRealmConfigOverride(String realmId) {
         realmConfigOverrideService.removeOverride(realmId);
+        PasswordPolicyOverrideStore.remove(realmId);
     }
 
     public Optional<RealmConfigOverride> getRealmConfigOverride(String realmId) {
@@ -615,7 +614,16 @@ public class AppContext {
     public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
                                                  String clientId, String clientSecret, List<String> scopes,
                                                  boolean requireEmailVerified) {
-        OidcProviderConfig config = getOidcService().discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified);
+        registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
+                requireEmailVerified, OidcPrompt.DEFAULT);
+    }
+
+    /** Same as the overload without prompt, with what the provider is asked at each sign-in (OidcPrompt). */
+    public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
+                                                 String clientId, String clientSecret, List<String> scopes,
+                                                 boolean requireEmailVerified, OidcPrompt prompt) {
+        OidcProviderConfig config = getOidcService().discoverProvider(providerId, displayName, issuerUrl, clientId,
+                clientSecret, scopes, requireEmailVerified, prompt);
         registerOidcProvider(realmId, config);
     }
 
@@ -638,5 +646,9 @@ public class AppContext {
      */
     public List<OidcProviderConfig> getOidcProviders(String realmId) {
         return oidcProviderService.getAllForRealm(realmId);
+    }
+
+    public AccountVerifiedService getUserVerifiedService() {
+        return userVerifiedService;
     }
 }

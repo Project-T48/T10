@@ -1,7 +1,7 @@
 # T10
 
 Bibliothèque d'authentification et de gestion de comptes **multi-realm** pour applications
-Java 21 / Vaadin Flow 25 / Quarkus.
+Java 21 / Vaadin Flow 25 .
 
 T10 fournit l'intégralité du cycle de vie d'un compte — inscription, connexion, 2FA, clés de
 secours, passkeys, fédération OIDC — plus un panel d'administration complet, et se branche sur
@@ -45,7 +45,6 @@ La même documentation est consultable depuis le panel d'administration, onglet
 
 - **Java 21** (JPMS — T10 est un module nommé, `com.projectt48.T10`)
 - **Vaadin Flow 25**
-- **Quarkus** — T10 démarre son propre contexte ; l'hôte n'a rien à configurer
 - Une base **H2** (locale, chiffrée) ou **PostgreSQL**. Le schéma est créé par Flyway au premier
   démarrage : rien à installer à la main.
 

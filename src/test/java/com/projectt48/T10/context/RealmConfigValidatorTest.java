@@ -56,14 +56,18 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("withTechnicalRealm() on a host realm is refused")
-    void technicalFlagIsReservedToT10() {
-        // A host realm marked technical registers, then quietly does nothing: no admin account
-        // created for it, no place in any admin screen.
-        List<String> found = problems(new AppConfig(T12.class).withTechnicalRealm());
+    @DisplayName("A host module's technical realm is a legitimate configuration")
+    void hostTechnicalRealmIsAccepted() {
+        // Regression: this was refused, and it took down an application whose console realm is
+        // exactly this shape (libertyDbConnect-ui) — no accounts, login disabled, existing only to
+        // give screens an identity and carry their translations, reached through anyRealm = true.
+        assertTrue(problems(new AppConfig(T12.class)
+                .withTechnicalRealm()
+                .withLoginDisabled()
+                .withSelfRegistrationDisabled()).isEmpty());
 
-        assertEquals(1, found.size(), "Attendu un seul problème : " + found);
-        assertTrue(found.get(0).contains("withTechnicalRealm"), found.get(0));
+        assertTrue(problems(new AppConfig(T12.class).withTechnicalRealm()).isEmpty(),
+                "Le seul marqueur technique ne rend pas une configuration invalide");
     }
 
     @Test
@@ -73,15 +77,13 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A technical realm cannot also be the default realm")
-    void technicalRealmCannotBeDefault() {
-        // Same rule AppContext#setDefaultRealm refuses at runtime — checked where the realm is
-        // declared, since as fallback target it would send every unknown realmId to a realm
-        // nobody can authenticate on.
-        List<String> found = problems(new AppConfig(T10.class).withTechnicalRealm().withDefaultRealm());
+    @DisplayName("A technical realm cannot become the default one, so there is nothing to refuse")
+    void technicalRealmIsNeverDefault() {
+        // No check needed: AppConfig makes the state unrepresentable — see AppConfigTest.
+        AppConfig config = new AppConfig(T12.class).withTechnicalRealm().withDefaultRealm();
 
-        assertEquals(1, found.size(), "Attendu un seul problème : " + found);
-        assertTrue(found.get(0).contains("par défaut"), found.get(0));
+        assertFalse(config.isDefaultRealm());
+        assertTrue(problems(config).isEmpty());
     }
 
     @Test

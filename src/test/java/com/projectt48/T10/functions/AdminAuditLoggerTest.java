@@ -95,4 +95,30 @@ class AdminAuditLoggerTest {
         // (logged as "unknown"), never break the action being audited.
         assertEquals(null, AdminAuditLogger.currentAdminIdUser());
     }
+
+    @Test
+    @DisplayName("An administrator reads their realm's entries, and the installation-wide ones only as a developer")
+    void readingForARealmKeepsToThatRealm() {
+        // One file for every realm: its screens used to show an administrator what was done on all of them.
+        String marker = "portee-" + UUID.randomUUID();
+        String realmA = "realm-A-" + marker;
+        String realmB = "realm-B-" + marker;
+        AdminAuditLogger.log("admin-1", realmA, "user.block", "a " + marker);
+        AdminAuditLogger.log("admin-2", realmB, "user.block", "b " + marker);
+        AdminAuditLogger.log("dev-1", null, "db.save", "installation " + marker);
+
+        List<String> forAdministrator = AdminAuditLogger.readForRealm(realmA, false).stream()
+                .map(AdminAuditLogger.Entry::details)
+                .filter(details -> details != null && details.contains(marker))
+                .toList();
+        List<String> forDeveloper = AdminAuditLogger.readForRealm(realmA, true).stream()
+                .map(AdminAuditLogger.Entry::details)
+                .filter(details -> details != null && details.contains(marker))
+                .toList();
+
+        assertEquals(List.of("a " + marker), forAdministrator,
+                "Ni un autre realm, ni l'installation, pour un administrateur");
+        assertEquals(List.of("a " + marker, "installation " + marker), forDeveloper,
+                "Son realm et l'installation pour un développeur, jamais un autre realm");
+    }
 }

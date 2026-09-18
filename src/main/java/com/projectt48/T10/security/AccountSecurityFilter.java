@@ -1,7 +1,7 @@
 package com.projectt48.T10.security;
 
-import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Roles;
+import com.projectt48.T10.functions.Forward;
 import com.projectt48.T10.functions.PreferenceByContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.context.AppContext;
@@ -60,6 +60,11 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         VaadinSession session = VaadinSession.getCurrent();
         UI ui = event.getUI();
 
+        // Whatever this navigation shows, the previous view's requirement no longer applies. A
+        // private view declares its own once let through, below; ServletSecurityFilter enforces
+        // it on every later request of this tab (OpenTabs).
+        OpenTabs.declare(ui, OpenTabs.Requirement.NONE);
+
         // 0. Exception: error views and internal Vaadin components
         if (HasErrorParameter.class.isAssignableFrom(targetClass) ||
                 targetClass.getName().startsWith("com.vaadin.flow.")) {
@@ -89,7 +94,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // The startup view itself must skip this, or it would wait on the gate it exists to announce —
         // an endless forward loop.
         if (!StartupView.class.isAssignableFrom(targetClass) && !StartupGate.awaitReady()) {
-            event.forwardTo(StartupView.class);
+            Forward.to(event, StartupView.class);
             return;
         }
 
@@ -103,10 +108,10 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         }
 
         AccountRealm annotation = targetClass.getAnnotation(AccountRealm.class);
-        // Resolved before transContext(): some internal T10 views keep bindsRealm()=true
-        // (the default), which makes transContext persist this class to the session. Must
-        // reassign the local var here or the raw T10.class would get written despite `config`
-        // resolving correctly below — see AppContext.resolveAnnotationDefaultRealmClass javadoc.
+        // Resolved before transContext(): a view with bindsRealm()=true (the default) has
+        // transContext persist this class to the session. Must reassign the local var here or the
+        // raw DefaultRealm placeholder would get written despite `config` resolving correctly
+        // below — see AppContext.resolveAnnotationDefaultRealmClass javadoc.
         Class<? extends FullRealmDefinition> realmClass = AppContext.get().resolveAnnotationDefaultRealmClass(annotation.valueRealm());
         AppConfig config = AppContext.get().getConfigByRealmClass(realmClass);
         String resolvedRealmId = config.getRealmId();
@@ -119,26 +124,13 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // from the browser's Accept-Language header and the saved preference has no effect.
         applyPreferredLocale(session, ui);
 
-        // Same reasoning, for the session's idle lifetime: it has to be re-applied per navigation
-        // because the login views renew the HTTP session right after authenticating, which drops
-        // any value set at login time. See SessionPolicy for the shortest-wins multi-realm rule.
-        if (session.getService() != null && session.getSession() != null) {
-            SessionPolicy.apply(VaadinSessionBridge.toHttpSession(session), config);
-
-            // Operator kill switch: the api façade already refuses to grant new sessions, but sessions
-            // opened before the restart that engaged it are still valid. Closing them here — on
-            // the navigation, the one moment their holder is definitely present — is what makes
-            // "this build authenticates nobody" true rather than "authenticates nobody new".
-            // Public routes are untouched: the host's own pages must stay up (see KillSwitch).
-            if (KillSwitch.isEngaged()) {
-                disengageAuthenticatedRealms(VaadinSessionBridge.toHttpSession(session));
-            }
-        }
+        // Idle expiry, admin blocks, the kill switch and the container's timeout are not decided
+        // here: ServletSecurityFilter applies them to every request before it reaches Vaadin
+        // (SessionRules), so the session this navigation reads already reflects them.
 
         // 2bis. CAPTCHA gate — resolved and enforced here, BEFORE the PUBLIC/login bypass below,
         // so every route (private AND public, including login/self-registration) is covered by
         // design; individual views no longer render/verify their own CaptchaWidget. See
-        // AppContext#resolveCaptchaConfig for the allRealm fallback chain and
         // TargetUrlCache#isCaptchaPassed for the once-per-(session,realm-context) semantics.
         // Guarded like step 4 below (expired/nonexistent session): with no valid session there's
         // nowhere to persist a passed-flag anyway — falls through to the existing expired-session
@@ -147,18 +139,32 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         if (!CaptchaChallengeView.class.isAssignableFrom(targetClass)
                 && session.getService() != null && session.getSession() != null) {
             HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
-            AppConfig captchaConfig = AppContext.get().resolveCaptchaConfig(config, annotation.anyRealm());
+            // The realm whose captcha this page stands behind is the one it displays. For a page that
+            // does not move the session (bindsRealm = false — the login page itself), that is the
+            // session's realm, not the default realm its annotation falls back to. Auth.login checks
+            // the realm it logs into (CaptchaGuard): both must name the same realm, or a solved
+            // captcha would never count.
+            AppConfig gatedRealm = annotation.bindsRealm() ? config : TargetUrlCache.displayRequestRealmConfig(httpSession);
+            String gatedRealmId = gatedRealm.getRealmId();
+            // That realm's own captcha, never another's. A page spanning realms (anyRealm) used to take
+            // the default realm's, or the first realm that had one: a captcha switched on for Beta then
+            // stood in front of Mon compte opened from Alpha, and the captcha looked global.
+            AppConfig captchaConfig = AppContext.get().resolveCaptchaConfig(gatedRealm, false);
             if (captchaConfig.getCaptchaProvider() != CaptchaProvider.NONE
-                    && !TargetUrlCache.isCaptchaPassed(httpSession, resolvedRealmId)) {
-                TargetUrlCache.saveLocation(httpSession, resolvedRealmId, event.getLocation().getPath());
-                TargetUrlCache.saveCaptchaChallenge(httpSession, resolvedRealmId, captchaConfig.getRealmId());
-                event.forwardTo(CaptchaChallengeView.class);
+                    && !TargetUrlCache.isCaptchaPassed(httpSession, gatedRealmId)) {
+                // Query string included — see saveLocationSafely.
+                TargetUrlCache.saveLocation(httpSession, gatedRealmId, event.getLocation().getPathWithQueryParameters());
+                TargetUrlCache.saveCaptchaChallenge(httpSession, gatedRealmId, captchaConfig.getRealmId());
+                Forward.to(event, CaptchaChallengeView.class);
                 return;
             }
         }
 
-        // 3. Public route or Login view (target)
+        // 3. Public route or Login view (target). Requires nothing — but activity on the page still
+        // counts for the realm it shows (RealmIdleExpiry): the session's realm for a page that does not
+        // move it (the login page), the page's own otherwise.
         if (annotation.access() == RouteAccess.PUBLIC || loginView.class.isAssignableFrom(targetClass)) {
+            OpenTabs.declare(ui, OpenTabs.Requirement.publicPage(displayedRealmId(annotation, session, resolvedRealmId)));
             return;
         }
 
@@ -174,15 +180,13 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         if (annotation.anyRealm()) {
             HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
             if (SecurityContext.isAnyRealmAuthenticated(httpSession)) {
-                if (forceLogoutIfBlocked(httpSession, resolvedRealmId, SecurityContext.getSharedUserId(httpSession), event, targetClass, ui)) {
-                    return;
-                }
                 if (annotation.requiredRoleForNoPublicAccess() != Role.GUEST && !hasRequiredRoleOnAnyAuthenticatedRealm(httpSession, annotation.requiredRoleForNoPublicAccess())) {
                     LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                             + SecurityContext.getSharedUserId(httpSession) + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur au moins un realm authentifié.");
-                    event.forwardTo(TargetUrlCache.defaultLandingPath());
+                    Forward.to(event, TargetUrlCache.defaultLandingPath());
                     return;
                 }
+                OpenTabs.declare(ui, OpenTabs.Requirement.anyRealm(annotation.requiredRoleForNoPublicAccess()));
                 return;
             }
             saveLocationSafely(session, resolvedRealmId, event);
@@ -207,83 +211,47 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             return;
         }
 
-        // 7bis. Admin block, checked mid-session (not just at login/verifyOtp/passkey/OIDC) —
-        // otherwise a user blocked while already logged in keeps full access until their session
-        // naturally expires. See forceLogoutIfBlocked for the caching discipline.
-        if (forceLogoutIfBlocked(httpSession, resolvedRealmId, secContext.getUserId(), event, targetClass, ui)) {
-            return;
-        }
-
         // 8. Role-based access control (per-realm RBAC). GUEST (default) requires no role.
         if (annotation.requiredRoleForNoPublicAccess() != Role.GUEST) {
             boolean hasRole = Roles.hasRole(resolvedRealmId, secContext.getUserId(), annotation.requiredRoleForNoPublicAccess());
             if (!hasRole) {
                 LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                         + secContext.getUserId() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm [" + resolvedRealmId + "].");
-                event.forwardTo(TargetUrlCache.defaultLandingPath());
+                Forward.to(event, TargetUrlCache.defaultLandingPath());
+                return;
             }
         }
+
+        // Let through. The tab stays usable only while its realm and role still hold (OpenTabs).
+        OpenTabs.declare(ui, OpenTabs.Requirement.realm(resolvedRealmId, annotation.requiredRoleForNoPublicAccess()));
     }
 
     /**
-     * Checks (with caching — see TargetUrlCache#isBlockCheckStale) whether idUser is currently
-     * blocked on realmId, and if so, forces the realm's session closed and redirects to login
-     * with a dedicated message (see TargetUrlCache#markAccountBlocked /
-     * loginView#consumeAccountBlockedFlag), instead of leaving an already-authenticated,
-     * newly-blocked user with access until their session naturally expires.
-     *
-     * @return true if the user was blocked (caller must return immediately after)
+     * The realm a page shows: its own for a page that moves the session to it, the session's for one
+     * that does not (bindsRealm = false) — transContext has just recorded it either way.
      */
-    private boolean forceLogoutIfBlocked(HttpSession httpSession, String realmId, String idUser,
-                                          BeforeEnterEvent event, Class<?> targetClass, UI ui) {
-        if (idUser == null) {
-            return false;
+    private static String displayedRealmId(AccountRealm annotation, VaadinSession session, String resolvedRealmId) {
+        if (annotation.bindsRealm() || session == null || session.getSession() == null) {
+            return resolvedRealmId;
         }
-        boolean blocked;
-        if (TargetUrlCache.isBlockCheckStale(httpSession, realmId)) {
-            blocked = AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId).isPresent();
-            TargetUrlCache.cacheBlockStatus(httpSession, realmId, blocked);
-        } else {
-            blocked = TargetUrlCache.getCachedBlockStatus(httpSession, realmId);
+        try {
+            return TargetUrlCache.displayRequestRealmConfig(VaadinSessionBridge.toHttpSession(session)).getRealmId();
+        } catch (IllegalStateException unavailable) {
+            return resolvedRealmId;
         }
-        if (blocked) {
-            Auth.logout(realmId, httpSession);
-            TargetUrlCache.markAccountBlocked(httpSession, realmId);
-            redirectToLogin(event, targetClass, ui);
-        }
-        return blocked;
     }
 
     /**
-     * requiredRole check for allRealm views: granted if the shared idUser has the role on at
-     * least one realm the session is currently authenticated on.
+     * requiredRole check for anyRealm views: granted if the session holds the role on at least one
+     * realm it is authenticated on, each realm asked about its own account
+     * (Roles#hasRoleOnAnyAuthenticatedRealm).
+     * <p>
+     * It used to ask every realm about the session's shared idUser — the account of the LAST login,
+     * which need not be the account logged into the other realms: a role held on a realm by an account
+     * the session was not logged in as counted all the same.
      */
-    /**
-     * Logs the session out of every realm it is authenticated on. Called only while the kill
-     * switch is engaged; the private-route gates further down then see an anonymous session and
-     * redirect to login, where Auth#login answers SystemDisabled — so the user gets the maintenance
-     * message rather than a silent bounce.
-     */
-    private static void disengageAuthenticatedRealms(HttpSession httpSession) {
-        for (AppConfig authenticatedRealm : SecurityContext.getListRealm(httpSession, true)) {
-            SecurityContext.getHttp(httpSession, authenticatedRealm, authenticatedRealm.getRealmId())
-                    .logout(httpSession);
-            LogAPI.warn("AccountSecurityFilter", "[T10] Session fermée sur " + authenticatedRealm.getRealmId()
-                    + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY + ").");
-        }
-    }
-
     private static boolean hasRequiredRoleOnAnyAuthenticatedRealm(HttpSession session, Role requiredRole) {
-        String idUser = SecurityContext.getSharedUserId(session);
-        if (idUser == null) {
-            return false;
-        }
-        for (AppConfig authenticatedRealm : SecurityContext.getListRealm(session, true)) {
-            if (Roles.hasRole(authenticatedRealm.getRealmId(), idUser, requiredRole)) {
-                return true;
-            }
-        }
-        return false;
+        return Roles.hasRoleOnAnyAuthenticatedRealm(session, requiredRole);
     }
 
     /**
@@ -326,7 +294,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             ui.getPage().reload();
             return;
         }
-        event.forwardTo(loginView.class);
+        Forward.to(event, loginView.class);
     }
 
     /**
@@ -368,12 +336,17 @@ public class AccountSecurityFilter implements BeforeEnterListener {
      * <p>
      * Only the login view is excluded, and that exclusion is what matters: recording it as the
      * post-login destination would send the visitor back to login after logging in.
+     * <p>
+     * <b>Recorded with its query string.</b> {@code getPath()} is the route alone, and recording
+     * that is what sent a visitor who asked for {@code settings?code=setting} to {@code settings}:
+     * the right page, without what it had been asked to show. The reading side has to split the
+     * two apart again — see Realms#consumeReturnLocation.
      */
     private void saveLocationSafely(VaadinSession session, String realmId, BeforeEnterEvent event) {
         if (session == null) return;
 
         if (!loginView.class.isAssignableFrom(event.getNavigationTarget())) {
-            TargetUrlCache.saveLocation(VaadinSessionBridge.toHttpSession(session), realmId, event.getLocation().getPath());
+            TargetUrlCache.saveLocation(VaadinSessionBridge.toHttpSession(session), realmId, event.getLocation().getPathWithQueryParameters());
         }
     }
 }

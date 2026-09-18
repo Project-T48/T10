@@ -37,7 +37,10 @@ public class logoutServlet extends HttpServlet {
         }
 
         String targetUrl = req.getContextPath() + "/login";
-        resp.sendRedirect(resp.encodeRedirectURL(targetUrl));
+        // Not through encodeRedirectURL: a session id put in the path (/login;jsessionid=…) is read
+        // by Vaadin's router as part of the route's name, which then does not exist (see
+        // OidcCallbackServlet#redirect).
+        resp.sendRedirect(targetUrl);
     }
 
     @Override

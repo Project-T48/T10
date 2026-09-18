@@ -5,6 +5,7 @@ import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.ClassTypeAdapter;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import org.jetbrains.annotations.Contract;
@@ -34,14 +35,15 @@ public final class AppConfig {
     // open, or vice versa.
     private final boolean loginDisabled;
 
-    // Marks this realm as the host AppContext's defaultRealmId. Without it, AppContext falls
-    // back to the first registered realm, which is always the internal (login-locked) T10 realm
-    // — hosts must call withDefaultRealm() explicitly or fallback resolution lands on a dead realm.
+    // Marks this realm as the application's default realm: the fallback for an unknown realmId, and
+    // the realm @AccountRealm resolves to when a page names none (DefaultRealm). An application
+    // that registers realms of its own must mark exactly one — startup is refused otherwise
+    // (AppLifecycleObserver.requireExplicitDefaultRealm).
     private final boolean defaultRealm;
 
     // Marks a realm that exists ONLY as a technical fallback (the internal T10 realm — see
-    // AccountModuleInitializer#ensureDefaultRealmRegistered): it anchors @AccountRealm resolution
-    // and unknown-realmId fallbacks, but has no users, no admin bootstrap (see
+    // AccountModuleInitializer#ensureDefaultRealmRegistered): what resolution falls back to before
+    // any default realm exists, but it has no users, no admin bootstrap (see
     // AdminAccountBootstrap), and is hidden from every admin-facing realm list/selector. Distinct
     // from loginDisabled: a real host realm can be temporarily login-locked while still owning
     // accounts, whereas a technical realm is never meant to own any.
@@ -57,8 +59,8 @@ public final class AppConfig {
     private final String adminEmail;
 
     // Idle lifetime of an HTTP session authenticated on this realm (see SessionPolicy, which
-    // applies it, and SessionTimeout for why the choices are a closed set). A session
-    // authenticated on several realms takes the SHORTEST of their timeouts — see SessionPolicy.
+    // applies it, and SessionTimeout for why the choices are a closed set). Each realm of a
+    // session expires on its own timeout — see RealmIdleExpiry.
     private final SessionTimeout sessionTimeout;
 
     // CAPTCHA gate for this realm's anonymous-facing forms (see CaptchaVerifier#forConfig).
@@ -90,17 +92,33 @@ public final class AppConfig {
                        Map<String, String> translationFiles, boolean allowSelfRegistration, boolean loginDisabled,
                        boolean defaultRealm, CaptchaProvider captchaProvider, String captchaSiteKey, String captchaSecretKey,
                        boolean technicalRealm, String adminEmail, SessionTimeout sessionTimeout, boolean deleteOldConfig) {
+        if (realmClass == DefaultRealm.class) {
+            // A placeholder, not a realm (see DefaultRealm): given an AppConfig of its own, "the
+            // default realm" would become one more realm, and every page naming none could land on
+            // that empty shell.
+            throw new IllegalArgumentException("[T10] DefaultRealm n'est pas un realm : il désigne le realm "
+                    + "par défaut de l'application dans @AccountRealm. Déclarez votre propre classe de realm.");
+        }
         this.realmClass = (realmClass == null) ? T10.class : realmClass;
         this.appName = (appName != null && !appName.isBlank()) ? appName : "T10";
         this.darkTheme = darkTheme;
         this.translationFiles = (translationFiles != null) ? Map.copyOf(translationFiles) : Collections.emptyMap();
-        this.allowSelfRegistration = allowSelfRegistration;
-        this.loginDisabled = loginDisabled;
-        this.defaultRealm = defaultRealm;
+        this.technicalRealm = technicalRealm;
+        // A technical realm owns no accounts, and the three things that follow from that are
+        // enforced here rather than left to the caller to remember: no registration, no login, and
+        // never the default realm. Chaining them by hand worked, but nothing stopped a realm from
+        // being marked technical with login still open — a realm that accepts credentials and has
+        // no administrator, which is the worst of both.
+        //
+        // Enforced in the constructor, so it holds whatever order the withers are called in AND
+        // survives a persisted admin override: mergeRealmOverride rebuilds the config through those
+        // same withers, so a stored "login enabled" on a technical realm normalises straight back.
+        this.allowSelfRegistration = allowSelfRegistration && !technicalRealm;
+        this.loginDisabled = loginDisabled || technicalRealm;
+        this.defaultRealm = defaultRealm && !technicalRealm;
         this.captchaProvider = (captchaProvider != null) ? captchaProvider : CaptchaProvider.NONE;
         this.captchaSiteKey = captchaSiteKey;
         this.captchaSecretKey = captchaSecretKey;
-        this.technicalRealm = technicalRealm;
         this.adminEmail = (adminEmail != null && !adminEmail.isBlank()) ? adminEmail.trim().toLowerCase() : null;
         // Never null: every read site treats it as a value, and a null here would mean a session
         // with no expiry at all.
@@ -217,9 +235,29 @@ public final class AppConfig {
 
     /**
      * Returns a NEW instance marked as a purely technical realm — see the technicalRealm field
-     * comment. Reserved for T10's own internal fallback realm (see AccountModuleInitializer): a
-     * host realm marked this way would silently lose its admin bootstrap and disappear from the
-     * admin panel's realm selector. Other fields unchanged.
+     * comment. Other fields unchanged.
+     * <p>
+     * A realm that owns no accounts. T10's own internal fallback realm is one; so is a module that
+     * ships screens and translations without ever holding a user — its administrators authenticate
+     * on a host realm and reach those screens through {@code @AccountRealm(anyRealm = true)}.
+     * libertyDbConnect-ui's console realm is exactly that shape, and it is a legitimate one.
+     * <p>
+     * <b>The marker carries its own consequences</b>, rather than trusting the caller to chain
+     * them. On this realm:
+     * <ul>
+     *   <li>self-registration is off — no account can be created;</li>
+     *   <li>login is off — {@code authenticate()} always rejects (RealmLoginDisabledException);</li>
+     *   <li>it can never be the default realm — {@code withDefaultRealm()} has no effect here, and
+     *       AppContext#setDefaultRealm refuses it from the panel.</li>
+     * </ul>
+     * They are applied in the constructor, so no order of withers and no persisted admin override
+     * can reopen one of them. Add {@code withSelfRegistrationDisabled()} and
+     * {@code withLoginDisabled()} alongside if you like — they are now redundant, not wrong.
+     * <p>
+     * Two further effects, which are the point of the flag: no bootstrap administrator is created
+     * for this realm (AdminAccountBootstrap skips it), and it appears in no admin-facing realm list
+     * or selector. Marking a realm that DOES hold accounts this way is the mistake to avoid — it
+     * would lock its users out and lose it its administrator.
      */
     @Contract(pure = true)
     public AppConfig withTechnicalRealm() {

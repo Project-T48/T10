@@ -6,19 +6,28 @@ Ce que T10 protège, comment, et — plus important — ce qu'il ne protège pas
 
 ## Les couches, dans l'ordre où elles s'appliquent
 
-Une tentative de connexion traverse ces portes dans cet ordre. La première qui refuse arrête tout.
+Une tentative de connexion par mot de passe traverse ces portes dans cet ordre. La première qui
+refuse arrête tout.
 
 | # | Porte | Refuse quand |
 |---|---|---|
 | 1 | **Coupe-circuit** | l'exploitant a posé `-Dt10.disabled` |
-| 2 | **Limite de débit IP** | plus de 20 tentatives en 60 s depuis cette IP |
-| 3 | **Anti-bruteforce** | trop d'échecs récents sur cet identifiant |
-| 4 | **Vérification du secret** | mot de passe, code TOTP, passkey ou jeton OIDC invalide |
-| 5 | **Blocage de compte** | un administrateur a bloqué ce compte |
-| 6 | **Compte admin désactivé** | l'hôte a coupé le compte de bootstrap |
+| 2 | **Captcha** | le realm en exige un et la session ne l'a pas résolu |
+| 3 | **Limite de débit IP** | plus de 20 tentatives en 60 s depuis cette IP |
+| 4 | **Blocage de compte** | un administrateur a bloqué ce compte, ou l'hôte a coupé le compte de bootstrap |
+| 5 | **Anti-bruteforce** | trop d'échecs récents sur cet identifiant |
+| 6 | **Vérification du secret** | mot de passe invalide |
 
 L'ordre compte : le coupe-circuit est en premier parce que son intérêt est précisément de ne pas
 atteindre le code dont la faille a motivé son engagement.
+
+**Le blocage est annoncé avant le secret, et partout.** Un compte bloqué reçoit « compte bloqué »
+quel que soit le mot de passe saisi — de même pour un code TOTP, et pour un jeton d'API
+(`ServletDenial.ACCOUNT_BLOCKED`, 403). Annoncé seulement après un bon mot de passe, le blocage
+confirmait ce mot de passe à qui les essayait. Le hachage que coûte une vérification est dépensé
+quand même : la réponse n'arrive pas plus vite. Contrepartie assumée : qui connaît l'adresse d'un
+compte bloqué apprend qu'il est bloqué. La passkey et le retour OIDC, sans secret à deviner,
+vérifient le blocage après leur cérémonie, avant d'ouvrir la session.
 
 ---
 
@@ -88,7 +97,8 @@ sel.
 **Normalisation du temps de réponse** : une authentification contre un email inconnu exécute quand
 même un hachage factice, pour que la durée ne distingue pas « email inconnu » de « mot de passe
 faux ». Même logique côté API : `login()` renvoie exactement `InvalidCredentials` dans les deux
-cas — sinon le formulaire devient un oracle d'énumération de comptes.
+cas — sinon le formulaire devient un oracle d'énumération de comptes. Seule exception, voulue : un
+compte bloqué (voir plus haut).
 
 ---
 
@@ -99,7 +109,7 @@ zéro après **15 minutes** sans tentative.
 
 La clé est l'identifiant (`login:REALM:email`), pas l'IP — un attaquant qui change d'IP à chaque
 essai reste ralenti sur le compte visé. L'écran *Surveillance sécurité* liste les clés sous
-verrouillage et permet de les lever.
+verrouillage **sur le realm administré** et permet de les lever.
 
 ---
 
@@ -128,6 +138,12 @@ Rien n'atteint le disque. Le compteur vit en mémoire et disparaît avec le proc
 En-tête HTTP `X-T10-Device-Token`, injecté par le client. Le jeton est **à usage unique** : il est
 rotationné à chaque connexion réussie, et le nouveau est renvoyé dans l'en-tête de réponse.
 
+**Seul un client qui envoie l'en-tête reçoit un jeton** — une valeur quelconque, vide comprise, pour
+s'enrôler. Une connexion sans l'en-tête, page de navigateur ou appel HTTP Basic, n'en reçoit aucun :
+elle ne saurait pas le conserver, et en émettre un à chacune coûtait un hachage et une ligne en base
+à chaque fois. Au plus **10 appareils** par compte et par realm : au-delà, les plus anciens sont
+oubliés, avec leur haché.
+
 Un mot de passe faux ne consomme jamais le jeton — seul un succès déclenche la rotation. Sans quoi
 un attaquant pourrait invalider l'appareil légitime d'un utilisateur en échouant volontairement.
 
@@ -135,18 +151,57 @@ un attaquant pourrait invalider l'appareil légitime d'un utilisateur en échoua
 
 ## Sessions
 
-**Rotation à l'authentification.** L'identifiant de session HTTP est renouvelé après chaque
-authentification réussie — mot de passe, OTP, passkey et OIDC. C'est la protection contre la
-fixation de session. Une application hôte qui appelle `Auth.login()` avec ses propres vues doit
-appeler `VaadinService.reinitializeSession(...)` elle-même : la rotation exige la requête HTTP, que
-`login()` ne reçoit pas.
+**Rotation à l'authentification.** L'identifiant de session HTTP est renouvelé dès qu'une session
+gagne des droits : connexion réussie par mot de passe, OTP, passkey, OIDC ou Basic, et mot de passe
+accepté en attente du second facteur. C'est la protection contre la fixation de session. T10 le
+fait lui-même (`changeSessionId()`), y compris quand une application hôte appelle `Auth.login()`
+depuis ses propres vues, pourvu que la connexion ait lieu pendant une requête HTTP passée par son
+filtre. Hors requête — depuis un thread d'arrière-plan —, l'identifiant ne peut pas être renouvelé,
+et le journal le signale.
 
-**Expiration par inactivité.** Configurable par realm, plus court gagne en multi-realm — voir
-[Configuration](02-CONFIGURATION.md#sessiontimeout--jeu-fermé). Réappliquée à chaque navigation,
-parce que le renouvellement de session ci-dessus efface la valeur posée à la connexion.
+**Expiration par inactivité.** Configurable par realm, et chaque realm expire seul, sur **sa propre
+activité** : travailler sur les pages d'un realm ne garde pas un autre realm ouvert — voir
+[Configuration](02-CONFIGURATION.md#sessiontimeout--jeu-fermé). Vérifiée avant chaque requête,
+Vaadin comme servlet : un realm arrivé à échéance est fermé avant que la requête soit traitée.
+Une page déjà ouverte dont le realm n'est plus connecté est refusée par le filtre HTTP à sa
+requête suivante — l'action n'est pas exécutée, la page se recharge vers la connexion. La durée
+tenue par le conteneur (la plus longue des realms connectés) est réappliquée à chaque requête :
+elle suit les realms ouverts et les changements faits par un administrateur.
 
 **Blocage en cours de session.** Un compte bloqué par un administrateur ne l'est pas seulement à la
-prochaine connexion : le filtre le déconnecte à la navigation suivante.
+prochaine connexion : le filtre HTTP le déconnecte à sa requête suivante, dans la minute. Un rôle
+retiré s'applique de même aux pages ouvertes qui l'exigeaient.
+
+**Compte supprimé en cours de session.** Une session encore ouverte sur un compte supprimé
+ailleurs — par son titulaire depuis un autre navigateur, ou par un effacement — est fermée à sa
+requête suivante, avec le message « session expirée ».
+
+**Push : le WebSocket pur est refusé.** Avec `@Push(transport = Transport.WEBSOCKET)`, les
+messages du navigateur passent par le websocket et échapperaient au filtre HTTP. Déclaré sur
+l'AppShell, T10 refuse de démarrer ; posé en code sur un onglet, cet onglet est fermé avec une
+erreur dans le journal. `WEBSOCKET_XHR` (le défaut de Vaadin) et `LONG_POLLING` fonctionnent.
+
+**Captcha exigé par l'API.** Quand un realm a un captcha, il n'est pas seulement affiché avant les
+pages : `Auth.login` (résultat `CaptchaRequired`), `Accounts.registerAccount` et
+`RescueKeys.verifyRescueKey` (exception `CaptchaRequiredException`) le vérifient eux-mêmes, avant
+de regarder le moindre secret. Un formulaire de l'hôte ou un client HTTP ne passe donc pas à côté.
+Ne sont pas concernés : la connexion par passkey ou OIDC, sans secret à deviner ; la vérification
+d'une clé de secours depuis une session déjà connectée ; le code qui tourne hors de toute requête
+HTTP. Un servlet appelé par un programme incapable de résoudre un captcha le déclare :
+`@AccountRealm(captchaExempt = true)`.
+
+---
+
+## Réponses à usage unique
+
+Un code TOTP ouvre **une** connexion. Il reste valable pendant toute sa fenêtre de 30 secondes, et le
+même code — lu par-dessus une épaule, ou intercepté — ouvrait une seconde connexion dans cette
+fenêtre. T10 retient la dernière fenêtre acceptée par compte et par realm, et refuse un code d'une
+fenêtre déjà utilisée (RFC 6238, §5.2).
+
+Même principe pour le captcha Altcha : une réponse n'ouvre la porte qu'**une fois**, et dans les
+**dix minutes** qui suivent l'émission du défi — l'échéance voyage dans les paramètres signés. Une
+réponse résolue une fois se rejouait auparavant dans autant de sessions qu'un script voulait en ouvrir.
 
 ---
 
@@ -154,10 +209,60 @@ prochaine connexion : le filtre le déconnecte à la navigation suivante.
 
 `GlobalEncryptCipher` sépare **physiquement** la clé et le texte chiffré : la clé va dans un coffre
 (`confEncryptKeyVault`), le chiffré reste dans la colonne. Concerne le secret TOTP, les
-`clientSecret` OIDC, les clés secrètes captcha, le mot de passe de la base.
+`clientSecret` OIDC, les clés secrètes captcha.
 
 > Règle d'ordre à la suppression : **toujours supprimer le coffre avant la ligne**. L'inverse
-> laisse une clé orpheline, irrécupérable.
+> laisse une clé orpheline, irrécupérable. Un secret TOTP remplacé ou retiré emporte aussi sa clé.
+
+**Le mot de passe de la base cible**, enregistré depuis le panel, ne peut pas vivre en base : c'est
+lui qui y mène. Il est **scellé** dans son fichier (`SecretCipher`, AES-GCM, clé dans son propre
+fichier du répertoire de données). Il y était écrit en clair ; un fichier écrit ainsi est scellé au
+démarrage suivant.
+
+---
+
+## Suppression d'un compte
+
+Supprimer un compte sur un realm supprime **tout ce qui s'y rattache**, pas seulement ses lignes : le
+haché de son mot de passe, ceux de ses clés de secours et de ses jetons d'API (coffre de hachage), la
+clé de son secret TOTP, ses passkeys, ses jetons d'appareil, ses rôles et ses blocages sur ce realm.
+Les hachés restaient auparavant dans le coffre, pour toujours. Un changement de mot de passe supprime
+de même l'ancien haché.
+
+L'identité globale, ses préférences et ses blocages globaux partent quand plus aucun realm ne s'y
+rattache. Les sessions encore ouvertes sur le compte, ailleurs, sont fermées à leur requête suivante.
+Le journal d'audit est conservé : c'est la trace des actions d'administration.
+
+---
+
+## Base de données indisponible
+
+Une lecture qui échoue **n'est jamais une réponse**. Elle revenait vide — pas de blocage, pas de
+rôle, pas de compte — et la requête continuait comme si c'était la réponse : pendant une panne, un
+compte bloqué passait pour débloqué, et un bon mot de passe pour un mauvais. Elle lève maintenant
+`DatabaseAccessException`, et le filtre HTTP répond **500** (`server_error`), pour un servlet comme
+pour Vaadin. Une navigation Vaadin affiche sa page d'erreur ; une action dans une page déjà ouverte
+passe par le gestionnaire d'erreurs Vaadin de l'application. Une suppression qui échoue échoue
+aussi : elle ne se déclare plus faite.
+
+---
+
+## Une identité sur plusieurs realms, à la demande
+
+L'identité globale est une adresse email que personne n'a vérifiée. Une inscription qui nommait une
+adresse déjà connue sur un autre realm **rejoignait** cette identité sans rien demander : qui tapait
+l'adresse d'une personne partageait son identité. L'inscription est désormais refusée
+(`IdentityLinkRequiredException`), et le visiteur est invité à se connecter au compte existant.
+
+Rattacher un realm à une identité est une **demande explicite de son titulaire** : depuis
+*Mon compte* → *Rattacher mon compte à un autre realm*, connecté au compte existant (second facteur
+compris), mot de passe de ce compte ressaisi, demande cochée. Un compte est créé sur le realm choisi,
+avec son propre identifiant et son propre mot de passe (`Accounts.linkAccountToRealm`). Seuls les
+realms ouverts aux inscriptions sont proposés.
+
+Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
+administrateur (`withAdminEmail`), et la connexion par un fournisseur OIDC — dont la correspondance
+entre compte fédéré et compte T10 est une décision encore ouverte.
 
 ---
 
@@ -213,8 +318,18 @@ Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
   depuis l'extérieur. Le seul coupe-circuit est local, et c'est un refus de conception : un
   interrupteur distant ferait dépendre chaque installation d'un point de défaillance unique et
   donnerait à qui le contrôle le pouvoir d'éteindre tous les déploiements.
+- **`DEV` reste un rôle de confiance** : il désigne la base, l'exporte et l'importe. Mais ces écrans
+  ne lui ouvrent plus le serveur : l'import ne lit que des données (aucune instruction SQL du fichier
+  n'est exécutée), une base cible n'accepte qu'un nom d'hôte ou une adresse IP et une liste fermée de
+  paramètres de pilote, et le test de connexion ne renvoie que le type d'échec. Voir
+  [Panel admin](05-PANEL-ADMIN.md#transfert-de-base).
 - **Le captcha Altcha est auto-hébergé** : il émet et vérifie ses propres défis. Cela protège du
-  script naïf, pas d'un attaquant qui accepte de payer le coût de calcul.
+  script naïf, pas d'un attaquant qui accepte de payer le coût de calcul — à chaque défi, puisqu'une
+  réponse ne sert qu'une fois (voir *Réponses à usage unique*). T10 suit le protocole d'**Altcha 3** :
+  PBKDF2/SHA-256, 5 000 itérations par essai, une clé dérivée qui doit commencer par un octet nul
+  (256 essais en moyenne). Le widget est chargé en **version figée** (3.2.2), avec son empreinte
+  d'intégrité. La bibliothèque d'Altcha, dans sa vérification, ne contrôle pas ce préfixe : le
+  compteur 0 et sa clé y passent sans travail. T10, lui, le contrôle.
 
 ---
 

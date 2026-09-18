@@ -79,4 +79,18 @@ public final class AdminAuditLogger {
         }
         return entries;
     }
+
+    /**
+     * The entries an administrator of realmId may read, oldest first: that realm's own, and — only with
+     * {@code includeInstallationWide} — the actions that concern no single realm (a database target
+     * saved, for instance).
+     * <p>
+     * The trail is one file for the whole installation, and every administrator used to read all of
+     * it: another realm's blocks, role changes and identity providers, and the address of the database.
+     */
+    public static List<Entry> readForRealm(String realmId, boolean includeInstallationWide) {
+        return readAll().stream()
+                .filter(entry -> (entry.realmId() == null) ? includeInstallationWide : entry.realmId().equals(realmId))
+                .toList();
+    }
 }

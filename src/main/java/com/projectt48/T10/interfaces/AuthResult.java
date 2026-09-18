@@ -41,6 +41,19 @@ public sealed interface AuthResult {
     }
 
     /**
+     * This realm puts a captcha in front of its login, and the HTTP request calling has not solved
+     * it (see com.projectt48.T10.security.CaptchaGuard). Checked before the credentials, so a robot
+     * learns nothing about them.
+     * <p>
+     * T10's own login page never gets it: its navigation guard shows the captcha before the form. A
+     * caller that does — a host's own form, an HTTP client — sends the visitor through the captcha
+     * first; a servlet called by a program that cannot solve one declares
+     * {@code @AccountRealm(captchaExempt = true)}.
+     */
+    record CaptchaRequired() implements AuthResult {
+    }
+
+    /**
      * The whole installation has been switched off by its operator — see
      * {@link com.projectt48.T10.security.KillSwitch}. Distinct from {@link LoginDisabled}, which
      * is one realm's own configuration: this one means no realm will authenticate anybody until

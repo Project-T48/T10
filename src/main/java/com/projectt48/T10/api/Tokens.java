@@ -3,6 +3,8 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.Service.ApiTokenService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.records.AccountBlock;
+import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.ApiTokenInfo;
 import com.projectt48.T10.records.ApiTokenIssued;
 import com.projectt48.T10.security.KillSwitch;
@@ -40,23 +42,9 @@ public final class Tokens {
         // groupe statique, non instanciable
     }
 
-
-    /**
-     * The lifetime T10's own creation screen offers by default. Not enforced — {@link #issue}
-     * accepts any term, including none — but it is the value a screen should preselect, so the
-     * safe choice is the one taken by default rather than the one that has to be remembered.
-     */
     public static final long DEFAULT_LIFETIME_DAYS = ApiTokenService.DEFAULT_LIFETIME_DAYS;
 
 
-    /**
-     * Creates a token. <b>The readable value is in the result and exists nowhere else</b> — only
-     * its hash is stored, so it can never be shown again. Hand it to its owner now or revoke it.
-     *
-     * @param roles     the roles the token may use; anything the account does not currently hold is
-     *                  dropped rather than refused, so asking for more than you have grants nothing
-     * @param lifetime  how long it stays valid, or null for a token with no term
-     */
     public static ApiTokenIssued issue(String realmId, String idUser, String label,
                                        Set<Role> roles, Duration lifetime) {
         if (KillSwitch.isEngaged()) {
@@ -71,51 +59,40 @@ public final class Tokens {
     }
 
 
-    /**
-     * Checks a presented token and returns what it stands for — empty if it is not valid, for any
-     * reason.
-     * <p>
-     * One undifferentiated empty on purpose: distinguishing "unknown" from "revoked" from "expired"
-     * would let a caller probe which publicIds exist. The log records the distinction; the answer
-     * does not.
-     * <p>
-     * The roles on the result are already intersected with the account's current roles — authorise
-     * against those, never against what the token was created with.
-     */
     public static Optional<ApiTokenInfo> verify(String presentedToken) {
-        if (KillSwitch.isEngaged()) {
-            return Optional.empty();
-        }
-        return AppContext.get().getApiTokenService().verify(presentedToken);
+        ApiTokenCheck check = check(presentedToken);
+        return check.status() == ApiTokenCheck.Status.VALID ? Optional.of(check.info()) : Optional.empty();
     }
 
 
-    /**
-     * Every token ever issued for this account on this realm, newest first — revoked and expired
-     * ones included, because "this one was revoked last month" is part of what an owner needs to
-     * see. Never contains a usable secret.
-     */
+    public static ApiTokenCheck check(String presentedToken) {
+        if (KillSwitch.isEngaged()) {
+            return ApiTokenCheck.invalid();
+        }
+        ApiTokenService service = AppContext.get().getApiTokenService();
+        Optional<ApiTokenInfo> owner = service.findUsable(presentedToken);
+        if (owner.isPresent()) {
+            Optional<AccountBlock> block = AppContext.get().getUserBlockService()
+                    .getActiveBlock(owner.get().idUser(), owner.get().realmId());
+            if (block.isPresent()) {
+                service.spendVerificationTime(presentedToken);
+                LogAPI.warn("Tokens", "[T10] Jeton d'API refusé — publicId [" + owner.get().publicId()
+                        + "] : compte bloqué sur le realm [" + owner.get().realmId() + "].");
+                return ApiTokenCheck.blocked(owner.get(), block.get().timestampEnd());
+            }
+        }
+        return service.verify(presentedToken).map(ApiTokenCheck::valid).orElseGet(ApiTokenCheck::invalid);
+    }
+
     public static List<ApiTokenInfo> list(String realmId, String idUser) {
         return AppContext.get().getApiTokenService().list(realmId, idUser);
     }
 
-
-    /**
-     * Revokes one token, immediately and permanently.
-     *
-     * @return false if that token does not belong to this account on this realm — the ownership
-     *         check is enforced here so no caller can revoke someone else's by publicId
-     */
     public static boolean revoke(String realmId, String idUser, String publicId) {
         return AppContext.get().getApiTokenService().revoke(realmId, idUser, publicId);
     }
 
 
-    /**
-     * Revokes every live token of this account on this realm at once, returning how many were cut.
-     * For "this account is compromised", where going one by one is what someone under pressure
-     * gets wrong.
-     */
     public static int revokeAll(String realmId, String idUser) {
         return AppContext.get().getApiTokenService().revokeAll(realmId, idUser);
     }

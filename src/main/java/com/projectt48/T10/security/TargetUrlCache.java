@@ -1,15 +1,17 @@
 package com.projectt48.T10.security;
 
-import com.google.gson.Gson;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.UserSessionContext;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.realm.DefaultRealm;
+import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.PrefInitialiseCommon;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.RouteConfiguration;
 import com.vaadin.flow.server.VaadinContext;
 import com.vaadin.flow.server.VaadinService;
@@ -20,17 +22,17 @@ import java.util.Optional;
 
 public final class TargetUrlCache {
 
-    private static final Gson GSON = new Gson();
-
     private static final String ATTR_TARGET_PREFIX = "REDIRECT_TARGET_";
     private static final String ATTR_EXPIRED_PREFIX = "SESSION_EXPIRED_";
     private static final String ATTR_BLOCKED_PREFIX = "ACCOUNT_BLOCKED_";
-    // Admin-block check cache (see AccountSecurityFilter) — re-checked against the DB at most
-    // once per this interval per (session, realm), instead of on every single navigation: a
-    // freshly-blocked user is cut off within this window, not instantly, trading that small
-    // delay for not hitting UserBlockService on every page view.
+    private static final String ATTR_OIDC_CALLBACK_FAILURE = "T10_OIDC_CALLBACK_FAILURE";
+    // Admin-block check cache (see SessionRules) — re-checked against the DB at most once per
+    // this interval per (session, realm), instead of on every single request, unless a block was
+    // set or lifted in this JVM since (UserBlockService#changeCount): the delay remains only for a
+    // change made by another node on the same database.
     private static final String ATTR_BLOCK_CHECKED_AT_PREFIX = "BLOCK_CHECKED_AT_";
     private static final String ATTR_BLOCK_STATUS_PREFIX = "BLOCK_STATUS_";
+    private static final String ATTR_BLOCK_GENERATION_PREFIX = "BLOCK_GENERATION_";
     private static final long BLOCK_CHECK_INTERVAL_MS = 60_000;
     // Stores the Class object directly rather than a String
     private static final String ATTR_REQUESTED_REALM_CLASS = "T10_REQUESTED_REALM_CLASS";
@@ -48,7 +50,7 @@ public final class TargetUrlCache {
 
     // =========================================================
     //  COMMON CONFIG (VAADIN CONTEXT) — application-scoped, not a user session.
-    //  Falls back to System Properties (loadFromSystemProperties) outside Vaadin.
+    //  Null outside Vaadin: callers fall back to AccountModuleInitializer#getInitialiseCommon.
     // =========================================================
 
     public static boolean setInitialiseCommon(@Nullable VaadinContext context, PrefInitialiseCommon config) {
@@ -76,34 +78,25 @@ public final class TargetUrlCache {
         VaadinService service = VaadinService.getCurrent();
 
         if (service != null && service.getContext() != null) {
-            VaadinContext context = service.getContext();
-            return context.getAttribute(PrefInitialiseCommon.class, TargetUrlCache::loadFromSystemProperties);
+            return service.getContext().getAttribute(PrefInitialiseCommon.class);
         }
 
-        return loadFromSystemProperties();
-    }
-
-    private static PrefInitialiseCommon loadFromSystemProperties() {
-        String commonJson = System.getProperty("t10.cfg.initialiseCommon");
-        if (commonJson != null && !commonJson.isBlank()) {
-            try {
-                return GSON.fromJson(commonJson, PrefInitialiseCommon.class);
-            } catch (Exception e) {
-                LogAPI.warn("TargetUrlCache", "[T10] Échec de la désérialisation de PrefInitialiseCommon : " + e.getMessage());
-            }
-        }
         return null;
     }
 
     // =========================================================
     //  NAVIGATION & USER SESSION HANDLING
-    //  Low-level: HttpSession only, deliberately no Vaadin types (VaadinSession, Location) —
-    //  callers convert to String before calling.
+    //  Low-level: HttpSession only, deliberately no Vaadin types (VaadinSession, Location) in the
+    //  signatures — callers convert to String before calling.
     // =========================================================
 
-    public static void saveLocation(HttpSession session, String realmId, String path) {
-        if (session == null || path == null) return;
-        session.setAttribute(ATTR_TARGET_PREFIX + realmId, path);
+    /**
+     * @param location a route path with its query string, as {@code Location#getPathWithQueryParameters}
+     *                 gives it — the path alone loses what the page was asked to show
+     */
+    public static void saveLocation(HttpSession session, String realmId, String location) {
+        if (session == null || location == null) return;
+        session.setAttribute(ATTR_TARGET_PREFIX + realmId, location);
     }
 
     /**
@@ -115,6 +108,9 @@ public final class TargetUrlCache {
      * left stranded — right after they successfully logged in. A path that resolves to nothing
      * sends them to the "route not found" page instead of into the application, which reads as
      * "the login did nothing".
+     * <p>
+     * What comes back is what was recorded, query string included: navigate with it through
+     * {@code new Location(...)}, never {@code UI.navigate(String)} — see Realms#consumeReturnLocation.
      */
     public static String consumeLocation(HttpSession session, String realmId, String defaultFallback) {
         if (session == null) return defaultFallback;
@@ -141,15 +137,22 @@ public final class TargetUrlCache {
      * answers false rather than throwing when there is no Vaadin context to ask (a host calling
      * this off a request thread): "I cannot tell" and "it does not exist" lead to the same safe
      * fallback here.
+     * <p>
+     * Only the path is resolved: {@code settings?code=setting} is the route {@code settings}.
+     * Handed whole to {@code getRoute}, the query string would read as part of the route's name:
+     * nothing would match, and a destination carrying one would quietly fall back to the default
+     * page.
      */
-    public static boolean resolvesToRoute(String path) {
-        if (path == null) {
+    public static boolean resolvesToRoute(String location) {
+        if (location == null) {
             return false;
         }
-        String normalized = path.startsWith("/") ? path.substring(1) : path;
         try {
-            return RouteConfiguration.forSessionScope().getRoute(normalized).isPresent();
-        } catch (RuntimeException noVaadinContext) {
+            // Vaadin's own parsing rather than a cut at '?': the leading "/" and a fragment are
+            // then read exactly as the navigation that follows will read them.
+            String path = new Location(location).getPath();
+            return RouteConfiguration.forSessionScope().getRoute(path).isPresent();
+        } catch (RuntimeException noVaadinContextOrInvalidLocation) {
             return false;
         }
     }
@@ -212,7 +215,7 @@ public final class TargetUrlCache {
 
     /**
      * Same one-shot pattern as consumeSessionExpiredFlag, but for a mid-session forced logout
-     * caused by an admin block (see AccountSecurityFilter) — a distinct message so the user
+     * caused by an admin block (see SessionRules) — a distinct message so the user
      * understands why, instead of a generic "session expired."
      */
     public static boolean consumeAccountBlockedFlag(HttpSession session, String realmId) {
@@ -235,14 +238,39 @@ public final class TargetUrlCache {
     }
 
     /**
-     * Whether realmId's admin-block status hasn't been checked against the DB in the last
-     * BLOCK_CHECK_INTERVAL_MS for this session — true also on the very first check (nothing
-     * cached yet).
+     * Records why an OIDC return failed, for the login page OidcCallbackServlet redirects to: the
+     * translation key of the message to show. One-shot, like markSessionExpired — and not per realm,
+     * since the return that failed may not even have named one.
      */
-    public static boolean isBlockCheckStale(HttpSession session, String realmId) {
+    public static void markOidcCallbackFailure(HttpSession session, String messageKey) {
+        if (session != null && messageKey != null) {
+            session.setAttribute(ATTR_OIDC_CALLBACK_FAILURE, messageKey);
+        }
+    }
+
+    /** The message key markOidcCallbackFailure recorded, or null — cleared by reading it. */
+    public static @Nullable String consumeOidcCallbackFailure(HttpSession session) {
+        if (session == null) {
+            return null;
+        }
+        Object messageKey = session.getAttribute(ATTR_OIDC_CALLBACK_FAILURE);
+        session.removeAttribute(ATTR_OIDC_CALLBACK_FAILURE);
+        return (messageKey instanceof String key) ? key : null;
+    }
+
+    /**
+     * Whether realmId's admin-block status has to be read from the DB again for this session: never
+     * checked, checked more than BLOCK_CHECK_INTERVAL_MS ago, or checked before the block change
+     * {@code generation} (UserBlockService#changeCount) counts.
+     */
+    public static boolean isBlockCheckStale(HttpSession session, String realmId, long generation) {
         if (session == null) return true;
         Long checkedAt = (Long) session.getAttribute(ATTR_BLOCK_CHECKED_AT_PREFIX + realmId);
-        return checkedAt == null || (System.currentTimeMillis() - checkedAt) > BLOCK_CHECK_INTERVAL_MS;
+        Long checkedGeneration = (Long) session.getAttribute(ATTR_BLOCK_GENERATION_PREFIX + realmId);
+        return checkedAt == null
+                || checkedGeneration == null
+                || checkedGeneration != generation
+                || (System.currentTimeMillis() - checkedAt) > BLOCK_CHECK_INTERVAL_MS;
     }
 
     public static boolean getCachedBlockStatus(HttpSession session, String realmId) {
@@ -250,10 +278,11 @@ public final class TargetUrlCache {
         return Boolean.TRUE.equals(session.getAttribute(ATTR_BLOCK_STATUS_PREFIX + realmId));
     }
 
-    public static void cacheBlockStatus(HttpSession session, String realmId, boolean blocked) {
+    public static void cacheBlockStatus(HttpSession session, String realmId, boolean blocked, long generation) {
         if (session == null) return;
         session.setAttribute(ATTR_BLOCK_CHECKED_AT_PREFIX + realmId, System.currentTimeMillis());
         session.setAttribute(ATTR_BLOCK_STATUS_PREFIX + realmId, blocked);
+        session.setAttribute(ATTR_BLOCK_GENERATION_PREFIX + realmId, generation);
     }
 
     /**
@@ -310,7 +339,36 @@ public final class TargetUrlCache {
     }
 
     /**
+     * The realm this session was last sent to, read from the session alone — steps 1 and 3 of
+     * {@link #displayRequestRealmConfig}, without its thread-local step.
+     * <p>
+     * For callers outside a navigation, such as the HTTP filter: UserSessionContext's thread-local
+     * is set by the navigation guard and never cleared, so on a pooled thread it holds whatever
+     * realm a previous request — possibly another visitor's — left there.
+     */
+    public static AppConfig requestedRealmConfig(HttpSession session) {
+        AppContext context = AppContext.get();
+        if (session != null) {
+            Class<? extends FullRealmDefinition> realmClass = resolveRealmClass(session.getAttribute(ATTR_REQUESTED_REALM_CLASS));
+            if (realmClass != null && realmClass != T10.class) {
+                AppConfig config = context.getConfigByRealmClass(realmClass);
+                if (config != null) {
+                    return config;
+                }
+            }
+        }
+        return context.getConfigByRealmClass(DefaultRealm.class);
+    }
+
+    /**
      * Resolves the Realm config to apply via a deterministic fallback cascade.
+     * <p>
+     * T10's internal realm is never the answer while the application has a default realm: it owns
+     * no accounts and refuses every login, so a session left on it could sign in nowhere. It can
+     * still be recorded while no default realm exists yet (see
+     * AppContext#resolveAnnotationDefaultRealmClass) — and honouring that record once one does
+     * would keep the session there. Treating T10.class as the default-realm placeholder used to
+     * hide this; now that it means the internal realm, the cascade skips it explicitly.
      */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
         AppContext context = AppContext.get();
@@ -320,7 +378,7 @@ public final class TargetUrlCache {
             Object rawAttr = session.getAttribute(ATTR_REQUESTED_REALM_CLASS);
             Class<? extends FullRealmDefinition> realmClass = resolveRealmClass(rawAttr);
 
-            if (realmClass != null) {
+            if (realmClass != null && realmClass != T10.class) {
                 AppConfig config = context.getConfigByRealmClass(realmClass);
                 if (config != null) {
                     return config;
@@ -332,14 +390,13 @@ public final class TargetUrlCache {
         String currentRealm = UserSessionContext.getCurrentRealm();
         if (currentRealm != null && !currentRealm.isBlank()) {
             AppConfig config = context.getConfig(currentRealm);
-            if (config != null) {
+            if (config != null && config.getRealmClass() != T10.class) {
                 return config;
             }
         }
 
-        // 3. ultimate fallback: default realm
-        String defaultRealm = context.getDefaultRealmId();
-        return context.getConfig(defaultRealm);
+        // 3. ultimate fallback: the default realm — or, before one exists, the internal realm
+        return context.getConfigByRealmClass(DefaultRealm.class);
     }
 
     // =========================================================

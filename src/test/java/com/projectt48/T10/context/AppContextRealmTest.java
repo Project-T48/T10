@@ -1,10 +1,17 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.Service.Rgpd;
+import com.projectt48.T10.enums.RouteAccess;
+import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.realm.T10;
+import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.testing.FakeHttpSession;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +45,43 @@ class AppContextRealmTest extends AppContextTestBase {
     @DisplayName("The declared default realm is the one resolved")
     void declaredDefaultRealmIsResolved() {
         assertEquals(HOST_REALM, AppContext.get().getDefaultRealmId());
+    }
+
+    @AccountRealm(access = RouteAccess.PUBLIC)
+    private static final class PageNamingNoRealm {
+    }
+
+    @Test
+    @DisplayName("A page that names no realm belongs to the application's default realm")
+    void unnamedRealmFollowsTheDefault() {
+        // The annotation's own default, read the way the filters read it — not a hand-written
+        // DefaultRealm.class, which would pass even if the annotation still defaulted elsewhere.
+        Class<? extends FullRealmDefinition> declared =
+                PageNamingNoRealm.class.getAnnotation(AccountRealm.class).valueRealm();
+
+        assertEquals(HOST_REALM, AppContext.get().getConfigByRealmClass(
+                AppContext.get().resolveAnnotationDefaultRealmClass(declared)).getRealmId());
+    }
+
+    @Test
+    @DisplayName("T10's internal realm, asked for by class, is the internal realm")
+    void internalRealmIsTakenAtItsWord() {
+        // T10.class used to double as the "no realm named" placeholder, so this lookup answered
+        // with the application's default realm: one class, two realms.
+        assertEquals(TECHNICAL_REALM, AppContext.get().getConfigByRealmClass(T10.class).getRealmId());
+    }
+
+    @Test
+    @DisplayName("A session left on the internal realm follows the default realm instead")
+    void sessionLeftOnInternalRealmFollowsTheDefault() {
+        // Recorded while no default realm existed yet; honouring it once one does would leave the
+        // visitor on a realm where nobody can sign in. The thread's realm context is cleared so the
+        // answer cannot come from whatever an earlier test left in it.
+        UserSessionContext.clearCurrentRealm();
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveRequestedRealmClass(session, T10.class);
+
+        assertEquals(HOST_REALM, TargetUrlCache.displayRequestRealmConfig(session).getRealmId());
     }
 
     @Test

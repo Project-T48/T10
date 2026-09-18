@@ -6,12 +6,13 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 // =====================================================================
 public final class Roles {
     private Roles() {
-        // groupe statique, non instanciable
     }
 
 
@@ -63,21 +64,42 @@ public final class Roles {
      * no button.
      */
     public static boolean hasRoleOnAnyAuthenticatedRealm(HttpSession session, Role role) {
+        return !authenticatedRealmsWithRole(session, role).isEmpty();
+    }
+
+
+    /**
+     * The realms this session is authenticated on where the account it holds THERE carries the role,
+     * in registration order — the realms a screen spanning every realm may act on with that role.
+     * <p>
+     * Each realm is asked about its own account. One session can be logged into each realm as a
+     * different account, and a role held by the account of one realm says nothing about the account of
+     * another: a panel that took "the role on some realm" as leave to act on whichever realm the session
+     * was on let an administrator of one realm administer any other realm they could log into.
+     */
+    public static List<String> authenticatedRealmsWithRole(HttpSession session, Role role) {
+        List<String> realms = new ArrayList<>();
         if (session == null || role == null) {
-            return false;
+            return realms;
         }
         for (String realmId : Auth.getAuthenticatedRealms(session)) {
             String idUser = ApiSupport.securityContext(realmId, session).getUserId();
             if (idUser != null && hasRole(realmId, idUser, role)) {
-                return true;
+                realms.add(realmId);
             }
         }
-        return false;
+        return realms;
     }
 
 
     /** VaadinSession overload of {@link #hasRoleOnAnyAuthenticatedRealm(HttpSession, Role)}. */
     public static boolean hasRoleOnAnyAuthenticatedRealm(VaadinSession session, Role role) {
         return hasRoleOnAnyAuthenticatedRealm(VaadinSessionBridge.toHttpSession(session), role);
+    }
+
+
+    /** VaadinSession overload of {@link #authenticatedRealmsWithRole(HttpSession, Role)}. */
+    public static List<String> authenticatedRealmsWithRole(VaadinSession session, Role role) {
+        return authenticatedRealmsWithRole(VaadinSessionBridge.toHttpSession(session), role);
     }
 }

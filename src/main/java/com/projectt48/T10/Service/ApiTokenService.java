@@ -77,16 +77,32 @@ public class ApiTokenService {
      * Creates a token for this account on this realm. The readable value exists only in the
      * returned object — see {@link ApiTokenIssued}.
      *
-     * @param roles     the subset of the owner's roles the token may use; anything the account does
-     *                  not currently hold is dropped rather than refused, so a caller cannot
-     *                  escalate by asking
+     * @param roles     the subset of the owner's roles the token may use. Empty grants no role; null
+     *                  takes the roles held now
      * @param expiresAt epoch millis, or -1 for a token with no term
+     * @throws IllegalArgumentException if roles names a role the account does not hold on this realm
      */
     public ApiTokenIssued issue(String realmId, String idUser, String label, Set<Role> roles, long expiresAt) {
         if (idUser == null || idUser.isBlank()) {
             throw new IllegalArgumentException("[T10] Un jeton d'API exige un idUser.");
         }
-        Set<Role> granted = intersectWithAccountRoles(realmId, idUser, roles);
+        Set<Role> held = roleService.getRoles(realmId, idUser);
+        // Null is written down as the roles held at this moment. Both null and empty used to mean
+        // "whatever the account holds at each use": a token issued with no role picked up every role
+        // its owner was given afterwards, ADMIN included.
+        Set<Role> granted = new LinkedHashSet<>((roles == null) ? held : roles);
+        // GUEST is the absence of a role (RoleService#hasRole), nothing a token carries.
+        granted.remove(Role.GUEST);
+        Set<Role> notHeld = new LinkedHashSet<>(granted);
+        notHeld.removeAll(held);
+        if (!notHeld.isEmpty()) {
+            // Refused, no longer quietly narrowed: an account must not be able to declare a right it
+            // does not have, even one that would have been dropped from the token.
+            LogAPI.warn("ApiTokenService", "[T10] Émission de jeton refusée pour l'idUser [" + idUser
+                    + "] sur le realm [" + realmId + "] : rôles demandés sans être détenus " + notHeld + ".");
+            throw new IllegalArgumentException("[T10] Jeton d'API refusé : le compte ne détient pas les rôles "
+                    + notHeld + " sur le realm " + realmId + ".");
+        }
 
         String publicId = globalEncrypt.generateToken(PUBLIC_ID_SHAPE);
         String secret = globalEncrypt.generateToken(SECRET_SHAPE);
@@ -149,6 +165,29 @@ public class ApiTokenService {
                 effective, info.createdAt(), info.lastUsedAt(), info.expiresAt(), info.revokedAt()));
     }
 
+    /**
+     * The token a presented value names, if that token is still usable — <b>its secret NOT checked</b>.
+     * For deciding what a caller is told before the secret is looked at (Tokens#check); never enough to
+     * authorise anything.
+     */
+    public Optional<ApiTokenInfo> findUsable(String presentedToken) {
+        String publicId = extractPublicId(presentedToken);
+        if (publicId == null || extractSecret(presentedToken) == null) {
+            return Optional.empty();
+        }
+        return repository.findByPublicId(publicId)
+                .filter(info -> info.isUsableAt(System.currentTimeMillis()));
+    }
+
+    /**
+     * One hash pass on the presented secret, compared with nothing: what verify() would have spent, for
+     * an answer given without it (Tokens#check) that must not come back faster.
+     */
+    public void spendVerificationTime(String presentedToken) {
+        String secret = extractSecret(presentedToken);
+        PasswordHasher.verifyDummy(secret != null ? secret : "");
+    }
+
     public List<ApiTokenInfo> list(String realmId, String idUser) {
         return repository.listForUser(idUser, realmId);
     }
@@ -198,15 +237,14 @@ public class ApiTokenService {
     /**
      * What the account actually holds today, narrowed to what the token asked for. Both directions
      * matter: asking for a role the account lacks grants nothing, and losing a role later takes it
-     * away from tokens already issued.
+     * away from tokens already issued. Nothing asked for is nothing granted — never "everything".
      */
     private Set<Role> intersectWithAccountRoles(String realmId, String idUser, Set<Role> requested) {
-        Set<Role> held = roleService.getRoles(realmId, idUser);
         if (requested == null || requested.isEmpty()) {
-            return new LinkedHashSet<>(held);
+            return new LinkedHashSet<>();
         }
         Set<Role> effective = new LinkedHashSet<>(requested);
-        effective.retainAll(held);
+        effective.retainAll(roleService.getRoles(realmId, idUser));
         return effective;
     }
 

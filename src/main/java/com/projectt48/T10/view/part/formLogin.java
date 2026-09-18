@@ -105,6 +105,9 @@ public class formLogin extends Composite<VerticalLayout> {
                     case AuthResult.Blocked b ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarAccountBlocked", VaadinSession.getCurrent())
                                     + (b.unblockAtEpochMs() == -1 ? "" : " (" + new java.util.Date(b.unblockAtEpochMs()) + ")"), SnackBar.Type.ERROR).show();
+                    // The captcha was switched on after this page was shown — the navigation guard
+                    // shows it before the form otherwise. Reloading takes the visitor through it.
+                    case AuthResult.CaptchaRequired ignored -> UI.getCurrent().getPage().reload();
                     // The operator's reason stays server-side (log + admin dashboard): it names
                     // the flaw being waited out, which is not something to hand the login page.
                     case AuthResult.SystemDisabled ignored ->
@@ -161,8 +164,13 @@ public class formLogin extends Composite<VerticalLayout> {
         formContainer.add(new ButtonRow(buttonGreen, submitButton, false));
 
         formContainer.add(new Rules().createRuleGuideLine());
-        formContainer.createMultiColumnRow(true, new ButtonRow(buttonBlue, rescueAccount, false),
-                new ButtonRow(buttonRed, passkeyButton, false));
+        // Offered only once a passkey exists on this realm (Passkeys#isPasskeyLoginAvailable).
+        if (Passkeys.isPasskeyLoginAvailable(realmId)) {
+            formContainer.createMultiColumnRow(true, new ButtonRow(buttonBlue, rescueAccount, false),
+                    new ButtonRow(buttonRed, passkeyButton, false));
+        } else {
+            formContainer.add(new ButtonRow(buttonBlue, rescueAccount, false));
+        }
 
         getContent().add(formContainer);
 

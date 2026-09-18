@@ -44,4 +44,13 @@
         <url-pattern>/logout</url-pattern>
     </servlet-mapping>
 
+    <servlet>
+        <servlet-name>OidcCallbackServlet</servlet-name>
+        <servlet-class>com.projectt48.T10.view.OidcCallbackServlet</servlet-class>
+    </servlet>
+    <servlet-mapping>
+        <servlet-name>OidcCallbackServlet</servlet-name>
+        <url-pattern>/oidc-callback</url-pattern>
+    </servlet-mapping>
+
 </web-app>

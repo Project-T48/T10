@@ -64,7 +64,7 @@ public class CaptchaConfigDataBase {
                 .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
 
         String deleteSql = "DELETE FROM confCaptchaConfig WHERE realmId = ?";
-        executeUpdateQuiet(dbManager, deleteSql, "Erreur lors de la suppression de la config captcha pour le realm : " + realmId, realmId);
+        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la config captcha pour le realm : " + realmId, realmId);
     }
 
     public Optional<CaptchaConfig> get(String realmId) {

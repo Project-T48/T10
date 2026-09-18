@@ -1,17 +1,23 @@
 package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.T10.records.RealmConfigOverride;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -115,5 +121,30 @@ class UtilSaveTest {
 
         assertEquals("réalm modifié — clé générée à 15h",
                 utilSave.readLines(CommonDir.adminAuditLog, name).getFirst());
+    }
+
+    @Test
+    @DisplayName("Database credentials are generated once, then read back unchanged")
+    void credentialsAreGeneratedOnce() {
+        DbCredentials first = utilSave.generatePasswordBase(CommonDir.configurationT10, name, null);
+        DbCredentials second = utilSave.generatePasswordBase(CommonDir.configurationT10, name, null);
+
+        assertEquals(first, second, "Les identifiants d'une base ne doivent jamais changer d'un démarrage à l'autre");
+    }
+
+    @Test
+    @DisplayName("Credentials that are there but cannot be read are never generated over")
+    void unreadableCredentialsAreNotGeneratedOver() throws IOException {
+        // A read failure used to look like "no file": new credentials were written over the old ones,
+        // and the database encrypted with them could never be opened again.
+        String damaged = "ceci n'est pas un fichier d'identifiants";
+        Path file = Path.of(i18n.getPath(CommonDir.configurationT10, "credential-" + name + ".xml"));
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, damaged, StandardCharsets.UTF_8);
+
+        assertThrows(RuntimeException.class,
+                () -> utilSave.generatePasswordBase(CommonDir.configurationT10, name, null));
+        assertEquals(damaged, Files.readString(file, StandardCharsets.UTF_8),
+                "Le fichier existant ne doit pas être remplacé");
     }
 }

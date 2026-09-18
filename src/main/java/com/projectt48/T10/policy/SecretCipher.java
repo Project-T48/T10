@@ -87,6 +87,45 @@ public final class SecretCipher {
         }
     }
 
+    /** Marks a value produced by {@link #seal}, so a reader tells it from a value stored in clear. */
+    public static final String SEALED_PREFIX = "t10-sealed:";
+
+    /**
+     * Encrypts a value for storage, marked as sealed — for a file or a system property a value in clear
+     * must never reach. Null stays null, and a value already sealed is returned as it is.
+     */
+    public static String seal(String plainValue) {
+        if (plainValue == null || isSealed(plainValue)) {
+            return plainValue;
+        }
+        return SEALED_PREFIX + encrypt(plainValue);
+    }
+
+    /** Whether this value was produced by {@link #seal}. */
+    public static boolean isSealed(String value) {
+        return value != null && value.startsWith(SEALED_PREFIX);
+    }
+
+    /**
+     * The value {@link #seal} was given; a value not sealed is returned as it is.
+     *
+     * @throws IllegalStateException if the sealed value does not decrypt — T10's key file changed, or the
+     *                               value was altered. Never the ciphertext handed on as if it were the value.
+     */
+    public static String unseal(String value) {
+        if (!isSealed(value)) {
+            return value;
+        }
+        String encrypted = value.substring(SEALED_PREFIX.length());
+        String decrypted = decrypt(encrypted);
+        // decrypt() hands back what it could not decrypt; no value is its own ciphertext.
+        if (decrypted.equals(encrypted)) {
+            throw new IllegalStateException("[T10] Valeur scellée indéchiffrable : la clé " + KEY_FILE_NAME
+                    + " a changé, ou la valeur a été modifiée.");
+        }
+        return decrypted;
+    }
+
     private static SecretKeySpec masterKey() throws Exception {
         SecretKeySpec key = cachedKey;
         if (key == null) {

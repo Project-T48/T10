@@ -3,8 +3,11 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Auth;
+import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -13,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -128,5 +132,26 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         // No AppConfig#withAdminEmail on the test realms, so the derived form applies.
         assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM));
         assertEquals("admin-inconnu@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("INCONNU"));
+    }
+
+    @Test
+    @DisplayName("An account merely holding the bootstrap address is not given DEV at startup")
+    void devRoleGoesToTheBootstrapAdministratorOnly() {
+        // The test account holds the bootstrap address but was self-registered — exactly what anybody
+        // could do once the real bootstrap account is gone, on a realm open to sign-ups.
+        AppConfig realm = AppContext.get().getConfig(HOST_REALM);
+        Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.USER));
+        try {
+            AdminAccountBootstrap.ensureDevRole(realm);
+            assertFalse(Roles.hasRole(HOST_REALM, adminIdUser, Role.DEV),
+                    "Un compte sans ADMIN ne doit pas recevoir DEV sur la seule foi de son adresse");
+
+            // The bootstrap account is created ADMIN: that one does get DEV.
+            Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.USER, Role.ADMIN));
+            AdminAccountBootstrap.ensureDevRole(realm);
+            assertTrue(Roles.hasRole(HOST_REALM, adminIdUser, Role.DEV));
+        } finally {
+            Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.USER));
+        }
     }
 }

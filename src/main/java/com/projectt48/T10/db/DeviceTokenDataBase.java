@@ -18,6 +18,9 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  * Device-recognition token store, mirroring KeyDataBase's hash-then-verify-app-side pattern
  * (hashes can't be compared in SQL). One row per remembered device — several rows may exist per
  * (idUser, idRealm), one per device that has ever completed a login on this account.
+ * <p>
+ * A row's hash lives in the vault (HashVaultDataBase) and is reachable only through the row: every
+ * deletion here takes the hash with it.
  */
 public class DeviceTokenDataBase {
 
@@ -43,12 +46,15 @@ public class DeviceTokenDataBase {
      * an idHash (see PasswordHasher/HashVaultDataBase), verified via the vault.
      */
     public Optional<Long> findMatchingId(String idUser, String idRealm, String presentedToken) {
-        String sql = "SELECT id, tokenHash FROM userDeviceToken WHERE idUser = ? AND idRealm = ?";
-        List<TokenCandidate> candidates = queryList(dbManager, sql,
+        return firstMatch(rows(idUser, idRealm), presentedToken);
+    }
+
+    /** Every token row of (idUser, idRealm), newest first. */
+    private List<TokenCandidate> rows(String idUser, String idRealm) {
+        String sql = "SELECT id, tokenHash FROM userDeviceToken WHERE idUser = ? AND idRealm = ? ORDER BY createdAt DESC, id DESC";
+        return queryList(dbManager, sql,
                 rs -> new TokenCandidate(rs.getLong("id"), rs.getString("tokenHash")),
                 idUser, idRealm);
-
-        return firstMatch(candidates, presentedToken);
     }
 
     /**
@@ -72,13 +78,14 @@ public class DeviceTokenDataBase {
      * <p>
      * Cost accepted knowingly: where the serial version stopped at the first match, this one
      * always spends all the derivations. Wall-clock is what a login waits on, and that improves;
-     * total CPU per login rises. It stays modest because the candidate list is "devices this
-     * account has ever logged in from". If that list ever stops being small, the fix is not more
-     * threads — it is making the presented token say which row it belongs to, turning the scan
-     * into a single lookup.
+     * total CPU per login rises. It stays modest because the candidate list is capped
+     * (DeviceTokenService#MAX_DEVICES).
      */
     private Optional<Long> firstMatch(List<TokenCandidate> candidates, String presentedToken) {
         if (candidates.isEmpty()) {
+            // Still one derivation: an account with no token must not answer faster than one with
+            // some — the difference told who had remembered devices.
+            PasswordHasher.verifyDummy(presentedToken);
             return Optional.empty();
         }
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
@@ -129,15 +136,41 @@ public class DeviceTokenDataBase {
     }
 
     public void delete(String idUser, String idRealm, long id) {
-        String sql = "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ? AND id = ?";
-        executeUpdateQuiet(dbManager, sql, "Erreur lors de la suppression du device token : " + id,
-                idUser, idRealm, id);
+        String sql = "SELECT id, tokenHash FROM userDeviceToken WHERE idUser = ? AND idRealm = ? AND id = ?";
+        querySingle(dbManager, sql, rs -> new TokenCandidate(rs.getLong("id"), rs.getString("tokenHash")),
+                idUser, idRealm, id)
+                .ifPresent(row -> deleteRow(idUser, idRealm, row));
     }
 
-    /** For GDPR account/realm deletion — see Rgpd#deleteRealm. */
+    /**
+     * Keeps the {@code keep} newest tokens of (idUser, idRealm) and deletes the others, hashes
+     * included — see DeviceTokenService#MAX_DEVICES.
+     */
+    public void keepNewest(String idUser, String idRealm, int keep) {
+        List<TokenCandidate> rows = rows(idUser, idRealm);
+        for (TokenCandidate stale : rows.subList(Math.min(Math.max(keep, 0), rows.size()), rows.size())) {
+            deleteRow(idUser, idRealm, stale);
+        }
+    }
+
+    /** For GDPR account/realm deletion — see Rgpd#deleteRealm. The hashes go with the rows. */
     public void deleteAll(String idUser, String idRealm) {
+        for (TokenCandidate row : rows(idUser, idRealm)) {
+            deleteRow(idUser, idRealm, row);
+        }
+        // Whatever the listing above could not see (a row inserted meanwhile) still goes.
         String sql = "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ?";
-        executeUpdateQuiet(dbManager, sql, "Erreur lors de la suppression des device tokens pour l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Erreur lors de la suppression des device tokens pour l'idUser : " + idUser,
                 idUser, idRealm);
+    }
+
+    /**
+     * One row, then its hash. Deleting the row alone left the hash in the vault for good — nothing
+     * else leads to it.
+     */
+    private void deleteRow(String idUser, String idRealm, TokenCandidate row) {
+        executeUpdate(dbManager, "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ? AND id = ?",
+                "Erreur lors de la suppression du device token : " + row.id(), idUser, idRealm, row.id());
+        new HashVaultDataBase(dbManager).delete(row.tokenHash());
     }
 }

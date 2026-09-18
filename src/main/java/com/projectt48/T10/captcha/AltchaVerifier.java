@@ -1,72 +1,130 @@
 package com.projectt48.T10.captcha;
 
-import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.projectt48.T10.interfaces.CaptchaVerifier;
 import com.projectt48.logFacility.LogAPI;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
- * Altcha (self-hosted proof-of-work CAPTCHA, https://altcha.org) server-side verification.
- * Unlike Turnstile, Altcha has no external siteverify endpoint — the challenge is generated and
- * verified entirely on this server, using a shared HMAC secret (captchaSecretKey).
+ * Altcha (self-hosted proof-of-work CAPTCHA, https://altcha.org) for the version 3 widget
+ * (CaptchaWidget): this server issues the challenge and checks the answer. Unlike Turnstile there is no
+ * external verification endpoint — the realm's captchaSecretKey is the HMAC secret.
  * <p>
- * REIMPLEMENTED FROM THE PUBLISHED ALTCHA PROTOCOL, NOT FROM THE REFERENCE altcha-lib — this
- * codebase has no dependency on it. Verify against altcha-lib's own test vectors / a real
- * widget round-trip before relying on this in production; a subtly wrong byte-for-byte detail
- * here (e.g. exact string concatenated before hashing) would silently make every solution look
- * invalid (safe failure) or, worse, could be a spoofing path if the signature check is
- * anything less than exact — treat this class as UNVERIFIED until manually tested end-to-end.
+ * <b>Protocol</b> — the one altcha 3's own library implements (altcha/lib: createChallenge,
+ * verifySolution) in its probabilistic mode, reimplemented here without that dependency.
+ * AltchaVerifierTest pins it to a payload the library itself produced.
+ * <ul>
+ *   <li>Challenge: {@code {"parameters":{…},"signature":hex}}. The parameters are algorithm
+ *       (PBKDF2/SHA-256), cost (iterations), expiresAt (epoch seconds), keyLength, keyPrefix, and a
+ *       random nonce and salt in hex. The signature is HMAC-SHA256 of the parameters as canonical JSON
+ *       (keys sorted, no spaces).</li>
+ *   <li>The widget tries counters until PBKDF2-HMAC-SHA256(nonce ‖ counter as a big-endian uint32, salt,
+ *       cost, keyLength) starts with keyPrefix.</li>
+ *   <li>Payload: base64 of
+ *       {@code {"challenge":{"parameters","signature"},"solution":{"counter","derivedKey","time"}}}.</li>
+ * </ul>
+ * <b>Stricter than the library on one point.</b> Its verifySolution derives the key for the counter
+ * submitted and compares it with the key submitted, but never checks that the key starts with keyPrefix:
+ * counter 0 and its key — one derivation, no search — pass. This class checks the prefix, which is the
+ * work itself.
  * <p>
- * Payload (base64 JSON, submitted by the widget as captchaToken): algorithm, challenge
- * (hex SHA-x of salt+number), number (the solved value), salt, signature (hex
- * HMAC-SHA256(challenge, secret) — proves this server issued the challenge), took (optional).
+ * <b>A challenge is answered once, before it expires.</b> Without both, a payload solved once — by
+ * hand, or by a person paid to — opened the gate in every new session a script cared to start.
  */
 public final class AltchaVerifier implements CaptchaVerifier {
 
-    private static final Gson GSON = new Gson();
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    private static final long DEFAULT_MAX_NUMBER = 100_000L; // proof-of-work difficulty ceiling
+    private static final HexFormat HEX = HexFormat.of();
+    private static final String HMAC_SHA256 = "HmacSHA256";
+
+    /** The one algorithm this server issues, and so the one it accepts. */
+    static final String ALGORITHM = "PBKDF2/SHA-256";
+
+    /**
+     * PBKDF2 iterations per attempt — the value altcha's documentation uses. With a one-byte
+     * {@link #KEY_PREFIX}, a browser makes 256 attempts on average: a second or two, where a script
+     * answering challenges by the thousand pays for every one of them.
+     */
+    static final int DEFAULT_COST = 5_000;
+
+    /** What the derived key must start with: one zero byte — the library's own default. */
+    static final String KEY_PREFIX = "00";
+
+    private static final int KEY_LENGTH = 32;
+    private static final int RANDOM_BYTES = 16;
+
+    // What a payload may ask this server to derive. The parameters are signed, so only a challenge
+    // this server issued gets as far as the derivation; the bounds make a leaked or mistyped secret
+    // cost a refusal, never a derivation of any size.
+    private static final int MAX_COST = 1_000_000;
+    private static final int MAX_KEY_LENGTH = 64;
+    private static final long MAX_COUNTER = 0xFFFF_FFFFL;
+    private static final Pattern HEX_BYTES = Pattern.compile("(?:[0-9a-f]{2}){1,64}");
+    private static final Pattern HEX_PREFIX = Pattern.compile("[0-9a-f]{1,64}");
+    private static final Pattern UNSIGNED_INTEGER = Pattern.compile("0|[1-9][0-9]{0,17}");
+    private static final Set<String> PARAMETER_NAMES =
+            Set.of("algorithm", "cost", "expiresAt", "keyLength", "keyPrefix", "nonce", "salt");
+
+    /**
+     * How long an issued challenge may be answered. The browser solves it in a second or two; the
+     * rest is for a visitor who reads the page before clicking.
+     */
+    static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(10);
+
+    /**
+     * Challenges already answered — by signature, unique to each — with their expiry, kept until then:
+     * the map holds at most the challenges answered within one lifetime. In memory, like
+     * BruteForceGuard: a restart forgets them, and a challenge issued before it could then be answered
+     * once more within its lifetime.
+     */
+    private static final Map<String, Long> ANSWERED = new ConcurrentHashMap<>();
 
     private final String secretKey;
+    private final int cost;
 
     public AltchaVerifier(String secretKey) {
+        this(secretKey, DEFAULT_COST);
+    }
+
+    /** With another cost — for a test that solves challenges by the dozen. */
+    AltchaVerifier(String secretKey, int cost) {
         this.secretKey = secretKey;
+        this.cost = cost;
     }
 
     /**
-     * Issues a new challenge for the widget to solve — the counterpart to verify(), since
-     * Altcha (unlike Turnstile) has no external provider to issue challenges; this server does
-     * it. The widget brute-forces `number` in [0, maxnumber] until SHA-256(salt+number) ==
-     * challenge, then submits the whole thing back (plus signature, unchanged) as captchaToken.
-     * Never send the picked number itself to the client — only "here's the target hash and the
-     * range to search," or there is nothing left to prove.
+     * A new signed challenge for the widget, as JSON. Carries what to search for, never the answer:
+     * the widget finds a counter itself.
      */
     public String generateChallenge() throws GeneralSecurityException {
-        byte[] saltBytes = new byte[16];
-        SECURE_RANDOM.nextBytes(saltBytes);
-        String salt = HexFormat.of().formatHex(saltBytes);
+        return generateChallenge(Instant.now().plus(CHALLENGE_LIFETIME));
+    }
 
-        long number = (long) (SECURE_RANDOM.nextDouble() * DEFAULT_MAX_NUMBER);
-        String challenge = hexDigest("SHA-256", salt + number);
-        String signature = hexHmacSha256(challenge, secretKey);
-
-        JsonObject json = new JsonObject();
-        json.addProperty("algorithm", "SHA-256");
-        json.addProperty("challenge", challenge);
-        json.addProperty("salt", salt);
-        json.addProperty("signature", signature);
-        json.addProperty("maxnumber", DEFAULT_MAX_NUMBER);
-        return GSON.toJson(json);
+    /** generateChallenge with the expiry given — for a test to issue one already expired. */
+    String generateChallenge(Instant expiresAt) throws GeneralSecurityException {
+        Parameters parameters = new Parameters(ALGORITHM, cost, expiresAt.getEpochSecond(), KEY_LENGTH,
+                KEY_PREFIX, randomHex(), randomHex());
+        String canonical = parameters.canonicalJson();
+        return "{\"parameters\":" + canonical + ",\"signature\":\"" + hmacSha256Hex(canonical, secretKey) + "\"}";
     }
 
     @Override
@@ -76,39 +134,50 @@ public final class AltchaVerifier implements CaptchaVerifier {
         }
 
         try {
-            String decoded = new String(Base64.getDecoder().decode(captchaToken), StandardCharsets.UTF_8);
-            JsonObject payload = GSON.fromJson(decoded, JsonObject.class);
-            if (payload == null) {
+            String decoded = new String(Base64.getDecoder().decode(captchaToken.trim()), StandardCharsets.UTF_8);
+            JsonElement root = JsonParser.parseString(decoded);
+            JsonObject payload = root.isJsonObject() ? root.getAsJsonObject() : null;
+            JsonObject challenge = object(payload, "challenge");
+            JsonObject solution = object(payload, "solution");
+            Parameters parameters = Parameters.read(object(challenge, "parameters"));
+            String signature = string(challenge, "signature");
+            String counterText = integer(solution, "counter");
+            String derivedKey = string(solution, "derivedKey");
+            if (parameters == null || signature == null || counterText == null || derivedKey == null) {
                 return false;
             }
 
-            String algorithm = optString(payload, "algorithm", "SHA-256");
-            String challenge = optString(payload, "challenge", null);
-            String number = optString(payload, "number", null);
-            String salt = optString(payload, "salt", null);
-            String signature = optString(payload, "signature", null);
-            if (challenge == null || number == null || salt == null || signature == null) {
+            // Expiry first, as the library checks it: it travels in the signed parameters, so nobody
+            // pushes it back without a signature this server never made.
+            long now = Instant.now().getEpochSecond();
+            if (now > parameters.expiresAt()) {
                 return false;
             }
 
-            // Proof-of-work: salt+number must hash to the claimed challenge.
-            String recomputedChallenge = hexDigest(algorithm, salt + number);
-            if (!constantTimeEquals(recomputedChallenge, challenge)) {
+            // Authenticity: a challenge this server issued. Without it, a client solves parameters of
+            // its own choosing — as easy as it likes — without ever having been issued anything.
+            if (!constantTimeEquals(hmacSha256Hex(parameters.canonicalJson(), secretKey), signature)) {
                 return false;
             }
 
-            // Authenticity: the challenge must be one this server actually issued (HMAC over
-            // the challenge with our own secret) — without this check, a client could solve an
-            // arbitrary self-chosen (salt, number) pair without ever being issued a challenge.
-            String recomputedSignature = hexHmacSha256(challenge, secretKey);
-            return constantTimeEquals(recomputedSignature, signature);
+            // The work: the key derived for this counter, and a key that starts with the prefix.
+            long counter = Long.parseLong(counterText);
+            if (counter > MAX_COUNTER) {
+                return false;
+            }
+            String recomputed = HEX.formatHex(pbkdf2Sha256(password(parameters.nonce(), counter),
+                    HEX.parseHex(parameters.salt()), parameters.cost(), parameters.keyLength()));
+            if (!recomputed.startsWith(parameters.keyPrefix()) || !constantTimeEquals(recomputed, derivedKey)) {
+                return false;
+            }
+
+            // Once. Checked last, so only a genuine, unexpired answer ever takes a place in the map.
+            ANSWERED.values().removeIf(expiry -> expiry < now);
+            return ANSWERED.putIfAbsent(signature, parameters.expiresAt()) == null;
 
         } catch (IllegalArgumentException | JsonParseException e) {
-            // Malformed token — not an error worth logging loudly. Both types are needed and
-            // neither covers the other: Base64.getDecoder() throws IllegalArgumentException,
-            // while Gson throws JsonSyntaxException (a JsonParseException, i.e. a plain
-            // RuntimeException). Catching only the former let a malformed-JSON token propagate
-            // an exception out of verify() instead of simply failing the captcha.
+            // Malformed token — not worth logging loudly. Base64 and hex decoding throw
+            // IllegalArgumentException, the JSON parser JsonParseException; neither covers the other.
             return false;
         } catch (GeneralSecurityException e) {
             LogAPI.warn("AltchaVerifier", "[T10] Échec technique de vérification Altcha : " + e);
@@ -116,19 +185,112 @@ public final class AltchaVerifier implements CaptchaVerifier {
         }
     }
 
-    private static String optString(JsonObject json, String key, String fallback) {
-        return (json.has(key) && !json.get(key).isJsonNull()) ? json.get(key).getAsString() : fallback;
+    /**
+     * The parameters of a challenge — exactly those this server issues, nothing more: a key it never
+     * signs could only be there to change what the signature covers.
+     */
+    private record Parameters(String algorithm, int cost, long expiresAt, int keyLength, String keyPrefix,
+                              String nonce, String salt) {
+
+        /** The parameters of a payload, or null when they are not a challenge this server could have issued. */
+        static Parameters read(JsonObject json) {
+            if (json == null || !PARAMETER_NAMES.equals(json.keySet())) {
+                return null;
+            }
+            String algorithm = string(json, "algorithm");
+            String cost = integer(json, "cost");
+            String expiresAt = integer(json, "expiresAt");
+            String keyLength = integer(json, "keyLength");
+            String keyPrefix = string(json, "keyPrefix");
+            String nonce = string(json, "nonce");
+            String salt = string(json, "salt");
+            if (!ALGORITHM.equals(algorithm) || cost == null || expiresAt == null || keyLength == null
+                    || keyPrefix == null || !HEX_PREFIX.matcher(keyPrefix).matches()
+                    || nonce == null || !HEX_BYTES.matcher(nonce).matches()
+                    || salt == null || !HEX_BYTES.matcher(salt).matches()) {
+                return null;
+            }
+            long costValue = Long.parseLong(cost);
+            long keyLengthValue = Long.parseLong(keyLength);
+            if (costValue < 1 || costValue > MAX_COST || keyLengthValue < 1 || keyLengthValue > MAX_KEY_LENGTH
+                    || keyPrefix.length() > keyLengthValue * 2) {
+                return null;
+            }
+            return new Parameters(algorithm, (int) costValue, Long.parseLong(expiresAt), (int) keyLengthValue,
+                    keyPrefix, nonce, salt);
+        }
+
+        /**
+         * As the library signs them — JSON.stringify of the keys sorted. Every value is the one known
+         * algorithm name, an integer or lowercase hex: nothing needs escaping.
+         */
+        String canonicalJson() {
+            return "{\"algorithm\":\"" + algorithm + "\",\"cost\":" + cost + ",\"expiresAt\":" + expiresAt
+                    + ",\"keyLength\":" + keyLength + ",\"keyPrefix\":\"" + keyPrefix + "\",\"nonce\":\"" + nonce
+                    + "\",\"salt\":\"" + salt + "\"}";
+        }
     }
 
-    private static String hexDigest(String algorithm, String value) throws GeneralSecurityException {
-        MessageDigest digest = MessageDigest.getInstance(algorithm);
-        return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+    /** The PBKDF2 password for one attempt: the nonce's bytes, then the counter as a big-endian uint32. */
+    static byte[] password(String nonceHex, long counter) {
+        byte[] nonce = HEX.parseHex(nonceHex);
+        return ByteBuffer.allocate(nonce.length + Integer.BYTES).put(nonce).putInt((int) counter).array();
     }
 
-    private static String hexHmacSha256(String value, String secret) throws GeneralSecurityException {
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+    /**
+     * PBKDF2-HMAC-SHA256 on raw bytes (RFC 8018). The JDK's own PBKDF2 takes the password as characters
+     * and encodes them in UTF-8, which cannot carry arbitrary bytes — a counter, here.
+     */
+    static byte[] pbkdf2Sha256(byte[] password, byte[] salt, int iterations, int keyLength)
+            throws GeneralSecurityException {
+        Mac mac = Mac.getInstance(HMAC_SHA256);
+        mac.init(new SecretKeySpec(password, HMAC_SHA256));
+        int hashLength = mac.getMacLength();
+        byte[] derived = new byte[keyLength];
+        byte[] block = new byte[hashLength];
+        for (int index = 1, offset = 0; offset < keyLength; index++, offset += hashLength) {
+            mac.update(salt);
+            byte[] u = mac.doFinal(ByteBuffer.allocate(Integer.BYTES).putInt(index).array());
+            System.arraycopy(u, 0, block, 0, hashLength);
+            for (int i = 1; i < iterations; i++) {
+                u = mac.doFinal(u);
+                for (int j = 0; j < hashLength; j++) {
+                    block[j] ^= u[j];
+                }
+            }
+            System.arraycopy(block, 0, derived, offset, Math.min(hashLength, keyLength - offset));
+        }
+        return derived;
+    }
+
+    private static String randomHex() {
+        byte[] bytes = new byte[RANDOM_BYTES];
+        SECURE_RANDOM.nextBytes(bytes);
+        return HEX.formatHex(bytes);
+    }
+
+    private static JsonObject object(JsonObject json, String key) {
+        return (json != null && json.get(key) instanceof JsonObject value) ? value : null;
+    }
+
+    private static String string(JsonObject json, String key) {
+        return (json != null && json.get(key) instanceof JsonPrimitive value && value.isString())
+                ? value.getAsString() : null;
+    }
+
+    /** A non-negative integer, as written in the JSON — null for anything else, a decimal included. */
+    private static String integer(JsonObject json, String key) {
+        if (json != null && json.get(key) instanceof JsonPrimitive value && value.isNumber()) {
+            String text = value.getAsString();
+            return UNSIGNED_INTEGER.matcher(text).matches() ? text : null;
+        }
+        return null;
+    }
+
+    static String hmacSha256Hex(String value, String secret) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance(HMAC_SHA256);
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), HMAC_SHA256));
+        return HEX.formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static boolean constantTimeEquals(String a, String b) {

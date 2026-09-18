@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.interfaces.DatabaseAccessException;
 import com.projectt48.logFacility.LogAPI;
 
 import java.sql.Connection;
@@ -10,7 +11,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.projectt48.T10.db.JdbcSupport.executeUpdateQuiet;
+import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
 
 /**
@@ -27,6 +28,8 @@ public class RoleDataBase {
 
     /**
      * Roles assigned to idUser on this realm. Never null: an empty set means GUEST.
+     *
+     * @throws DatabaseAccessException if the database fails — never an empty set standing in for it
      */
     public Set<Role> findRoles(String realmId, String idUser) {
         String sql = "SELECT listRole FROM confUserRole WHERE idRealm = ? AND idUser = ?";
@@ -59,19 +62,19 @@ public class RoleDataBase {
                 try {
                     int retried = runUpdate(conn, updateSql, serialized, realmId, idUser);
                     if (retried == 0) {
-                        throw new RuntimeException("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
+                        throw JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
                     // Retry itself failed (not necessarily the race insertFailed assumed) — keep
                     // the original INSERT failure as the primary cause, attach this one too,
                     // rather than silently discarding insertFailed's diagnostic info.
-                    RuntimeException ex = new RuntimeException("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
+                    DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;
                 }
             }
         } catch (SQLException e) {
-            throw new RuntimeException("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, e);
         }
     }
 
@@ -86,7 +89,7 @@ public class RoleDataBase {
 
     public void deleteByUser(String realmId, String idUser) {
         String deleteSQL = "DELETE FROM confUserRole WHERE idRealm = ? AND idUser = ?";
-        executeUpdateQuiet(dbManager, deleteSQL, "Erreur lors de la suppression des rôles pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des rôles pour l'idUser : " + idUser,
                 realmId, idUser);
     }
 

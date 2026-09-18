@@ -171,4 +171,30 @@ public final class BruteForceGuard {
         result.sort(Comparator.comparingLong(ActiveLockout::retryAfterSeconds).reversed());
         return result;
     }
+
+    /**
+     * listActiveLockouts, limited to one realm's keys — for an administrator of that realm, who has no
+     * business seeing, nor unlocking, the accounts of another.
+     */
+    public static List<ActiveLockout> listActiveLockouts(String realmId) {
+        if (realmId == null) {
+            return List.of();
+        }
+        return listActiveLockouts().stream()
+                .filter(lockout -> realmId.equals(realmOf(lockout.key())))
+                .toList();
+    }
+
+    /**
+     * The realm a key belongs to. Every key T10 builds reads {@code action:REALM:rest} — "login:T11:
+     * someone@example.com", "otp:T11:idUser", IpRateLimiter's "login:T11:hmac" — so it is the second
+     * segment; null for a key of any other shape, which then appears in no realm's view.
+     */
+    static String realmOf(String key) {
+        if (key == null) {
+            return null;
+        }
+        String[] segments = key.split(":", 3);
+        return segments.length == 3 ? segments[1] : null;
+    }
 }

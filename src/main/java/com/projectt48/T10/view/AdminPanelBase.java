@@ -1,18 +1,20 @@
 package com.projectt48.T10.view;
 
 import com.projectt48.T10.api.Roles;
-import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.AdminPageDisplay;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.functions.Forward;
+import com.projectt48.T10.functions.ViewHeaderFooter;
 import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.view.part.*;
 import com.projectt48.vaadinUi.utils.T48Theme;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
+import com.projectt48.vaadinUi.vaadinComposant.maincontent.MainContent;
 import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
 import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
@@ -38,6 +40,10 @@ import java.util.Optional;
  * role never reaches the screens at all (AccountSecurityFilter refuses the navigation), instead of
  * being served a view that decides what to draw. See {@link Role#DEV} for what that separation does
  * and does not buy.
+ * <p>
+ * <b>The realm a panel acts on is one where the account holds the panel's role.</b> The navigation
+ * guard admits the panel on that role held on ANY realm the session is logged into — it cannot know
+ * which realm the panel will act on. The panel does, and checks it: see beforeEnter and managedRealms.
  */
 public abstract class AdminPanelBase extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
 
@@ -96,7 +102,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
         }
 
         rules.createRuleCenter(tabLayout);
-        getContent().add(rules);
+        getContent().add(ViewHeaderFooter.mainContent(this.config,rules));
     }
 
     /**
@@ -121,6 +127,13 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
      */
     private Component buildPageContent(AdminPageDisplay pageDisplay) {
         Rules rule = new Rules();
+        // Asked again at each tab: a role withdrawn on this realm since the panel opened must not leave
+        // its screens acting on it. The reload goes back through beforeEnter, which takes a realm the
+        // account still manages, or leaves the panel.
+        if (!managesRealm(this.config.getRealmId())) {
+            UI.getCurrent().getPage().reload();
+            return rule;
+        }
         switch (pageDisplay) {
             case dashboard -> {
                 listRealm(rule);
@@ -163,16 +176,12 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     }
 
     /**
-     * The realms this session may switch to: those it is authenticated on (see
-     * Auth#getAuthenticatedRealms), resolved to their config via Realms#getRealmConfig. A realmId
-     * the registry no longer knows (removed since login) simply drops out rather than failing the
-     * whole list.
+     * The realms this session may switch to: those this panel may act on (see managedRealms). A realm
+     * the session is logged into without holding the panel's role there is not offered — offering it
+     * was offering its administration.
      */
     private void listRealm(Rules rule) {
-        List<AppConfig> realmList = Auth.getAuthenticatedRealms(this.vaadinSession).stream()
-                .map(Realms::getRealmConfig)
-                .flatMap(Optional::stream)
-                .toList();
+        List<AppConfig> realmList = managedRealms();
         if (!realmList.isEmpty()) {
             Select<AppConfig> selectRealm = new Select<>();
             selectRealm.setItems(realmList);
@@ -191,8 +200,25 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
         }
     }
 
+    /**
+     * The realms this panel may act on: logged into, and holding this panel's role THERE, with the
+     * account logged into that realm (Roles#authenticatedRealmsWithRole). A realmId the registry no
+     * longer knows (removed since login) simply drops out rather than failing the whole list.
+     */
+    private List<AppConfig> managedRealms() {
+        return Roles.authenticatedRealmsWithRole(this.vaadinSession, panelRole()).stream()
+                .map(Realms::getRealmConfig)
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    private boolean managesRealm(String realmId) {
+        return Roles.authenticatedRealmsWithRole(this.vaadinSession, panelRole()).contains(realmId);
+    }
+
     private void switchRealm(AppConfig newConfig) {
-        if (newConfig == null || newConfig.getRealmId().equals(this.config.getRealmId())) {
+        if (newConfig == null || newConfig.getRealmId().equals(this.config.getRealmId())
+                || !managesRealm(newConfig.getRealmId())) {
             return;
         }
         this.config = newConfig;
@@ -223,6 +249,20 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     public void beforeEnter(BeforeEnterEvent event) {
         this.vaadinSession = event.getUI().getSession();
         this.config = Realms.getCurrentRealmConfig(this.vaadinSession);
+
+        // The realm the session was last on is a suggestion, not a permission. Taken as it came, an
+        // administrator of Beta who was merely logged into Alpha administered Alpha — its users, roles,
+        // blocks, captcha and identity providers. The panel acts on a realm where the account holds its
+        // role, and falls back on the first one when the session's realm is not one of them.
+        List<AppConfig> managed = managedRealms();
+        if (managed.isEmpty()) {
+            Forward.to(event, Realms.defaultLandingPath());
+            return;
+        }
+        if (managed.stream().noneMatch(realm -> realm.getRealmId().equals(this.config.getRealmId()))) {
+            this.config = managed.getFirst();
+            Realms.setRequestedRealm(this.config.getRealmId(), this.vaadinSession);
+        }
 
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);
         T48Theme.apply(this.darkTheme);

@@ -2,6 +2,7 @@ package com.projectt48.T10.view;
 
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.context.StartupGate;
+import com.projectt48.T10.functions.Forward;
 import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
@@ -61,7 +62,7 @@ public class StartupView extends Composite<VerticalLayout> implements BeforeEnte
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
         if (StartupGate.isReady()) {
-            event.forwardTo(Realms.defaultLandingPath());
+            Forward.to(event, Realms.defaultLandingPath());
             return;
         }
         buildWaitingScreen();

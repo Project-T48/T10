@@ -25,15 +25,32 @@ sequenceDiagram
     AMI->>AC: registerRealm(config) (appels suivants)
 ```
 
-- **`AccountModuleInitializer`** — point d'entrée public. `register()` = chemin production (l'hôte gère son propre serveur). `run()` = tests internes T10 uniquement (`-Dt10.testMode=true`).
-- **`AppLifecycleObserver`** — construit `AccountDbManager` + `AppContext` une seule fois (1er `register()`/`run()`), résout la config DB via `DbTargetConfigStore` en priorité.
+- **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
+- **`AppLifecycleObserver`** — construit `AccountDbManager` + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`), résout la config DB via `DbTargetConfigStore` en priorité.
 - **`AppContext`** — singleton applicatif. Détient `dbManager`, tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
 
 ---
 
-## AccountSecurityFilter
+## Filtre HTTP et garde de navigation
 
-Un seul filtre (`BeforeEnterListener`), exécuté à **chaque navigation Vaadin**, dans cet ordre strict :
+Deux couches : le filtre HTTP fait respecter les règles à chaque requête ; la garde de navigation
+décide où mène une navigation Vaadin et déclare ce que l'onglet exige.
+
+**`ServletSecurityFilter`** — filtre Jakarta enregistré sur `/*` au démarrage du conteneur. Il voit
+chaque requête, et c'est lui qui refuse :
+
+1. **toute requête** — `SessionRules` : coupure générale, expiration par realm, blocage, durée tenue
+   par le conteneur ;
+2. **requête d'un onglet Vaadin** (action, battement, push, fichier envoyé ou téléchargé) — l'exigence
+   déclarée par l'onglet (`OpenTabs`) doit tenir encore. Sinon la requête est refusée dans la forme
+   que le client Vaadin comprend (`VaadinProtocol`), et la page se recharge. Un onglet qui n'a rien
+   déclaré est refusé ;
+3. **servlet** — son `@AccountRealm` : `PUBLIC`, sinon session authentifiée, jeton Bearer ou HTTP
+   Basic.
+
+**`AccountSecurityFilter`** — `BeforeEnterListener` exécuté à **chaque navigation Vaadin**. Il décide
+où mène la navigation — captcha, connexion, page demandée — et **déclare** ce que l'onglet exige ;
+le filtre HTTP le fait respecter à chaque requête suivante de l'onglet. Dans cet ordre strict :
 
 ```mermaid
 flowchart TD
@@ -43,18 +60,19 @@ flowchart TD
     C --> D{Captcha requis et<br/>pas encore passé ?}
     D -->|oui| E[forward → CaptchaChallengeView]
     D -->|non| F{Route PUBLIC ou loginView ?}
-    F -->|oui| OK1[Accès autorisé]
+    F -->|oui| OK1[Affichée<br/>onglet sans exigence]
     F -->|non| G{Session valide ?}
     G -->|non| H[forward → loginView]
-    G -->|oui| I{allRealm = true ?}
+    G -->|oui| I{anyRealm = true ?}
     I -->|oui| J[Authentifié sur au moins<br/>un realm + rôle ?]
     I -->|non| K[Authentifié sur CE realm + rôle ?]
-    J --> OK2[Accès autorisé]
+    J --> OK2[Affichée<br/>exigence de l'onglet déclarée]
     K --> OK2
 ```
 
 - Le captcha est vérifié **avant** le contrôle PUBLIC/PRIVATE — couvre donc login, inscription, admin, tout.
-- `@AccountRealm` (annotation) pilote tout : `access` (PUBLIC/PRIVATE), `allRealm` (vue liée à un seul realm ou partagée), `requiredRole`.
+- Il est aussi exigé **là où l'opération a lieu** (`CaptchaGuard`) : `Auth.login`, `Accounts.registerAccount`, `RescueKeys.verifyRescueKey`. Un formulaire de l'hôte ou un client HTTP ne passe donc pas à côté ; un servlet appelé par un programme s'en exempte par `@AccountRealm(captchaExempt = true)`.
+- `@AccountRealm` (annotation) pilote tout : `access` (PUBLIC/PRIVATE), `anyRealm` (vue liée à un seul realm ou partagée), `requiredRoleForNoPublicAccess`.
 
 ---
 
@@ -80,12 +98,12 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | `confOidcProvider` (clientId/clientSecret) | DB, `clientSecret` chiffré (coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | DB, `secretKey` chiffré (coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
 | `RealmConfigOverride` (appName, thème, etc.) | Fichier XML local (`utilSave`) | Intrinsèque au realm, doit **survivre** un changement de base cible |
-| `DbTargetConfigStore` (où se connecter) | Fichier JSON/XML local | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
+| `DbTargetConfigStore` (où se connecter) | Fichier XML local, mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 
 Règle de décision : *"si je perds cette donnée en changeant de base, est-ce une vraie perte (config du realm) ou juste un retour à 'non configuré' (identifiants d'un service externe) ?"* — le second cas reste en DB.
 
-Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Toujours supprimer le coffre **avant** la ligne (sinon clé orpheline, irrécupérable).
+Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Toujours supprimer le coffre **avant** la ligne (sinon clé orpheline, irrécupérable) ; un secret remplacé emporte sa clé. Les hachés (`HashVaultDataBase`) se suppriment **après** leur ligne, qui est seule à y mener : mot de passe (et l'ancien à chaque changement), clés de secours, jetons d'appareil, secrets de jetons d'API.
 
 ---
 
@@ -97,23 +115,26 @@ d'accorder une session.
 
 | Entrée | Étapes | Jeton d'appareil |
 |---|---|---|
-| `login()` | mot de passe → `Success` ou `AwaitingOtp` si 2FA activé | émis et rotationné |
-| `verifyOtp()` | code TOTP après `AwaitingOtp` | émis et rotationné |
+| `login()` | mot de passe → `Success` ou `AwaitingOtp` si 2FA activé | émis et rotationné si le client envoie l'en-tête |
+| `verifyOtp()` | code TOTP après `AwaitingOtp` | émis et rotationné si le client envoie l'en-tête |
 | `loginWithPasskey()` | WebAuthn, credential découvrable (aucun email saisi) | non concerné |
 | `handleOidcCallback()` | Authorization Code + PKCE, retour du fournisseur | non concerné |
 
 **Invariants tenus par les quatre :**
 
 1. Le coupe-circuit est consulté **en premier**, avant toute lecture de secret ou de base.
-2. Le blocage utilisateur est consulté après vérification du secret, jamais avant.
+2. Le blocage utilisateur est consulté **avant** le secret là où un secret se devine — mot de passe,
+   code TOTP, jeton d'API — et annoncé quel que soit ce secret, le hachage dépensé quand même ;
+   après la cérémonie pour la passkey et OIDC, qui n'ont rien à deviner ; toujours avant la session.
 3. Le compte admin de bootstrap désactivé est refusé — sur les quatre, pas seulement le mot de
    passe : une identité fédérée portant son adresse ne doit pas être une porte de retour.
 4. Un `Success` n'est jamais renvoyé sans que `SecurityContext.login()` ait été appelé.
 
-La **rotation de l'identifiant de session** (protection contre la fixation) n'est pas dans
-l'API : elle exige la requête HTTP, que ces méthodes ne reçoivent pas. Elle est appliquée par
-les vues (`loginView`, `OidcCallbackView`) via `VaadinService.reinitializeSession()`, sur les
-quatre chemins. Une application hôte avec ses propres vues doit le faire elle-même.
+La **rotation de l'identifiant de session** (protection contre la fixation) est faite par
+`SecurityContext` dès qu'une session gagne des droits, sur les quatre chemins et sur le Basic des
+servlets. Ces méthodes ne reçoivent que la session : la requête leur vient de `CurrentHttpRequest`,
+que le filtre HTTP tient pour le thread le temps de la requête. Une application hôte avec ses
+propres vues n'a donc rien à faire.
 
 ---
 
@@ -124,9 +145,18 @@ quatre chemins. Une application hôte avec ses propres vues doit le faire elle-m
 | `KillSwitch` | refus global, `-Dt10.disabled` | constante, lue à l'init de classe |
 | `IpRateLimiter` | fenêtre 60 s, 20 / 100 tentatives | RAM, HMAC-SHA256, clé rotationnée 24 h |
 | `BruteForceGuard` | backoff `2^(n-1)` s, plafond 5 min, oubli 15 min | RAM, verrous par bande |
-| `DeviceTokenService` | reconnaissance d'appareil, en-tête `X-T10-Device-Token` | DB, usage unique |
+| `DeviceTokenService` | reconnaissance d'appareil, en-tête `X-T10-Device-Token` | DB, usage unique, 10 appareils au plus par compte et realm |
 | `UserBlockService` | blocage admin, par realm ou global | DB |
-| `SessionPolicy` | expiration par inactivité, le plus court gagne | appliquée à chaque navigation |
+| `SessionRules` | coupure générale, expiration par realm, blocage, durée du conteneur | filtre HTTP, avant chaque requête |
+| `RealmIdleExpiry` | expiration par inactivité, chaque realm à sa durée et sur sa propre activité | dernière activité de chaque realm en session (`OpenTabs#activityRealmOf` dit à quel realm compte un message) |
+| `OpenTabs` | exigence de chaque onglet (realm, rôle) ; onglet refusé quand elle ne tient plus | déclarée par la garde de navigation, vérifiée par le filtre HTTP |
+| `SessionPolicy` | durée tenue par le conteneur : la plus longue des realms connectés | appliquée par `SessionRules` |
+| `VaadinProtocol` | seule classe qui connaît le protocole Vaadin : type de requête, onglet visé, forme des refus | figée par un test de contrat |
+| `PushTransportGuard` | refus du push en WebSocket pur | au démarrage, puis à chaque requête d'onglet |
+| `VaadinDefaults` | battement Vaadin à 60 s par défaut, choix de l'hôte respecté ; `closeIdleSessions` volontairement non posé | au démarrage du conteneur |
+| `StaleTabReloader` | recharge par le push les onglets qu'une fermeture de realm laisse sans droit | à chaque fermeture de realm |
+| `LoginTabReloader` | retire par le push les autres onglets de la session de la page de connexion d'un realm qui vient d'être connecté | à chaque connexion complète, une fois sa réponse partie : rechargé avant, un onglet enverrait l'ancien identifiant de session et ferait perdre tous les realms |
+| `CurrentHttpRequest` | requête HTTP servie par le thread, pour renouveler l'identifiant de session à la connexion ; retient aussi ce qui doit attendre l'envoi de la réponse (`afterResponse`) | tenue par le filtre HTTP le temps de la requête, qui envoie la réponse puis exécute ce qui attendait |
 
 Deux points d'implémentation non évidents :
 
@@ -135,9 +165,9 @@ jamais la JVM et est remplacée toutes les 24 h ; cette rotation vide aussi les 
 règle d'un seul geste la contrainte « clé renouvelée » et la borne mémoire, sans logique
 d'expiration séparée.
 
-**`SessionPolicy`** — réappliquée à chaque navigation et non une fois à la connexion, parce que
-`maxInactiveInterval` n'est pas un attribut de session : `reinitializeSession()` ne le reporte pas,
-et une valeur posée à la connexion serait perdue quelques millisecondes plus tard.
+**`SessionPolicy`** — appliquée avant chaque requête par `SessionRules`, pas une fois à la
+connexion : la durée du conteneur suit ainsi les realms ouverts et les changements faits par un
+administrateur, sans attendre une déconnexion.
 
 ---
 
@@ -166,7 +196,7 @@ distingue pas « compte inexistant » de « mot de passe faux ».
 **Fichiers clés** (package `com.projectt48.T10.captcha`) :
 - `CaptchaProvider` (enum NONE/TURNSTILE/ALTCHA), `CaptchaVerifier` (interface scellée)
 - `TurnstileVerifier` — relaie vers l'API `siteverify` de Cloudflare
-- `AltchaVerifier` — émet ET vérifie lui-même (preuve de travail + HMAC), aucun service externe
+- `AltchaVerifier` — émet ET vérifie lui-même (protocole Altcha 3 : PBKDF2/SHA-256, paramètres signés en HMAC, échéance, usage unique), aucun service externe ; widget 3.2.2 figé avec empreinte d'intégrité (`CaptchaWidget`)
 - `CaptchaWidget` — composant Vaadin, rend le bon widget JS selon le provider
 - `CaptchaChallengeView` — vue bloquante où le visiteur résout le captcha
 - `CaptchaConnectivityTester` — vérifie qu'une clé secrète Turnstile est reconnue par Cloudflare, sans solve réel (voir `view/part/CaptchaConfig.java`)
@@ -192,6 +222,7 @@ sequenceDiagram
 ```
 
 - Une fois passé, valable pour **toute la session**, tant que le realm ne change pas (`TargetUrlCache.isCaptchaPassed`).
+- Le captcha d'une page est celui du realm qu'elle affiche. Pour une page qui ne fixe pas le realm (`bindsRealm = false`, la connexion), c'est le realm de la session, pas le realm par défaut de son annotation — celui-là même que `Auth.login` vérifie.
 - `AppContext.resolveCaptchaConfig(realmConfig, allRealm)` — si `allRealm=false`, config du realm telle quelle. Si `allRealm=true` (vue admin partagée), cascade : realm par défaut → premier realm TURNSTILE trouvé → premier ALTCHA → sinon NONE.
 - **Toujours** passer par `resolveCaptchaConfig()`, jamais lire `AppConfig.getCaptchaProvider()` directement — sinon un override admin devient invisible (bug déjà rencontré sur `AltchaChallengeServlet`).
 
@@ -204,7 +235,7 @@ sequenceDiagram
 - `records/OidcProviderConfig` — config résolue d'un provider
 - `db/OidcProviderDataBase` + `Service/OidcProviderService` — persistance (`confOidcProvider`)
 - `view/part/OidcConnector` — formulaire admin (test → connect)
-- `view/OidcCallbackView` — route générique `/oidc-callback`
+- `view/OidcCallbackServlet` — servlet `/oidc-callback` : vérifie le retour, ouvre la session, redirige
 - `Service/OidcConnectivityTester` — vérifie clientId/clientSecret contre le `token_endpoint`, sans solve réel
 
 ### Configuration admin
@@ -235,7 +266,7 @@ sequenceDiagram
     participant W as WidgetOidc
     participant T10 as Auth / Oidc
     participant IdP as Fournisseur externe
-    participant CB as OidcCallbackView
+    participant CB as OidcCallbackServlet
 
     U->>W: Clic "Se connecter avec X"
     W->>T10: buildOidcAuthorizationUrl()
@@ -249,7 +280,8 @@ sequenceDiagram
     T10->>T10: verifyIdToken() : signature RS256,<br/>issuer, audience, nonce, expiry
     T10->>T10: email_verified=true requis (sinon rejet)
     T10->>T10: compte existant (email) réutilisé,<br/>sinon créé (mot de passe opaque)
-    T10-->>U: Session authentifiée
+    T10->>T10: SecurityContext.login(),<br/>nouvel identifiant de session
+    CB-->>U: Redirection vers la destination d'origine<br/>(échec : page de connexion, message à l'écran)
 ```
 
 Points de sécurité à retenir :
@@ -316,6 +348,9 @@ a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas gara
 - **Toujours `AppContext.resolveCaptchaConfig()`**, jamais `AppConfig.getCaptchaProvider()`
   directement : sinon un override admin devient invisible.
 - **Supprimer le coffre de clés avant la ligne** qu'il chiffre, jamais l'inverse.
+- **Une lecture en échec n'est pas une absence** : `JdbcSupport` lève `DatabaseAccessException` (jamais
+  une `IllegalStateException`, prise ailleurs pour une session invalidée), et le filtre HTTP répond 500.
+  `executeUpdateQuiet` est réservé à la tenue de compteurs — jamais une suppression.
 - **Ajouter un champ à `AppConfig`** veut dire le propager dans les ~13 appels au constructeur
   privé. `AppConfigTest.everyWitherPreservesEveryOtherField()` est le garde-fou : il applique
   chaque wither et vérifie que rien d'autre n'a bougé.

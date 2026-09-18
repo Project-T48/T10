@@ -11,6 +11,7 @@ import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
@@ -29,6 +30,8 @@ public class OtpGenerate extends Composite<VerticalLayout> {
     private final String username;
     private final SubmitButton submitButton;
     private final Popup popup;
+    /** The title this step puts in the popup's header. */
+    private Component header;
 
     public OtpGenerate(AppConfig realmConfig, @Nonnull String username, @Nonnull SubmitButton submitButton, Popup popup) {
         this.realmId = realmConfig.getRealmId();
@@ -81,9 +84,20 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         Div cardParticularDev = new CardContainer().createCardParticularDev();
         cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
 
-        popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
+        this.header = new Rules().createRuleCenter(cardParticularDev);
+        popup.addHeader(this.header);
         ruleCenter.createRuleCenter(formContainer);
         getContent().add(ruleCenter);
+    }
+
+    /**
+     * Takes this step out of its popup, header title included. The popup goes on with what follows —
+     * the rescue keys after an account creation — which brings its own title: removing only the
+     * content left both titles stacked in the header.
+     */
+    public void removeFromPopup() {
+        popup.remove(this);
+        header.removeFromParent();
     }
 
     @FunctionalInterface

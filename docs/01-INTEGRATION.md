@@ -46,9 +46,9 @@ new AccountModuleInitializer()
         .register();
 ```
 
-`register()` est **le chemin de production** : T10 s'initialise, l'hôte garde la main sur son
-propre serveur. (`run()` existe aussi mais est réservé aux tests internes de T10 et exige
-`-Dt10.testMode=true`.)
+`register()` est **le seul chemin** : T10 s'initialise, l'hôte garde la main sur son propre
+serveur — Quarkus, Tomcat ou tout autre conteneur servant Vaadin. T10 ne démarre jamais de serveur
+lui-même.
 
 ### La configuration est vérifiée toute seule
 
@@ -56,7 +56,7 @@ Rien à appeler : une configuration que T10 sait cassée ne laisse pas démarrer
 
 | Quand | Ce qui est vérifié |
 |---|---|
-| dans `register()` | ce qui est conclusif dès l'enregistrement d'un realm : realm technique déclaré par un hôte, realm technique marqué par défaut, captcha déclaré sans clé, deux realms prétendant être le realm par défaut |
+| dans `register()` | ce qui est conclusif dès l'enregistrement d'un realm : realm par défaut technique et sans connexion possible, captcha déclaré sans clé, deux realms prétendant être le realm par défaut |
 | fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm porte `withDefaultRealm()` — question qui n'a de réponse qu'une fois tous les `register()` passés |
 | première navigation | filet pour un conteneur sans `StartupEvent` |
 
@@ -98,16 +98,21 @@ Par défaut : H2 local chiffré, dans le répertoire de données. Pour autre cho
 
 ```java
 new AccountModuleInitializer()
-        .commonPref(new PrefInitialiseCommon(8050,
+        .commonPref(new PrefInitialiseCommon(
                 AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "db.interne", 5432, "t10", "motdepasse", 2, 10, 30_000L)))
         .appPref(config)
         .register();
 ```
 
-Le schéma est créé par Flyway à la première connexion. Un administrateur peut changer la base
-cible depuis le panel — ce réglage-là **prime sur le code hôte** au redémarrage suivant (voir
-[Configuration](02-CONFIGURATION.md#priorité-des-sources)).
+Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS vérifié, ajoutez
+`.withParameter("sslmode", "verify-full")` à l'`AccountDbConfig`. Pour que T10 utilise le pool de
+l'application — libertyDbConnect par exemple — passez-le directement :
+`.commonPref(PrefInitialiseCommon.of(dataSource))`.
+
+Un administrateur peut changer la base cible depuis le panel — ce réglage-là **prime sur le code
+hôte** au redémarrage suivant, sauf si l'application fournit sa `DataSource` (voir
+[Configuration](02-CONFIGURATION.md#base-de-données)).
 
 ---
 
@@ -119,31 +124,35 @@ exception à la navigation. C'est délibéré : une vue oubliée serait une vue 
 exemple :
 ```java
 @Route("factures")
-@AccountRealm(value = MonRealm.class, access = PRIVATE, requiredRole = Role.USER)
+@AccountRealm(valueRealm = MonRealm.class, access = PRIVATE, requiredRoleForNoPublicAccess = Role.USER)
 public class FacturesView extends Composite<VerticalLayout> { }
 ```
 
 | Attribut | Défaut | Rôle |
 |---|---|---|
-| `valueRealm` | `T10.class` | classe du realm ; `T10.class` = résolution par le realm par défaut |
+| `valueRealm` | `DefaultRealm.class` | classe du realm ; omis, c'est le **realm par défaut** de l'application, résolu à chaque requête |
 | `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
 | `requiredRoleForNoPublicAccess` | `GUEST` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
 | `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
 | `bindsRealm` | `true` | persiste la classe du realm dans la session |
 | `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
+| `captchaExempt` | `false` | `true` = les connexions, créations de compte et vérifications de clé de secours faites par ce servlet ne passent pas par le captcha du realm ; sans effet sur une vue |
 
 Rôles disponibles : `GUEST` (aucun rôle exigé au-delà de l'authentification), `USER`, `ADMIN`, et
 `DEV` — voir [Panel d'administration](05-PANEL-ADMIN.md) pour ce que ce dernier sépare, et ce
 qu'il ne sépare pas.
 
-Tout passe par `AccountSecurityFilter`, un unique `BeforeEnterListener` exécuté à chaque
-navigation, dans un ordre strict — voir [Architecture](ARCHITECTURE.md#accountsecurityfilter).
+La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
+servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
+demandée) et déclare ce que l'onglet exige ; le filtre refuse ensuite toute requête de cet onglet
+dès que l'exigence ne tient plus. Rien à écrire de votre côté : la déclaration est faite pour
+chaque vue annotée — voir [Architecture](ARCHITECTURE.md#filtre-http-et-garde-de-navigation).
 
 ---
 
 ## 4. Piloter depuis le code
 
-L'API publique est faite de **douze classes**, une par domaine, dans `com.projectt48.T10.api`.
+L'API publique est faite d'**une classe par domaine**, dans `com.projectt48.T10.api`.
 L'opération se lit dans l'appel : `Auth.login(...)`, `Roles.addRole(...)`.
 
 Les méthodes qui prennent une session existent en **deux surcharges**, `HttpSession` et
@@ -161,39 +170,101 @@ switch (result) {
     case AuthResult.InvalidCredentials i -> identifiantsInvalides();
     case AuthResult.LoginDisabled d    -> connexionFermeeSurCeRealm();
     case AuthResult.SystemDisabled d   -> installationDesactivee();
+    case AuthResult.CaptchaRequired c  -> passerParLeCaptcha();
 }
 ```
 
 `AuthResult` est une **interface scellée** : ajouter un cas casse la compilation de tous les
 `switch`, ce qui est exactement l'effet recherché sur un type qui décide d'accorder une session.
 
-> **Renouvellement de session.** Après un `Success`, appelez
-> `VaadinService.reinitializeSession(VaadinService.getCurrentRequest())`. T10 ne le fait pas à
-> votre place depuis `login()` : la rotation d'identifiant de session exige la requête HTTP, pas
-> seulement la session. C'est la protection contre la fixation de session, et T10 l'applique déjà
-> dans ses propres vues sur les quatre chemins (mot de passe, OTP, passkey, OIDC).
+> **Captcha.** Si le realm a un captcha, `Auth.login` répond `CaptchaRequired` tant que la session
+> ne l'a pas résolu — avant même de regarder les identifiants —, et `Accounts.registerAccount` comme
+> `RescueKeys.verifyRescueKey` lèvent `CaptchaRequiredException`. Une vue, de T10 ou de l'hôte, n'a
+> rien à faire : la garde de navigation montre le captcha avant la page. Un servlet appelé par un
+> programme incapable d'en résoudre un déclare `@AccountRealm(captchaExempt = true)`.
 
-### Les douze groupes
+> **Renouvellement de session.** Rien à appeler : T10 renouvelle lui-même l'identifiant de session
+> dès qu'une session gagne des droits — connexion réussie, ou mot de passe accepté en attente du
+> second facteur —, y compris quand la connexion part de vos propres vues. C'est la protection
+> contre la fixation de session. Seule condition : la connexion doit avoir lieu pendant une requête
+> HTTP passée par le filtre de T10, pas depuis un thread d'arrière-plan.
+
+> **Jeton d'appareil.** `deviceToken` est l'en-tête `X-T10-Device-Token` tel que le client l'a envoyé,
+> ou `null` s'il n'en a envoyé aucun. Un jeton n'est émis (`Success.deviceToken()`) qu'à un client
+> qui envoie l'en-tête — une valeur quelconque, vide comprise, pour s'enrôler. Une page de navigateur
+> ou un appel HTTP Basic n'en reçoit donc pas.
+
+> **Rôles sur plusieurs realms.** Une session peut être connectée à chaque realm avec un compte
+> différent. `Roles.authenticatedRealmsWithRole(session, role)` interroge chaque realm sur SON compte :
+> c'est la question à poser avant d'agir sur un realm depuis un écran qui les couvre tous. Un rôle
+> détenu sur un realm ne donne rien sur un autre.
+
+> **Données personnelles.** Un export ou un effacement `Rgpd` couvre le realm de la clé de secours
+> fournie et — avec une session — les autres realms où cette session est connectée **avec le même
+> compte**. Jamais tous les realms de l'identité : elle repose sur une adresse email que personne n'a
+> vérifiée.
+
+> **Une adresse déjà connue.** `Accounts.registerAccount` refuse une adresse qui appartient à un
+> compte d'un autre realm : `IdentityLinkRequiredException`, une `IllegalArgumentException`. Elle
+> rejoignait cette identité sans rien demander. Le titulaire rattache le realm depuis une session
+> connectée au compte existant, en ressaisissant son mot de passe :
+> `Accounts.linkAccountToRealm(realmSource, motDePasse, realmCible, identifiant, nouveauMotDePasse, session)`
+> — ou depuis l'écran de T10, *Mon compte* → *Rattacher mon compte à un autre realm* (`/linkAccount`).
+> Le compte créé n'a pas encore de clés de secours : un écran de l'hôte les génère et les montre
+> (`RescueKeys.regenerateRescueKeys`), comme le fait celui de T10.
+
+> **Compte bloqué.** `Blocked` est répondu avant la vérification du mot de passe et du code TOTP,
+> donc quel que soit le mot de passe. Un servlet protégé répond `403 account_blocked`, au Basic comme
+> au jeton ; `Tokens.check(jeton)` distingue `VALID`, `BLOCKED` et `INVALID`.
+
+> **Base indisponible.** Une lecture en échec lève `DatabaseAccessException` au lieu de répondre
+> « rien », et le filtre HTTP de T10 répond 500. Ne l'interceptez pas pour continuer comme si de rien
+> n'était : c'est exactement ce qu'elle empêche.
+
+### Les groupes
 
 | Groupe | Ce qu'on y trouve |
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` |
-| `Accounts` | `registerAccount` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
+| `Accounts` | `registerAccount` · `linkAccountToRealm` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
 | `RescueKeys` | `regenerateRescueKeys` · `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` |
 | `Passkeys` | `startPasskeyRegistration` · `finishPasskeyRegistration` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `deletePasskey` |
-| `Oidc` | `listOidcProviders` · `buildOidcAuthorizationUrl` · `handleOidcCallback` |
-| `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` |
+| `Oidc` | `listOidcProviders` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` |
+| `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setSessionTimeout` · `getSessionTimeout` |
-| `Admin` | `registerAdminAccount` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` |
+| `Admin` | `registerAdminAccount` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `getDataRGPJ` · `deleteRealmData` · `deleteAllRealmData` |
+| `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
 | `Events` | les cinq écouteurs — voir la section suivante |
+| `T10Menu` | `setAutomaticPlacement` · `isAutomaticPlacement` · `create` — voir ci-dessous |
 
 > **Une cérémonie reste entière.** `loginWithPasskey` et `handleOidcCallback` renvoient un
 > `AuthResult` mais vivent dans `Passkeys` et `Oidc`, pas dans `Auth` : séparer `startPasskeyLogin`
 > de `loginWithPasskey` couperait en deux un unique appel WebAuthn. `Auth` tient la machine à états
 > mot de passe et l'état de session.
+
+### Placer le menu des comptes
+
+Par défaut, T10 ajoute lui-même le menu des comptes à chaque page, en superposition dans un coin.
+Une application qui a sa propre navigation peut le placer elle-même :
+
+```java
+AccountMenu.setAutomaticPlacement(false);   // à côté de register()
+enTete.add(AccountMenu.create());           // là où le menu doit vivre
+```
+
+- **Il se tient à jour tout seul** : reconstruit à l'attachement et après chaque navigation. Un
+  layout qui survit aux navigations n'affiche donc jamais un état de connexion périmé.
+- **Un seul menu à la fois.** Là où la page porte le vôtre, le menu flottant de T10 s'efface — même
+  si votre layout est construit après son premier affichage. `setAutomaticPlacement(false)` le retire
+  en plus des écrans de T10 (connexion, compte, panels), qui ne portent pas votre layout : sans cet
+  appel, il y réapparaît.
+- **Il reste où vous l'avez mis.** T10 le remet dans le flux de la page (`position: relative`), quoi
+  que dise la feuille de style. Son apparence ouverte relève de vaadinUi : classe `is-embedded` sur
+  l'élément `.menuT10`, à styler dans `menuT10Rule.css`. Sans règle dédiée, le menu s'agrandit dans
+  son conteneur quand on l'ouvre.
 
 ---
 

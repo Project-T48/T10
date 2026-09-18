@@ -72,6 +72,9 @@ public interface ServletGuardSupport {
      * deliberately withholds: no realm name, no username, and nothing distinguishing "unknown
      * account" from "wrong password" (see ServletDenial). Anything thrown here is caught and T10's
      * default body is sent instead — an error page must not be able to fail.
+     * <p>
+     * Later versions may add reasons, as 0.0.70 added INVALID_CREDENTIALS, CAPTCHA_REQUIRED and
+     * TOO_MANY_ATTEMPTS: a switch over ServletDenial keeps a default branch.
      *
      * @param denial why the request was refused
      */

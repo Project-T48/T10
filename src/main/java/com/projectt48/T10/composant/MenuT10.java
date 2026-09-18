@@ -7,10 +7,12 @@ import com.projectt48.T10.records.MenuItem;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.*;
+import com.vaadin.flow.dom.Style;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
 
@@ -24,9 +26,15 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
     }
 
     private final UnorderedList rootList;
+    private final Span title;
+    private final Button toggleBtn;
     private final Span toggleIcon;
     private boolean isOpen;
     private ListItem footerItem;
+    private Button logoutTotalBtn;
+    // Translation key -> text, supplied by whoever knows which realm and session to translate for
+    // (see setTranslator). Blank until then — only ever the case for a menu with nothing in it yet.
+    private Function<String, String> translator = key -> "";
 
     public MenuT10(Runnable disconnectAll) {
         getContent().addClassName("menuT10");
@@ -35,16 +43,15 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         Div header = new Div();
         header.addClassName("menuT10header");
 
-        Span title = new Span("Comptes");
+        title = new Span();
         title.addClassName("menuT10title");
 
         toggleIcon = new Span();
         toggleIcon.addClassNames("fa-solid", "fa-bars");
         toggleIcon.setId("menuT10Icon");
 
-        NativeButton toggleBtn = new Button();
+        toggleBtn = new Button();
         toggleBtn.addClassName("menuT10toggle");
-        toggleBtn.getElement().setAttribute("aria-label", "Menu Toggle");
         toggleBtn.setIcon(toggleIcon);
         toggleBtn.addClickListener(e -> toggleMenu());
 
@@ -61,6 +68,48 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         getContent().add(header, body);
 
         addFooter(disconnectAll);
+    }
+
+    /**
+     * Sets how the menu's texts are translated and applies it to the header and footer at once;
+     * groups and rows use it as they are added.
+     * <p>
+     * Not a constructor argument: translating takes a realm, and the menu is built before T10 may
+     * have one to offer (see RealmSwitcherMenu#buildMenu).
+     */
+    public void setTranslator(Function<String, String> translator) {
+        this.translator = translator;
+        title.setText(translator.apply("T10MenuTitle"));
+        toggleBtn.getElement().setAttribute("aria-label", translator.apply("T10MenuToggle"));
+        logoutTotalBtn.setText(translator.apply("T10MenuLogoutAll"));
+    }
+
+    /**
+     * Marks the menu as sitting inside the application's own layout rather than floating over the
+     * page: the {@code is-embedded} class, for the stylesheet to style it, and the positioning taken
+     * back into the page flow.
+     * <p>
+     * The positioning is set here rather than left to the stylesheet, which makes {@code .menuT10} a
+     * panel pinned to a corner ({@code position: fixed}). Inside a container with a backdrop-filter or
+     * a transform — vaadinUi's navigation bar has one — fixed is measured from that container, and the
+     * placed menu landed on top of the bar's own links. Set inline, so no rule can bring the floating
+     * back; how the open menu looks stays the stylesheet's (see AccountMenu#create).
+     */
+    public void setEmbedded(boolean embedded) {
+        getContent().setClassName("is-embedded", embedded);
+        Style style = getContent().getStyle();
+        for (String property : List.of("top", "right", "bottom", "left")) {
+            if (embedded) {
+                style.set(property, "auto");
+            } else {
+                style.remove(property);
+            }
+        }
+        if (embedded) {
+            style.set("position", "relative");
+        } else {
+            style.remove("position");
+        }
     }
 
     public void clear() {
@@ -131,7 +180,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
     }
 
     private GroupItem createNewGroup(GroupType groupName, GroupColor colorHex) {
-        GroupItem group = new GroupItem(groupName, colorHex);
+        GroupItem group = new GroupItem(translator.apply(groupName.getLabelKey()), colorHex);
 
         int insertIndex = Math.max(0, rootList.getComponentCount() - 1);
         rootList.addComponentAtIndex(insertIndex, group);
@@ -144,14 +193,13 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         footerItem.setVisible(false);
         footerItem.addClassName("menuT10footer");
 
-        Button logoutTotalBtn = new Button();
+        logoutTotalBtn = new Button();
         logoutTotalBtn.addClassName("menuT10logout-total");
 
         Span logoutIcon = new Span();
         logoutIcon.addClassNames("fa-solid", "fa-right-from-bracket");
 
         logoutTotalBtn.setIcon(logoutIcon);
-        logoutTotalBtn.setText("Quitter tout");
         logoutTotalBtn.addClickListener(e -> disconnectAll.run());
 
         footerItem.add(logoutTotalBtn);
@@ -203,7 +251,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         if (subAction != null) {
             NativeButton logoutBtn = new NativeButton();
             logoutBtn.addClassName("menuT10quick-logout");
-            logoutBtn.getElement().setAttribute("title", "Déconnexion");
+            logoutBtn.getElement().setAttribute("title", translator.apply("T10MenuLogout"));
 
             Span powerIcon = new Span();
             powerIcon.addClassNames("fa-solid", "fa-power-off");
@@ -221,7 +269,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
     private static class GroupItem extends ListItem {
         private final UnorderedList subList = new UnorderedList();
 
-        public GroupItem(GroupType groupName, GroupColor colorHex) {
+        public GroupItem(String label, GroupColor colorHex) {
             addClassName("menuT10group");
 
             Span groupTitle = new Span();
@@ -231,7 +279,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
             dot.addClassNames("fa-solid", "fa-circle");
             dot.getStyle().set("color", colorHex.getHex()).set("font-size", "0.5rem");
 
-            groupTitle.add(dot, new Span(" " + groupName.getLabel()));
+            groupTitle.add(dot, new Span(" " + label));
 
             subList.addClassName("menuT10sub-list");
             add(groupTitle, subList);

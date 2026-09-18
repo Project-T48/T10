@@ -11,17 +11,44 @@ package com.projectt48.T10.enums;
  * API.
  * <p>
  * The default messages say what is wrong and nothing more — no realm name, no username, no hint
- * whether the account exists. {@link #UNAUTHORIZED} deliberately does not distinguish "no
- * credentials" from "wrong credentials", for the same anti-enumeration reason
- * {@code AuthResult.InvalidCredentials} is vague.
+ * whether the account exists. {@link #UNAUTHORIZED} and {@link #INVALID_CREDENTIALS} separate only
+ * what the caller already knows: whether it sent credentials at all. Why credentials were refused —
+ * unknown account, wrong password, revoked token, a second factor owed — is never told, for the same
+ * anti-enumeration reason {@code AuthResult.InvalidCredentials} is vague. The captcha, the rate limit
+ * and a blocked account get answers of their own because each is checked before the credential is:
+ * naming them reveals nothing about it.
  */
 public enum ServletDenial {
 
-    /** No usable session and no valid Basic credentials. */
+    /** No usable session, and no credentials sent at all. */
     UNAUTHORIZED(401, "unauthorized", "Authentication required"),
+
+    /**
+     * Credentials were sent and refused: an unknown, revoked or expired token, one issued on another
+     * realm, a wrong password, an unknown account, a second factor still owed. One answer for all of
+     * them. UNAUTHORIZED used to answer these too, asking a caller who had just sent a token to
+     * authenticate.
+     */
+    INVALID_CREDENTIALS(401, "invalid_credentials", "Invalid, expired or revoked credentials"),
+
+    /**
+     * The account is blocked by an administrator. Told whatever the credential — a right or wrong
+     * password, a token — since the block is checked before it (Auth#login, Tokens#check): the answer
+     * says nothing about the credential. 403 rather than 401: sending it again cannot help.
+     */
+    ACCOUNT_BLOCKED(403, "account_blocked", "Account blocked"),
 
     /** Authenticated, but lacking the role the servlet requires. */
     FORBIDDEN(403, "forbidden", "Insufficient permissions"),
+
+    /**
+     * A password login on a realm that demands a captcha, at a servlet that did not declare
+     * {@code captchaExempt}. 403 rather than 401: sending the credentials again cannot help.
+     */
+    CAPTCHA_REQUIRED(403, "captcha_required", "Captcha required for a password login on this endpoint"),
+
+    /** Too many attempts from this address or for this account: the Retry-After header says when to retry. */
+    TOO_MANY_ATTEMPTS(429, "too_many_attempts", "Too many attempts, retry later"),
 
     /** T10 has not finished initialising — the API counterpart of the startup view. */
     STARTING(503, "starting", "Service starting"),
@@ -30,7 +57,13 @@ public enum ServletDenial {
     UNAVAILABLE(503, "unavailable", "Service unavailable"),
 
     /** The servlet's @AccountRealm names a realm that cannot be resolved. */
-    MISCONFIGURED(500, "misconfigured", "Server error");
+    MISCONFIGURED(500, "misconfigured", "Server error"),
+
+    /**
+     * The database failed while the request was being answered (DatabaseAccessException). A refusal,
+     * never a guess: nothing that could not be read is taken as absent.
+     */
+    SERVER_ERROR(500, "server_error", "Server error");
 
     private final int status;
     private final String error;

@@ -1,6 +1,9 @@
 package com.projectt48.T10.functions;
 
-import com.projectt48.T10.api.*;
+import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.api.Admin;
+import com.projectt48.T10.api.RescueKeys;
+import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Role;
@@ -39,6 +42,10 @@ public final class AdminAccountBootstrap {
         // utility class
     }
 
+    public static boolean isEnabled() {
+        return bootstrapAdminEnabled;
+    }
+
     /**
      * Enables or disables T10's auto-created administrator account, host-side only (see
      * Admin#setBootstrapAdminEnabled, the intended entry point).
@@ -50,10 +57,6 @@ public final class AdminAccountBootstrap {
      */
     public static void setEnabled(boolean enabled) {
         bootstrapAdminEnabled = enabled;
-    }
-
-    public static boolean isEnabled() {
-        return bootstrapAdminEnabled;
     }
 
     /**
@@ -119,13 +122,19 @@ public final class AdminAccountBootstrap {
      * bootstrap account entirely ({@link #setEnabled(boolean)}), which is a decision taken in code,
      * where this kind of decision belongs.
      */
-    private static void ensureDevRole(AppConfig realmConfig) {
+    static void ensureDevRole(AppConfig realmConfig) {
         String realmId = realmConfig.getRealmId();
         if (realmConfig.isTechnicalRealm() || !bootstrapAdminEnabled) {
             return;
         }
         Accounts.idUserForRescue(realmId, bootstrapAdminEmail(realmId))
                 .map(RecordIdUser::idUser)
+                // The address alone proves nothing. It is predictable — admin-<realm>@t10.local, or the one
+                // configured — and once the bootstrap account is gone, anybody may register it on a realm
+                // open to sign-ups, to be handed developer access (database target included) at the next
+                // start. The bootstrap account is created ADMIN: an account holding the address without
+                // that role is somebody else's.
+                .filter(idUser -> Roles.hasRole(realmId, idUser, Role.ADMIN))
                 .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
                 .ifPresent(idUser -> {
                     Roles.addRole(realmId, idUser, Role.DEV);
@@ -191,20 +200,23 @@ public final class AdminAccountBootstrap {
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword, List<String> rescueKeys) {
         InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword, rescueKeys);
-        utilSave.writeObjectFormatJSON(CommonDir.adminAccountConf, realmId, info);
+        utilSave.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
     }
 
     private static void printInitialCredentials(String realmId, String adminEmail, String initialPassword) {
-        System.out.println("\n========================================================");
-        System.out.println("   COMPTE ADMINISTRATEUR INITIAL CRÉÉ — REALM : " + realmId);
-        System.out.println("========================================================");
-        System.out.println("Email        : " + adminEmail);
-        System.out.println("Mot de passe : " + initialPassword);
-        System.out.println("⚠️  Ce mot de passe est aussi enregistré en clair dans le fichier de");
-        System.out.println("   configuration admin (CommonDir.adminAccountConf) : protégez ce");
-        System.out.println("   fichier au niveau du système de fichiers, puis changez ce mot de");
-        System.out.println("   passe dès la première connexion.");
-        System.out.println("========================================================\n");
+        StringBuilder builder = new StringBuilder();
+
+        builder.append("\n========================================================");
+        builder.append("\n   COMPTE ADMINISTRATEUR INITIAL CRÉÉ — REALM : " + realmId);
+        builder.append("\n========================================================");
+        builder.append("\nEmail        : " + adminEmail);
+        builder.append("\n⚠️  le mot de passe est disponible en clair dans le fichier de");
+        builder.append("\n   configuration admin (" + CommonDir.adminAccountConf.getValue() + ") : protégez ce");
+        builder.append("\n   fichier au niveau du système de fichiers, puis changez ce mot de");
+        builder.append("\n   passe dès la première connexion.");
+        builder.append("\n========================================================\n");
+
+        System.out.println(builder);
     }
 
 }

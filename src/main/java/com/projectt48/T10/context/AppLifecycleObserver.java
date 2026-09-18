@@ -2,13 +2,10 @@ package com.projectt48.T10.context;
 
 import com.google.gson.Gson;
 import com.projectt48.T10.Service.Key;
-import com.projectt48.T10.api.AccountModuleInitializer;
+import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.AccountDbManager;
-import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Version;
-import com.vaadin.flow.server.Constants;
-import com.vaadin.flow.server.InitParameters;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.T10.functions.DbTargetConfigStore;
@@ -16,19 +13,10 @@ import com.projectt48.T10.records.AccountDbConfig;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.PrefInitialiseCommon;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.logFacility.LogAPI;
-import jakarta.annotation.Nonnull;
 
-import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Stream;
 
 public class AppLifecycleObserver {
 
@@ -36,113 +24,6 @@ public class AppLifecycleObserver {
 
     private AppLifecycleObserver() {
         // utility class
-    }
-
-    public static void launchInIsolatedClassLoader(URL jarUrl, String... args) throws Exception {
-        List<URL> urls = new ArrayList<>();
-        urls.add(jarUrl);
-
-        // Combines java.class.path + jdk.module.path (see classpathAndModulePathEntries): a
-        // --module-path launch (common for this JPMS project) leaves java.class.path empty,
-        // which was causing real quarkus/vaadin jars to be missed here.
-        classpathAndModulePathEntries().forEach(path -> {
-            String lower = path.toLowerCase(Locale.ROOT);
-            if (path.endsWith(".jar") && (lower.contains("quarkus") || lower.contains("vaadin"))) {
-                try {
-                    urls.add(new File(path).toURI().toURL());
-                } catch (Exception ignored) {
-                }
-            }
-        });
-
-        URLClassLoader isolatedClassLoader = new URLClassLoader(
-                urls.toArray(new URL[0]),
-                null // no parent → full isolation
-        );
-
-        Thread.currentThread().setContextClassLoader(isolatedClassLoader);
-        System.setProperty("quarkus.launcher.disabled", "true");
-
-        Class<?> runnerClass = isolatedClassLoader.loadClass("com.projectt48.T10.context.InternalQuarkusRunner");
-        Class<?> quarkusClass = isolatedClassLoader.loadClass("io.quarkus.runtime.Quarkus");
-        Method runMethod = quarkusClass.getMethod("run", Class.class, String[].class);
-
-        try {
-            runMethod.invoke(null, runnerClass, args);
-        } catch (InvocationTargetException ite) {
-            Throwable cause = ite.getCause();
-            LogAPI.error("AppLifecycleObserver", "[T10] Erreur Quarkus", cause);
-            throw ite;
-        }
-    }
-
-    // ===== Clean shutdown =====
-
-    public static void stop(AtomicBoolean running,
-                            AtomicBoolean quarkusStarted,
-                            Thread t10Thread) {
-        if (running != null) {
-            running.set(false);
-        }
-        if (quarkusStarted != null) {
-            quarkusStarted.set(false);
-        }
-        if (t10Thread != null && t10Thread.isAlive()) {
-            LogAPI.info("AppLifecycleObserver", "[T10] Arrêt du thread Quarkus...");
-            t10Thread.interrupt();
-        }
-    }
-
-    /**
-     * Makes the idle session timeout actually fire.
-     * <p>
-     * Vaadin keeps every UI alive with a heartbeat request — five minutes apart by default
-     * ({@code DEFAULT_HEARTBEAT_INTERVAL = 300}). Each of those requests touches the HTTP session,
-     * so {@code maxInactiveInterval} is refreshed before it can ever elapse: with a tab left open,
-     * a session configured to expire after thirty minutes never expired at all. The timeout
-     * SessionPolicy computes was correct and simply unreachable.
-     * <p>
-     * {@code closeIdleSessions} (Vaadin default: <b>false</b>) is what changes that — Vaadin then
-     * closes a session whose UIs have been idle beyond the timeout, instead of heartbeating it
-     * forever. Set here rather than left to the host because an authentication library whose idle
-     * logout silently does nothing is worse than one that has none.
-     * <p>
-     * A host that has already expressed a choice keeps it: this only fills the gap.
-     * <p>
-     * Consequence worth knowing: closing happens on a heartbeat, so a session is dropped at the
-     * first beat AFTER the timeout elapses — up to one heartbeat interval late.
-     */
-    // Package-private plutot que private : le comportement testable est le respect du choix de
-    // l'hote, et il n'y a pas d'autre prise dessus depuis un test.
-    static void enableIdleSessionClosing() {
-        String property = Constants.VAADIN_PREFIX + InitParameters.SERVLET_PARAMETER_CLOSE_IDLE_SESSIONS;
-        if (System.getProperty(property) != null) {
-            return;
-        }
-        System.setProperty(property, "true");
-        LogAPI.info("AppLifecycleObserver", "[T10] " + property
-                + "=true : les sessions inactives sont réellement fermées (sinon le battement Vaadin"
-                + " les maintiendrait en vie indéfiniment).");
-    }
-
-    public static void applySystemProperties(@Nonnull PrefInitialiseCommon initialiseCommon,
-                                             List<AccountModuleInitializer> PENDING) {
-        PrefInitialiseCommon safeCommon = new PrefInitialiseCommon(
-                initialiseCommon.internalPortPortQuarkus() >= 0
-                        ? initialiseCommon.internalPortPortQuarkus() : 8050,
-                initialiseCommon.dbConfig() != null && initialiseCommon.dbConfig().type() != null
-                        ? initialiseCommon.dbConfig() : new AccountDbConfig(DatabaseType.H2_LOCAL, null, 0, null, null)
-        );
-
-        System.setProperty("quarkus.http.port", String.valueOf(safeCommon.internalPortPortQuarkus()));
-
-        PrefInitialiseCommon systemPropsCommon = new PrefInitialiseCommon(
-                safeCommon.internalPortPortQuarkus(),
-                encryptDbConfigPassword(safeCommon.dbConfig())
-        );
-        System.setProperty("t10.cfg.initialiseCommon", GSON.toJson(systemPropsCommon));
-
-        persistRealmConfigs(PENDING);
     }
 
     /**
@@ -156,15 +37,13 @@ public class AppLifecycleObserver {
      * still there — {@code initialize()} then takes its System-Properties branch and the realms
      * come back.
      * <p>
-     * Called from {@code register()} as well as {@code run()}: the branch existed but only the
-     * test-only path fed it, so in production a reload simply lost every realm and every
-     * configuration ("Aucune configuration T10 trouvée").
+     * Called from {@code register()}: the branch once existed with only a test-only path feeding
+     * it, so in production a reload simply lost every realm and every configuration ("Aucune
+     * configuration T10 trouvée").
      * <p>
-     * Deliberately separate from {@link #applySystemProperties}: that one also sets
-     * {@code quarkus.http.port}, which a host running its own server must never have decided for
-     * it.
+     * Each copy's captcha secret is sealed first (see {@link #sealed}).
      */
-    public static void persistRealmConfigs(List<AccountModuleInitializer> pending) {
+    public static void persistRealmConfigs(List<RealmRegister> pending) {
         List<AppConfig> allPendingConfigs = pending.stream()
                 .flatMap(module -> module.getRealmConfigs().values().stream())
                 .toList();
@@ -172,18 +51,43 @@ public class AppLifecycleObserver {
         System.setProperty("t10.cfg.realmCount", String.valueOf(allPendingConfigs.size()));
         for (int i = 0; i < allPendingConfigs.size(); i++) {
             AppConfig cfg = allPendingConfigs.get(i);
-            System.setProperty("t10.cfg.initialiseApp." + i, GSON.toJson(cfg));
+            System.setProperty("t10.cfg.initialiseApp." + i, GSON.toJson(sealed(cfg)));
         }
     }
 
     /**
-     * Encrypts an AccountDbConfig's password before external serialization (System Property).
+     * The copy written to the system properties, its captcha secret encrypted with SecretCipher.
+     * <p>
+     * System properties are readable by any code in the JVM and published by its management interface
+     * — JMX's Runtime MXBean, {@code jcmd VM.system_properties} — and every register() wrote the
+     * captcha secret there in clear. SecretCipher's key stays in T10's data directory.
+     * <p>
+     * If sealing fails, the secret is left out rather than written in clear: a dev-mode reload then
+     * comes back without it, and says so at startup (RealmConfigValidator).
      */
-    private static AccountDbConfig encryptDbConfigPassword(AccountDbConfig dbConfig) {
-        if (dbConfig == null || dbConfig.password() == null) {
-            return dbConfig;
+    static AppConfig sealed(AppConfig config) {
+        String secret = config.getCaptchaSecretKey();
+        if (secret == null || secret.isEmpty() || SecretCipher.isSealed(secret)) {
+            return config;
         }
-        return dbConfig.withPassword(SecretCipher.encrypt(dbConfig.password()));
+        try {
+            return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(),
+                    SecretCipher.seal(secret));
+        } catch (RuntimeException e) {
+            LogAPI.warn("AppLifecycleObserver", "[T10] Secret captcha du realm [" + config.getRealmId()
+                    + "] non chiffrable pour la copie de rechargement : omis de cette copie. " + e.getMessage());
+            return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(), null);
+        }
+    }
+
+    /** The persisted copy with its captcha secret back in clear — the reverse of {@link #sealed}. */
+    static AppConfig unsealed(AppConfig config) {
+        String secret = config.getCaptchaSecretKey();
+        if (!SecretCipher.isSealed(secret)) {
+            return config;
+        }
+        return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(),
+                SecretCipher.unseal(secret));
     }
 
     /**
@@ -198,30 +102,34 @@ public class AppLifecycleObserver {
         return dbConfig.withPassword(SecretCipher.decrypt(dbConfig.password()));
     }
 
-    public static URL findT10JarUrl() {
-        return classpathAndModulePathEntries()
-                .filter(p -> p.contains("T10") && p.endsWith(".jar"))
-                .findFirst()
-                .map(p -> {
-                    try {
-                        return new File(p).toURI().toURL();
-                    } catch (Exception e) {
-                        return null;
-                    }
-                })
-                .orElse(null);
-    }
-
     /**
-     * Combines java.class.path and jdk.module.path: a JPMS project (like this one) launched
-     * via --module-path has an empty java.class.path, which silently broke T10 jar detection
-     * and fell back to direct launch (only valid in IDE mode).
+     * Where T10's database comes from, asked for the first time it is used (see
+     * AccountDbManager#decidedAtFirstUse). In order:
+     * <ol>
+     *   <li>a DataSource the application supplied — its code owns that decision, so a target an
+     *       administrator saved from the panel is ignored, and the log says so;</li>
+     *   <li>the target an administrator saved from the panel (DbTargetConfigStore);</li>
+     *   <li>the AccountDbConfig the application described;</li>
+     *   <li>the encrypted local H2.</li>
+     * </ol>
+     * Read from AccountModuleInitializer's live value, not the copy TargetUrlCache keeps in the
+     * Vaadin context: that copy is taken when Vaadin starts, which can be before the application
+     * called commonPref(...).
      */
-    public static Stream<String> classpathAndModulePathEntries() {
-        String cp = System.getProperty("java.class.path", "");
-        String mp = System.getProperty("jdk.module.path", "");
-        String combined = cp.isBlank() ? mp : (mp.isBlank() ? cp : cp + File.pathSeparator + mp);
-        return Arrays.stream(combined.split(File.pathSeparator)).filter(s -> !s.isBlank());
+    static PrefInitialiseCommon effectiveDbTarget() {
+        PrefInitialiseCommon common = RealmRegister.getInitialiseCommon();
+        Optional<AccountDbConfig> adminTarget = DbTargetConfigStore.load();
+        if (common.dataSource() != null) {
+            if (adminTarget.isPresent()) {
+                LogAPI.warn("AppLifecycleObserver", "[T10] Cible de base enregistrée depuis le panel ignorée : la base "
+                        + "est fournie par l'application (PrefInitialiseCommon.of).");
+            }
+            return common;
+        }
+        AccountDbConfig described = adminTarget.orElseGet(() -> (common.dbConfig() != null)
+                ? decryptDbConfigPassword(common.dbConfig())
+                : AccountDbConfig.h2Local());
+        return new PrefInitialiseCommon(described);
     }
 
     public static void initialize() throws SQLException {
@@ -248,11 +156,15 @@ public class AppLifecycleObserver {
         LogAPI.info("AppLifecycleObserver", "[T10] Démarrage de "
                 + T10Version.name() + " version " + T10Version.version());
         KillSwitch.announceIfEngaged();
-        enableIdleSessionClosing();
 
-        // 1. System Properties take priority: rebuild all realms passed at bootstrap, if present.
+        List<RealmRegister> configs = RealmRegister.getPending();
+
+        // 1. System Properties: the restore path of a Quarkus dev-mode reload, where PENDING comes back
+        // holding T10's own realm only. When the host's registrations are here in memory — the first
+        // register() under Tomcat writes the properties and initialises right after — they are the
+        // source of truth, not a copy of them round-tripped through JSON.
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
-        if (realmCount > 0) {
+        if (realmCount > 0 && !hostRealmPending(configs)) {
             LogAPI.info("AppLifecycleObserver", "Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
@@ -262,28 +174,17 @@ public class AppLifecycleObserver {
             // come up with no realms — or, worse, refuse to boot over a stale cache.
         }
 
-        // 2. Direct in-memory fallback (e.g. hot registration outside Quarkus startup).
-        List<AccountModuleInitializer> configs = AccountModuleInitializer.getPending();
+        // 2. Direct in-memory registrations.
         if (configs.isEmpty()) {
             LogAPI.warn("AppLifecycleObserver", "Aucune configuration T10 trouvée.");
             return;
         }
-        PrefInitialiseCommon globalCommon = TargetUrlCache.getInitialiseCommon();
-        // Admin-saved target (see DbTargetConfigStore/AppContext#dbConnectionTestView) takes
-        // priority over whatever the host's own startup code supplied — applied on this restart.
-        AccountDbConfig dbConfig = DbTargetConfigStore.load().orElseGet(() ->
-                (globalCommon != null && globalCommon.dbConfig() != null)
-                        ? decryptDbConfigPassword(globalCommon.dbConfig())
-                        : configs.stream()
-                        .map(AccountModuleInitializer::getDbConfig)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse(new AccountDbConfig()));
-
-        AccountDbManager dbManager = new AccountDbManager(dbConfig);
+        // Which database is decided the first time it is used, not now — see
+        // AccountDbManager#decidedAtFirstUse and effectiveDbTarget.
+        AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
         Key keyService = new Key(dbManager);
 
-        for (AccountModuleInitializer cfg : configs) {
+        for (RealmRegister cfg : configs) {
             for (AppConfig realmConfig : cfg.getRealmConfigs().values()) {
                 try {
                     AppContext.registerRealm(realmConfig, dbManager, keyService);
@@ -300,6 +201,13 @@ public class AppLifecycleObserver {
         AdminAccountBootstrap.ensureAdminAccounts();
 
 
+    }
+
+    /** Whether a realm of the host — not T10's own technical one — is among the pending registrations. */
+    private static boolean hostRealmPending(List<RealmRegister> pending) {
+        return pending.stream()
+                .flatMap(module -> module.getRealmConfigs().values().stream())
+                .anyMatch(config -> config != null && !config.isTechnicalRealm());
     }
 
     /**
@@ -334,7 +242,7 @@ public class AppLifecycleObserver {
                     "[T10] Aucun realm par défaut déclaré. Le realm interne T10 (verrouillé) ne peut pas "
                             + "servir de repli. Déclarez votre realm applicatif comme défaut : "
                             + "new AppConfig(VotreRealm.class).withDefaultRealm(), passé à "
-                            + "AccountModuleInitializer.appPref(...) avant .register()/.run().");
+                            + "AccountModuleInitializer.appPref(...) avant .register().");
         }
     }
 
@@ -350,18 +258,8 @@ public class AppLifecycleObserver {
      */
     private static boolean loadFromSystemProperties(int realmCount) {
         try {
-            // 1. Restore PrefInitialiseCommon via TargetUrlCache (Vaadin context + JSON fallback).
-            PrefInitialiseCommon commonConfig = TargetUrlCache.getInitialiseCommon();
-
-            // 2. Extract AccountDbConfig (with safety fallback) — password is decrypted here
-            // since it may have traveled encrypted via System Property. Admin-saved target (see
-            // DbTargetConfigStore) takes priority when present, same as initialize() above.
-            AccountDbConfig dbConfig = DbTargetConfigStore.load().orElseGet(() ->
-                    (commonConfig != null && commonConfig.dbConfig() != null)
-                            ? decryptDbConfigPassword(commonConfig.dbConfig())
-                            : new AccountDbConfig());
-
-            AccountDbManager dbManager = new AccountDbManager(dbConfig);
+            // 1-2. The database, decided at first use — same as initialize() above.
+            AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
             Key keyService = new Key(dbManager);
 
             // 3. Restore each AppConfig from "t10.cfg.initialiseApp.{i}" JSON.
@@ -375,7 +273,7 @@ public class AppLifecycleObserver {
 
                 try {
                     // Auto-deserialized via @JsonAdapter(ClassTypeAdapter.class) on the AppConfig record.
-                    AppConfig config = GSON.fromJson(appConfigJson, AppConfig.class);
+                    AppConfig config = unsealed(GSON.fromJson(appConfigJson, AppConfig.class));
 
                     AppContext.registerRealm(config, dbManager, keyService);
                     restored++;

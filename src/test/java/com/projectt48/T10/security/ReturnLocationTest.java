@@ -1,9 +1,12 @@
 package com.projectt48.T10.security;
 
 import com.projectt48.T10.testing.FakeHttpSession;
+import com.vaadin.flow.router.Location;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -46,6 +49,26 @@ class ReturnLocationTest {
         TargetUrlCache.consumeLocation(session, REALM, FALLBACK);
 
         assertEquals("autre-defaut", TargetUrlCache.consumeLocation(session, REALM, "autre-defaut"));
+    }
+
+    @Test
+    @DisplayName("A destination keeps its query string between being recorded and being replayed")
+    void queryStringSurvivesTheRoundTrip() {
+        // The contract the six call sites share: recorded with getPathWithQueryParameters
+        // (AccountSecurityFilter, RealmSwitcherMenu), replayed through new Location(...) (login,
+        // captcha, OIDC callback). Recording getPath() was the bug — "parametres?code=setting"
+        // came back as "parametres".
+        Location requested = new Location("parametres?code=setting&tag=a&tag=b&suivant=%2Fa%20b");
+
+        Location replayed = new Location(requested.getPathWithQueryParameters());
+
+        assertEquals("parametres", replayed.getPath(), "Seule la route sert à la résolution");
+        assertEquals(requested.getQueryParameters(), replayed.getQueryParameters());
+        assertEquals(List.of("setting"), replayed.getQueryParameters().getParameters().get("code"));
+        assertEquals(List.of("a", "b"), replayed.getQueryParameters().getParameters().get("tag"),
+                "Un paramètre répété garde toutes ses valeurs");
+        assertEquals(List.of("/a b"), replayed.getQueryParameters().getParameters().get("suivant"),
+                "Une valeur encodée revient décodée, pas encodée deux fois");
     }
 
     @Test

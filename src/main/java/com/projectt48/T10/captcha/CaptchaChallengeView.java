@@ -1,5 +1,6 @@
 package com.projectt48.T10.captcha;
 
+import com.projectt48.T10.functions.Forward;
 import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.api.Captcha;
 import com.projectt48.T10.api.Realms;
@@ -25,6 +26,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -61,11 +63,20 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
         // No challenge staged (direct/bookmarked navigation here) — nothing to gate or return
         // to, so just send the visitor somewhere sane instead of showing a dead-end form.
         if (targetRealmId == null || configRealmId == null) {
-            event.forwardTo(Realms.defaultLandingPath());
+            Forward.to(event, Realms.defaultLandingPath());
             return;
         }
 
         this.captchaConfig = Captcha.resolveConfig(configRealmId).orElse(null);
+
+        // The realm whose settings the challenge was staged with is no longer registered: nothing can
+        // be rendered, and reading its provider threw. The challenge is dropped without marking anything
+        // solved; the next navigation stages it again from the realms that exist.
+        if (this.captchaConfig == null) {
+            Captcha.clearChallenge(httpSession);
+            Forward.to(event, Realms.defaultLandingPath());
+            return;
+        }
 
         // Config changed to NONE between the filter's check and now (e.g. an admin just
         // disabled it) — nothing left to solve, self-heal instead of showing an empty form.
@@ -117,13 +128,14 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
     /**
      * Marks this realm context passed for the rest of the session, clears the staged challenge,
      * and resumes navigation to whatever was originally requested (same fallback as
-     * loginView#proceedToApplication / OidcCallbackView).
+     * loginView#proceedToApplication / OidcCallbackServlet).
      */
     private void proceed(HttpSession httpSession) {
         Captcha.markPassed(this.targetRealmId, httpSession);
         Captcha.clearChallenge(httpSession);
-        String targetUrl = Realms.consumeReturnLocation(this.targetRealmId, httpSession);
-        UI.getCurrent().navigate(targetUrl);
+        // Split like loginView#proceedToApplication, for the same reason.
+        Location target = new Location(Realms.consumeReturnLocation(this.targetRealmId, httpSession));
+        UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
     }
 
     @Override

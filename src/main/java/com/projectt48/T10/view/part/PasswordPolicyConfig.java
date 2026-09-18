@@ -70,10 +70,10 @@ public class PasswordPolicyConfig extends Composite<VerticalLayout> {
         minLengthField.setMin(declared.passwordMinLength());
         minLengthField.setMax(LENGTH_CHOICES.get(LENGTH_CHOICES.size() - 1));
         minLengthField.setValue(effective.passwordMinLength());
-        minLengthField.setHelperText(translate(realmId, "T10PasswordPolicyMinLengthHelper", session)
-                .replace("{0}", String.valueOf(declared.passwordMinLength())));
+        String minLengthHelp = translate(realmId, "T10PasswordPolicyMinLengthHelper", session)
+                .replace("{0}", String.valueOf(declared.passwordMinLength()));
         formContainer.add(new IntegerFieldRow(
-                translate(realmId, "T10PasswordPolicyMinLength", session), minLengthField, true));
+                translate(realmId, "T10PasswordPolicyMinLength", session), minLengthHelp, minLengthField, true));
 
         Checkbox uppercase = classToggle(declared.passwordRequiresUppercase(), effective.passwordRequiresUppercase());
         formContainer.add(new ToggleButtonRow(
@@ -98,9 +98,9 @@ public class PasswordPolicyConfig extends Composite<VerticalLayout> {
                 .toList());
         hashLevelSelect.setValue(effective.passwordHashLevel());
         hashLevelSelect.setEmptySelectionAllowed(false);
-        hashLevelSelect.setHelperText(translate(realmId, "T10PasswordPolicyHashLevelHelper", session));
         formContainer.add(new SelectRow<>(
-                translate(realmId, "T10PasswordPolicyHashLevel", session), hashLevelSelect, true));
+                translate(realmId, "T10PasswordPolicyHashLevel", session),
+                translate(realmId, "T10PasswordPolicyHashLevelHelper", session), hashLevelSelect, true));
 
         // Shown, not offered — see this class's javadoc.
         String specials = effective.passwordSpecialCharacters();

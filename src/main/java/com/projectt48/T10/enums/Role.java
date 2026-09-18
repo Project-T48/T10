@@ -28,7 +28,7 @@ public enum Role {
      * granted to an account that logs in with the same kind of password as any other — whoever
      * phishes an administrator phishes a developer just as easily. It separates responsibilities
      * and accidents, not attackers. The boundary that does resist an attacker is elsewhere and
-     * needs no role: the JVM flags (KillSwitch, {@code t10.testMode}, the bootstrap-admin switch)
+     * needs no role: the JVM flags (KillSwitch, the bootstrap-admin switch)
      * require access to the machine, not to a browser.
      * <p>
      * <b>Only a DEV may grant DEV</b> (see Admin#updateRoles) — otherwise an administrator promotes

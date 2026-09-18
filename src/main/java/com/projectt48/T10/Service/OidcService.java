@@ -1,5 +1,7 @@
 package com.projectt48.T10.Service;
 
+import com.projectt48.T10.enums.OidcPrompt;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -42,6 +44,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class OidcService {
 
     private static final Duration JWKS_CACHE_TTL = Duration.ofMinutes(10);
+    /**
+     * Shortest time between two JWKS fetches forced by a key id the cached set does not hold — see
+     * resolveSigningKey.
+     */
+    private static final Duration JWKS_FORCED_REFRESH_INTERVAL = Duration.ofMinutes(1);
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -49,6 +56,16 @@ public class OidcService {
     private final Gson gson = new Gson();
     private final Map<String, CachedJwks> jwksCache = new ConcurrentHashMap<>();
     private final SecureRandom secureRandom = new SecureRandom();
+    private final Duration jwksForcedRefreshInterval;
+
+    public OidcService() {
+        this(JWKS_FORCED_REFRESH_INTERVAL);
+    }
+
+    /** With another interval between forced JWKS fetches — for a test that cannot wait a minute. */
+    OidcService(Duration jwksForcedRefreshInterval) {
+        this.jwksForcedRefreshInterval = jwksForcedRefreshInterval;
+    }
 
     private static @NonNull JsonObject getChosen(OidcProviderConfig config, String kid, JsonArray keys) {
         JsonObject matched = null;
@@ -101,6 +118,14 @@ public class OidcService {
     public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
                                                String clientId, String clientSecret, List<String> scopes,
                                                boolean requireEmailVerified) {
+        return discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
+                requireEmailVerified, OidcPrompt.DEFAULT);
+    }
+
+    /** Same as the overload without prompt, with what the provider is asked at each sign-in (OidcPrompt). */
+    public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
+                                               String clientId, String clientSecret, List<String> scopes,
+                                               boolean requireEmailVerified, OidcPrompt prompt) {
         if (issuerUrl == null || issuerUrl.isBlank()) {
             throw new OidcVerificationException("[T10] issuerUrl est obligatoire pour la découverte OIDC du fournisseur " + providerId);
         }
@@ -154,7 +179,8 @@ public class OidcService {
         String userinfoEndpoint = optString(document, "userinfo_endpoint");
 
         return new OidcProviderConfig(providerId, displayName, clientId, clientSecret,
-                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, scopes, userinfoEndpoint, requireEmailVerified);
+                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, scopes, userinfoEndpoint, requireEmailVerified,
+                prompt);
     }
 
     public AuthorizationRequest buildAuthorizationUrl(OidcProviderConfig config, String redirectUri) {
@@ -172,6 +198,12 @@ public class OidcService {
                 + "&nonce=" + urlEncode(nonce)
                 + "&code_challenge=" + urlEncode(codeChallenge)
                 + "&code_challenge_method=S256";
+        // Only when the provider's settings ask for it: without it, a provider still holding its own
+        // session sends the same account straight back, as single sign-on intends (OidcPrompt).
+        String prompt = config.prompt().getParameter();
+        if (prompt != null) {
+            url += "&prompt=" + urlEncode(prompt);
+        }
 
         return new AuthorizationRequest(url, state, nonce, codeVerifier, redirectUri);
     }
@@ -344,11 +376,19 @@ public class OidcService {
             throw new OidcVerificationException("[T10] Nonce ID token invalide (rejeu possible ?) pour le fournisseur " + config.providerId());
         }
 
-        if (payload.has("exp")) {
-            long exp = payload.get("exp").getAsLong();
-            if (Instant.now().getEpochSecond() > exp) {
-                throw new OidcVerificationException("[T10] ID token OIDC expiré pour le fournisseur " + config.providerId());
-            }
+        // Required, as OIDC Core makes it: a token without an expiry never stops being valid, and was
+        // accepted as such.
+        if (!payload.has("exp")) {
+            throw new OidcVerificationException("[T10] ID token OIDC sans date d'expiration (exp) pour le fournisseur " + config.providerId());
+        }
+        long exp;
+        try {
+            exp = payload.get("exp").getAsLong();
+        } catch (RuntimeException unreadable) {
+            throw new OidcVerificationException("[T10] Date d'expiration (exp) illisible dans l'ID token du fournisseur " + config.providerId(), unreadable);
+        }
+        if (Instant.now().getEpochSecond() > exp) {
+            throw new OidcVerificationException("[T10] ID token OIDC expiré pour le fournisseur " + config.providerId());
         }
     }
 
@@ -394,7 +434,14 @@ public class OidcService {
     }
 
     private RSAPublicKey resolveSigningKey(OidcProviderConfig config, String kid) {
-        JsonArray keys = getJwks(config);
+        JsonArray keys = getJwks(config, false);
+        // A key id the cached set does not hold is what a provider rotating its keys looks like: the set
+        // is fetched again at once, rather than every login signed with the new key being refused until
+        // the cache expires — up to ten minutes. At most once per jwksForcedRefreshInterval, so tokens
+        // naming unknown key ids cannot turn each login into a request to the provider.
+        if (kid != null && !containsKeyId(keys, kid)) {
+            keys = getJwks(config, true);
+        }
 
         JsonObject chosen = getChosen(config, kid, keys);
 
@@ -408,10 +455,30 @@ public class OidcService {
         }
     }
 
-    private JsonArray getJwks(OidcProviderConfig config) {
+    private static boolean containsKeyId(JsonArray keys, String kid) {
+        for (JsonElement element : keys) {
+            if (element.isJsonObject() && kid.equals(optString(element.getAsJsonObject(), "kid"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The provider's key set — from the cache while it is fresh.
+     *
+     * @param unknownKeyId asked because a token names a key id the cached set lacks: the cache then only
+     *                     stands if it was fetched less than jwksForcedRefreshInterval ago
+     */
+    private JsonArray getJwks(OidcProviderConfig config, boolean unknownKeyId) {
         CachedJwks cached = jwksCache.get(config.jwksUri());
-        if (cached != null && cached.isFresh()) {
-            return cached.keys();
+        if (cached != null) {
+            boolean usable = unknownKeyId
+                    ? Instant.now().isBefore(cached.fetchedAt().plus(jwksForcedRefreshInterval))
+                    : cached.isFresh();
+            if (usable) {
+                return cached.keys();
+            }
         }
 
         HttpRequest request = HttpRequest.newBuilder()

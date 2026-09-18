@@ -6,7 +6,9 @@ module com.projectt48.T10 {
     requires flow.data;
     requires flow.html.components;
     requires transitive flow.server;
-    requires io.quarkus.core;
+    // static : nécessaire à la compilation (T10StartupListener observe StartupEvent), facultatif au
+    // lancement — une application sans Quarkus ne charge jamais cet observateur CDI.
+    requires static io.quarkus.core;
     requires transitive jakarta.annotation;
     requires transitive jakarta.cdi;
     requires transitive jakarta.servlet;

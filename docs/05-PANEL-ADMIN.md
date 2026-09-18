@@ -7,6 +7,8 @@
 | `/adminCenter` | `ADMIN` | tableau de bord, utilisateurs, politique de mot de passe, captcha, OIDC, surveillance sécurité, journal d'audit |
 | `/devCenter` | `DEV` | configuration realm, configuration base, transfert de base, documentation |
 
+Le menu des comptes propose une entrée vers chacun, à qui détient le rôle correspondant.
+
 La coupure suit le **rayon d'explosion**, pas la commodité : côté `DEV` ce qui touche à
 l'installation — où vivent les données, les déplacer en bloc, comment le realm est déclaré ; côté
 `ADMIN` ce qui touche aux utilisateurs et aux réglages d'un realm. Avant cette séparation,
@@ -20,23 +22,28 @@ compte sans le rôle ne reçoit pas une vue vide : le filtre refuse la navigatio
 > avec un mot de passe comme les autres. `DEV` sépare les responsabilités et les accidents, **pas
 > les attaquants** : qui hameçonne un administrateur hameçonne un développeur. La frontière qui
 > résiste à un attaquant est ailleurs et n'a besoin d'aucun rôle — les drapeaux JVM (kill switch,
-> `t10.testMode`, désactivation du compte de bootstrap) exigent un accès à la machine.
+> désactivation du compte de bootstrap) exigent un accès à la machine.
 
-**Qui peut accorder `DEV` : seul un compte qui le détient.** Sans cette règle, un administrateur se
-promeut en deux clics et la séparation devient décorative. La case n'est même pas proposée à qui
-n'a pas le rôle, et `Admin.updateRoles` refuse l'escalade côté serveur. Symétriquement, un
+**Qui peut accorder `DEV` : seul un compte qui le détient, sur ce realm.** Sans cette règle, un
+administrateur se promeut en deux clics et la séparation devient décorative. La case n'est même pas
+proposée à qui n'a pas le rôle sur le realm administré, et `Admin.updateRoles` refuse l'escalade côté
+serveur — un développeur d'un realm n'accorde pas `DEV` sur un autre realm qu'il administre. Symétriquement, un
 enregistrement de rôles par un administrateur ordinaire **préserve** le `DEV` de sa cible : le
 formulaire ne propose pas le rôle, donc chacun de ses envois l'omet, et enregistrer remplace le
 jeu de rôles.
 
 **Le compte primaire de chaque realm reçoit `DEV` à chaque démarrage** (voir
 `AdminAccountBootstrap`) : c'est le compte que reçoit la personne qui installe l'application, et le
-rôle ne peut donc pas lui être retiré depuis un navigateur. Une installation qui n'en veut aucun
-désactive le compte de bootstrap — décision prise dans le code, là où ce genre de décision
-appartient.
+rôle ne peut donc pas lui être retiré depuis un navigateur. Il le reçoit parce qu'il porte l'adresse
+du compte de bootstrap **et** le rôle `ADMIN` avec lequel ce compte est créé : l'adresse seule est
+prévisible, et un compte qui l'aurait prise après la suppression de l'original ne reçoit rien. Une
+installation qui n'en veut aucun désactive le compte de bootstrap — décision prise dans le code, là
+où ce genre de décision appartient.
 
 Un sélecteur de realm est présent sur tous les écrans **sauf** *Configuration base* et *Transfert
-de base*, qui portent sur l'installation entière et non sur un realm.
+de base*, qui portent sur l'installation entière et non sur un realm. Il ne propose que **les realms
+où le compte connecté détient le rôle du panel** : être connecté à un realm ne suffit pas à
+l'administrer, et le panel s'ouvre toujours sur l'un de ces realms.
 
 ---
 
@@ -76,9 +83,8 @@ Le drapeau realm par défaut est en lecture seule sur le realm qui le porte déj
 confirmation explicite pour être déplacé : il ne peut appartenir qu'à un realm à la fois, et le
 poser ici le retire de son porteur actuel.
 
-Baisser l'expiration de session peut raccourcir des sessions ouvertes sur **d'autres** realms —
-c'est le plus court qui gagne. Le changement prend effet à la navigation suivante, sans
-déconnexion générale.
+L'expiration de session ne concerne que ce realm : un visiteur connecté aussi à d'autres realms
+les garde. Le changement prend effet à la requête suivante, sans déconnexion générale.
 
 ### Politique de mot de passe
 
@@ -120,6 +126,11 @@ clé secrète ne quitte jamais le serveur et est chiffrée en base.
 Le test de connectivité Turnstile vérifie que Cloudflare reconnaît la clé secrète, sans résoudre de
 défi réel. Altcha est auto-hébergé : il n'a aucune clé externe à valider.
 
+Activer un captcha ne concerne pas que les pages : la connexion, la création de compte et la
+récupération par clé de secours l'exigent aussi quand elles arrivent par un servlet ou un client
+HTTP. Un servlet appelé par un programme — une application mobile, un autre service — doit alors
+déclarer `@AccountRealm(captchaExempt = true)`, sinon ses connexions sont refusées.
+
 ---
 
 ## Configuration OIDC
@@ -135,6 +146,14 @@ Enregistrement des fournisseurs d'identité. Découverte automatique via
   - *souple* : un claim **absent** passe (tous les fournisseurs conformes n'en émettent pas), mais
     un claim explicitement `false` refuse toujours — un fournisseur qui a un avis et dit « non
     vérifié » n'est jamais contredit.
+- **Invite du fournisseur (`prompt`)** — ce que le fournisseur fait à chaque connexion :
+  - *reprend sa propre session* (défaut) : rien n'est demandé ; un fournisseur encore connecté
+    renvoie aussitôt le même compte, sans rien afficher — l'authentification unique habituelle, et
+    la raison pour laquelle se déconnecter de T10 ne suffit pas à changer de compte ;
+  - *redemande les identifiants* (`prompt=login`) : le mot de passe est ressaisi à chaque connexion ;
+  - *propose de choisir le compte* (`prompt=select_account`) : tous les fournisseurs ne le prennent
+    pas en charge, ceux qui l'ignorent se comportent comme par défaut ;
+  - *redemande le consentement* (`prompt=consent`).
 - Si le jeton d'identité ne porte pas l'email, T10 interroge `/userinfo` avant de refuser.
 
 Suppression d'un fournisseur : confirmation obligatoire.
@@ -150,7 +169,8 @@ ou de se retirer le rôle `ADMIN` et de s'enfermer dehors.
 
 Sur un utilisateur sélectionné :
 
-**Rôles** — groupe de cases à cocher (`GUEST`, `USER`, `ADMIN`), appliqué en un enregistrement.
+**Rôles** — groupe de cases à cocher (`USER`, `ADMIN`, et `DEV` pour qui détient `DEV` sur ce
+realm), appliqué en un enregistrement.
 
 **Blocage** — durée choisie dans une liste fermée :
 
@@ -161,16 +181,23 @@ Sur un utilisateur sélectionné :
 | Définitif | blocage sans échéance |
 
 La case **global** bloque sur *tous* les realms ; décochée, le blocage ne vaut que pour le realm
-courant.
+courant. Elle n'est proposée qu'à une session **administratrice de chacun des realms du compte** : un
+administrateur d'un seul realm coupait sinon le compte de realms sur lesquels il n'a aucune autorité.
+Le serveur refuse de même un blocage ou un déblocage hors de ces droits (`Admin.blockAccount` et
+`Admin.unblockAccount` avec session).
 
-Un blocage est effectif immédiatement, pas seulement à la prochaine connexion : la session en cours
-est fermée à la navigation suivante, avec un message dédié.
+Un compte bloqué l'apprend à sa tentative de connexion, **quel que soit le mot de passe** saisi.
+
+Un blocage ne vaut pas seulement à la prochaine connexion : la session en cours est fermée à sa
+requête suivante, dans la minute, avec un message dédié.
 
 ---
 
 ## Journal d'audit
 
-Toutes les actions d'administration : date, administrateur, realm, action, détails. Fichier local
+Les actions d'administration **du realm administré** : date, administrateur, realm, action, détails.
+Les actions qui ne visent aucun realm — la base cible, par exemple — ne sont montrées qu'à un compte
+`DEV`. Le tableau de bord reprend les cinq dernières entrées selon la même règle. Fichier local
 append-only, hors base — il doit rester lisible même si l'action journalisée a cassé la connexion à
 la base.
 
@@ -178,7 +205,8 @@ la base.
 
 ## Surveillance sécurité
 
-Ce que les protections font **en ce moment**.
+Ce que les protections font **en ce moment**, sur le realm administré : les verrous et les fenêtres
+des autres realms n'y figurent pas.
 
 **Comptes verrouillés (anti-bruteforce)** — clés sous backoff, nombre d'échecs, temps restant, et
 une action pour lever le verrou. Utile quand un utilisateur légitime s'est verrouillé lui-même.
@@ -191,9 +219,17 @@ n'est lisible ici, par construction.
 
 ## Transfert de base
 
-Export H2, export PostgreSQL, import H2. Voir [Exploitation](04-EXPLOITATION.md#sauvegarder-et-restaurer)
-pour les formats, la migration, et l'avertissement sur l'import — qui est **additif, pas une remise
-à zéro**.
+Export H2, export des données (format PostgreSQL), import des données. Voir
+[Exploitation](04-EXPLOITATION.md#sauvegarder-et-restaurer) pour les formats et la migration.
+
+L'import ne lit **que des données** : aucune instruction SQL du fichier n'est exécutée, et le fichier
+s'applique en entier ou pas du tout. Il est proposé sur tous les moteurs.
+
+**Configuration base, bornée.** L'hôte n'accepte qu'un nom d'hôte ou une adresse IP, les paramètres
+de pilote une liste fermée (voir [Configuration](02-CONFIGURATION.md#exiger-une-connexion-tls-vérifiée)).
+Le test de connexion ne renvoie que le type d'échec — authentification refusée, serveur injoignable,
+base introuvable —, jamais le message du serveur contacté : le formulaire servait à sonder le réseau
+du serveur. Le mot de passe enregistré est scellé.
 
 Les exports contiennent tous les secrets de l'installation. Ils sont générés au moment où le
 navigateur demande le fichier, jamais à l'ouverture de l'onglet, et le fichier temporaire est

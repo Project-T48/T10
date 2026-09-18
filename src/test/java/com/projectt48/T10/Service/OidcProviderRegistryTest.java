@@ -1,6 +1,7 @@
 package com.projectt48.T10.Service;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,26 @@ class OidcProviderRegistryTest extends AppContextTestBase {
         assertEquals(1, AppContext.get().getOidcProviders(HOST_REALM).stream()
                         .filter(p -> p.providerId().equals(providerId)).count(),
                 "Un réenregistrement ne doit pas créer de second fournisseur");
+    }
+
+    @Test
+    @DisplayName("A provider's prompt is stored, and follows a re-registration")
+    void promptRoundTrips() {
+        OidcProviderConfig singleSignOn = config("IdP", "secret", true);
+        assertEquals(OidcPrompt.DEFAULT, singleSignOn.prompt());
+        OidcProviderConfig choosingAccount = new OidcProviderConfig(providerId, "IdP", "client-id", "secret",
+                "https://idp.example.com/authorize", "https://idp.example.com/token",
+                "https://idp.example.com/jwks", "https://idp.example.com",
+                List.of("openid", "email"), "https://idp.example.com/userinfo", true, OidcPrompt.SELECT_ACCOUNT);
+
+        AppContext.get().registerOidcProvider(HOST_REALM, choosingAccount);
+        assertEquals(OidcPrompt.SELECT_ACCOUNT,
+                AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow().prompt());
+
+        AppContext.get().registerOidcProvider(HOST_REALM, singleSignOn);
+        assertEquals(OidcPrompt.DEFAULT,
+                AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow().prompt(),
+                "Le réglage doit suivre la mise à jour, y compris le retour au défaut");
     }
 
     @Test
