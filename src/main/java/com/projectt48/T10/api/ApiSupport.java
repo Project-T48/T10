@@ -268,6 +268,22 @@ final class ApiSupport {
         return "T10_OIDC_STATE_" + realmId + "_" + providerId;
     }
 
+    /** Marks an attempt as a probe: the return must show its claims, not open a session. */
+    static String oidcProbeKey(String realmId, String providerId) {
+        return "T10_OIDC_PROBE_" + realmId + "_" + providerId;
+    }
+
+    /** Where a probe leaves what it found, for the screen that asked for it. */
+    static final String OIDC_PROBE_RESULT = "T10_OIDC_PROBE_RESULT";
+
+    /** The identifier T10 would give an account created from these claims — visible for the probe. */
+    static String usernameFor(OidcProviderConfig config, String email, Map<String, Object> claims) {
+        if (email == null) {
+            return null;
+        }
+        return deriveUsername(email, claims, config);
+    }
+
     // ===== Internal utility =====
 
     static SecurityContext securityContext(String realmId, HttpSession session) {

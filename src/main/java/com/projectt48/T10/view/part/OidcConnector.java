@@ -11,14 +11,18 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.IdUtil;
 import com.projectt48.T10.interfaces.OidcVerificationException;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.OidcProbeResult;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.html.Div;
@@ -28,6 +32,10 @@ import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.annotation.Nullable;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 
@@ -73,6 +81,15 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         }
 
+
+        // A probe that has come back: shown before anything else, since it is the answer to the
+        // question that brought the admin here (see Oidc#handleOidcProbe).
+        Oidc.consumeProbeResult(session)
+                .ifPresent(probe -> formContainer.add(probeReport(probe, rules, session)));
+
+        if (displayListOidc && !Oidc.listOidcProviders(this.realmId).isEmpty()) {
+            formContainer.add(probeLauncher(rules, session));
+        }
 
         WidgetOidc oidcWidget = new WidgetOidc(realmConfig);
         oidcWidget.adminAction(true);
@@ -220,5 +237,90 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         rules.createRuleCenter(formContainer);
         getContent().add(rules);
+    }
+
+    /**
+     * Launches a real sign-in that stops before signing anybody in.
+     * <p>
+     * It leaves for the provider like an ordinary login, and comes back here instead of opening a
+     * session — the only way to see what a provider truly sends, since nothing before the return
+     * carries a single claim (see Oidc#buildOidcProbeUrl).
+     */
+    private Component probeLauncher(Rules rules, VaadinSession session) {
+        FormComposant container = new FormComposant();
+        container.add(rules.createTitle(translate("T10OidcProbeTitle", session)));
+        container.add(rules.createRuleLabelLeft(translate("T10OidcProbeHelp", session)));
+
+        Select<OidcProviderConfig> providerSelect = new Select<>();
+        List<OidcProviderConfig> providers = Oidc.listOidcProviders(this.realmId);
+        providerSelect.setItems(providers);
+        providerSelect.setItemLabelGenerator(OidcProviderConfig::displayName);
+        providerSelect.setValue(providers.getFirst());
+
+        Button probeButton = new Button(translate("T10OidcProbeButton", session));
+        probeButton.addClickListener(e -> {
+            OidcProviderConfig target = providerSelect.getValue();
+            if (target == null) {
+                return;
+            }
+            String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")
+                    + "?realmId=" + URLEncoder.encode(this.realmId, StandardCharsets.UTF_8)
+                    + "&providerId=" + URLEncoder.encode(target.providerId(), StandardCharsets.UTF_8);
+            try {
+                String url = Oidc.buildOidcProbeUrl(this.realmId, target.providerId(), redirectUri, session);
+                UI.getCurrent().getPage().setLocation(url);
+            } catch (IllegalArgumentException refused) {
+                new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            }
+        });
+
+        container.createMultiColumnRow(true,
+                new SelectRow<>(translate("T10ProviderLabel", session), providerSelect, false),
+                new ButtonRow(buttonBlue, probeButton, false));
+        return container;
+    }
+
+    /** What the provider answered, and what T10 read in it. */
+    private Component probeReport(OidcProbeResult probe, Rules rules, VaadinSession session) {
+        FormComposant report = new FormComposant();
+        report.add(rules.createTitle(translate("T10OidcProbeResultTitle", session) + " — " + probe.providerId()));
+
+        if (!probe.succeeded()) {
+            report.add(rules.createRuleLabelLeft(translate("T10OidcProbeFailed", session) + " " + probe.failure()));
+            return report;
+        }
+
+        // The verdict first: it is the whole answer, and the claim lists below are the evidence.
+        report.add(rules.createRuleLabelLeft(probe.verdict()));
+        report.add(rules.createRuleGuideLine());
+        report.add(rules.createRuleLabelLeft(translate("T10OidcProbeResolved", session)));
+        report.add(rules.createRuleLabelLeft("• " + translate("T10Email", session) + " : "
+                + orDash(probe.resolvedEmail()) + "   " + probe.emailClaimsTried()));
+        report.add(rules.createRuleLabelLeft("• " + translate("T10OidcRequireEmailVerifiedLabel", session) + " : "
+                + (probe.resolvedEmailVerified() == null ? "—" : probe.resolvedEmailVerified())
+                + "   " + probe.emailVerifiedClaimsTried()));
+        report.add(rules.createRuleLabelLeft("• " + translate("T10Username", session) + " : "
+                + orDash(probe.resolvedUsername()) + "   " + probe.usernameClaimsTried()));
+
+        report.add(rules.createRuleGuideLine());
+        report.add(rules.createRuleLabelLeft(translate("T10OidcProbeIdToken", session)));
+        probe.idTokenClaims().forEach((name, value) ->
+                report.add(rules.createRuleLabelLeft("    " + name + " = " + value)));
+
+        if (!probe.userInfoClaims().isEmpty()) {
+            report.add(rules.createRuleLabelLeft(translate("T10OidcProbeUserInfo", session)));
+            probe.userInfoClaims().forEach((name, value) ->
+                    report.add(rules.createRuleLabelLeft("    " + name + " = " + value)));
+        }
+        report.add(rules.createRuleGuideLine());
+        return report;
+    }
+
+    private static String orDash(String value) {
+        return (value == null || value.isBlank()) ? "—" : value;
+    }
+
+    private String translate(String key, VaadinSession session) {
+        return Prefs.translate(this.realmId, I18nName.account.getValue(), key, session);
     }
 }

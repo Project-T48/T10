@@ -39,6 +39,9 @@ public class OidcCallbackServlet extends HttpServlet {
     /** The message when the return does not even name its realm. */
     private static final String CANCELLED = "T10OidcCallbackCancelled";
 
+    /** Where a probe's return lands: the admin panel, which reads what it found and shows it. */
+    private static final String PROBE_RETURN = "adminCenter";
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String realmId = parameter(req, "realmId");
@@ -56,6 +59,15 @@ public class OidcCallbackServlet extends HttpServlet {
         HttpSession session = req.getSession(false);
         if (session == null) {
             fail(req, resp, LOGIN_ERROR);
+            return;
+        }
+
+        // A probe runs the same exchange and stops before the sign-in: its return goes back to the
+        // screen that launched it, with what the provider actually sent (see Oidc#handleOidcProbe).
+        if (Oidc.isProbe(realmId, providerId, session)) {
+            Oidc.handleOidcProbe(realmId, providerId, code, state, session);
+            Realms.setRequestedRealm(realmId, session);
+            redirect(req, resp, PROBE_RETURN);
             return;
         }
 
