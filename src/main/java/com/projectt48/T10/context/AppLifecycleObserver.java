@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.projectt48.T10.Service.Key;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.security.KillSwitch;
@@ -168,6 +169,7 @@ public class AppLifecycleObserver {
             LogAPI.info("AppLifecycleObserver", "Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
+                AccountRequestPurge.start();
                 return;
             }
             // Nothing restorable: fall through to the host's in-memory registrations rather than
@@ -199,6 +201,10 @@ public class AppLifecycleObserver {
         // Admin bootstrap: creates an ADMIN account for each newly registered realm with no
         // users yet, run after all realms on this init path are registered.
         AdminAccountBootstrap.ensureAdminAccounts();
+
+        // Started once the realms exist: the sweep reads each realm's own delay to know what it
+        // has to delete (see AccountRequestPurge).
+        AccountRequestPurge.start();
 
 
     }

@@ -45,7 +45,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         // would otherwise throttle the next test's legitimate login.
         email = "login-" + UUID.randomUUID() + "@example.com";
         idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
     }
 
     private AuthResult login(String password) {
@@ -268,7 +268,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     void rescueKeyIsScopedToItsAccount() {
         String otherIdUser = Accounts.registerAccount(HOST_REALM,
                         "autre-" + UUID.randomUUID() + "@example.com", "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow();
+                .orElseThrow().idUser();
         String key = RescueKeys.regenerateRescueKeys(HOST_REALM, otherIdUser).getFirst();
 
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, false),

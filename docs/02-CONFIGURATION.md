@@ -140,8 +140,28 @@ realm.
 > un mot de passe initial différent par realm.
 
 Ce rattachement par l'adresse est une décision du **code de l'hôte**. Une inscription publique ne
-rattache jamais une adresse déjà connue : son titulaire rattache le realm depuis *Mon compte* — voir
-[Sécurité](03-SECURITE.md#une-identité-sur-plusieurs-realms-à-la-demande).
+rattache jamais une adresse déjà connue : elle dépose une demande que seul le titulaire de l'adresse
+valide — voir
+[Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
+
+### Validation des inscriptions
+
+```java
+new AppConfig(MonRealm.class)
+        .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_HOUR)
+```
+
+Avec ce réglage, une inscription sur ce realm **dépose une demande** au lieu de créer un compte :
+c'est à l'hôte de confirmer l'adresse à sa façon, puis d'appeler
+`Accounts.validateAccountRequest(realm, adresse, idDemande)` — T10 n'envoie aucun message. Un ADMIN
+du realm peut aussi valider depuis l'API `Admin`.
+
+L'argument est la **durée maximale de conservation** de la demande. Passé ce délai, la ligne est
+supprimée — validée, refusée ou jamais regardée — et ne peut plus devenir un compte. Valeurs
+possibles : `FIFTEEN_MINUTES`, `THIRTY_MINUTES`, `ONE_HOUR`, `FIVE_HOURS`, `TWELVE_HOURS`, `ONE_DAY`
+(défaut), `SEVEN_DAYS`. `withAccountRequestMaxKeep(...)` change ce seul délai sans exiger de
+validation ; il s'applique de toute façon, puisqu'une inscription sur une adresse déjà connue attend
+son titulaire sur n'importe quel realm.
 
 ### `SessionTimeout` — jeu fermé
 

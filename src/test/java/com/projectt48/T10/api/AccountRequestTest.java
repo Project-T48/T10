@@ -1,0 +1,215 @@
+package com.projectt48.T10.api;
+
+import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.enums.StatusAccountInVerify;
+import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.testing.AppContextTestBase;
+import com.projectt48.T10.testing.FakeHttpSession;
+import jakarta.servlet.http.HttpSession;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Registering with an address that already belongs to somebody: the request waits for its owner, and
+ * nothing else makes it an account.
+ * <p>
+ * A registration used to join an existing identity by its address, which nobody verified: whoever
+ * typed a person's address shared that person's identity from then on. It now files a request, which
+ * only the owner of the address settles — approving it is also how that owner gives themselves an
+ * account on one more realm.
+ */
+class AccountRequestTest extends AppContextTestBase {
+
+    private static final String PASSWORD = "MotDePasse2024!";
+    private static final String OTHER_PASSWORD = "AutreMotDePasse2024!";
+
+    private String email;
+    private String idUser;
+    private HttpSession session;
+
+    @BeforeAll
+    static void secondRealm() {
+        registerSecondHostRealm();
+    }
+
+    @BeforeEach
+    void accountOnHost() {
+        // A fresh account per test: the password check counts failures per email.
+        email = "demande-" + UUID.randomUUID() + "@example.com";
+        idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
+        session = new FakeHttpSession();
+    }
+
+    private void logInOnHost() {
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+    }
+
+    private List<String> realms() {
+        return AppContext.get().getUserService().realmIds(idUser);
+    }
+
+    private AccountRequest registerOnSecondRealm(String username) {
+        return Accounts.registerAccount(SECOND_HOST_REALM, email, username, OTHER_PASSWORD).orElseThrow();
+    }
+
+    @Test
+    @DisplayName("A registration on an address known elsewhere files a request and creates nothing")
+    void registrationOnAKnownAddressCreatesNothing() {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertTrue(request.isPending(), "La demande attend son propriétaire");
+        assertFalse(request.isCreated());
+        assertEquals(List.of(HOST_REALM), realms(), "Aucun compte n'a été créé sur le second realm");
+    }
+
+    @Test
+    @DisplayName("An address registers once: the second attempt answers with the request already filed")
+    void oneRegistrationOnly() {
+        AccountRequest first = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        AccountRequest second = registerOnSecondRealm("un-tout-autre-nom-" + UUID.randomUUID());
+
+        assertTrue(second.alreadyFiled(), "La deuxième inscription ne dépose rien");
+        assertEquals(first.idRequest(), second.idRequest());
+        assertEquals(StatusAccountInVerify.noVerified, second.status());
+        assertEquals(1, AppContext.get().getUserVerifiedService().getPendingForEmail(email).size());
+    }
+
+    @Test
+    @DisplayName("Approving from an account they hold gives the owner the account on the other realm")
+    void theOwnerApprovesTheRequest() {
+        logInOnHost();
+        String username = "u-" + UUID.randomUUID();
+        AccountRequest request = registerOnSecondRealm(username);
+
+        assertEquals(idUser, Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session)
+                .orElseThrow());
+
+        AuthResult.Success onSecondRealm = assertInstanceOf(AuthResult.Success.class,
+                Auth.login(SECOND_HOST_REALM, email, OTHER_PASSWORD, null, null, new FakeHttpSession()));
+        assertEquals(idUser, onSecondRealm.idUser(), "La même identité, avec le mot de passe de l'inscription");
+        assertEquals(username, Accounts.getUsername(SECOND_HOST_REALM, idUser));
+        assertTrue(Roles.hasRole(SECOND_HOST_REALM, idUser, Role.USER));
+        assertFalse(Auth.isAuthenticated(SECOND_HOST_REALM, session), "Valider ne connecte pas au realm rejoint");
+    }
+
+    @Test
+    @DisplayName("The password filed with the request is the one that opens the account")
+    void theFiledPasswordIsTheAccountsPassword() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session).orElseThrow();
+
+        assertInstanceOf(AuthResult.InvalidCredentials.class,
+                Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, new FakeHttpSession()),
+                "Le mot de passe du realm d'origine n'ouvre pas le compte créé");
+    }
+
+    @Test
+    @DisplayName("A wrong password proves nothing, and creates nothing")
+    void wrongPasswordApprovesNothing() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertThrows(IdentityProofRefusedException.class,
+                () -> Accounts.approveAccountRequest(HOST_REALM, "MauvaisMotDePasse1!", request.idRequest(), session));
+
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("Without a login on the account's realm, nothing is approved — the password alone is not enough")
+    void passwordWithoutLoginApprovesNothing() {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session));
+
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("A request filed on somebody else's address is not theirs to approve")
+    void anotherAccountApprovesNothing() {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        String otherEmail = "voisin-" + UUID.randomUUID() + "@example.com";
+        Accounts.registerAccount(HOST_REALM, otherEmail, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow();
+        HttpSession other = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), other));
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("Refused by its owner, a request never becomes an account")
+    void refusedRequestNeverBecomesAnAccount() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session));
+        assertEquals(List.of(HOST_REALM), realms());
+        assertEquals(StatusAccountInVerify.rejected,
+                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+    }
+
+    @Test
+    @DisplayName("Once refused, registering again says so rather than filing a second request")
+    void refusedRequestBlocksASecondRegistration() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+
+        AccountRequest again = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertTrue(again.alreadyFiled());
+        assertTrue(again.isRejected(), "L'écran dit « refusée », il ne redépose pas");
+        assertEquals(request.idRequest(), again.idRequest());
+    }
+
+    @Test
+    @DisplayName("A request waiting on this address is listed for its owner, and only for them")
+    void theOwnerSeesTheirRequests() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        List<AccountRequest> mine = Accounts.myPendingAccountRequests(HOST_REALM, session);
+
+        assertEquals(1, mine.size());
+        assertEquals(request.idRequest(), mine.getFirst().idRequest());
+        assertEquals(SECOND_HOST_REALM, mine.getFirst().realmId());
+    }
+
+    @Test
+    @DisplayName("A realm closed to sign-ups files nothing")
+    void closedRealmFilesNothing() {
+        assertTrue(Accounts.registerAccount(TECHNICAL_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD).isEmpty());
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("An address that already has an account on the realm is refused, not filed")
+    void anAccountOnTheRealmIsNotFiledAgain() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD));
+    }
+}

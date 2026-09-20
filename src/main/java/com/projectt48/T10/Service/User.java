@@ -22,6 +22,7 @@ import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.T10.records.RecordUserConnect;
 import com.projectt48.T10.records.UserSearchResult;
@@ -269,6 +270,16 @@ public class User {
         return usernameByIdUser.orElse("");
     }
 
+    /**
+     * The identity this address belongs to, on any realm — empty for an address nobody has
+     * registered with. Says whether an address is already somebody's, which is what decides who may
+     * validate a request filed on it (see AccountVerifiedService).
+     */
+    public Optional<String> idUserByEmail(String email) {
+        if (email == null || email.isBlank()) return Optional.empty();
+        return userRepository.findIdUserByEmail(email.trim().toLowerCase());
+    }
+
     public List<String> realmIds(String idUser) {
         if (idUser == null || idUser.isBlank()) return Collections.emptyList();
         return userRepository.findAllRealmByIdUser(idUser);
@@ -412,41 +423,51 @@ public class User {
     }
 
     /**
-     * Creates the account of an existing identity on one more realm — its owner's explicit request, from
-     * an account they proved they hold (Accounts#linkAccountToRealm checks that; this method does not).
-     * The same rules as a registration on that realm: open to sign-ups, a username free there, a password
-     * its policy accepts. The new account gets the role USER and no second factor.
+     * Creates the account a validated request describes (see AccountVerifiedService — it owns the
+     * rules about WHO may validate; this method only builds the account the document names).
+     * <p>
+     * The identity is resolved again here, from the address: an account whose address is already
+     * known joins that identity — which is precisely what validating such a request means, since a
+     * request on a known address is only ever validated by its owner — and an unknown address gets
+     * a new one.
+     * <p>
+     * The password is not re-hashed and the second factor not re-encrypted: the request holds the
+     * hash's vault reference and the ciphertext, never the password itself (see PendingAccount).
      *
-     * @throws SelfRegistrationDisabledException if the realm does not take sign-ups
-     * @throws IllegalArgumentException          an unknown identity, one already on this realm, a missing or
-     *                                           taken username, a password the realm refuses
+     * @throws SelfRegistrationDisabledException if the realm stopped taking sign-ups since the request
+     * @throws IllegalArgumentException          the account already exists on this realm, or the username
+     *                                           was taken while the request was waiting
      */
-    public void linkIdentityToRealm(String realmId, String idUser, String username, String rawPassword) {
-        AppConfig config = getConfig(realmId);
-        if (!config.isSelfRegistrationAllowed()) {
+    public String createAccountFromRequest(PendingAccount pending) {
+        AppConfig config = getConfig(pending.realmId());
+        Role role = (pending.role() != null) ? Role.valueOf(pending.role()) : Role.USER;
+        if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN) {
             throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
         }
-        if (idUser == null || idUser.isBlank() || userRepository.findEmailByIdUser(idUser).isEmpty()) {
-            throw new IllegalArgumentException("Compte d'origine introuvable.");
-        }
-        if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
-            throw new IllegalArgumentException("Ce compte est déjà rattaché à ce realm.");
-        }
-        if (username == null || username.isBlank()) {
+        if (pending.username() == null || pending.username().isBlank()) {
             throw new IllegalArgumentException("Un nom d'utilisateur est requis.");
         }
-        if (existsByUsername(realmId, username)) {
+        if (existsByUsername(config.getRealmId(), pending.username())) {
             throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
         }
-        if (!Password.isValid(config.getRealmId(), rawPassword)) {
-            throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
+
+        Optional<String> existingIdUser = userRepository.findIdUserByEmail(pending.email());
+        String idUser;
+        if (existingIdUser.isPresent()) {
+            idUser = existingIdUser.get();
+            if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
+                throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
+            }
+        } else {
+            idUser = IdUtil.generate(Length.idLong);
+            userRepository.createGlobalUser(idUser, pending.email());
         }
 
-        PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
-        userRepository.linkUserToRealm(config.getRealmId(), new RecordUserConnect(idUser, username, rawPassword, null),
-                policy.passwordHashLevel(), policy.passwordHashType(),
-                GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
-        AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, Role.USER);
+        userRepository.linkUserToRealmPrepared(config.getRealmId(), idUser, pending.username(),
+                pending.passwordIdHash(), pending.twoFactorSecret(),
+                pending.twoFactorSecretLevel(), pending.twoFactorSecretAlgo());
+        AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role);
+        return idUser;
     }
 
     public boolean updateConnectAccount(String realmId, @Nonnull UserUpdateAccount updateAccount) {

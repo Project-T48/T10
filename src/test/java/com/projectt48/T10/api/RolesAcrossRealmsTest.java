@@ -52,7 +52,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
     private static Account register(String realmId) {
         String email = "roles-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(realmId, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         return new Account(email, idUser);
     }
 
@@ -84,8 +84,8 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
         // The same identity as `other`, administrator on the host realm — but the session is logged into
         // the host realm as `ordinary`, not as this account. Linked at its owner's request, from its login.
         logIn(SECOND_HOST_REALM, other);
-        Accounts.linkAccountToRealm(SECOND_HOST_REALM, PASSWORD, HOST_REALM, "u-" + UUID.randomUUID(), PASSWORD, session)
-                .orElseThrow();
+        joinRealmAsOwner(HOST_REALM, other.email(), "u-" + UUID.randomUUID(), PASSWORD,
+                SECOND_HOST_REALM, PASSWORD, session);
         Roles.addRole(HOST_REALM, other.idUser(), Role.ADMIN);
 
         logIn(HOST_REALM, ordinary);

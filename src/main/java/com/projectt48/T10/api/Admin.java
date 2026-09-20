@@ -5,6 +5,7 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AccountBlock;
+import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
@@ -98,6 +99,76 @@ public final class Admin {
                     ? "[T10] Bloquer un compte sur tous les realms exige le rôle ADMIN sur chacun de ses realms."
                     : "[T10] Bloquer un compte sur ce realm exige d'y être ADMIN.");
         }
+    }
+
+
+    /**
+     * The registrations waiting on this realm, oldest first — for an administrator of that realm.
+     * <p>
+     * A request waits because the realm confirms every registration
+     * ({@code AppConfig#withAccountVerification}) or because the address is already somebody's on
+     * another realm. An administrator settles the first kind. The second is <b>not</b> theirs to
+     * settle for somebody else: see {@link #validateAccountRequest}.
+     */
+    public static List<AccountRequest> listAccountRequests(String realmId, HttpSession session) {
+        requireRealmAdmin(realmId, session, "consulter les demandes de création de compte");
+        return Accounts.listAccountRequests(realmId);
+    }
+
+    /**
+     * Validates a registration waiting on this realm: the account is created, and the identity it
+     * belongs to is returned.
+     * <p>
+     * Refused for a request on an address that already belongs to an identity elsewhere — being
+     * administrator of a realm does not make somebody entitled to decide that an address is that
+     * person's. Those are approved by their owner (Accounts#approveAccountRequest) and by nobody
+     * else.
+     *
+     * @throws IllegalArgumentException the session is not ADMIN here, no such request, or one whose
+     *                                  address belongs to an identity of another realm
+     */
+    public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
+                                                          HttpSession session) {
+        requireRealmAdmin(realmId, session, "valider une demande de création de compte");
+        if (AppContext.get().getUserService().idUserByEmail(email).isPresent()) {
+            LogAPI.warn("Admin", "[T10] Validation administrative refusée pour la demande " + idRequest
+                    + " sur " + realmId + " : l'adresse appartient déjà à une identité, seul son propriétaire peut valider.");
+            throw new IllegalArgumentException("[T10] Cette adresse appartient déjà à un compte : "
+                    + "seule la personne qui le détient peut valider cette demande.");
+        }
+        return Accounts.validateAccountRequest(realmId, email, idRequest);
+    }
+
+    /** Refuses a registration waiting on this realm — see {@link #validateAccountRequest}. */
+    public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
+        requireRealmAdmin(realmId, session, "refuser une demande de création de compte");
+        Accounts.rejectAccountRequest(idRequest, email);
+    }
+
+    private static void requireRealmAdmin(String realmId, HttpSession session, String action) {
+        if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
+            LogAPI.warn("Admin", "[T10] Action refusée sur " + realmId + " (" + action + ") : rôle ADMIN manquant.");
+            throw new IllegalArgumentException("[T10] " + action + " exige le rôle ADMIN sur ce realm.");
+        }
+    }
+
+
+    /** VaadinSession overload of {@link #listAccountRequests(String, HttpSession)}. */
+    public static List<AccountRequest> listAccountRequests(String realmId, VaadinSession session) {
+        return listAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+
+    /** VaadinSession overload of {@link #validateAccountRequest(String, String, String, HttpSession)}. */
+    public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
+                                                          VaadinSession session) {
+        return validateAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
+    }
+
+
+    /** VaadinSession overload of {@link #rejectAccountRequest(String, String, String, HttpSession)}. */
+    public static void rejectAccountRequest(String realmId, String email, String idRequest, VaadinSession session) {
+        rejectAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
     }
 
 

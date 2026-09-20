@@ -14,7 +14,7 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.CaptchaRequiredException;
-import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
+import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.models.UserRegister;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.NewAccount;
@@ -141,7 +141,15 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.dynamicFormArea.setSizeFull();
         this.ruleCenter.createRuleCenter(this.dynamicFormArea);
 
-        showLoginStep();
+        // A session already past its password step comes back to its second factor rather than to a
+        // form it has answered: a return from an identity provider onto an account that has one
+        // (OidcCallbackServlet redirects here), or simply this page reloaded mid-step.
+        SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()), this.realmConfig, this.realmConfig.getRealmId());
+        if (context.getStatus() == SecurityContext.AuthStatus.AWAITING_2FA && context.getUser() != null) {
+            showOtpStep(context.getUser());
+        } else {
+            showLoginStep();
+        }
 
 
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, this.ruleCenter));
@@ -252,6 +260,29 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             return true;
         }
         return false;
+    }
+
+    /**
+     * What a registration that did not create an account shows: the request was filed, and it is
+     * waiting for somebody — or it was already refused.
+     * <p>
+     * A screen rather than a passing message: this is the answer to the form the visitor just
+     * filled, and it is the only place they are told that their account does not exist yet.
+     */
+    private void showAccountRequestFiled(AccountRequest request) {
+        this.dynamicFormArea.removeAll();
+        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountRequestTitle", VaadinSession.getCurrent()));
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+
+        Div message = new Div();
+        message.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
+                request.isRejected() ? "T10AccountRequestRefused" : "T10AccountRequestPending", VaadinSession.getCurrent()));
+        message.setWidthFull();
+        this.dynamicFormArea.add(message);
+
+        Button backToLogin = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ConnectAccountButton", VaadinSession.getCurrent()),
+                event -> showLoginStep());
+        this.dynamicFormArea.add(new FormComposant().add(new ButtonRow(buttonBlue, backToLogin, false)));
     }
 
     private void showOtpStep(RecordIdUser idUser) {
@@ -421,17 +452,25 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                             openOtpPopup(user);
                         } else {
                             try {
-                                Optional<String> idUser = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
-                                if (idUser.isEmpty()) {
+                                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
+                                if (request.isEmpty()) {
                                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                                     return;
                                 }
+                                if (!request.get().isCreated()) {
+                                    // Filed, not created: the address is somebody's on another realm, or this
+                                    // realm confirms its registrations. Rescue keys belong to an account, so
+                                    // they come with the validation, not here.
+                                    showAccountRequestFiled(request.get());
+                                    return;
+                                }
+                                String idUser = request.get().idUser();
 
                                 // Not modal: a modal popup has no close button, and the rescue keys offer no
                                 // way on of their own — the visitor was stuck on them, the account's next
                                 // step never reached.
                                 Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-                                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser.get(), false);
+                                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
 
                                 DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
                                 popupContainer.add(displaySecureKey);
@@ -445,18 +484,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
                                     @Override
                                     public void onCloseByButton() {
-                                        afterAccountCreated(idUser.get(), user);
+                                        afterAccountCreated(idUser, user);
                                     }
 
                                     @Override
                                     public void onClose() {
-                                        afterAccountCreated(idUser.get(), user);
+                                        afterAccountCreated(idUser, user);
                                     }
                                 });
-                            } catch (IdentityLinkRequiredException e) {
-                                // The address belongs to an account on another realm: its owner links this
-                                // realm from that account ("Mon compte"), nobody else joins it by typing it.
-                                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountLinkRequired", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                             } catch (IllegalArgumentException e) {
                                 new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
                             } catch (CaptchaRequiredException e) {
@@ -553,16 +588,24 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         contentForm[0] = new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
             try {
-                Optional<String> idUser = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword(), secret);
-                if (idUser.isEmpty()) {
+                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword(), secret);
+                if (request.isEmpty()) {
                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                     popupContainer.close();
                     return;
                 }
+                if (!request.get().isCreated()) {
+                    // The second factor the visitor just set up travels with the request, encrypted:
+                    // the same authenticator works once the account is validated.
+                    popupContainer.close();
+                    showAccountRequestFiled(request.get());
+                    return;
+                }
+                String idUser = request.get().idUser();
                 new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserCreated", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
 
                 contentForm[0].removeFromPopup();
-                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser.get(), false);
+                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
                 DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
                 popupContainer.add(displaySecureKey);
 
@@ -573,17 +616,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
                     @Override
                     public void onCloseByButton() {
-                        afterAccountCreated(idUser.get(), user);
+                        afterAccountCreated(idUser, user);
                     }
 
                     @Override
                     public void onClose() {
-                        afterAccountCreated(idUser.get(), user);
+                        afterAccountCreated(idUser, user);
                     }
                 });
-            } catch (IdentityLinkRequiredException e) {
-                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountLinkRequired", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
-                popupContainer.close();
             } catch (IllegalArgumentException e) {
                 new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
                 popupContainer.close();

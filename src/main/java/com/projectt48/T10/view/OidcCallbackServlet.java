@@ -72,6 +72,11 @@ public class OidcCallbackServlet extends HttpServlet {
 
         if (result instanceof AuthResult.Success) {
             redirect(req, resp, Realms.consumeReturnLocation(realmId, session));
+        } else if (result instanceof AuthResult.AwaitingOtp) {
+            // The account has a second factor, and the provider is no substitute for it: the login
+            // page picks the session up where it stands and shows the code step (see loginView).
+            Realms.setRequestedRealm(realmId, session);
+            redirect(req, resp, "login");
         } else {
             fail(req, resp, LOGIN_ERROR);
         }

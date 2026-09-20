@@ -247,22 +247,70 @@ aussi : elle ne se déclare plus faite.
 
 ---
 
-## Une identité sur plusieurs realms, à la demande
+## Une inscription dépose une demande, elle ne crée pas un compte
 
-L'identité globale est une adresse email que personne n'a vérifiée. Une inscription qui nommait une
-adresse déjà connue sur un autre realm **rejoignait** cette identité sans rien demander : qui tapait
-l'adresse d'une personne partageait son identité. L'inscription est désormais refusée
-(`IdentityLinkRequiredException`), et le visiteur est invité à se connecter au compte existant.
+Une inscription n'écrit plus directement dans `confUser`/`confUserRealm` : elle dépose une **demande**
+dans `confAccountBlobVerif`, et le compte naît quand cette demande est validée.
 
-Rattacher un realm à une identité est une **demande explicite de son titulaire** : depuis
-*Mon compte* → *Rattacher mon compte à un autre realm*, connecté au compte existant (second facteur
-compris), mot de passe de ce compte ressaisi, demande cochée. Un compte est créé sur le realm choisi,
-avec son propre identifiant et son propre mot de passe (`Accounts.linkAccountToRealm`). Seuls les
-realms ouverts aux inscriptions sont proposés.
+Ce que la demande contient : un document scellé (`SecretCipher.seal`) décrivant le compte à créer.
+**Pas de mot de passe.** Il a été haché au dépôt, avec la politique du realm et par le même
+`PasswordHasher` qu'un vrai compte ; le coffre détient le haché, le document ne porte que l'`idHash`
+opaque qui y mène. Le second facteur suit la règle inverse — il doit rester lisible pour calculer les
+codes — donc il est chiffré au dépôt (`GlobalEncryptCipher`, clé au coffre) et passe tel quel dans le
+compte. Rien, nulle part, ne détient le mot de passe en clair, à aucun moment du parcours.
+
+Qui valide, et quand :
+
+| Situation | Ce qui se passe |
+|---|---|
+| Realm sans validation exigée, adresse inconnue | T10 valide dans la même seconde : le compte existe à la fin du formulaire, ses clés de secours sont montrées |
+| Realm déclaré `withAccountVerification(...)` | La demande attend. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis `Admin.validateAccountRequest` |
+| Adresse déjà connue sur un autre realm | La demande attend **son titulaire**, quelle que soit la configuration du realm. Ni l'hôte ni un administrateur ne décident à sa place |
+
+**Une seule inscription par adresse et par realm.** Une deuxième tentative ne dépose rien : elle
+répond avec la demande déjà là — « validation en cours » ou « refusée ». Personne ne réessaie avec un
+autre identifiant, personne n'empile des documents contre une adresse qui n'est pas la sienne, et la
+personne dont c'est l'adresse n'est sollicitée qu'une fois. L'adresse redevient libre quand la
+demande disparaît.
+
+**Durée maximale de conservation.** Le dev fixe par realm combien de temps une demande peut rester
+en table (`AutomaticDeleteVerifiedAccount` : 15 min, 30 min, 1 h, 5 h, 12 h, 1 jour, 7 jours). Ce
+n'est pas une intention : passé ce délai la ligne **doit** être partie. Elle l'est des deux côtés —
+un balayage la supprime toutes les cinq minutes avec ses entrées de coffre (`AccountRequestPurge`),
+et d'ici là toute lecture la refuse. Le délai s'applique à toutes les demandes : en attente, validée
+ou refusée.
+
+L'identité globale reste une adresse email que personne n'a vérifiée : c'est précisément pourquoi
+une inscription sur une adresse connue ne rejoint plus rien toute seule. Son titulaire voit la
+demande dans *Mon compte* → *Demandes déposées avec mon adresse* (`/accountRequests`), ressaisit le
+mot de passe du compte auquel il est connecté, et valide ou refuse. Valider, c'est aussi ainsi qu'on
+se donne un compte sur un realm de plus : s'inscrire là-bas, puis valider ici.
 
 Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
-administrateur (`withAdminEmail`), et la connexion par un fournisseur OIDC — dont la correspondance
-entre compte fédéré et compte T10 est une décision encore ouverte.
+administrateur (`withAdminEmail`), et la création d'un compte par un fournisseur OIDC — voir plus
+bas.
+
+---
+
+## Connexion par un fournisseur OIDC : le second facteur reste demandé
+
+Un fournisseur dit **quelle adresse** se présente. Il ne détient pas le second facteur du compte qui
+porte cette adresse. Tant que le retour du fournisseur ouvrait directement la session, un fournisseur
+qu'un realm accepte — ou n'importe qui capable de lui faire affirmer une adresse — passait devant un
+2FA qu'il n'a jamais protégé.
+
+Depuis 0.0.74, le partage est explicite :
+
+- **Création** : inchangée. Un compte créé au retour du fournisseur n'a pas de second facteur, donc
+  rien à demander ; la correspondance se fait toujours par l'adresse.
+- **Connexion** : si le compte atteint a un second facteur, le retour ne connecte pas. Il répond
+  `AuthResult.AwaitingOtp`, comme après un mot de passe correct, et la page de connexion reprend la
+  session à l'étape du code (`OidcCallbackServlet` → `loginView`).
+
+Ce qui reste ouvert : un compte **sans** second facteur reste joignable par son adresse via un
+fournisseur que le realm a enregistré. Seule une table `(realm, fournisseur, sub)` fermerait ce
+chemin ; elle n'est pas encore décidée. En attendant : n'enregistrez que des fournisseurs qui
+vérifient les adresses qu'ils affirment, et gardez `requireEmailVerified` activé.
 
 ---
 

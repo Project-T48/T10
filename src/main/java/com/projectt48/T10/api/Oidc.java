@@ -148,7 +148,19 @@ public final class Oidc {
             }
 
             SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-            secContext.login(new RecordIdUser(idUser.get()), session);
+            RecordIdUser account = new RecordIdUser(idUser.get());
+
+            // The provider says which address this is; it does not hold this account's second
+            // factor. An account that has one is asked for it here exactly as a password login
+            // would be — otherwise a provider a realm trusts for its addresses (or anyone able to
+            // have one assert an address) walked past the 2FA of an account it never protected.
+            // An account created by this very callback has none, so a first arrival is unaffected.
+            if (AppContext.get().getUserService().isUseOtp(realmId, idUser.get())) {
+                secContext.setAwaiting2Fa(account, session);
+                return new AuthResult.AwaitingOtp(idUser.get());
+            }
+
+            secContext.login(account, session);
             AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
             return success;

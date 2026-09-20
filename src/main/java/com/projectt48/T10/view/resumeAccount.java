@@ -233,10 +233,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 new AnchorRow(downloadLink, false));
 
         globalPart.add(rule.createRuleGuideLine());
-        // One identity on one more realm: the owner's explicit request, from this account (linkAccountView).
-        Button linkAccount = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LinkAccountButton", VaadinSession.getCurrent()));
-        linkAccount.addClickListener(event -> UI.getCurrent().navigate(linkAccountView.class));
-        globalPart.add(new ButtonRow(buttonBlue, linkAccount, false));
+        // The registrations filed with this address on other realms — this account's owner settles
+        // them, and nobody else (accountRequestView). The count is not shown here on purpose: it
+        // would be one database read on every render of this page.
+        Button accountRequests = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountRequestsButton", VaadinSession.getCurrent()));
+        accountRequests.addClickListener(event -> UI.getCurrent().navigate(accountRequestView.class));
+        globalPart.add(new ButtonRow(buttonBlue, accountRequests, false));
 
         globalPart.add(rule.createRuleGuideLine());
         globalPart.add(new ButtonRow(buttonRed, deleteAllData, false));

@@ -39,7 +39,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
 
     private static Account register(String realmId) {
         String email = "blocage-" + UUID.randomUUID() + "@example.com";
-        String idUser = Accounts.registerAccount(realmId, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow();
+        String idUser = Accounts.registerAccount(realmId, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
         return new Account(email, idUser);
     }
 
@@ -53,13 +53,13 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         assertInstanceOf(AuthResult.Success.class, Auth.login(realmId, account.email(), PASSWORD, null, null, session));
     }
 
-    /** An account on the host realm, linked by its owner to the second realm. */
+    /** An account on the host realm, given the second realm too by its owner. */
     private static String accountOnBothRealms() {
         Account account = register(HOST_REALM);
         HttpSession own = new FakeHttpSession();
         logIn(own, HOST_REALM, account);
-        Accounts.linkAccountToRealm(HOST_REALM, PASSWORD, SECOND_HOST_REALM, "u-" + UUID.randomUUID(), PASSWORD, own)
-                .orElseThrow();
+        joinRealmAsOwner(SECOND_HOST_REALM, account.email(), "u-" + UUID.randomUUID(), PASSWORD,
+                HOST_REALM, PASSWORD, own);
         return account.idUser();
     }
 

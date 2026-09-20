@@ -59,7 +59,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
     private static void loginOnHost(HttpSession session) {
         String email = "idle-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
     }

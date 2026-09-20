@@ -6,7 +6,12 @@ import com.projectt48.T10.db.DatabaseTestBase;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T14;
+import com.projectt48.T10.realm.T15;
+import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
+import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeAll;
 
 /**
@@ -22,13 +27,15 @@ import org.junit.jupiter.api.BeforeAll;
  * HOST_REALM (T11) is the application realm: login and self-registration open, and the declared
  * default. TECHNICAL_REALM (T10) stands in for T10's own internal fallback realm — login disabled,
  * flagged technical. SECOND_HOST_REALM (T14) is a second application realm, registered only by the
- * classes that ask for it (registerSecondHostRealm).
+ * classes that ask for it (registerSecondHostRealm). VERIFYING_REALM (T15) is one more, which
+ * validates every registration before it becomes an account (registerVerifyingHostRealm).
  */
 public abstract class AppContextTestBase extends DatabaseTestBase {
 
     public static final String HOST_REALM = "T11";
     public static final String TECHNICAL_REALM = "T10";
     public static final String SECOND_HOST_REALM = "T14";
+    public static final String VERIFYING_REALM = "T15";
 
     private static volatile boolean realmsRegistered;
 
@@ -66,5 +73,36 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
                         AppContext.get().getDbManager(), AppContext.get().getKeyService());
             }
         }
+    }
+
+    /**
+     * Registers T15, a host realm that validates every registration
+     * ({@link AppConfig#withAccountVerification}) — for the tests about requests that wait. Not the
+     * default realm.
+     */
+    protected static void registerVerifyingHostRealm() {
+        synchronized (AppContextTestBase.class) {
+            if (!AppContext.get().isRealmRegistered(VERIFYING_REALM)) {
+                AppContext.registerRealm(new AppConfig(T15.class).withAppName("Realm à validation")
+                                .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_DAY),
+                        AppContext.get().getDbManager(), AppContext.get().getKeyService());
+            }
+        }
+    }
+
+    /**
+     * Gives an identity an account on one more realm the way a person does it since account requests
+     * exist: registering there files a request — the address is already known — and the owner
+     * approves it from a realm they are logged into.
+     *
+     * @param session a session logged into {@code fromRealmId} as that identity
+     * @return the identity the new account belongs to
+     */
+    protected static String joinRealmAsOwner(String targetRealmId, String email, String username, String password,
+                                             String fromRealmId, String currentPassword, HttpSession session) {
+        AccountRequest request = Accounts.registerAccount(targetRealmId, email, username, password)
+                .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être déposée"));
+        return Accounts.approveAccountRequest(fromRealmId, currentPassword, request.idRequest(), session)
+                .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être validée"));
     }
 }

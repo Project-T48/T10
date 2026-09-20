@@ -47,7 +47,7 @@ class DevRoleTest extends AppContextTestBase {
     private String register(String prefix) {
         String email = prefix + "-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         // Authenticating the actor is the point: the rule reads the session's roles, not the
         // caller's word for them.
         if (prefix.equals("admin")) {

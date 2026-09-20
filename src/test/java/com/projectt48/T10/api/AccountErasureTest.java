@@ -38,7 +38,7 @@ class AccountErasureTest extends AppContextTestBase {
     @BeforeEach
     void accountWithASecondFactor() {
         idUser = Accounts.registerAccount(HOST_REALM, "effacement-" + UUID.randomUUID() + "@example.com",
-                "u-" + UUID.randomUUID(), PASSWORD, OTP_SECRET).orElseThrow();
+                "u-" + UUID.randomUUID(), PASSWORD, OTP_SECRET).orElseThrow().idUser();
     }
 
     @Test

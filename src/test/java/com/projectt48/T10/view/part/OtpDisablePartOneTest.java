@@ -29,7 +29,7 @@ class OtpDisablePartOneTest extends AppContextTestBase {
     private static Account register() {
         String email = "otp-off-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         return new Account(email, idUser);
     }
 

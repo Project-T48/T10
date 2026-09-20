@@ -204,14 +204,23 @@ switch (result) {
 > compte**. Jamais tous les realms de l'identité : elle repose sur une adresse email que personne n'a
 > vérifiée.
 
-> **Une adresse déjà connue.** `Accounts.registerAccount` refuse une adresse qui appartient à un
-> compte d'un autre realm : `IdentityLinkRequiredException`, une `IllegalArgumentException`. Elle
-> rejoignait cette identité sans rien demander. Le titulaire rattache le realm depuis une session
-> connectée au compte existant, en ressaisissant son mot de passe :
-> `Accounts.linkAccountToRealm(realmSource, motDePasse, realmCible, identifiant, nouveauMotDePasse, session)`
-> — ou depuis l'écran de T10, *Mon compte* → *Rattacher mon compte à un autre realm* (`/linkAccount`).
-> Le compte créé n'a pas encore de clés de secours : un écran de l'hôte les génère et les montre
-> (`RescueKeys.regenerateRescueKeys`), comme le fait celui de T10.
+> **Une inscription dépose une demande.** `Accounts.registerAccount` renvoie un `AccountRequest`, pas
+> un identifiant de compte. `isCreated()` — le compte existe, `idUser()` le nomme, générez et montrez
+> ses clés de secours (`RescueKeys.regenerateRescueKeys`). `isPending()` — la demande attend :
+> l'adresse appartient déjà à une identité d'un autre realm, ou le realm déclare
+> `withAccountVerification(...)`. Dites-le clairement (« compte en cours de validation ») et ne
+> promettez pas de compte.
+>
+> Une adresse s'inscrit **une fois** par realm : une deuxième inscription ne dépose rien et répond
+> avec la demande déjà là (`alreadyFiled()`, `isRejected()`). L'adresse redevient libre quand cette
+> demande est supprimée — au plus tard au bout de la durée maximale de conservation du realm.
+>
+> Pour valider : `Accounts.validateAccountRequest(realm, adresse, idDemande)` après votre propre
+> confirmation de l'adresse (T10 n'envoie rien), `Admin.validateAccountRequest(..., session)` pour un
+> ADMIN du realm, `Accounts.approveAccountRequest(realm, motDePasse, idDemande, session)` pour le
+> titulaire de l'adresse — c'est le seul chemin quand l'adresse est déjà une identité. L'écran de T10
+> correspondant est *Mon compte* → *Demandes déposées avec mon adresse* (`/accountRequests`). Les
+> clés de secours se génèrent à la validation, pas au dépôt.
 
 > **Compte bloqué.** `Blocked` est répondu avant la vérification du mot de passe et du code TOTP,
 > donc quel que soit le mot de passe. Un servlet protégé répond `403 account_blocked`, au Basic comme
@@ -226,14 +235,14 @@ switch (result) {
 | Groupe | Ce qu'on y trouve |
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` |
-| `Accounts` | `registerAccount` · `linkAccountToRealm` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
+| `Accounts` | `registerAccount` · `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
 | `RescueKeys` | `regenerateRescueKeys` · `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` |
 | `Passkeys` | `startPasskeyRegistration` · `finishPasskeyRegistration` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `deletePasskey` |
 | `Oidc` | `listOidcProviders` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setSessionTimeout` · `getSessionTimeout` |
-| `Admin` | `registerAdminAccount` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
+| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `getDataRGPJ` · `deleteRealmData` · `deleteAllRealmData` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |

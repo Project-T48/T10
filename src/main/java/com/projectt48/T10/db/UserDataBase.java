@@ -216,6 +216,27 @@ public class UserDataBase {
     }
 
     /**
+     * The same row as {@link #linkUserToRealm}, from material hashed and encrypted earlier — what a
+     * validated account request is made of (see AccountVerifiedService/PendingAccount).
+     * <p>
+     * The password's hash was stored in the vault when the request was filed and only its idHash
+     * travels; the TOTP secret was encrypted then too, and moves in as it is. Nothing here goes
+     * through PasswordHasher or GlobalEncryptCipher again: re-hashing would need the password, which
+     * a pending request deliberately does not keep.
+     *
+     * @param secretLevel level/algo the secret was encrypted with, {@code null} when there is none —
+     *                    stored alongside it for SQL-queryable auditing, as the other path does
+     */
+    public void linkUserToRealmPrepared(String realmId, String idUser, String username, String passwordIdHash,
+                                        @Nullable String encryptedSecret, @Nullable String secretLevel,
+                                        @Nullable String secretAlgo) {
+        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la liaison realm pour l'idUser : " + idUser,
+                realmId, idUser, username, passwordIdHash,
+                encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null);
+    }
+
+    /**
      * password is stored as an idHash — see PasswordHasher/HashVaultDataBase. The former password's
      * hash is deleted once the row points at the new one: nothing leads to it any more, and it used to
      * stay in the vault for good.

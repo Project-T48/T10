@@ -38,7 +38,7 @@ class OpenTabsTest extends AppContextTestBase {
     private static String loginOnHost(HttpSession session) {
         String email = "tab-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         return assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, null, session)).idUser();
     }

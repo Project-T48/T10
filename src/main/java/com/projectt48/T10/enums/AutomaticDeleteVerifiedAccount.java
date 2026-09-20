@@ -3,14 +3,21 @@ package com.projectt48.T10.enums;
 import java.util.concurrent.TimeUnit;
 
 /**
- * How long an unverified account request or its temporary blob remains in the database before
- * being automatically purged by the retention worker.
+ * The longest an account request may be kept in confAccountBlobVerif — the delay the host sets per
+ * realm (AppConfig#withAccountRequestMaxKeep).
  * <p>
- * A closed set on purpose: retention policies for unverified account data must balance user experience
- * (giving users enough time to confirm their email) and database cleanliness or GDPR/privacy limits.
+ * Not a retention hint and not a best effort: once this delay has passed since the request was
+ * filed, the row must be gone. The sweep deletes it with its vault entries (AccountRequestPurge),
+ * and until the sweep next runs, a request past its delay is refused everywhere it can be read —
+ * nothing becomes an account on an expired request just because the deletion has not happened yet.
+ * The delay applies whatever the request's state: one waiting, one validated, one refused.
  * <p>
- * {@link #DEFAULT} is one day — a reasonable grace period for users to click their confirmation link
- * while keeping stale entries from accumulating indefinitely.
+ * A closed set on purpose, like {@link SessionTimeout}: the delay decides how long a document
+ * describing an account-to-be sits in the database, so it is a choice among named answers, not a
+ * number somebody types.
+ * <p>
+ * {@link #DEFAULT} is one day — long enough for somebody to act on a confirmation they were sent,
+ * short enough that nothing lingers.
  * <p>
  * labelKey is a translation key (see Prefs#translate), not a display string — same
  * convention as {@link SessionTimeout}.

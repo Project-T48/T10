@@ -47,14 +47,14 @@ class RgpdScopeTest extends AppContextTestBase {
     @BeforeEach
     void oneIdentityOnTwoRealms() {
         email = "rgpd-portee-" + UUID.randomUUID() + "@example.com";
-        idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow();
+        idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
 
         // The same identity on the second realm, at its owner's request: a registration of the address
-        // there no longer joins it. Linking logs nothing in on the second realm.
+        // there files a request, which its owner approves. It logs nothing in on the second realm.
         HttpSession owner = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, owner));
-        assertEquals(idUser, Accounts.linkAccountToRealm(HOST_REALM, PASSWORD, SECOND_HOST_REALM,
-                "u-" + UUID.randomUUID(), PASSWORD, owner).orElseThrow());
+        assertEquals(idUser, joinRealmAsOwner(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD,
+                HOST_REALM, PASSWORD, owner));
 
         session = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));

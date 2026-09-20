@@ -40,7 +40,7 @@ class RgpdSelectionTest extends AppContextTestBase {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         idUser = Accounts.registerAccount(HOST_REALM, "rgpd-" + unique + "@exemple.test",
                         "rgpd-" + unique, "MotDePasseValide1!")
-                .orElseThrow(() -> new IllegalStateException("Le compte de test n'a pas pu être créé"));
+                .orElseThrow(() -> new IllegalStateException("Le compte de test n'a pas pu être créé")).idUser();
     }
 
     private RGPD exportWith(Set<RgpdCategory> categories) {

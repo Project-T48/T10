@@ -191,6 +191,18 @@ Un compte bloqué l'apprend à sa tentative de connexion, **quel que soit le mot
 Un blocage ne vaut pas seulement à la prochaine connexion : la session en cours est fermée à sa
 requête suivante, dans la minute, avec un message dédié.
 
+### Demandes de création de compte
+
+Pas encore d'écran : l'API existe, la vue viendra. `Admin.listAccountRequests(realm, session)`,
+`Admin.validateAccountRequest(realm, adresse, idDemande, session)` et
+`Admin.rejectAccountRequest(...)` exigent le rôle ADMIN **sur ce realm**.
+
+Une limite est tenue par le serveur : un administrateur ne valide **pas** une demande déposée sur
+une adresse qui appartient déjà à une identité. Administrer un realm ne rend personne fondé à
+décider qu'une adresse est celle de quelqu'un — ces demandes-là n'appartiennent qu'à leur titulaire
+(*Mon compte* → *Demandes déposées avec mon adresse*). Voir
+[Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
+
 ---
 
 ## Journal d'audit

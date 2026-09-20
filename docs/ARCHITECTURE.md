@@ -118,7 +118,7 @@ d'accorder une session.
 | `login()` | mot de passe → `Success` ou `AwaitingOtp` si 2FA activé | émis et rotationné si le client envoie l'en-tête |
 | `verifyOtp()` | code TOTP après `AwaitingOtp` | émis et rotationné si le client envoie l'en-tête |
 | `loginWithPasskey()` | WebAuthn, credential découvrable (aucun email saisi) | non concerné |
-| `handleOidcCallback()` | Authorization Code + PKCE, retour du fournisseur | non concerné |
+| `handleOidcCallback()` | Authorization Code + PKCE, retour du fournisseur → `Success`, ou `AwaitingOtp` si le compte atteint a un second facteur | non concerné |
 
 **Invariants tenus par les quatre :**
 
@@ -129,6 +129,9 @@ d'accorder une session.
 3. Le compte admin de bootstrap désactivé est refusé — sur les quatre, pas seulement le mot de
    passe : une identité fédérée portant son adresse ne doit pas être une porte de retour.
 4. Un `Success` n'est jamais renvoyé sans que `SecurityContext.login()` ait été appelé.
+5. Le second facteur d'un compte n'est sauté par aucun chemin : le retour OIDC répond `AwaitingOtp`
+   comme le ferait un mot de passe correct. Un fournisseur dit quelle adresse se présente, il ne
+   détient pas le second facteur du compte qui la porte.
 
 La **rotation de l'identifiant de session** (protection contre la fixation) est faite par
 `SecurityContext` dès qu'une session gagne des droits, sur les quatre chemins et sur le Basic des
@@ -188,6 +191,33 @@ nouvelle dérivation, **même `idHash`** — il est immuable parce que référen
 
 Un email inconnu déclenche quand même un hachage factice, pour que la durée de réponse ne
 distingue pas « compte inexistant » de « mot de passe faux ».
+
+---
+
+## Comptes en attente de validation
+
+Une inscription écrit dans `confAccountBlobVerif`, pas dans `confUser`/`confUserRealm` : le compte
+naît à la validation (`AccountVerifiedService`).
+
+| Classe | Rôle |
+|---|---|
+| `AccountVerifiedService` | ce que déposer, valider, refuser et supprimer veut dire — jamais **qui** en a le droit, ce qui appartient à `api.Accounts`/`api.Admin`, qui voient la session |
+| `AccountVerifiedDbManager` | les lignes ; deux familles de lecture, avec et sans le document (`findWithBlob` n'est appelé qu'aux deux endroits qui en ont besoin) |
+| `PendingAccount` | le document : realm, adresse, identifiant, `idHash` du mot de passe, second facteur chiffré, rôle |
+| `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; une base indisponible reporte la passe suivante |
+
+Règles tenues ici :
+
+- **Aucun mot de passe dans le document.** Il est haché au dépôt via `PasswordHasher` (coffre) et le
+  document ne porte que l'`idHash`. `UserDataBase.linkUserToRealmPrepared` crée la ligne du compte à
+  partir de ce matériel déjà haché — rien n'est re-haché, puisque rien ne détient le mot de passe.
+- Le document est **scellé** (`SecretCipher.seal`) avant d'aller en base, et vidé (`NULL`) au moment
+  exact où il devient un compte : une demande devient un compte une fois.
+- Suppression : clé de chiffrement du coffre **avant** la ligne (seul le document nomme cette clé),
+  haché du mot de passe **après** — les deux règles de coffre déjà en vigueur ailleurs.
+- **Une inscription par adresse et par realm**, et une durée maximale de conservation qui vaut
+  interdiction de garder : passé le délai, toute lecture refuse la demande et le balayage la
+  supprime.
 
 ---
 
@@ -280,13 +310,18 @@ sequenceDiagram
     T10->>T10: verifyIdToken() : signature RS256,<br/>issuer, audience, nonce, expiry
     T10->>T10: email_verified=true requis (sinon rejet)
     T10->>T10: compte existant (email) réutilisé,<br/>sinon créé (mot de passe opaque)
-    T10->>T10: SecurityContext.login(),<br/>nouvel identifiant de session
-    CB-->>U: Redirection vers la destination d'origine<br/>(échec : page de connexion, message à l'écran)
+    T10->>T10: second facteur sur ce compte ?<br/>oui → setAwaiting2Fa(), AwaitingOtp
+    T10->>T10: sinon SecurityContext.login(),<br/>nouvel identifiant de session
+    CB-->>U: Redirection vers la destination d'origine,<br/>vers l'étape du code si AwaitingOtp<br/>(échec : page de connexion, message à l'écran)
 ```
 
 Points de sécurité à retenir :
 - `email_verified` doit être explicitement `true` — sinon rejet (anti-prise de compte).
-- Compte créé automatiquement seulement si `allowSelfRegistration` est actif sur le realm.
+- Compte créé automatiquement seulement si `allowSelfRegistration` est actif sur le realm ; la
+  création garde la correspondance par l'adresse, sans passer par une demande (il n'y aurait personne
+  pour la valider).
+- Un compte qui a un second facteur le voit demandé : le retour du fournisseur répond `AwaitingOtp`
+  et `loginView` reprend la session à l'étape du code.
 - Compte fédéré = mot de passe aléatoire inutilisable ; seule la voie OIDC authentifie.
 
 ---

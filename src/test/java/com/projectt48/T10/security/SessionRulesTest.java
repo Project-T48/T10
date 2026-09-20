@@ -46,7 +46,7 @@ class SessionRulesTest extends AppContextTestBase {
     private static String loginOnHost(HttpSession session) {
         String email = "rules-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         return assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, null, session)).idUser();
     }
@@ -98,7 +98,7 @@ class SessionRulesTest extends AppContextTestBase {
         HttpSession session = new FakeHttpSession();
         String email = "rules-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
         Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));

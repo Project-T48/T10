@@ -50,7 +50,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
 
         if (!AppContext.get().getUserService().isEmailAlreadyLinkedToRealm(HOST_REALM, adminEmail)) {
             Accounts.registerAccount(HOST_REALM, adminEmail, "bootstrap-admin", PASSWORD)
-                    .orElseThrow(() -> new AssertionError("La création du compte admin de test a échoué"));
+                    .orElseThrow(() -> new AssertionError("La création du compte admin de test a échoué")).idUser();
         }
         adminIdUser = AppContext.get().getUserService().idUserForRescue(HOST_REALM, adminEmail).idUser();
     }
@@ -100,7 +100,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         session = new FakeHttpSession();
         String email = "ordinaire-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
 
         Admin.setBootstrapAdminEnabled(false);
 

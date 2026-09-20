@@ -22,7 +22,7 @@ class TokensTest extends AppContextTestBase {
     private static String register() {
         return Accounts.registerAccount(HOST_REALM, "tokens-" + UUID.randomUUID() + "@example.com",
                         "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
     }
 
     @Test
