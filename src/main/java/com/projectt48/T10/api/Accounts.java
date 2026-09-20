@@ -166,7 +166,7 @@ public final class Accounts {
         }
         try {
             String idUser = AppContext.get().getUserService()
-                    .registerNewAccount(realmId, email, username, rawPassword, null, null, true);
+                    .registerNewAccount(realmId, email, username, rawPassword, null, null);
             ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
             return Optional.of(idUser);
         } catch (SelfRegistrationDisabledException e) {
@@ -415,7 +415,7 @@ public final class Accounts {
         }
         try {
             String idUser = AppContext.get().getUserService()
-                    .registerNewAccount(targetRealmId, email, username, password, twoFactorSecret, null, true);
+                    .registerNewAccount(targetRealmId, email, username, password, twoFactorSecret, null);
             LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + targetRealmId
                     + " à sa propre demande, depuis " + fromRealmId + ".");
             ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));

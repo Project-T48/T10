@@ -28,9 +28,6 @@ import com.projectt48.vaadinUi.utils.T48Theme;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ToggleButtonRow;
 import com.projectt48.T10.functions.ViewHeaderFooter;
 import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
@@ -40,13 +37,8 @@ import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
-import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.PasswordField;
-import com.vaadin.flow.component.textfield.TextField;
-import com.vaadin.flow.data.binder.Binder;
-import com.vaadin.flow.data.validator.EmailValidator;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
@@ -376,149 +368,92 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
     }
 
+    /**
+     * The registration step: the form itself is {@link AccountCreateForm}, which the requests screen
+     * asks for too — one form, one set of rules, one place where a field changes.
+     * <p>
+     * What stays here is what belongs to this page: the title, the way back to the login step, and
+     * what is done with a filled-in registration — the second-factor popup when one was asked for,
+     * the account and its rescue keys otherwise.
+     */
     private void createAccount() {
-        if (realmConfig.isSelfRegistrationAllowed()) {
-            this.dynamicFormArea.removeAll();
-            // Fresh attempt: a visitor who abandoned a previous one and came back must get the
-            // realm's extra step again, not be skipped past it by the earlier run's guard.
-            this.postRegistrationHandled = false;
-            UserRegister user = new UserRegister();
-
-            cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
-            this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
-            FormComposant formContainer = new FormComposant();
-
-            Checkbox toggleOTP = new Checkbox();
-            toggleOTP.setValue(true);
-            toggleOTP.addValueChangeListener(e ->
-                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show()
-            );
-
-            TextField emailField = new TextField();
-            emailField.setId("email");
-            emailField.setWidthFull();
-            emailField.setRequired(true);
-
-            TextField usernameField = new TextField();
-            usernameField.setId("login");
-            usernameField.setWidthFull();
-            usernameField.setRequired(true);
-
-            PasswordField passwordField = new PasswordField();
-            passwordField.setId("password");
-            passwordField.setWidthFull();
-            passwordField.setRequired(true);
-            // The rule where someone reads it before typing, and taken from this realm's live
-            // policy rather than a sentence in a bundle: a realm that changes its rule
-            // (PasswordPolicySupport) changes this line with it.
-            passwordField.setHelperText(Accounts.getPasswordRequirements(
-                    this.realmConfig.getRealmId(), VaadinSession.getCurrent()));
-
-            PasswordField confirmField = new PasswordField();
-            confirmField.setId("verifyPassword");
-            confirmField.setWidthFull();
-            confirmField.setRequired(true);
-
-            Binder<UserRegister> binder = new Binder<>();
-
-            binder.forField(passwordField)
-                    .asRequired(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorPasswordRequired", VaadinSession.getCurrent()))
-                    .withValidator(password -> Accounts.isPasswordValid(this.realmConfig.getRealmId(), password),
-                            Accounts.getPasswordRequirements(this.realmConfig.getRealmId(), VaadinSession.getCurrent()))
-                    .bind(UserRegister::getPassword, UserRegister::setPassword);
-
-            binder.forField(confirmField)
-                    .asRequired(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateErrorVerifyPasswordRequired", VaadinSession.getCurrent()))
-                    .withValidator(confirm -> confirm.equals(passwordField.getValue()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateErrorVerifyAndPassword", VaadinSession.getCurrent()))
-                    .bind(UserRegister::getConfirmPassword, UserRegister::setConfirmPassword);
-
-            binder.forField(usernameField)
-                    .asRequired(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorUsernameRequired", VaadinSession.getCurrent()))
-                    .bind(UserRegister::getUsername, UserRegister::setUsername);
-
-            binder.forField(emailField)
-                    .asRequired(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorEmailRequired", VaadinSession.getCurrent()))
-                    .withValidator(new EmailValidator(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorEmailInvalid", VaadinSession.getCurrent())))
-                    .bind(UserRegister::getEmail, UserRegister::setEmail);
-
-            binder.readBean(user);
-
-            Button submitButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateSubmit", VaadinSession.getCurrent()));
-            submitButton.addClickListener(event -> {
-
-                if (!Accounts.existsByUsername(this.realmConfig.getRealmId(), usernameField.getValue())) {
-                    if (binder.writeBeanIfValid(user)) {
-                        if (toggleOTP.getValue()) {
-                            openOtpPopup(user);
-                        } else {
-                            try {
-                                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
-                                if (request.isEmpty()) {
-                                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
-                                    return;
-                                }
-                                if (!request.get().isCreated()) {
-                                    // Filed, not created: the address is somebody's on another realm, or this
-                                    // realm confirms its registrations. Rescue keys belong to an account, so
-                                    // they come with the validation, not here.
-                                    showAccountRequestFiled(request.get());
-                                    return;
-                                }
-                                String idUser = request.get().idUser();
-
-                                // Not modal: a modal popup has no close button, and the rescue keys offer no
-                                // way on of their own — the visitor was stuck on them, the account's next
-                                // step never reached.
-                                Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-                                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
-
-                                DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
-                                popupContainer.add(displaySecureKey);
-
-                                popupContainer.open();
-
-                                popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
-                                    @Override
-                                    public void onOpen() {
-                                    }
-
-                                    @Override
-                                    public void onCloseByButton() {
-                                        afterAccountCreated(idUser, user);
-                                    }
-
-                                    @Override
-                                    public void onClose() {
-                                        afterAccountCreated(idUser, user);
-                                    }
-                                });
-                            } catch (IllegalArgumentException e) {
-                                new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
-                            } catch (CaptchaRequiredException e) {
-                                // Captcha switched on after this page was shown: the reload goes through it.
-                                UI.getCurrent().getPage().reload();
-                            }
-                        }
-                    }
-                } else usernameField.clear();
-            });
-
-            formContainer.createMultiColumnRow(false,
-                    new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtpHelp", VaadinSession.getCurrent()), toggleOTP, true)
-                    , new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField, true)
-                    , new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Username", VaadinSession.getCurrent()), usernameField, true)
-                    , new PasswordFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true)
-                    , new PasswordFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateVerifyPassword", VaadinSession.getCurrent()), confirmField, true)
-                    , new ButtonRow(buttonBlue, submitButton, false)
-            );
-
-
-            this.dynamicFormArea.add(formContainer);
-
-
-            createOrConnectDiv(false);
-
+        if (!this.realmConfig.isSelfRegistrationAllowed()) {
+            return;
         }
+        this.dynamicFormArea.removeAll();
+        // Fresh attempt: a visitor who abandoned a previous one and came back must get the
+        // realm's extra step again, not be skipped past it by the earlier run's guard.
+        this.postRegistrationHandled = false;
+
+        cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+        // withOtpStep: the toggle is offered, and starts on — a second factor is the default here,
+        // and the form hands back what was chosen (UserRegister#isUseOtp).
+        this.dynamicFormArea.add(new AccountCreateForm(this.realmConfig, null, true, user -> {
+            if (user.isUseOtp()) {
+                openOtpPopup(user);
+            } else {
+                registerWithoutOtp(user);
+            }
+        }));
+
+        createOrConnectDiv(false);
+    }
+
+    /**
+     * Files the registration of somebody who did not want a second factor, and shows what came of
+     * it: the account and its rescue keys, or the request that is waiting for somebody.
+     */
+    private void registerWithoutOtp(UserRegister user) {
+        Optional<AccountRequest> request;
+        try {
+            request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
+        } catch (IllegalArgumentException e) {
+            new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
+            return;
+        } catch (CaptchaRequiredException e) {
+            // Captcha switched on after this page was shown: the reload goes through it.
+            UI.getCurrent().getPage().reload();
+            return;
+        }
+        if (request.isEmpty()) {
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+            return;
+        }
+        if (!request.get().isCreated()) {
+            // Filed, not created: the address is somebody's on another realm, or this realm
+            // confirms its registrations. Rescue keys belong to an account, so they come with the
+            // validation, not here.
+            showAccountRequestFiled(request.get());
+            return;
+        }
+        String idUser = request.get().idUser();
+
+        // Not modal: a modal popup has no close button, and the rescue keys offer no way on of
+        // their own — the visitor was stuck on them, the account's next step never reached.
+        Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+        List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
+
+        DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
+        popupContainer.add(displaySecureKey);
+
+        popupContainer.open();
+
+        popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
+            @Override
+            public void onOpen() {
+            }
+
+            @Override
+            public void onCloseByButton() {
+                afterAccountCreated(idUser, user);
+            }
+
+            @Override
+            public void onClose() {
+                afterAccountCreated(idUser, user);
+            }
+        });
     }
 
     /**

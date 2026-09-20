@@ -14,7 +14,6 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.IdUtil;
-import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -355,30 +354,27 @@ public class User {
     }
 
     /**
-     * Registers an account on a realm — see the overload taking joinExistingIdentity. An email already
-     * known on another realm joins that identity only for an ADMIN account, the one code provisions (the
-     * host's admin bootstrap); a self-registration naming it is refused.
-     */
-    public String registerNewAccount(String realmId, String email, String username, String rawPassword, @Nullable String verifiedSecret, @Nullable Role role) {
-        return registerNewAccount(realmId, email, username, rawPassword, verifiedSecret, role, role == Role.ADMIN);
-    }
-
-    /**
-     * Registers an account on a realm: a new global identity for a new email. Username and password stay
+     * Registers an account on a realm: a new global identity for a new email, and an address already
+     * known on another realm <b>joins the identity it already has</b>. Username and password stay
      * per-realm.
+     * <p>
+     * <b>Not the self-registration path.</b> The global identity is an email nobody verified, so
+     * joining one by typing its address would hand whoever typed it the owner's identity. A visitor
+     * filling in the registration form never gets here: {@code Accounts#registerAccount} files a
+     * request, which only the owner of the address settles (see AccountVerifiedService).
+     * <p>
+     * What does get here has already established the address, each in its own way: an administrator
+     * provisioned by the host (Admin#createAdminAccount), a login through an identity provider that
+     * asserted it (ApiSupport#resolveOrCreateFederatedAccount), and an account somebody gives their
+     * own identity on one more realm, already logged into it and one rescue key down
+     * (Accounts#createAccountOnRealm). Host code calling this directly is making the same claim.
      *
-     * @param joinExistingIdentity what an email already known on another realm does. True — for code
-     *                             provisioning an account, and for a login through an identity provider
-     *                             (ApiSupport#resolveOrCreateFederatedAccount) — joins that identity.
-     *                             False — a self-registration — refuses with IdentityLinkRequiredException:
-     *                             nobody verified the address, and joining gave whoever typed it the
-     *                             owner's identity. The owner links a realm from their account instead
-     *                             (#createAccountFromRequest).
-     * @throws IdentityLinkRequiredException when the email belongs to another realm's account and joining
-     *                                       is not allowed
+     * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not an ADMIN
+     * @throws IllegalArgumentException          a username taken on this realm, a password the realm
+     *                                           refuses, or an address that already has an account there
      */
     public String registerNewAccount(String realmId, String email, String username, String rawPassword,
-                                     @Nullable String verifiedSecret, @Nullable Role role, boolean joinExistingIdentity) {
+                                     @Nullable String verifiedSecret, @Nullable Role role) {
         AppConfig config = getConfig(realmId);
         if (role == null) role = Role.USER;
         if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN)
@@ -398,9 +394,6 @@ public class User {
             idUser = existingIdUser.get();
             if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
                 throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
-            }
-            if (!joinExistingIdentity) {
-                throw new IdentityLinkRequiredException();
             }
         } else {
             idUser = IdUtil.generate(Length.idLong);

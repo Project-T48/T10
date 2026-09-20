@@ -3,7 +3,6 @@ package com.projectt48.T10.Service;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.interfaces.IdentityLinkRequiredException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.testing.AppContextTestBase;
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -130,14 +128,19 @@ class UserServiceTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A self-registration naming an email used on another realm is refused, not joined")
-    void selfRegistrationDoesNotJoinAnExistingIdentity() {
+    @DisplayName("This method joins the identity an address already has — which is why a visitor never reaches it")
+    void registeringAKnownAddressJoinsItsIdentity() {
         String first = register();
 
-        // Nobody verified the address: joining gave whoever typed it the owner's identity.
-        assertThrows(IdentityLinkRequiredException.class,
-                () -> userService.registerNewAccount(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER));
-        assertEquals(List.of(HOST_REALM), userService.realmIds(first), "Rien ne doit avoir été rattaché");
+        // No check on who is asking here, on purpose: the callers of this method have each
+        // established the address their own way (a provider asserted it, a rescue key was spent, the
+        // host provisioned it). A visitor filling in the form goes through Accounts#registerAccount,
+        // which files a request only the owner of the address settles — see AccountRequestTest.
+        String second = userService.registerNewAccount(SECOND_HOST_REALM, email,
+                "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER);
+
+        assertEquals(first, second, "Un même email doit conserver un idUser unique");
+        assertEquals(2, userService.realmIds(first).size(), "Les deux liaisons de realm doivent exister");
     }
 
     @Test
