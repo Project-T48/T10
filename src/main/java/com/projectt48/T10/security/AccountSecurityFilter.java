@@ -17,6 +17,7 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.captcha.CaptchaChallengeView;
 import com.projectt48.T10.view.StartupView;
+import com.projectt48.T10.view.completeAccountView;
 import com.projectt48.T10.view.loginView;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.HasElement;
@@ -210,6 +211,23 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // 7. Awaiting 2FA validation
         if (status == SecurityContext.AuthStatus.AWAITING_2FA) {
             redirectToLogin(event, targetClass, ui);
+            return;
+        }
+
+        // 7b. Registration not finished. A realm may declare steps of its own beyond the account
+        // T10 builds (RegistrationStepsSupport); while a REQUIRED one is owed, the account is not
+        // usable on that realm and every private page sends its holder to finish it — the same move
+        // as the 2FA step above, and for the same reason: the session exists, what it may do does
+        // not follow yet.
+        //
+        // completeAccountView is where they are sent, so it is the one page that must not be: it
+        // carries its own way out (a logout button) for somebody who will not answer.
+        if (targetClass != completeAccountView.class
+                && !AppContext.get().getRegistrationSteps().isUsable(resolvedRealmId, secContext.getUserId())) {
+            LogAPI.config("AccountSecurityFilter", "[T10] Accès à [" + targetClass.getName()
+                    + "] différé pour l'idUser [" + secContext.getUserId() + "] : inscription non terminée sur ["
+                    + resolvedRealmId + "].");
+            Forward.to(event, "completeAccount");
             return;
         }
 

@@ -11,5 +11,5 @@ package com.projectt48.T10.interfaces;
  * ({@link PasswordPolicySupport}).
  */
 public interface FullRealmDefinition extends LocaleSupport, RealmDefinition, ViewHeaderFooterSupport,
-        AccountCreationSupport, RegistrationStepsSupport, ServletGuardSupport, PasswordPolicySupport {
+        RegistrationStepsSupport, ServletGuardSupport, PasswordPolicySupport {
 }

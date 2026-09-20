@@ -187,6 +187,19 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
+        // An account that still owes its realm a required step is not usable on that realm, and an
+        // API is not a way around that: a token minted before the step, or a Basic call, would
+        // otherwise reach what the browser is being kept out of. Nothing to redirect to here — a
+        // program has no screen to finish a step on — so it is refused, and the person finishes it
+        // in a browser (see completeAccountView).
+        if (!AppContext.get().getRegistrationSteps().isUsable(realmId, caller.idUser())) {
+            LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName()
+                    + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
+                    + realmId + "].");
+            deny(resp, ServletDenial.FORBIDDEN, config);
+            return;
+        }
+
         // GUEST not special-cased: Caller#holds answers it, for a token as for a session.
         if (!caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
             LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName() + "] pour l'idUser ["

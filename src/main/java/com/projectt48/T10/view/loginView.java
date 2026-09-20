@@ -457,45 +457,23 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * Hands over to the realm's optional extra registration step (see AccountCreationSupport) once
-     * the account exists and its rescue keys have been shown; without one, goes straight back to
-     * the login step exactly as before.
+     * Back to the login step, once the account exists and its rescue keys have been shown.
      * <p>
-     * Runs once per attempt: the rescue-key popup reports both onCloseByButton and onClose, which
-     * was harmless while this only called showLoginStep() but would build the host's component
-     * twice — and a component added twice is a Vaadin bug, not a cosmetic one.
+     * <b>This page no longer runs the realm's extra step, and that is the fix.</b> It used to build
+     * it here and nowhere else, so the three other ways an account comes into being — a provider, a
+     * validated request, an account taken on one more realm — produced accounts that never saw it.
+     * A step now belongs to the realm ({@link com.projectt48.T10.interfaces.RegistrationStepsSupport}),
+     * and whoever logs in owing one is sent to finish it by the filter that guards every private
+     * page (completeAccountView). One road instead of four, which is what stops the next hole.
      * <p>
-     * The account is already created by the time this runs, so a host step that throws must not
-     * strand its owner: the failure is logged and the flow falls back to the login step, where
-     * they can sign in with the account they just made.
+     * Runs once per attempt: the rescue-key popup reports both onCloseByButton and onClose.
      */
     private void afterAccountCreated(String idUser, UserRegister user) {
         if (this.postRegistrationHandled) {
             return;
         }
         this.postRegistrationHandled = true;
-
-        Component extraStep;
-        try {
-            extraStep = Definitions.of(this.realmConfig.getRealmClass()).createPostRegistrationStep(
-                    new NewAccount(this.realmConfig.getRealmId(), idUser, user.getEmail(), user.getUsername()),
-                    this::showLoginStep);
-        } catch (RuntimeException e) {
-            LogAPI.warn("loginView", "[T10] createPostRegistrationStep() a échoué pour le realm ["
-                    + this.realmConfig.getRealmId() + "] : " + e.getMessage()
-                    + " — retour à l'écran de connexion, le compte lui est bien créé.");
-            extraStep = null;
-        }
-
-        if (extraStep == null) {
-            showLoginStep();
-            return;
-        }
-
-        this.dynamicFormArea.removeAll();
-        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
-        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
-        this.dynamicFormArea.add(extraStep);
+        showLoginStep();
     }
 
     private void createOrConnectDiv(boolean connect) {

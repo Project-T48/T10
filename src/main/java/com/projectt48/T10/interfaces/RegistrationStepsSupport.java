@@ -20,7 +20,7 @@ import java.util.List;
  * </ol>
  *
  * <h2>What changed, and why it is a list of steps rather than one factory</h2>
- * {@link AccountCreationSupport} returned a component, which had two faults this fixes together.
+ * The interface this replaces returned a component, which had two faults this fixes together.
  * <p>
  * A component can only be <b>offered</b>, never required: finding out whether a realm had a step
  * meant building one, which needs a Vaadin context and costs far too much on every request. What

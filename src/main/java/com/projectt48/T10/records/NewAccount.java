@@ -1,8 +1,8 @@
 package com.projectt48.T10.records;
 
 /**
- * The account that was just created, handed to the host's optional post-registration step (see
- * AccountCreationSupport).
+ * The account that was just created, handed to a step the realm declared (see
+ * RegistrationStepsSupport).
  * <p>
  * Carries no password and no OTP secret: the step runs after registration succeeded, so it has
  * no reason to see either, and passing them would put credentials into host code that does not

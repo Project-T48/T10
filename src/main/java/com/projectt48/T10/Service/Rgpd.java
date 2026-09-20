@@ -105,6 +105,10 @@ public class Rgpd {
         AppContext.get().getDeviceTokenService().deleteAll(idUser, realmId);
         AppContext.get().getKeyService().deleteAllKeys(idUser, realmId);
         AppContext.get().getRoleService().deleteRoles(realmId, idUser);
+        // What this account had finished of the realm's registration steps. An address that comes
+        // back is a new account and answers them again — keeping the rows would let somebody skip
+        // what the realm asks by having once held an account here.
+        AppContext.get().getRegistrationSteps().forget(realmId, idUser);
         AppContext.get().getUserService().deleteAccount(realmId, idUser);
         // This realm's blocks, once nothing opens the account any more: deleted first, a failure on the
         // way would have left a blocked account unblocked. A global block stays with the identity.
@@ -160,6 +164,9 @@ public class Rgpd {
             // Including the ones kept as a trace: an erasure erases, and an archive naming an address
             // is data about the person who held it.
             AppContext.get().getUserVerifiedService().deleteAllVerificationRequestsForEmail(email);
+            // Every realm's record of the steps this identity had finished — deleteRealm took the
+            // ones of realms it was linked to, this takes whatever a realm since unregistered left.
+            AppContext.get().getRegistrationSteps().forgetEverywhere(idUser);
         }
         return identityDeleted;
     }

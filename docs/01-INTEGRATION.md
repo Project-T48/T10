@@ -30,7 +30,7 @@ un realm ne déclare donc que ce qu'il veut changer :
 | `RealmDefinition` | son identité |
 | `LocaleSupport` | ses langues et sa langue par défaut |
 | `ViewHeaderFooterSupport` | un en-tête / pied de page autour des vues T10 |
-| `AccountCreationSupport` | une étape supplémentaire après la création de compte |
+| `RegistrationStepsSupport` | les étapes qu'une inscription doit franchir — voir plus bas |
 | `ServletGuardSupport` | les servlets dispensés de `@AccountRealm`, et le JSON d'erreur |
 | `PasswordPolicySupport` | la règle de mot de passe et son hachage — voir [Sécurité](03-SECURITE.md#mots-de-passe) |
 
@@ -366,3 +366,71 @@ projet (`TranslationConsistencyTest`) refuse la dérive entre les cinq fichiers.
 
 - [Configuration](02-CONFIGURATION.md) — tous les réglages .
 - [Sécurité](03-SECURITE.md) — les couches de protection, et leurs limites actuelles
+
+---
+
+## Les étapes d'une inscription
+
+Une inscription franchit **trois étapes**, et T10 ne sait en construire que la première.
+
+| Étape | Qui la fait | Où elle vit |
+|---|---|---|
+| 1. Le compte minimaliste | T10 | une identité, des identifiants, un lien au realm |
+| 2. La validation | le titulaire de l'adresse, un administrateur, ou personne | tant qu'elle n'est pas faite, il n'y a **aucun compte** — seulement un document scellé |
+| 3. Les champs supplémentaires | l'application hôte | ce que vous déclarez ci-dessous |
+
+Les étapes 1 et 2 se distinguent par **où le compte vit** : une demande en attente n'a pas de ligne
+de compte du tout. Rien à déclarer de votre côté — voir
+[Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
+
+### Déclarer l'étape 3
+
+```java
+public final class MonRealm implements FullRealmDefinition {
+    @Override
+    public List<RegistrationStep> registrationSteps() {
+        return List.of(
+                RegistrationStep.required(ProfilView.class),
+                RegistrationStep.optional(NewsletterView.class));
+    }
+}
+```
+
+Chaque vue est un composant Vaadin à constructeur sans argument, qui implémente
+`RegistrationStepView` :
+
+```java
+public class ProfilView extends VerticalLayout implements RegistrationStepView {
+    @Override
+    public void initialise(NewAccount account, Runnable onComplete) {
+        // account.idUser() est l'identité durable : c'est à elle qu'on rattache ses données.
+        // onComplete.run() quand c'est fini — et seulement là.
+    }
+}
+```
+
+**Complet, ou non exploitable.** Tant qu'une étape `required` est due, le compte n'atteint rien de
+privé sur ce realm : ni page, ni servlet, ni endpoint répondant à un jeton. T10 renvoie vers
+l'écran qui enchaîne les étapes, exactement comme il renvoie vers le second facteur. Une étape
+`optional` est proposée une fois ; la passer ne coûte rien.
+
+Il y a une **porte de sortie** : cet écran porte un bouton de déconnexion. Quelqu'un qui ne veut pas
+donner ce qu'on lui demande doit pouvoir partir — le compte reste inutilisable, mais rester bloqué
+sur un écran n'est pas la même chose que choisir de ne pas finir.
+
+**Ce que T10 stocke** : rien de vos données. Une ligne disant que l'étape a répondu « fini »,
+identifiée par le nom de classe de la vue. Ce que vous collectez reste chez vous, dans vos tables.
+Renommer la vue redemande son étape — rien d'autre ne peut dire si l'ancienne question et la
+nouvelle sont la même.
+
+> **Remplace `AccountCreationSupport`, supprimée en 0.0.85.** L'ancienne interface rendait un
+> composant : savoir si un realm avait une étape exigeait d'en construire une, donc l'étape ne
+> pouvait qu'être **proposée**, jamais exigée. Et elle n'était appelée que par la page de
+> connexion — les trois autres façons dont un compte naît ne passaient pas par elle : l'arrivée
+> par un fournisseur d'identité, la validation d'une demande de compte, et le fait de se donner un
+> compte sur un realm de plus. Ces comptes existaient, se connectaient, et n'avaient pas ce que
+> l'hôte avait déclaré nécessaire.
+>
+> **Ajouter une étape `required` à un realm en service** rend incomplets tous ses comptes existants
+> jusqu'à ce qu'ils la franchissent. C'est la règle qui fait ce qu'elle dit : l'hôte vient de
+> déclarer que ses comptes ont besoin de quelque chose qu'ils n'ont pas.
