@@ -302,9 +302,22 @@ valider, invalider, plus d'information, ou — depuis le détail — **invalider
 soi-même**, avec un identifiant et un mot de passe de son choix. Cette dernière est aussi la manière
 de se donner un compte sur un realm de plus sans attendre personne.
 
-**Une clé de secours par demande.** Ce qui crée un compte sur votre identité en consomme une, comme
-un export ou une suppression de vos données. Refuser n'en consomme aucune : sans cela, déposer des
-demandes contre quelqu'un serait un moyen de vider ses clés.
+**Une clé de secours par demande.** Chaque ordre en consomme une, quel qu'il soit — valider,
+invalider, ou ouvrir le détail, qui refuse de lui-même. Régler ce que quelqu'un a déposé sur votre
+adresse est une décision, et T10 demande une clé à usage unique pour une décision, comme pour un
+export ou une suppression de vos données. Ce qui suit l'ouverture d'un détail ne repaie rien :
+l'ordre a été payé en le donnant.
+
+Manquer de clés n'est pas un mur — on en regénère un jeu — **mais régénérer demande de prouver à
+nouveau le compte** : son mot de passe, et son code à usage unique s'il en a un
+(`RescueKeys.regenerateRescueKeys` avec une session). Sans cette demande, toutes les actions gardées
+par une clé ne tenaient à rien : qui s'assied devant une session laissée ouverte fabriquait un jeu
+neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent. Une erreur de saisie y
+déclenche le même délai progressif qu'à la connexion.
+
+Le code de l'hôte, lui, garde la variante sans preuve (`regenerateRescueKeys(realm, idUser)`) — c'est
+elle qu'appelle la création de compte, où la personne vient de se prouver. Un écran ne doit pas
+l'utiliser.
 
 Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
 administrateur (`withAdminEmail`), et la création d'un compte par un fournisseur OIDC — voir plus

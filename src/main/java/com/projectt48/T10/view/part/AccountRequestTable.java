@@ -200,20 +200,31 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     // ===== Orders =====
 
+    /**
+     * One rescue key per order, whichever it is — including a refusal, and including the reading of a
+     * detail, which refuses on its own. What happens inside the detail popup afterwards costs
+     * nothing: the order was paid when it was given.
+     */
     private void runOrder(Line line, Order order) {
         if (order == null) {
             return;
         }
-        switch (order) {
-            case DETAILS -> showDetails(line);
-            case REFUSE -> refuse(line);
-            case VALIDATE -> askKeyThen(key -> validate(line, key));
-        }
+        askKeyThen(key -> {
+            switch (order) {
+                case DETAILS -> showDetails(line, key);
+                case REFUSE -> refuse(line, key);
+                case VALIDATE -> validate(line, key);
+            }
+        });
     }
 
-    private void refuse(Line line) {
+    private void refuse(Line line, String rescueKey) {
         try {
-            Accounts.refuseAccountRequest(this.realmConfig.getRealmId(), line.request().idRequest(), this.session);
+            Accounts.refuseAccountRequest(this.realmConfig.getRealmId(), line.request().idRequest(),
+                    rescueKey, this.session);
+        } catch (IdentityProofRefusedException refused) {
+            new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
+            return;
         } catch (IllegalArgumentException refused) {
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
             return;
@@ -247,11 +258,14 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
      * was asked for, then, if the answer is to create the account after all with credentials of this
      * person's own choosing, the creation form.
      */
-    private void showDetails(Line line) {
+    private void showDetails(Line line, String rescueKey) {
         ConsumedRequest consumed;
         try {
             consumed = Accounts.consumeAccountRequestDetails(this.realmConfig.getRealmId(),
-                    line.request().idRequest(), this.session);
+                    line.request().idRequest(), rescueKey, this.session);
+        } catch (IdentityProofRefusedException refused) {
+            new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
+            return;
         } catch (IllegalArgumentException refused) {
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
             refresh();
@@ -274,21 +288,19 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         detail.add(rule.createRuleGuideLine());
         detail.add(new Span(translate("T10AccountRequestsDetailRefusedAlready")));
 
+        // No key asked here: the order that opened this detail already spent one.
         Button validate = new Button(translate("T10AccountRequestsOrderValidate"));
-        validate.addClickListener(event -> askKeyThen(key -> {
+        validate.addClickListener(event -> {
             Optional<String> created;
             try {
-                created = Accounts.approveConsumedAccountRequest(this.realmConfig.getRealmId(), consumed, key, this.session);
-            } catch (IdentityProofRefusedException refused) {
-                new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
-                return;
+                created = Accounts.approveConsumedAccountRequest(this.realmConfig.getRealmId(), consumed, this.session);
             } catch (IllegalArgumentException refused) {
                 new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
                 return;
             }
             popup.close();
-            created.ifPresent(created2 -> accountCreated(consumed.realmId(), created2));
-        }));
+            created.ifPresent(idUser -> accountCreated(consumed.realmId(), idUser));
+        });
 
         // Fictitious by design: the refusal is already written. The button is there so somebody can
         // say "no" and see it acknowledged, rather than hunt for a way out.
@@ -304,7 +316,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         refuseAndCreate.addClickListener(event -> {
             Accounts.dismissConsumedAccountRequest(consumed);
             popup.removeAll();
-            popup.add(createOwnAccountView(popup, line));
+            popup.add(createOwnAccountView(popup, consumed));
         });
 
         detail.add(new ButtonRow(buttonGreen, validate, false));
@@ -329,32 +341,32 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         popup.open();
     }
 
-    /** The second view: this person's own account on that realm, with credentials they choose. */
-    private Div createOwnAccountView(Popup popup, Line line) {
+    /**
+     * The second view: this person's own account on that realm, with credentials they choose. No key
+     * asked either — the order that opened the detail paid for settling this request, whichever way
+     * it ends.
+     */
+    private Div createOwnAccountView(Popup popup, ConsumedRequest consumed) {
         Div container = new Div();
         Rules rule = new Rules();
         container.add(rule.createRuleLabelLeft(translate("T10AccountRequestsCreateOwnIntro")));
-        Realms.getRealmConfig(line.realmId()).ifPresent(target ->
-                container.add(new AccountCreateForm(target, email(), false, registration ->
-                        askKeyThen(key -> {
-                            Optional<String> created;
-                            try {
-                                created = Accounts.createAccountOnRealm(target.getRealmId(), registration.getUsername(),
-                                        registration.getPassword(), null, this.realmConfig.getRealmId(), key, this.session);
-                            } catch (IdentityProofRefusedException refused) {
-                                new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
-                                return;
-                            } catch (IllegalArgumentException refused) {
-                                new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
-                                return;
-                            }
-                            popup.close();
-                            if (created.isEmpty()) {
-                                new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
-                                return;
-                            }
-                            accountCreated(target.getRealmId(), created.get());
-                        }))));
+        Realms.getRealmConfig(consumed.realmId()).ifPresent(target ->
+                container.add(new AccountCreateForm(target, email(), false, registration -> {
+                    Optional<String> created;
+                    try {
+                        created = Accounts.createAccountForConsumedRequest(consumed, registration.getUsername(),
+                                registration.getPassword(), this.realmConfig.getRealmId(), this.session);
+                    } catch (IllegalArgumentException refused) {
+                        new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+                        return;
+                    }
+                    popup.close();
+                    if (created.isEmpty()) {
+                        new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                        return;
+                    }
+                    accountCreated(target.getRealmId(), created.get());
+                })));
         return container;
     }
 

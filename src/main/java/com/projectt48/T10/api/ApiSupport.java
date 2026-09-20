@@ -107,6 +107,41 @@ final class ApiSupport {
         return new PublicUserInfo(idUser, realmId, username, roles, darkTheme, language);
     }
 
+    /**
+     * Whether the account a session already holds proves itself again: its password, and its one-time
+     * code when it has a second factor.
+     * <p>
+     * What a session is allowed to do and what the person in front of it can prove are two different
+     * questions. Anything that would hand over the means to act later — a fresh set of rescue keys —
+     * asks the second one, so a session left open, or taken, is not a way of getting them.
+     * <p>
+     * The second factor is checked through the same path a login uses, so its brute-force counter and
+     * its single-use rule apply here as well.
+     */
+    static boolean provesItsOwnAccount(String realmId, String idUser, String password, String otpCode) {
+        if (password == null || password.isBlank()) {
+            return false;
+        }
+        String email = AppContext.get().getUserService().email(idUser);
+        if (email.isBlank()) {
+            return false;
+        }
+        try {
+            if (AppContext.get().getUserService().authenticate(realmId, email, password)
+                    .filter(connect -> idUser.equals(connect.idUser()))
+                    .isEmpty()) {
+                return false;
+            }
+        } catch (RealmLoginDisabledException | TooManyAttemptsException refused) {
+            return false;
+        }
+        if (!AppContext.get().getUserService().isUseOtp(realmId, idUser)) {
+            return true;
+        }
+        return otpCode != null && !otpCode.isBlank()
+                && AppContext.get().getUserService().verify2FaCode(realmId, idUser, otpCode) != null;
+    }
+
     static boolean isDisabledBootstrapAdmin(String realmId, String idUser) {
         return !AdminAccountBootstrap.isEnabled() && AdminAccountBootstrap.isBootstrapAdmin(realmId, idUser);
     }

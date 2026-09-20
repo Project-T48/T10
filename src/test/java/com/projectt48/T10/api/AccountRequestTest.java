@@ -149,7 +149,7 @@ class AccountRequestTest extends AppContextTestBase {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
 
-        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         assertEquals(StatusAccountInVerify.rejected,
                 Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
@@ -163,7 +163,7 @@ class AccountRequestTest extends AppContextTestBase {
     void abandoningTheDetailLeavesItRefused() {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
-        Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+        Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         // Nothing else happens: the session dies, the window closes, the server restarts.
         assertThrows(IllegalArgumentException.class,
@@ -177,10 +177,9 @@ class AccountRequestTest extends AppContextTestBase {
         logInOnHost();
         String username = "u-" + UUID.randomUUID();
         AccountRequest request = registerOnSecondRealm(username);
-        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
-        assertEquals(idUser, Accounts.approveConsumedAccountRequest(HOST_REALM, consumed,
-                rescueKeyOf(HOST_REALM, session), session).orElseThrow());
+        assertEquals(idUser, Accounts.approveConsumedAccountRequest(HOST_REALM, consumed, session).orElseThrow());
 
         assertEquals(username, Accounts.getUsername(SECOND_HOST_REALM, idUser));
         assertEquals(StatusAccountInVerify.verified,
@@ -188,15 +187,45 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("Refusing spends no rescue key — nobody drains them by filing requests")
-    void refusingSpendsNoKey() {
+    @DisplayName("Every order spends one rescue key, a refusal included")
+    void everyOrderSpendsOneKey() {
         logInOnHost();
-        int before = RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser);
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        String key = rescueKeyOf(HOST_REALM, session);
+        int before = RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser);
 
-        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), key, session);
 
-        assertEquals(before, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser));
+        assertEquals(before - 1, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser));
+    }
+
+    @Test
+    @DisplayName("Reading a detail then acting on it costs one key, not two")
+    void theDetailOrderIsPaidOnce() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        String key = rescueKeyOf(HOST_REALM, session);
+        int before = RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser);
+
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), key, session);
+        Accounts.approveConsumedAccountRequest(HOST_REALM, consumed, session).orElseThrow();
+
+        assertEquals(before - 1, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser),
+                "L'ordre a été payé à l'ouverture du détail : ce qui suit ne repaie pas");
+    }
+
+    @Test
+    @DisplayName("Regenerating rescue keys asks the account to prove itself again")
+    void regeneratingAsksForTheAccountsOwnCredentials() {
+        logInOnHost();
+
+        List<String> keys = RescueKeys.regenerateRescueKeys(HOST_REALM, PASSWORD, null, true, session);
+        assertFalse(keys.isEmpty(), "Le mot de passe du compte connecté suffit, et lui seul");
+
+        // Wrong password last, and not the other way round: a failed attempt arms the progressive
+        // delay of the brute-force guard, exactly as it does on the login page.
+        assertThrows(IdentityProofRefusedException.class,
+                () -> RescueKeys.regenerateRescueKeys(HOST_REALM, "MauvaisMotDePasse1!", null, true, session));
     }
 
     @Test
@@ -204,7 +233,7 @@ class AccountRequestTest extends AppContextTestBase {
     void settledRequestsAreKept() {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
-        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         assertTrue(Accounts.myAccountRequests(HOST_REALM, session).stream()
                         .anyMatch(listed -> listed.idRequest().equals(request.idRequest())),
@@ -237,7 +266,7 @@ class AccountRequestTest extends AppContextTestBase {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
 
-        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         assertThrows(IllegalArgumentException.class,
                 () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session));
@@ -251,7 +280,7 @@ class AccountRequestTest extends AppContextTestBase {
     void refusedRequestBlocksASecondRegistration() {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
-        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         AccountRequest again = registerOnSecondRealm("u-" + UUID.randomUUID());
 

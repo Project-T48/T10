@@ -222,8 +222,14 @@ switch (result) {
 > correspondant est *Mon compte* → onglet *Mes realms*. Les clés de secours du compte créé se
 > génèrent à la validation, pas au dépôt.
 >
-> Une clé de secours est consommée par ce qui crée un compte (`approveAccountRequest`,
-> `approveConsumedAccountRequest`, `createAccountOnRealm`), jamais par un refus.
+> Une clé de secours est consommée par **chaque ordre** sur une demande — `approveAccountRequest`,
+> `refuseAccountRequest`, `consumeAccountRequestDetails` — et une seule : ce qui suit l'ouverture
+> d'un détail (`approveConsumedAccountRequest`, `createAccountForConsumedRequest`) ne repaie rien.
+>
+> **Régénérer des clés depuis un écran exige de prouver le compte à nouveau** :
+> `RescueKeys.regenerateRescueKeys(realm, motDePasse, codeOtp, removeOld, session)`. La variante
+> `regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée au code — celui qui vient
+> de créer le compte, ou le vôtre agissant de sa propre autorité.
 >
 > `Auth.consumePendingAccountRequestsNotice(session)` rend, une fois, le nombre de demandes en
 > attente sur l'adresse du compte qui vient de se connecter : de quoi le dire sur votre page

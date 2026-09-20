@@ -277,9 +277,11 @@ public final class Accounts {
      * @throws IllegalArgumentException the session is not logged into this realm, or there is no such
      *                                  waiting request on your address
      */
-    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, HttpSession session) {
+    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, String rescueKey,
+                                                               HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
+        requireRescueKey(realmId, session, rescueKey);
         return AppContext.get().getUserVerifiedService().consumeDetails(idRequest, email);
     }
 
@@ -287,16 +289,14 @@ public final class Accounts {
      * Creates the account a request asked for, from its detail you have just read — the one move that
      * undoes the refusal {@link #consumeAccountRequestDetails} wrote.
      * <p>
-     * A rescue key is spent: creating an account on your identity is one of the acts this library
-     * asks a single-use key for, like exporting or erasing your data. Refusing spends none — nobody
-     * else gets to drain your keys by filing requests you have to turn down.
+     * No rescue key: reading that detail was the order, and the order was paid. Charging again here
+     * would make one request cost two keys.
      *
-     * @throws IdentityProofRefusedException the rescue key is wrong or already used
-     * @throws IllegalArgumentException      the account can no longer be created (its identifier was
-     *                                       taken while the request waited)
+     * @throws IllegalArgumentException the account can no longer be created (its identifier was taken
+     *                                  while the request waited)
      */
     public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
-                                                                  String rescueKey, HttpSession session) {
+                                                                  HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         if (consumed == null || !email.equals(consumed.email())) {
             throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
@@ -304,7 +304,6 @@ public final class Accounts {
         if (refusedByKillSwitch(consumed.realmId())) {
             return Optional.empty();
         }
-        requireRescueKey(realmId, session, rescueKey);
         String idUser = AppContext.get().getUserVerifiedService().validateConsumed(consumed);
         LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + consumed.realmId()
                 + " à la demande de son propriétaire, validée depuis " + realmId + ".");
@@ -315,7 +314,7 @@ public final class Accounts {
     /**
      * Says the copy handed out by {@link #consumeAccountRequestDetails} is done with: the request was
      * already refused, and what it still held in the vaults is deleted now rather than by the sweep.
-     * Spends no rescue key — it creates nothing.
+     * No rescue key: reading that detail was the order, and the order was paid.
      */
     public static void dismissConsumedAccountRequest(ConsumedRequest consumed) {
         if (consumed != null) {
@@ -328,7 +327,10 @@ public final class Accounts {
      * reading it and approving, in one call, for a caller that has shown enough of it to decide
      * (the identifier it asks for, the realm, when it was filed).
      * <p>
-     * A rescue key is spent, for the reason given on {@link #approveConsumedAccountRequest}.
+     * One rescue key per request: every order on the requests screen spends one, whichever it is.
+     * Settling what somebody else filed on your address is a decision, and this library asks a
+     * single-use key for a decision, as it does for exporting or erasing your data. Running out is
+     * not a corner — regenerating a set asks only for the session that is already open.
      */
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
@@ -346,13 +348,32 @@ public final class Accounts {
     }
 
     /**
-     * Refuses a request filed on your address, for good. Spends no rescue key: refusing creates
-     * nothing, and asking for one would let anybody empty your keys by filing requests.
+     * Refuses a request filed on your address, for good. One rescue key, as by every order: settling
+     * what somebody filed on your address is a decision either way.
      */
-    public static void refuseAccountRequest(String realmId, String idRequest, HttpSession session) {
+    public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
+        requireRescueKey(realmId, session, rescueKey);
         AppContext.get().getUserVerifiedService().reject(idRequest, email);
+    }
+
+    /**
+     * Gives your identity an account on the realm a request you have just read named, with an
+     * identifier and a password of your own choosing — what the detail screen offers next to the
+     * refusal it wrote.
+     * <p>
+     * No rescue key: reading that detail was the order, and the order was paid. The copy of the
+     * request is what says so, and it only exists in the screen that asked for it.
+     */
+    public static Optional<String> createAccountForConsumedRequest(ConsumedRequest consumed, String username,
+                                                                   String password, String realmId,
+                                                                   HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        if (consumed == null || !email.equals(consumed.email())) {
+            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
+        }
+        return createAccountFor(consumed.realmId(), email, username, password, null, realmId);
     }
 
     /**
@@ -360,7 +381,7 @@ public final class Accounts {
      * — what the screen offers next to a request you refused, and what somebody uses to hold an
      * account on one more realm without waiting for anybody.
      * <p>
-     * A rescue key is spent, for the reason given on {@link #approveConsumedAccountRequest}. The new
+     * One rescue key is spent, as by every order — see {@link #approveAccountRequest}. The new
      * account gets the role USER and no second factor unless one is passed; its own rescue keys are
      * generated by the caller, as at any creation.
      *
@@ -373,18 +394,24 @@ public final class Accounts {
                                                         String twoFactorSecret, String realmId, String rescueKey,
                                                         HttpSession session) {
         String email = requireOwnEmail(realmId, session);
+        requireRescueKey(realmId, session, rescueKey);
+        return createAccountFor(targetRealmId, email, username, password, twoFactorSecret, realmId);
+    }
+
+    /** The account itself, once the caller has established who is asking and what it costs them. */
+    private static Optional<String> createAccountFor(String targetRealmId, String email, String username,
+                                                     String password, String twoFactorSecret, String fromRealmId) {
         if (refusedByKillSwitch(targetRealmId)) {
             return Optional.empty();
         }
         if (!Realms.isRealmRegistered(targetRealmId)) {
             throw new IllegalArgumentException("[T10] Création refusée : realm inconnu.");
         }
-        requireRescueKey(realmId, session, rescueKey);
         try {
             String idUser = AppContext.get().getUserService()
                     .registerNewAccount(targetRealmId, email, username, password, twoFactorSecret, null, true);
             LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + targetRealmId
-                    + " à sa propre demande, depuis " + realmId + ".");
+                    + " à sa propre demande, depuis " + fromRealmId + ".");
             ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));
             return Optional.of(idUser);
         } catch (SelfRegistrationDisabledException e) {
@@ -497,13 +524,21 @@ public final class Accounts {
         return myAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
-    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, VaadinSession session) {
-        return consumeAccountRequestDetails(realmId, idRequest, VaadinSessionBridge.toHttpSession(session));
+    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, String rescueKey,
+                                                               VaadinSession session) {
+        return consumeAccountRequestDetails(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
-                                                                  String rescueKey, VaadinSession session) {
-        return approveConsumedAccountRequest(realmId, consumed, rescueKey, VaadinSessionBridge.toHttpSession(session));
+                                                                  VaadinSession session) {
+        return approveConsumedAccountRequest(realmId, consumed, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<String> createAccountForConsumedRequest(ConsumedRequest consumed, String username,
+                                                                   String password, String realmId,
+                                                                   VaadinSession session) {
+        return createAccountForConsumedRequest(consumed, username, password, realmId,
+                VaadinSessionBridge.toHttpSession(session));
     }
 
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
@@ -511,8 +546,9 @@ public final class Accounts {
         return approveAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
-    public static void refuseAccountRequest(String realmId, String idRequest, VaadinSession session) {
-        refuseAccountRequest(realmId, idRequest, VaadinSessionBridge.toHttpSession(session));
+    public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey,
+                                            VaadinSession session) {
+        refuseAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,

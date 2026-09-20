@@ -9,6 +9,7 @@ import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.*;
 import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.*;
 import com.projectt48.T10.view.part.OtpDisablePartOne;
 import com.projectt48.T10.view.popupContent.DisplayApiToken;
@@ -40,6 +41,7 @@ import com.vaadin.flow.component.html.Anchor;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
+import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
@@ -434,9 +436,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         numberOfKey.setReadOnly(true);
 
         Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
-        resetKey.addClickListener(e -> {
+        resetKey.addClickListener(e -> askOwnCredentials(keys -> {
             Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-            List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.idUser, resetAllKeys.getValue());
+            List<String> keysUser = keys;
 
             DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
             popupContainer.add(contentForm);
@@ -457,7 +459,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     resetKey.setEnabled(false);
                 }
             });
-        });
+        }, resetAllKeys.getValue()));
         selectPart.createMultiColumnRow(true
                 , new TextFieldRow(null, numberOfKey, true),
                 FormComposant.buildColumn(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyRequest", VaadinSession.getCurrent()), new ToggleButtonRow(null, Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyHelp", VaadinSession.getCurrent()), resetAllKeys, false)),
@@ -635,6 +637,53 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
     private String translate(String key) {
         return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key, VaadinSession.getCurrent());
+    }
+
+    /**
+     * Asks the account to prove itself again — its password, and its one-time code when it has a
+     * second factor — then hands the fresh set of rescue keys to {@code onGenerated}.
+     * <p>
+     * Regenerating is what makes running out of keys harmless, so it stays one click away; but a set
+     * of keys minted and read on screen is everything those keys guard. Somebody sitting at a session
+     * left open must not walk off with them (see RescueKeys#regenerateRescueKeys with a session).
+     */
+    private void askOwnCredentials(java.util.function.Consumer<List<String>> onGenerated, boolean removeOldKeys) {
+        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        FormComposant form = new FormComposant();
+        form.add(rule.createRuleLabelLeft(translate("T10RescueKeyProofAsked")));
+
+        PasswordField password = new PasswordField();
+        password.setWidthFull();
+        TextField otpCode = new TextField();
+        otpCode.setWidthFull();
+        boolean withOtp = Otp.isUseOtp(this.realmConfig.getRealmId(), this.idUser);
+
+        Button confirm = new Button(translate("T10KeyButtonUpdate"));
+        confirm.addClickListener(event -> {
+            List<String> keys;
+            try {
+                keys = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), password.getValue(),
+                        withOtp ? otpCode.getValue() : null, removeOldKeys, VaadinSession.getCurrent());
+            } catch (IdentityProofRefusedException refused) {
+                password.clear();
+                otpCode.clear();
+                new SnackBar(translate("T10RescueKeyProofRefused"), SnackBar.Type.ERROR).show();
+                return;
+            } catch (IllegalArgumentException refused) {
+                new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+                return;
+            }
+            popup.close();
+            onGenerated.accept(keys);
+        });
+
+        form.add(new PasswordFieldRow(translate("T10Password"), password, true));
+        if (withOtp) {
+            form.add(new TextFieldRow(translate("T10accountOtpTitle"), otpCode, true));
+        }
+        form.add(new ButtonRow(buttonGreen, confirm, false));
+        popup.add(form);
+        popup.open();
     }
 
     /**
