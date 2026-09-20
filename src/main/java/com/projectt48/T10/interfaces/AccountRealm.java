@@ -56,7 +56,27 @@ public @interface AccountRealm {
     boolean anyRealm() default false;
 
     /**
-     * Role required, on top of authentication, to reach this. GUEST (the default) demands none.
+     * Role required, on top of authentication, to reach this. {@link Role#USER} by default — the
+     * role every account gets when it is created.
+     * <p>
+     * <b>Why not GUEST.</b> GUEST demands no role at all, which reads as "authenticated is enough"
+     * and is not the same thing. An API token carries a chosen subset of its owner's roles, and
+     * that subset may be <b>empty</b>: such a token is authenticated, holds nothing, and used to
+     * walk into every private endpoint that had simply not named a role — which is most of them,
+     * since GUEST was what forgetting to choose gave you. The two defaults met in the middle: a
+     * realm asking for nothing, and a token granting nothing.
+     * <p>
+     * USER closes that by making the common case explicit: a person who registered holds USER, a
+     * token that was given nothing holds nothing, and the two no longer look alike.
+     * <p>
+     * <b>GUEST is still available, in writing.</b> An endpoint that genuinely wants "any
+     * authenticated caller, no role" — one meant to be reachable by a deliberately powerless token,
+     * typically — says {@code requiredRoleForNoPublicAccess = Role.GUEST}. It then reads as a
+     * decision instead of an omission.
+     * <p>
+     * <b>The model is flat</b> (see {@link Role}): ADMIN does not imply USER. An account or a token
+     * holding only ADMIN does not satisfy a USER requirement — declare the role the endpoint really
+     * wants, and grant accounts the roles they really need.
      * <p>
      * <b>Has no effect when {@link #access()} is PUBLIC</b> — a public route authenticates nobody,
      * so there is no account whose roles could be checked. The name says so because setting it on a
@@ -66,7 +86,7 @@ public @interface AccountRealm {
      * With {@link #anyRealm()}, the role is looked for on at least one realm the session is
      * authenticated on, not on all of them.
      */
-    Role requiredRoleForNoPublicAccess() default Role.GUEST;
+    Role requiredRoleForNoPublicAccess() default Role.USER;
 
     /**
      * Whether this endpoint accepts a caller who has passed the password but not yet the second

@@ -132,7 +132,7 @@ public class FacturesView extends Composite<VerticalLayout> { }
 |---|---|---|
 | `valueRealm` | `DefaultRealm.class` | classe du realm ; omis, c'est le **realm par défaut** de l'application, résolu à chaque requête |
 | `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
-| `requiredRoleForNoPublicAccess` | `GUEST` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
+| `requiredRoleForNoPublicAccess` | `USER` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
 | `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
 | `bindsRealm` | `true` | persiste la classe du realm dans la session |
 | `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
@@ -141,6 +141,24 @@ public class FacturesView extends Composite<VerticalLayout> { }
 Rôles disponibles : `GUEST` (aucun rôle exigé au-delà de l'authentification), `USER`, `ADMIN`, et
 `DEV` — voir [Panel d'administration](05-PANEL-ADMIN.md) pour ce que ce dernier sépare, et ce
 qu'il ne sépare pas.
+
+> **Le défaut est `USER` depuis 0.0.81, il était `GUEST`.** `GUEST` n'exige aucun rôle, ce qui se
+> lit « être authentifié suffit » — et ce n'est pas la même chose. Un jeton d'API porte le
+> sous-ensemble de rôles qu'on lui a choisi, et ce sous-ensemble peut être **vide** : un tel jeton
+> est authentifié, ne détient rien, et entrait dans tout endpoint privé qui n'avait simplement pas
+> nommé de rôle — c'est-à-dire la plupart, puisque `GUEST` était ce qu'on obtenait en n'y pensant
+> pas. Les deux défauts se rejoignaient au milieu : un realm qui n'exige rien, un jeton qui
+> n'accorde rien.
+>
+> **Ce que cela change chez vous** : une vue ou un servlet privé qui ne nomme pas de rôle exige
+> désormais `USER`. Les comptes créés par T10 le détiennent (l'inscription l'accorde, le compte
+> administrateur du bootstrap aussi). Un endpoint qui veut vraiment « n'importe quel appelant
+> authentifié, sans rôle » l'écrit : `requiredRoleForNoPublicAccess = Role.GUEST`. Il se lit alors
+> comme une décision, pas comme un oubli.
+>
+> **Le modèle reste plat** : `ADMIN` n'implique pas `USER`. Un compte créé par
+> `Admin.registerAdminAccount` ne reçoit qu'`ADMIN` — s'il doit atteindre les pages ordinaires,
+> lui accorder `USER` aussi.
 
 La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
 servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page

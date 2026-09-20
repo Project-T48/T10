@@ -287,7 +287,23 @@ public class ServletSecurityFilter implements Filter {
             return tokenRoles != null;
         }
 
+        /**
+         * Whether this caller may use {@code required} here.
+         * <p>
+         * GUEST is answered yes for both kinds of caller, and deliberately: GUEST is the absence of
+         * a requirement, not a role anybody holds — {@code RoleService#hasRole} already says so for
+         * a session, and a token's role set never contains it. Left to {@code contains}, an endpoint
+         * that explicitly asks for GUEST would refuse every token while admitting every session, for
+         * no reason either could explain.
+         * <p>
+         * A token whose set is <b>empty</b> is the other half of the same idea: it holds nothing, so
+         * it satisfies GUEST and nothing else. That is what an endpoint naming no role used to get
+         * for free, before the default became USER (see AccountRealm).
+         */
         boolean holds(String realmId, Role required) {
+            if (required == null || required == Role.GUEST) {
+                return true;
+            }
             return isToken() ? tokenRoles.contains(required) : Roles.hasRole(realmId, idUser, required);
         }
     }
