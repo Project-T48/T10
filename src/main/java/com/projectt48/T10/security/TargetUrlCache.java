@@ -247,8 +247,15 @@ public final class TargetUrlCache {
      * saying "2 demandes attendent" beats one per realm the session is logged into.
      */
     public static void markPendingAccountRequests(HttpSession session, int count) {
-        if (session != null && count > 0) {
+        if (session == null) {
+            return;
+        }
+        if (count > 0) {
             session.setAttribute(ATTR_PENDING_ACCOUNT_REQUESTS, count);
+        } else {
+            // Cleared rather than left alone: one session logs into several realms, not always as
+            // the same identity, and a count nobody read would otherwise be shown to the next one.
+            session.removeAttribute(ATTR_PENDING_ACCOUNT_REQUESTS);
         }
     }
 

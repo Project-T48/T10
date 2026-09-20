@@ -21,7 +21,7 @@ import java.util.Optional;
  *
  * @param usernameRequested the identifier the registration asked for — what lets the owner of the
  *                          address recognise their own registration
- * @param browserContext    what the browser declared when it was filed ("Firefox sur Windows ·
+ * @param browserContext    what the browser declared when it was filed ("Firefox · Windows ·
  *                          fr-FR"), or {@code null}. An indication, never a proof
  * @param expiresAt         when a waiting request is deleted (see AutomaticDeleteVerifiedAccount) —
  *                          epoch millis; a settled request is kept, and this is only when it stops

@@ -206,7 +206,7 @@ naît à la validation (`AccountVerifiedService`).
 | `PendingAccount` | le document : realm, adresse, identifiant, `idHash` du mot de passe, second facteur chiffré, rôle |
 | `ConsumedRequest` | la copie volatile rendue quand le détail est lu — ce qui rend le refus déjà écrit encore retournable, et seulement tant que l'écran vit |
 | `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; supprime les demandes en attente expirées, et libère le matériel de coffre des demandes réglées jamais reprises. Une base indisponible reporte la passe suivante |
-| `BrowserContext` | la ligne « Firefox sur Windows · fr-FR » relevée dans les en-têtes au dépôt : une indication pour le titulaire de l'adresse, jamais une preuve, et aucune adresse IP conservée |
+| `BrowserContext` | la ligne « Firefox · Windows · fr-FR » relevée dans les en-têtes au dépôt : une indication pour le titulaire de l'adresse, jamais une preuve, et aucune adresse IP conservée |
 | `view.part.AccountRequestTable` | le tableau de *Mon compte* → *Mes realms* : comptes présents et demandes, quatre issues, une clé de secours pour ce qui crée un compte |
 
 Règles tenues ici :

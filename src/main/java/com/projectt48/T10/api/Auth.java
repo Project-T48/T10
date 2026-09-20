@@ -169,7 +169,7 @@ public final class Auth {
      * about the identity, not about the page being opened. A failure to count must never fail a
      * login that has otherwise succeeded, so a database in trouble simply says nothing.
      */
-    private static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
+    static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
         try {
             String email = AppContext.get().getUserService().email(idUser);
             int waiting = AppContext.get().getUserVerifiedService().getPendingForEmail(email).size();

@@ -163,6 +163,10 @@ public final class Oidc {
             secContext.login(account, session);
             AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
+            // As at the end of a password login: arriving through a provider is still arriving, and
+            // the requests waiting on this address are waiting all the same. The account WITH a
+            // second factor goes through verifyOtp, which counts them there.
+            Auth.notePendingAccountRequests(realmId, idUser.get(), session);
             return success;
 
         } catch (OidcVerificationException | IllegalArgumentException e) {

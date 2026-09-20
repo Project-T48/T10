@@ -12,7 +12,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
  *
  * @param usernameRequested the identifier the registration asked for — what lets the owner of the
  *                          address recognise their own registration, or fail to
- * @param browserContext    what the browser declared at the registration ("Firefox sur Windows,
+ * @param browserContext    what the browser declared at the registration ("Firefox · Windows ·
  *                          fr-FR"), or {@code null}. An indication, never a proof: it is declared by
  *                          the machine that filed the request
  * @param passwordHashRef   the vault entry holding the hash of the password filed, while it is

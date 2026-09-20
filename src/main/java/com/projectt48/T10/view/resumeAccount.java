@@ -10,6 +10,7 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.*;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.records.*;
 import com.projectt48.T10.view.part.OtpDisablePartOne;
 import com.projectt48.T10.view.popupContent.DisplayApiToken;
@@ -438,9 +439,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
         resetKey.addClickListener(e -> askOwnCredentials(keys -> {
             Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-            List<String> keysUser = keys;
-
-            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
+            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keys, popupContainer);
             popupContainer.add(contentForm);
             popupContainer.open();
 
@@ -664,6 +663,16 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             try {
                 keys = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), password.getValue(),
                         withOtp ? otpCode.getValue() : null, removeOldKeys, VaadinSession.getCurrent());
+            } catch (TooManyAttemptsException waiting) {
+                // Said apart from a wrong password on purpose: one typo arms the progressive delay,
+                // so the next attempt is refused however right it is. Called "refused", it reads as
+                // "you no longer know your own password", and the answer to that is to type it
+                // again — which is what would actually lock the account.
+                password.clear();
+                otpCode.clear();
+                new SnackBar(translate("T10SnackbarTooManyAttempts")
+                        + " (" + waiting.getRetryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
+                return;
             } catch (IdentityProofRefusedException refused) {
                 password.clear();
                 otpCode.clear();

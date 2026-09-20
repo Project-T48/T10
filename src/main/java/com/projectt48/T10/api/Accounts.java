@@ -208,8 +208,14 @@ public final class Accounts {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
+        // The account is created on the realm the request names, which is not always the one the
+        // caller passed — read it before the document is consumed, or the callback would describe
+        // the new account on a realm it is not on (no username, no roles, no useful answer).
+        String targetRealm = AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+                .map(AccountCheckVerif::realmId)
+                .orElse(realmId);
         String idUser = AppContext.get().getUserVerifiedService().validate(idRequest, email);
-        ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
+        ApiSupport.fireUserRegistered(targetRealm, ApiSupport.buildPublicUserInfo(targetRealm, idUser));
         return Optional.of(idUser);
     }
 

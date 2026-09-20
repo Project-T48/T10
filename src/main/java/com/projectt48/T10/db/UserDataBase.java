@@ -199,7 +199,7 @@ public class UserDataBase {
     }
     /**
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
-     * was entitled to link — see Service.User#registerNewAccount and #linkIdentityToRealm). Password is
+     * was entitled to link — see Service.User#registerNewAccount and #createAccountFromRequest). Password is
      * hashed (stored as an idHash — see PasswordHasher/HashVaultDataBase) and the TOTP secret encrypted
      * before storage. twoFactorSecretLevel/twoFactorSecretAlgo are stored alongside their value for
      * SQL-queryable auditing — the password's level/typeHash live in the hash vault instead.

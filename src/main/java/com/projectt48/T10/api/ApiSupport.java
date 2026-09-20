@@ -117,6 +117,12 @@ final class ApiSupport {
      * <p>
      * The second factor is checked through the same path a login uses, so its brute-force counter and
      * its single-use rule apply here as well.
+     * <p>
+     * Which is also why {@link TooManyAttemptsException} comes back out rather than reading as a
+     * wrong password: one mistyped password arms the progressive delay, so the very next attempt is
+     * refused however right it is. Told apart, that is a wait; folded into "refused", it is somebody
+     * concluding they no longer know their own password — and typing it again, which is what
+     * actually locks the account.
      */
     static boolean provesItsOwnAccount(String realmId, String idUser, String password, String otpCode) {
         if (password == null || password.isBlank()) {
@@ -132,7 +138,7 @@ final class ApiSupport {
                     .isEmpty()) {
                 return false;
             }
-        } catch (RealmLoginDisabledException | TooManyAttemptsException refused) {
+        } catch (RealmLoginDisabledException refused) {
             return false;
         }
         if (!AppContext.get().getUserService().isUseOtp(realmId, idUser)) {

@@ -130,6 +130,7 @@ public final class Admin {
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
                                                           HttpSession session) {
         requireRealmAdmin(realmId, session, "valider une demande de création de compte");
+        requireRequestOnRealm(realmId, email, idRequest);
         if (AppContext.get().getUserService().idUserByEmail(email).isPresent()) {
             LogAPI.warn("Admin", "[T10] Validation administrative refusée pour la demande " + idRequest
                     + " sur " + realmId + " : l'adresse appartient déjà à une identité, seul son propriétaire peut valider.");
@@ -142,7 +143,27 @@ public final class Admin {
     /** Refuses a registration waiting on this realm — see {@link #validateAccountRequest}. */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requireRealmAdmin(realmId, session, "refuser une demande de création de compte");
+        requireRequestOnRealm(realmId, email, idRequest);
         Accounts.rejectAccountRequest(idRequest, email);
+    }
+
+    /**
+     * The request, provided it was filed on <b>this</b> realm — the one this session is administrator
+     * of, and the only one it is administrator of.
+     * <p>
+     * Without this, the realm named by the caller would decide who may act and the request would
+     * decide what is acted on, which are two different realms as soon as they disagree: an
+     * administrator of one realm would settle a registration filed on another, and the callback
+     * would be fired on a realm the new account is not on.
+     */
+    private static void requireRequestOnRealm(String realmId, String email, String idRequest) {
+        AccountRequest request = Accounts.getAccountRequest(email, idRequest)
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Demande de création de compte introuvable."));
+        if (!request.realmId().equals(realmId)) {
+            LogAPI.warn("Admin", "[T10] Action refusée sur " + realmId + " : la demande " + idRequest
+                    + " a été déposée sur " + request.realmId() + ".");
+            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur ce realm.");
+        }
     }
 
     private static void requireRealmAdmin(String realmId, HttpSession session, String action) {

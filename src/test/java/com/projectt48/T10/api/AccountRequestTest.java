@@ -315,4 +315,30 @@ class AccountRequestTest extends AppContextTestBase {
         assertThrows(IllegalArgumentException.class,
                 () -> Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD));
     }
+
+    @Test
+    @DisplayName("An administrator settles the requests of their own realm, and of no other")
+    void anAdministratorSettlesOnlyTheirOwnRealm() {
+        registerVerifyingHostRealm();
+        // An address nobody holds: what waits on it waits for the realm, not for an owner — exactly
+        // the case an administrator is there to settle. On ANOTHER realm than the one they administer.
+        String unknown = "demande-admin-" + UUID.randomUUID() + "@example.com";
+        AccountRequest filed = Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow();
+        assertTrue(filed.isPending());
+
+        Roles.addRole(HOST_REALM, idUser, Role.ADMIN);
+        logInOnHost();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.validateAccountRequest(HOST_REALM, unknown, filed.idRequest(), session),
+                "Administrer un realm ne donne pas de voix sur les demandes d'un autre");
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.rejectAccountRequest(HOST_REALM, unknown, filed.idRequest(), session));
+        assertEquals(StatusAccountInVerify.noVerified,
+                Accounts.getAccountRequest(unknown, filed.idRequest()).orElseThrow().status(),
+                "Un refus ne doit rien écrire");
+        assertTrue(AppContext.get().getUserService().idUserByEmail(unknown).isEmpty(),
+                "Aucun compte ne doit exister pour cette adresse");
+    }
 }

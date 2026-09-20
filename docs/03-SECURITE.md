@@ -294,10 +294,24 @@ copie restante vit dans l'écran qui l'a lue. Fenêtre fermée, session perdue, 
 refus tient, sans que rien n'ait à être défait et sans que la sécurité repose sur l'attention de
 quelqu'un. Valider depuis cet écran est le seul geste qui le retourne.
 
+« Dans le même geste » est littéral : **un seul `UPDATE`** vide le document et pose le refus. Les
+deux moitiés ne doivent pas pouvoir se séparer — un document sorti alors que la ligne dit encore
+« en attente » serait une demande que plus rien ne peut régler : plus de document pour bâtir le
+compte, et un état qui refuse chaque ordre comme si c'était encore possible.
+
+**Un administrateur ne règle que les demandes de son realm.** `Admin.validateAccountRequest` et
+`Admin.rejectAccountRequest` vérifient les deux choses séparément : le rôle ADMIN sur le realm
+nommé, *et* que la demande a bien été déposée sur ce realm-là. Sans la seconde, le realm passé en
+argument déciderait qui a le droit et la demande déciderait sur quoi — deux realms différents dès
+qu'ils divergent.
+
 L'identité globale reste une adresse email que personne n'a vérifiée : c'est précisément pourquoi
 une inscription sur une adresse connue ne rejoint plus rien toute seule. Son titulaire voit ses
 comptes et les demandes déposées sur son adresse dans *Mon compte* → onglet *Mes realms*, avec le
-realm, l'identifiant demandé, le navigateur déclaré au dépôt et le temps restant. Quatre issues :
+realm, l'identifiant demandé, le navigateur déclaré au dépôt et le temps restant. Les comptes
+listés sont **tous ceux de l'identité**, pas seulement les realms où la session est connectée : la
+table montre ce qui existe à côté de ce qui est demandé, et un compte sur un realm où personne ne
+s'est connecté aujourd'hui existe tout autant. Quatre issues :
 valider, invalider, plus d'information, ou — depuis le détail — **invalider et créer le compte
 soi-même**, avec un identifiant et un mot de passe de son choix. Cette dernière est aussi la manière
 de se donner un compte sur un realm de plus sans attendre personne.
@@ -312,8 +326,13 @@ Manquer de clés n'est pas un mur — on en regénère un jeu — **mais régén
 nouveau le compte** : son mot de passe, et son code à usage unique s'il en a un
 (`RescueKeys.regenerateRescueKeys` avec une session). Sans cette demande, toutes les actions gardées
 par une clé ne tenaient à rien : qui s'assied devant une session laissée ouverte fabriquait un jeu
-neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent. Une erreur de saisie y
-déclenche le même délai progressif qu'à la connexion.
+neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent.
+
+Une erreur de saisie y déclenche le même délai progressif qu'à la connexion — et l'écran le **dit**
+plutôt que de le confondre avec un mot de passe faux (`TooManyAttemptsException` remonte au lieu
+d'être avalée). Une seule faute arme le délai, donc la tentative suivante est refusée si juste
+soit-elle ; appelée « refusé », elle se lit « vous ne connaissez plus votre mot de passe », et la
+réponse à cela est de le retaper — ce qui finit par verrouiller le compte pour de bon.
 
 Le code de l'hôte, lui, garde la variante sans preuve (`regenerateRescueKeys(realm, idUser)`) — c'est
 elle qu'appelle la création de compte, où la personne vient de se prouver. Un écran ne doit pas

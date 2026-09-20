@@ -3,12 +3,17 @@ package com.projectt48.T10.functions;
 import java.util.Locale;
 
 /**
- * What the browser declared when a request was filed, in one short readable line — "Firefox sur
+ * What the browser declared when a request was filed, in one short readable line — "Firefox ·
  * Windows · fr-FR".
  * <p>
  * Read from the headers the request already carries: no address is looked at, nothing is resolved
  * anywhere, nothing is stored beyond this line. It exists for one purpose: letting the owner of an
  * address recognise their own registration, or fail to.
+ * <p>
+ * <b>No words in it, in any language.</b> Names and a separator, nothing to translate: the line is
+ * written into the database once, at the registration, and read later by somebody whose language
+ * nobody knew then — possibly not the language of whoever filed it. A sentence here would be
+ * stored in one language for good, which is exactly what the bundles exist to avoid.
  * <p>
  * <b>An indication, never a proof.</b> Every field here is declared by the machine that filed the
  * request and can be set to anything. Nothing in T10 decides anything on it — it is shown to a
@@ -18,6 +23,9 @@ public final class BrowserContext {
 
     /** Longer than any honest line, and the column's size (see the migration). */
     private static final int MAX_LENGTH = 255;
+
+    /** Between the parts, and the only thing between them — see the class javadoc. */
+    private static final String SEPARATOR = " · ";
 
     private BrowserContext() {
         // utility class, no instances
@@ -40,14 +48,12 @@ public final class BrowserContext {
         StringBuilder line = new StringBuilder();
         if (browser != null) {
             line.append(browser);
-            if (system != null) {
-                line.append(" sur ").append(system);
-            }
-        } else if (system != null) {
-            line.append(system);
+        }
+        if (system != null) {
+            line.append(line.isEmpty() ? "" : SEPARATOR).append(system);
         }
         if (language != null) {
-            line.append(line.isEmpty() ? "" : " · ").append(language);
+            line.append(line.isEmpty() ? "" : SEPARATOR).append(language);
         }
         if (line.isEmpty()) {
             return null;

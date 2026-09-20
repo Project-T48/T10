@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -52,6 +53,9 @@ public final class RescueKeys {
      *
      * @param otpCode the current one-time code, or {@code null} for an account without a second factor
      * @throws IdentityProofRefusedException the password or the code is wrong
+     * @throws TooManyAttemptsException      the progressive delay is running — one wrong password is
+     *                                       enough to arm it, so a screen says so instead of
+     *                                       reporting the next, correct one as wrong
      * @throws IllegalArgumentException      the session is not logged into this realm
      */
     public static List<String> regenerateRescueKeys(String realmId, String password, String otpCode,

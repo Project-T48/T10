@@ -205,9 +205,11 @@ public class AccountVerifiedService {
     public ConsumedRequest consumeDetails(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
         AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
-        String blob = accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
+        // Refused and emptied in one statement: see the repository — a document out of a row that
+        // still says "waiting" would be a request nobody could ever settle.
+        String blob = accountVerifiedRepository
+                .selectAndSettleBlob(idRequest, normalizedEmail, StatusAccountInVerify.rejected)
                 .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
-        accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
         LogAPI.info("AccountVerifiedService", "[T10] Détail de la demande " + idRequest
                 + " remis à son destinataire : demande refusée tant qu'elle n'est pas explicitement validée.");
         return new ConsumedRequest(request, unseal(blob));

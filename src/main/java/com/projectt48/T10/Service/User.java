@@ -373,7 +373,7 @@ public class User {
      *                             False — a self-registration — refuses with IdentityLinkRequiredException:
      *                             nobody verified the address, and joining gave whoever typed it the
      *                             owner's identity. The owner links a realm from their account instead
-     *                             (#linkIdentityToRealm).
+     *                             (#createAccountFromRequest).
      * @throws IdentityLinkRequiredException when the email belongs to another realm's account and joining
      *                                       is not allowed
      */

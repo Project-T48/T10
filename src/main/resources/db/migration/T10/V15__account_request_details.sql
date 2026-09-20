@@ -1,8 +1,8 @@
 -- What a request has to show its owner, and what it has to be able to clean up after itself.
 --
 -- usernameRequested / browserContext are read by the screen that lists the requests filed on an
--- address (see accountRequestView): the identifier is what lets somebody recognise their own
--- registration at a glance, the context ("Firefox sur Windows, fr-FR") what lets them doubt it.
+-- address (see view.part.AccountRequestTable): the identifier is what lets somebody recognise their own
+-- registration at a glance, the context ("Firefox · Windows · fr-FR") what lets them doubt it.
 -- Both are copies of what the document already holds or of what the registration request carried:
 -- kept as columns so listing a page of requests reads rows, instead of unsealing a document per row.
 --

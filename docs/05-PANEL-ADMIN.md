@@ -197,7 +197,13 @@ Pas encore d'écran : l'API existe, la vue viendra. `Admin.listAccountRequests(r
 `Admin.validateAccountRequest(realm, adresse, idDemande, session)` et
 `Admin.rejectAccountRequest(...)` exigent le rôle ADMIN **sur ce realm**.
 
-Une limite est tenue par le serveur : un administrateur ne valide **pas** une demande déposée sur
+Deux limites sont tenues par le serveur, et vérifiées séparément.
+
+La première : la demande doit avoir été **déposée sur ce realm**. Le rôle dit qui a le droit, la
+demande dit sur quoi — ce sont deux realms différents dès qu'ils divergent, et administrer l'un ne
+donne pas voix sur l'autre.
+
+La seconde : un administrateur ne valide **pas** une demande déposée sur
 une adresse qui appartient déjà à une identité. Administrer un realm ne rend personne fondé à
 décider qu'une adresse est celle de quelqu'un — ces demandes-là n'appartiennent qu'à leur titulaire
 (*Mon compte* → onglet *Mes realms*). Voir

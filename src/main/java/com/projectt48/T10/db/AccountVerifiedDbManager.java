@@ -181,17 +181,39 @@ public class AccountVerifiedDbManager {
      * Empty if there is no such request, or if its document is already gone.
      */
     public Optional<String> selectAndDeleteBlob(String idRequest, String email) {
+        return takeBlob(idRequest, email, null);
+    }
+
+    /**
+     * The same, settling the request to {@code settledAs} in the <b>same</b> statement.
+     * <p>
+     * One statement and not two, because the two halves must not be separable: a document taken out
+     * while the row still says "waiting" is a request nothing can ever settle — no document to build
+     * the account from, and a status that keeps refusing every order as if one were still possible.
+     * A crash between two statements would leave exactly that, so there is only one (see
+     * AccountVerifiedService#consumeDetails).
+     */
+    public Optional<String> selectAndSettleBlob(String idRequest, String email, StatusAccountInVerify settledAs) {
+        return takeBlob(idRequest, email, settledAs);
+    }
+
+    private Optional<String> takeBlob(String idRequest, String email, StatusAccountInVerify settledAs) {
         Optional<String> blob = querySingle(dbManager,
                 "SELECT blobAccount FROM confAccountBlobVerif WHERE idRequest = ? AND email = ?",
                 rs -> rs.getString("blobAccount"), idRequest, email);
         if (blob.isEmpty()) {
             return Optional.empty();
         }
-        int cleared = executeUpdate(dbManager,
-                "UPDATE confAccountBlobVerif SET blobAccount = NULL, lastModif = ?"
-                        + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
-                "Erreur lors de la suppression du document de la demande : " + email + " - " + idRequest,
-                System.currentTimeMillis(), idRequest, email);
+        String failure = "Erreur lors de la suppression du document de la demande : " + email + " - " + idRequest;
+        int cleared = (settledAs == null)
+                ? executeUpdate(dbManager,
+                        "UPDATE confAccountBlobVerif SET blobAccount = NULL, lastModif = ?"
+                                + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
+                        failure, System.currentTimeMillis(), idRequest, email)
+                : executeUpdate(dbManager,
+                        "UPDATE confAccountBlobVerif SET blobAccount = NULL, statusRequest = ?, lastModif = ?"
+                                + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
+                        failure, settledAs.name(), System.currentTimeMillis(), idRequest, email);
         // Lost the race against another reader of the same request: that one has the document.
         return cleared == 1 ? blob : Optional.empty();
     }

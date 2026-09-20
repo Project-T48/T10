@@ -2,7 +2,6 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.RescueKeys;
@@ -59,8 +58,12 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
  *       refusal can still be turned into an account. Anything that interrupts leaves the refusal:
  *       see {@link ConsumedRequest}.</li>
  * </ul>
- * A rescue key is spent by what creates an account, never by a refusal — otherwise filing requests
- * against somebody would be a way of emptying their keys.
+ * One rescue key per order, whichever it is — a refusal included, and the reading of a detail
+ * included, which refuses on its own. What happens inside the detail popup afterwards costs nothing:
+ * the order was paid when it was given. Emptying somebody's keys by filing requests at them is not a
+ * way in, because a fresh set is always one re-authentication away
+ * ({@link com.projectt48.T10.api.RescueKeys#regenerateRescueKeys(String, String, String, boolean,
+ * com.vaadin.flow.server.VaadinSession)}).
  */
 public class AccountRequestTable extends Composite<VerticalLayout> {
 
@@ -127,19 +130,24 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     /** Reads the accounts and the requests again — called when an order has changed something. */
     public final void refresh() {
         List<Line> lines = new ArrayList<>();
-        for (String realmId : Auth.getAuthenticatedRealms(this.session)) {
-            Realms.getRealmConfig(realmId).ifPresent(config -> lines.add(new Line(config.getRealmId(),
-                    config.getAppName(), Accounts.getUsername(config.getRealmId(), this.idUser), null)));
+        // Every realm this identity holds an account on, not only those THIS session is logged into:
+        // the point of the table is to show what exists next to what is being asked for, and an
+        // account on a realm nobody logged into today exists just as much.
+        for (String realmId : AppContext.get().getUserService().realmIds(this.idUser)) {
+            lines.add(new Line(realmId, realmNameOf(realmId), Accounts.getUsername(realmId, this.idUser), null));
         }
         for (AccountRequest request : Accounts.myAccountRequests(this.realmConfig.getRealmId(), this.session)) {
-            String realmName = Realms.getRealmConfig(request.realmId())
-                    .map(AppConfig::getAppName)
-                    .orElse(request.realmId());
-            lines.add(new Line(request.realmId(), realmName, request.usernameRequested(), request));
+            lines.add(new Line(request.realmId(), realmNameOf(request.realmId()),
+                    request.usernameRequested(), request));
         }
         table.setItems(lines);
         remainingKeys.setText(translate("T10AccountRequestsKeysLeft") + " "
                 + RescueKeys.countRemainingRescueKeys(this.realmConfig.getRealmId(), this.idUser));
+    }
+
+    /** The realm's name, falling back to its id for one the registry no longer knows. */
+    private String realmNameOf(String realmId) {
+        return Realms.getRealmConfig(realmId).map(AppConfig::getAppName).orElse(realmId);
     }
 
     // ===== Columns =====
