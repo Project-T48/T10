@@ -15,6 +15,9 @@ import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.RouteConfiguration;
 import com.vaadin.flow.server.VaadinContext;
 import com.vaadin.flow.server.VaadinService;
+import com.vaadin.flow.server.VaadinServletContext;
+import com.vaadin.flow.server.VaadinSession;
+import com.vaadin.flow.server.startup.ApplicationRouteRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
@@ -120,15 +123,28 @@ public final class TargetUrlCache {
         String target = (String) session.getAttribute(key);
         session.removeAttribute(key);
 
-        if (target != null && resolvesToRoute(target)) {
-            return target;
+        if (target == null) {
+            return defaultFallback;
         }
-        if (target != null) {
-            LogAPI.config("TargetUrlCache", "[T10] Destination enregistrée [" + target + "] introuvable "
-                    + "dans les routes : repli sur [" + defaultFallback + "].");
-        }
-        return defaultFallback;
+        return switch (checkRoute(target, session)) {
+            case EXISTS -> target;
+            // Nothing could be asked — no Vaadin context, and no route registry reachable from this
+            // servlet context either. That is not a reason to throw the destination away: it was a
+            // live address seconds earlier, recorded from a request the filter had just served. The
+            // check exists to catch a path left over from a redeployment, not to punish the callers
+            // that run outside a Vaadin request (the OIDC return is one, and it is the one caller
+            // that ALWAYS has a destination worth keeping).
+            case UNKNOWN -> target;
+            case MISSING -> {
+                LogAPI.config("TargetUrlCache", "[T10] Destination enregistrée [" + target + "] introuvable "
+                        + "dans les routes : repli sur [" + defaultFallback + "].");
+                yield defaultFallback;
+            }
+        };
     }
+
+    /** What {@link #checkRoute} could establish about a path — including that it could not ask. */
+    private enum RouteCheck { EXISTS, MISSING, UNKNOWN }
 
     /**
      * Whether this path leads to a registered route — the question every redirect T10 performs on
@@ -145,16 +161,66 @@ public final class TargetUrlCache {
      * page.
      */
     public static boolean resolvesToRoute(String location) {
+        return checkRoute(location, null) == RouteCheck.EXISTS;
+    }
+
+    /**
+     * The same question, answering {@link RouteCheck#UNKNOWN} when it cannot be asked instead of
+     * folding that into "no".
+     * <p>
+     * The two are not the same thing, and the difference decides what a caller does: a path that
+     * does not exist must be replaced, a path nobody could check must be kept. Conflated, every
+     * OIDC return — a plain servlet, with no Vaadin session on its thread — read its recorded
+     * destination as missing and sent the visitor to the default landing page instead.
+     *
+     * @param session the session being served, whose servlet context still leads to the application's
+     *                route registry when no Vaadin request is in progress; {@code null} to ask only
+     *                the Vaadin context
+     */
+    private static RouteCheck checkRoute(String location, @Nullable HttpSession session) {
         if (location == null) {
-            return false;
+            return RouteCheck.MISSING;
         }
+        String path;
         try {
             // Vaadin's own parsing rather than a cut at '?': the leading "/" and a fragment are
             // then read exactly as the navigation that follows will read them.
-            String path = new Location(location).getPath();
-            return RouteConfiguration.forSessionScope().getRoute(path).isPresent();
-        } catch (RuntimeException noVaadinContextOrInvalidLocation) {
-            return false;
+            path = new Location(location).getPath();
+        } catch (RuntimeException invalidLocation) {
+            return RouteCheck.MISSING;
+        }
+        Optional<RouteConfiguration> routes = routeConfiguration(session);
+        if (routes.isEmpty()) {
+            return RouteCheck.UNKNOWN;
+        }
+        try {
+            return routes.get().getRoute(path).isPresent() ? RouteCheck.EXISTS : RouteCheck.MISSING;
+        } catch (RuntimeException registryUnusable) {
+            return RouteCheck.UNKNOWN;
+        }
+    }
+
+    /**
+     * Where to ask about routes: the session registry during a Vaadin request, and otherwise the
+     * application registry reached through the servlet context the session belongs to — which is how
+     * a servlet (the OIDC return) can ask at all.
+     * <p>
+     * The application registry is the one that actually holds the host's {@code @Route} views; the
+     * session registry delegates to it. Empty when neither is reachable: a call off any request, or
+     * a session that is not a servlet one.
+     */
+    private static Optional<RouteConfiguration> routeConfiguration(@Nullable HttpSession session) {
+        try {
+            if (VaadinSession.getCurrent() != null) {
+                return Optional.of(RouteConfiguration.forSessionScope());
+            }
+            if (session == null || session.getServletContext() == null) {
+                return Optional.empty();
+            }
+            return Optional.of(RouteConfiguration.forRegistry(ApplicationRouteRegistry.getInstance(
+                    new VaadinServletContext(session.getServletContext()))));
+        } catch (RuntimeException noRegistry) {
+            return Optional.empty();
         }
     }
 
@@ -176,12 +242,25 @@ public final class TargetUrlCache {
      * existed, and every caller silently landed on "homeAccount".
      */
     public static String defaultLandingPath() {
+        return defaultLandingPath(null);
+    }
+
+    /**
+     * The same, for a caller that is not inside a Vaadin request but knows whose session it is
+     * serving — the OIDC return. Without it, a host with a perfectly good public index route saw
+     * every such visitor land on "homeAccount" instead, for want of anywhere to ask.
+     */
+    public static String defaultLandingPath(@Nullable HttpSession session) {
+        Optional<RouteConfiguration> routes = routeConfiguration(session);
+        if (routes.isEmpty()) {
+            // Nowhere to ask at all: T10's own always reachable view is the only answer that cannot
+            // be wrong.
+            return "homeAccount";
+        }
         Optional<Class<? extends Component>> indexTarget;
         try {
-            indexTarget = RouteConfiguration.forSessionScope().getRoute("");
-        } catch (RuntimeException noVaadinContext) {
-            // Asked from outside a Vaadin request (a host's own code, a servlet): T10's own always
-            // reachable view is the only answer that cannot be wrong.
+            indexTarget = routes.get().getRoute("");
+        } catch (RuntimeException registryUnusable) {
             return "homeAccount";
         }
         if (indexTarget.isEmpty() || isPrivateRoute(indexTarget.get())) {

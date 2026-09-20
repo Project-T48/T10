@@ -20,9 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * "route not found" page right after a successful login, which reads as the login having done
  * nothing at all.
  * <p>
- * Outside a Vaadin request there is no route registry to ask, and this asserts the answer T10 gives
- * then: the fallback, never the unverified path, and never an exception thrown at a caller who was
- * only asking where to go next.
+ * Outside a Vaadin request — the OIDC return is a plain servlet — the registry can only be reached
+ * through the servlet context, and sometimes not at all. T10 then <b>keeps</b> what was recorded.
+ * This class asserted the opposite until 0.0.79, and that is exactly how the bug it now guards
+ * against went unseen: every OIDC login landed on "homeAccount", because "I cannot check this path"
+ * was written down as "this path does not exist".
+ * <p>
+ * What cannot be asserted here: the case where the registry IS reachable and the route is genuinely
+ * gone. It needs a live route registry, which this test has no way to stand up — the check itself is
+ * exercised by the login view, which runs inside a Vaadin request.
  */
 class ReturnLocationTest {
 
@@ -30,10 +36,25 @@ class ReturnLocationTest {
     private static final String FALLBACK = "homeAccount";
 
     @Test
-    @DisplayName("An unresolvable destination falls back instead of being handed back")
-    void unresolvableDestinationFallsBack() {
+    @DisplayName("A destination nobody could check is kept, not thrown away")
+    void uncheckableDestinationIsKept() {
+        // The OIDC return, exactly: no Vaadin session on the thread, and no route registry reachable
+        // from this session's servlet context either. The path was a live address seconds earlier —
+        // the visitor asked for it, the filter served the redirect, the provider sent them back.
+        // Answering "homeAccount" here loses the one thing the whole round-trip was carrying.
         HttpSession session = new FakeHttpSession();
-        TargetUrlCache.saveLocation(session, REALM, "route-qui-n-existe-plus");
+        TargetUrlCache.saveLocation(session, REALM, "files?essai=oidc");
+
+        assertEquals("files?essai=oidc", TargetUrlCache.consumeLocation(session, REALM, FALLBACK),
+                "Une destination invérifiable doit être suivie, pas remplacée");
+    }
+
+    @Test
+    @DisplayName("A destination that is not even a location falls back")
+    void anInvalidLocationStillFallsBack() {
+        // Not a question of registry: this cannot be parsed, so it leads nowhere whoever asks.
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveLocation(session, REALM, "..");
 
         assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, REALM, FALLBACK));
     }
@@ -80,8 +101,10 @@ class ReturnLocationTest {
     @Test
     @DisplayName("Asked with no Vaadin context, route resolution answers false rather than throwing")
     void routeResolutionOutsideVaadinIsFalse() {
-        // "I cannot tell" and "it does not exist" lead to the same safe fallback — what must never
-        // happen is an exception on the path a visitor takes out of the login form.
+        // This one keeps its old answer, and that is the point: resolvesToRoute is a plain yes/no
+        // for callers that want a certainty, so "I could not ask" reads as no. What decides where a
+        // visitor goes is consumeLocation, which tells the two apart — see the test above. What must
+        // never happen either way is an exception on the path out of the login form.
         assertFalse(TargetUrlCache.resolvesToRoute("homeAccount"));
         assertFalse(TargetUrlCache.resolvesToRoute(null));
         assertFalse(TargetUrlCache.resolvesToRoute("/"));

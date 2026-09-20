@@ -64,8 +64,18 @@ public final class Realms {
         TargetUrlCache.saveLocation(session, realmId, path);
     }
 
+    /**
+     * Where to send somebody who has just logged in: the page they were heading for, or the
+     * application's landing page.
+     * <p>
+     * The session is handed to both halves on purpose. Outside a Vaadin request — the OIDC return is
+     * a plain servlet — there is no Vaadin session on the thread, and the route registry can only be
+     * reached through the servlet context this session belongs to. Without it, T10 could neither
+     * confirm the recorded destination nor find the host's index route, and sent every such visitor
+     * to "homeAccount".
+     */
     public static String consumeReturnLocation(String realmId, HttpSession session) {
-        return TargetUrlCache.consumeLocation(session, realmId, defaultLandingPath());
+        return TargetUrlCache.consumeLocation(session, realmId, TargetUrlCache.defaultLandingPath(session));
     }
 
     public static String defaultLandingPath() {
