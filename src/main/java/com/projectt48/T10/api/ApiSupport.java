@@ -203,26 +203,41 @@ final class ApiSupport {
         return "T10_WEBAUTHN_CHALLENGE_" + purpose + "_" + realmId;
     }
 
-    static boolean isEmailVerified(Map<String, Object> claims) {
-        Object verified = claims.get("email_verified");
+    /** The address this provider sent, under whichever name it uses — see OidcProviderConfig. */
+    static String emailOf(OidcProviderConfig config, Map<String, Object> claims) {
+        Object value = OidcProviderConfig.firstPresent(claims, config.emailClaims());
+        return (value == null) ? null : value.toString();
+    }
+
+    static boolean isEmailVerified(OidcProviderConfig config, Map<String, Object> claims) {
+        Object verified = OidcProviderConfig.firstPresent(claims, config.emailVerifiedClaims());
         return Boolean.TRUE.equals(verified) || "true".equalsIgnoreCase(String.valueOf(verified));
+    }
+
+    /** Whether the provider said anything at all about the address having been verified. */
+    static boolean saysAnythingAboutVerification(OidcProviderConfig config, Map<String, Object> claims) {
+        return config.emailVerifiedClaims().stream().anyMatch(claims::containsKey);
     }
 
     static boolean emailTrustedEnough(OidcProviderConfig config, Map<String, Object> claims) {
         if (config.requireEmailVerified()) {
-            return isEmailVerified(claims);
+            return isEmailVerified(config, claims);
         }
-        return !claims.containsKey("email_verified") || isEmailVerified(claims);
+        // Silence is accepted, a "false" is not: a provider that never mentions verification is not
+        // saying the address is unverified, it is saying it does not report on that. One that does
+        // report, and reports false, has been asked and answered.
+        return !saysAnythingAboutVerification(config, claims) || isEmailVerified(config, claims);
     }
 
 
-    static Optional<String> resolveOrCreateFederatedAccount(String realmId, String email, Map<String, Object> claims) {
+    static Optional<String> resolveOrCreateFederatedAccount(String realmId, String email, Map<String, Object> claims,
+                                                            OidcProviderConfig config) {
         Optional<RecordIdUser> existing = Accounts.idUserForRescue(realmId, email);
         if (existing.isPresent()) {
             return Optional.of(existing.get().idUser());
         }
 
-        String baseUsername = deriveUsername(email, claims);
+        String baseUsername = deriveUsername(email, claims, config);
         String username = baseUsername;
         int suffix = 1;
         while (Accounts.existsByUsername(realmId, username)) {
@@ -232,10 +247,11 @@ final class ApiSupport {
         return Accounts.registerFederatedAccount(realmId, email, username, Password.generate(realmId, 32));
     }
 
-    private static String deriveUsername(String email, Map<String, Object> claims) {
-        Object preferredUsername = claims.get("preferred_username");
-        if (preferredUsername instanceof String s && !s.isBlank()) {
-            return s;
+    /** The name the provider sent, under whichever claim it uses; the address otherwise. */
+    private static String deriveUsername(String email, Map<String, Object> claims, OidcProviderConfig config) {
+        Object preferredUsername = OidcProviderConfig.firstPresent(claims, config.usernameClaims());
+        if (preferredUsername != null && !preferredUsername.toString().isBlank()) {
+            return preferredUsername.toString();
         }
         int at = email.indexOf('@');
         return at > 0 ? email.substring(0, at) : email;

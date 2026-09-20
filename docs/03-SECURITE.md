@@ -364,6 +364,45 @@ fournisseur que le realm a enregistré. Seule une table `(realm, fournisseur, su
 chemin ; elle n'est pas encore décidée. En attendant : n'enregistrez que des fournisseurs qui
 vérifient les adresses qu'ils affirment, et gardez `requireEmailVerified` activé.
 
+### Ce que T10 ne maîtrise pas chez un fournisseur
+
+Trois choses relèvent du fournisseur et d'aucun réglage de T10. Les connaître évite de chercher un
+bug là où il n'y en a pas.
+
+**Un mot de passe refusé ne revient jamais à l'application.** Le formulaire de connexion appartient
+au fournisseur : une mauvaise saisie y reste, il la redemande chez lui, et T10 ne voit rien. Ce que
+l'application reçoit, c'est un retour réussi, ou un retour d'erreur si la personne **annule**
+(`error=access_denied`). Il n'existe donc aucun compteur T10, aucun blocage T10 et aucun message T10
+sur un mot de passe de fournisseur — la politique de tentatives est la sienne. T10 ne compte que ce
+qu'il voit : le retour, réussi ou refusé.
+
+**`prompt` est une demande, pas un ordre.** « Redemande les identifiants », « choisis un compte »,
+« redemande le consentement » (voir `OidcPrompt`) sont transmis dans l'adresse d'autorisation, et la
+spécification laisse le fournisseur les ignorer. Beaucoup le font, et la même valeur donne deux
+comportements chez deux fournisseurs. Le réglage vaut donc la peine d'être posé, mais il ne se
+vérifie que chez le fournisseur visé.
+
+**Les noms des claims varient.** OIDC appelle une adresse `email`, sa vérification `email_verified`
+et le nom affichable `preferred_username`. Un fournisseur est libre d'envoyer `upn`, `mail`,
+`unique_name`. T10 ne lisait que les noms standard, et un fournisseur nommant autrement faisait
+échouer la connexion au tout dernier pas — avec « Identifiants incorrects » pour un échange où tout
+avait fonctionné. Depuis 0.0.83 les noms se déclarent, dans l'ordre d'essai :
+
+```java
+config.withClaimNames(List.of("email", "upn", "mail"), null, null)
+```
+
+Le premier nom présent gagne ; `null` garde le nom standard. Et quand aucun ne répond, le journal
+`…Oidc.log` nomme maintenant **les deux côtés** — ce que T10 a cherché, et ce que le fournisseur a
+réellement envoyé :
+
+```
+Connexion OIDC refusée … : aucune adresse utilisable. Noms cherchés [email],
+vérification cherchée sous [email_verified] … — claims reçus : [sub, upn, name, given_name].
+```
+
+C'est la ligne à lire en premier devant un fournisseur qui « ne marche pas ».
+
 ---
 
 ## Fichiers sur disque

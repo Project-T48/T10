@@ -108,7 +108,7 @@ public final class Oidc {
             Map<String, Object> claims = oidcService.verifyIdToken(config, tokens.idToken(), authRequest.nonce());
 
 
-            if ((claims.get("email") == null || !ApiSupport.isEmailVerified(claims))
+            if ((ApiSupport.emailOf(config, claims) == null || !ApiSupport.isEmailVerified(config, claims))
                     && config.userinfoEndpoint() != null && !config.userinfoEndpoint().isBlank()
                     && tokens.accessToken() != null) {
                 Object sub = claims.get("sub");
@@ -117,17 +117,21 @@ public final class Oidc {
                 claims.putAll(userInfoClaims);
             }
 
-            Object emailClaim = claims.get("email");
-            String email = emailClaim != null ? emailClaim.toString() : null;
+            String email = ApiSupport.emailOf(config, claims);
             if (email == null || email.isBlank() || !ApiSupport.emailTrustedEnough(config, claims)) {
+                // Names both sides: what T10 looked for, and what the provider actually sent. The
+                // usual cause of this refusal is not a rejected sign-in but a provider naming its
+                // address something else — see OidcProviderConfig#withClaimNames.
                 LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
-                        + " : email=" + email + ", email_verified=" + claims.get("email_verified")
-                        + ", requireEmailVerified=" + config.requireEmailVerified() + " (claims reçus : " + claims.keySet() + ")");
+                        + " : aucune adresse utilisable. Noms cherchés " + config.emailClaims()
+                        + ", vérification cherchée sous " + config.emailVerifiedClaims()
+                        + " (requireEmailVerified=" + config.requireEmailVerified()
+                        + ") — claims reçus : " + claims.keySet() + ".");
                 ApiSupport.fireLoginFailure(realmId, providerId);
                 return new AuthResult.InvalidCredentials();
             }
 
-            Optional<String> idUser = ApiSupport.resolveOrCreateFederatedAccount(realmId, email, claims);
+            Optional<String> idUser = ApiSupport.resolveOrCreateFederatedAccount(realmId, email, claims, config);
             if (idUser.isEmpty()) {
                 LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
                         + " : impossible de résoudre/créer le compte pour " + email + " (inscription libre désactivée ?)");
