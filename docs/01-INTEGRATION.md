@@ -152,9 +152,18 @@ qu'il ne sépare pas.
 >
 > **Ce que cela change chez vous** : une vue ou un servlet privé qui ne nomme pas de rôle exige
 > désormais `USER`. Les comptes créés par T10 le détiennent (l'inscription l'accorde, le compte
-> administrateur du bootstrap aussi). Un endpoint qui veut vraiment « n'importe quel appelant
-> authentifié, sans rôle » l'écrit : `requiredRoleForNoPublicAccess = Role.GUEST`. Il se lit alors
-> comme une décision, pas comme un oubli.
+> administrateur du bootstrap aussi).
+>
+> **`GUEST` reste, et ne se donne pas à un compte.** Ce n'est pas un rôle qu'on détient, c'est le
+> minimum qu'une page déclare — celui qui n'exige rien de plus qu'être authentifié. Il existe pour
+> l'endpoint volontairement ouvert à un appelant sans pouvoir : un livre d'or où un jeton générique
+> écrit, un ping, une adresse dont tout l'intérêt est que le jeton derrière ne puisse rien faire
+> d'autre. Écrit, c'est une décision ; obtenu par défaut, c'était un oubli.
+>
+> Une réserve, une fois : un endpoint atteignable par un jeton qui ne détient rien est une surface
+> où écrit quiconque a le jeton, et un jeton générique l'est autant que son nom le dit. Ce qui se
+> tient devant, ce sont le captcha du realm et son limiteur de débit, pas ses rôles — donc
+> `captchaExempt = true` sur un tel endpoint retire la dernière chose entre lui et un robot.
 >
 > **Le modèle reste plat** : `ADMIN` n'implique pas `USER`. Un compte créé par
 > `Admin.registerAdminAccount` ne reçoit qu'`ADMIN` — s'il doit atteindre les pages ordinaires,

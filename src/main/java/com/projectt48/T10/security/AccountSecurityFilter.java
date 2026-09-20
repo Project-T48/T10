@@ -180,7 +180,9 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         if (annotation.anyRealm()) {
             HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
             if (SecurityContext.isAnyRealmAuthenticated(httpSession)) {
-                if (annotation.requiredRoleForNoPublicAccess() != Role.GUEST && !hasRequiredRoleOnAnyAuthenticatedRealm(httpSession, annotation.requiredRoleForNoPublicAccess())) {
+                // GUEST not special-cased: hasRole answers true for it, so a GUEST requirement is
+                // satisfied by any realm this session holds — which the branch above already checked.
+                if (!hasRequiredRoleOnAnyAuthenticatedRealm(httpSession, annotation.requiredRoleForNoPublicAccess())) {
                     LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                             + SecurityContext.getSharedUserId(httpSession) + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur au moins un realm authentifié.");
                     Forward.to(event, TargetUrlCache.defaultLandingPath());
@@ -211,15 +213,14 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             return;
         }
 
-        // 8. Role-based access control (per-realm RBAC). GUEST (default) requires no role.
-        if (annotation.requiredRoleForNoPublicAccess() != Role.GUEST) {
-            boolean hasRole = Roles.hasRole(resolvedRealmId, secContext.getUserId(), annotation.requiredRoleForNoPublicAccess());
-            if (!hasRole) {
-                LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
-                        + secContext.getUserId() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm [" + resolvedRealmId + "].");
-                Forward.to(event, TargetUrlCache.defaultLandingPath());
-                return;
-            }
+        // 8. Role-based access control (per-realm RBAC). GUEST is not special-cased here: it is a
+        // minimum nobody fails, and Roles#hasRole says so — asking the question is the same as
+        // skipping it, minus a branch that had to be remembered in three places.
+        if (!Roles.hasRole(resolvedRealmId, secContext.getUserId(), annotation.requiredRoleForNoPublicAccess())) {
+            LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
+                    + secContext.getUserId() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm [" + resolvedRealmId + "].");
+            Forward.to(event, TargetUrlCache.defaultLandingPath());
+            return;
         }
 
         // Let through. The tab stays usable only while its realm and role still hold (OpenTabs).

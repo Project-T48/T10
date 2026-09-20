@@ -187,7 +187,8 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
-        if (annotation.requiredRoleForNoPublicAccess() != Role.GUEST && !caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
+        // GUEST not special-cased: Caller#holds answers it, for a token as for a session.
+        if (!caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
             LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName() + "] pour l'idUser ["
                     + caller.idUser() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm ["
                     + realmId + "]" + (caller.isToken() ? " (jeton d'API à portée réduite)." : "."));

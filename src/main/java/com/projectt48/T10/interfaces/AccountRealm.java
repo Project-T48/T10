@@ -69,10 +69,17 @@ public @interface AccountRealm {
      * USER closes that by making the common case explicit: a person who registered holds USER, a
      * token that was given nothing holds nothing, and the two no longer look alike.
      * <p>
-     * <b>GUEST is still available, in writing.</b> An endpoint that genuinely wants "any
-     * authenticated caller, no role" — one meant to be reachable by a deliberately powerless token,
-     * typically — says {@code requiredRoleForNoPublicAccess = Role.GUEST}. It then reads as a
-     * decision instead of an omission.
+     * <b>GUEST is still available, in writing.</b> It is not a role anybody holds and is not meant
+     * to be granted to an account — it is a <i>minimum</i> an endpoint declares, and the one that
+     * demands nothing beyond being authenticated. What it exists for is the endpoint deliberately
+     * open to a powerless caller: a guestbook a generic token may write to, a ping, an endpoint
+     * whose whole point is that the token behind it can do nothing else. Written out, that reads as
+     * a decision; obtained by default, it read as an omission — which is what it usually was.
+     * <p>
+     * Worth saying once: an endpoint reachable by a token that holds nothing is a surface anyone
+     * with the token can write to, and the token is as generic as it sounds. What stands in front
+     * of it is the realm's captcha and its rate limiter, not its roles — so
+     * {@link #captchaExempt()} on such an endpoint removes the last thing between it and a robot.
      * <p>
      * <b>The model is flat</b> (see {@link Role}): ADMIN does not imply USER. An account or a token
      * holding only ADMIN does not satisfy a USER requirement — declare the role the endpoint really
