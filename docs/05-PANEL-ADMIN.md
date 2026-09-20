@@ -200,7 +200,7 @@ Pas encore d'écran : l'API existe, la vue viendra. `Admin.listAccountRequests(r
 Une limite est tenue par le serveur : un administrateur ne valide **pas** une demande déposée sur
 une adresse qui appartient déjà à une identité. Administrer un realm ne rend personne fondé à
 décider qu'une adresse est celle de quelqu'un — ces demandes-là n'appartiennent qu'à leur titulaire
-(*Mon compte* → *Demandes déposées avec mon adresse*). Voir
+(*Mon compte* → onglet *Mes realms*). Voir
 [Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
 
 ---

@@ -112,13 +112,32 @@ public final class GlobalEncryptCipher {
      * in the blob itself, not in the vault. No-op if storedValue is null or unreadable.
      */
     public static void deleteVaultEntry(AccountDbManager dbManager, String storedValue) {
-        if (storedValue == null) {
+        String idTransaction = vaultRefOf(storedValue);
+        if (idTransaction == null) {
             return;
+        }
+        new EncryptKeyVaultDataBase(dbManager).deleteKey(idTransaction);
+    }
+
+    /**
+     * The vault entry a blob answers to, for a caller that has to remember it elsewhere — a blob
+     * about to leave the row that held it (see AccountVerifiedService: a document read into a screen
+     * takes its only copy with it, and nothing in the table would name its key any more).
+     * {@code null} for a null or unreadable blob.
+     */
+    public static String vaultRefOf(String storedValue) {
+        if (storedValue == null) {
+            return null;
         }
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
-        if (output == null || output.getIdTransactionCallEncrypt() == null) {
+        return (output == null) ? null : output.getIdTransactionCallEncrypt();
+    }
+
+    /** Deletes a vault entry by the reference {@link #vaultRefOf} gave. No-op on null. */
+    public static void deleteVaultKey(AccountDbManager dbManager, String idTransaction) {
+        if (idTransaction == null) {
             return;
         }
-        new EncryptKeyVaultDataBase(dbManager).deleteKey(output.getIdTransactionCallEncrypt());
+        new EncryptKeyVaultDataBase(dbManager).deleteKey(idTransaction);
     }
 }

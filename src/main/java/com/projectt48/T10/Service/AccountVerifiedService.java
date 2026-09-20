@@ -18,6 +18,7 @@ import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.AccountCheckVerif;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.modelUnify.api.ModelUnify;
@@ -34,22 +35,26 @@ import java.util.Optional;
  * <p>
  * A registration no longer writes an account: it files a request here, holding everything needed to
  * build that account later as one sealed document (see PendingAccount). The account appears when the
- * request is validated — and this class decides only WHAT validating does, never who is entitled to
- * it: that belongs to api.Accounts, which knows the session.
+ * request is validated — and this class decides only WHAT each move does, never who is entitled to
+ * it: that belongs to api.Accounts and api.Admin, which know the session.
  * <p>
- * Three things follow from filing before creating:
- * <ul>
- *   <li>an address already known on another realm no longer joins that identity because somebody
- *       typed it — the request waits for its owner (see Accounts#approveAccountRequest);</li>
- *   <li>a realm can require every registration to be confirmed before it becomes an account
- *       ({@code AppConfig#withAccountVerification}) — the host confirms the address its own way and
- *       calls {@link #validate};</li>
- *   <li>nothing waits forever: the host sets how long a request may be kept at all
- *       (AutomaticDeleteVerifiedAccount), past which it is deleted with its vault entries (see
- *       AccountRequestPurge) and refused everywhere until it is.</li>
- * </ul>
- * A realm that asks for no confirmation, for an address nobody else uses, validates the request in
- * the same call — the visitor sees what they always saw, and the creation still left its trace here.
+ * <b>Kept, and deleted.</b> A request still waiting is deleted once it has spent the longest its
+ * realm allows (AutomaticDeleteVerifiedAccount) — that delay is not a wish, the row must be gone.
+ * A request that was settled, validated or refused, is <b>kept</b>: it is the trace of what happened
+ * to an address on a realm, it holds nothing usable, and only an erasure of the address itself
+ * (Rgpd) takes it away. Only a waiting request is ever deleted, which is also what keeps this rule
+ * true of any status added later.
+ * <p>
+ * <b>Filing once.</b> An address files one request per realm. What blocks a second one is a live
+ * window, not the archive: a waiting request blocks until its delay runs out, a refused one for the
+ * same delay after the refusal — so nobody re-files against an address the moment it was refused —
+ * and a validated one blocks nothing, since what stops a registration there is the account itself.
+ * <p>
+ * <b>Refusing first.</b> Showing a request's detail to the owner of the address ({@link
+ * #consumeDetails}) writes the refusal and takes the document out of the table in the same move. The
+ * only copy left is the one the screen holds, so everything that interrupts — a window closed, a
+ * session lost, a server restarted — leaves the request refused. Nothing has to be remembered, and
+ * no attention is relied on.
  */
 public class AccountVerifiedService {
 
@@ -69,24 +74,23 @@ public class AccountVerifiedService {
         return AppContext.get().getConfig(realmId);
     }
 
+    // ===== Filing =====
+
     /**
      * Files a registration, and validates it straight away when nothing has to be confirmed — see
      * the class javadoc for which of the two happens.
-     * <p>
-     * <b>An address registers once on a realm.</b> A second attempt files nothing at all: it
-     * answers with the request already there, waiting or refused, and the screen says which (see
-     * AccountRequest#alreadyFiled). Nobody retries with another username, nobody piles up documents
-     * against an address that is not theirs, and the person whose address it is is asked once. What
-     * lifts it is the delay: once the request is deleted, the address may register again.
      *
-     * @param role the role the account gets, {@code null} for {@link Role#USER}
+     * @param role           the role the account gets, {@code null} for {@link Role#USER}
+     * @param browserContext what the browser declared, for the owner of the address to read later
+     *                       (see BrowserContext) — {@code null} for a registration made by code
      * @throws SelfRegistrationDisabledException the realm does not take sign-ups
      * @throws IllegalArgumentException          missing username, one already taken on this realm, a
      *                                           password the realm refuses, or this address already
      *                                           has an account there
      */
     public AccountRequest submit(String realmId, String email, String username, String rawPassword,
-                                 @Nullable String verifiedSecret, @Nullable Role role) {
+                                 @Nullable String verifiedSecret, @Nullable Role role,
+                                 @Nullable String browserContext) {
         AppConfig config = config(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN) {
@@ -104,20 +108,20 @@ public class AccountVerifiedService {
         }
         boolean joinsExistingIdentity = existingIdUser.isPresent();
 
-        // Asked and answered — unless the delay has run out on it, in which case it no longer
-        // exists: deleted here rather than waited for, so the address is free again exactly when
-        // the setting says it is, not when the sweep next happens to run.
-        Optional<AccountCheckVerif> alreadyFiled = accountVerifiedRepository
-                .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail);
-        if (alreadyFiled.isPresent()) {
-            AccountCheckVerif previous = alreadyFiled.get();
-            if (isExpired(previous)) {
-                delete(previous.idRequest(), previous.email());
-            } else {
-                return new AccountRequest(previous.idRequest(), previous.realmId(), previous.email(),
-                        previous.statusRequest(), null, previous.createdAt(), expiryOf(previous), true);
-            }
+        Optional<AccountCheckVerif> blocking = accountVerifiedRepository
+                .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
+                .filter(this::blocksNewRequest);
+        if (blocking.isPresent()) {
+            AccountCheckVerif previous = blocking.get();
+            return new AccountRequest(previous.idRequest(), previous.realmId(), previous.email(),
+                    previous.statusRequest(), null, previous.usernameRequested(), previous.browserContext(),
+                    previous.createdAt(), expiryOf(previous), true);
         }
+        // A waiting request that has run out of its delay is deleted here rather than waited for: the
+        // address is free again exactly when the setting says it is, not when the sweep next runs.
+        accountVerifiedRepository.findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
+                .filter(AccountCheckVerif::isPending)
+                .ifPresent(expired -> delete(expired.idRequest(), expired.email()));
 
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Un nom d'utilisateur est requis.");
@@ -147,20 +151,23 @@ public class AccountVerifiedService {
         String idRequest = IdUtil.generate(Length.idMedium);
         long now = System.currentTimeMillis();
         accountVerifiedRepository.insert(new AccountCheckVerif(idRequest, config.getRealmId(), normalizedEmail,
-                seal(pending), StatusAccountInVerify.noVerified, now, null));
+                seal(pending), StatusAccountInVerify.noVerified, username, browserContext,
+                passwordIdHash, GlobalEncryptCipher.vaultRefOf(encryptedSecret), now, null));
 
         if (joinsExistingIdentity || config.isAccountVerificationRequired()) {
             LogAPI.info("AccountVerifiedService", "[T10] Demande de création de compte " + idRequest
                     + " sur " + config.getRealmId() + " en attente de validation"
                     + (joinsExistingIdentity ? " par le propriétaire de l'identité." : "."));
             return new AccountRequest(idRequest, config.getRealmId(), normalizedEmail,
-                    StatusAccountInVerify.noVerified, null, now, expiryOf(config, now), false);
+                    StatusAccountInVerify.noVerified, null, username, browserContext, now, expiryOf(config, now), false);
         }
 
         String idUser = validate(idRequest, normalizedEmail);
         return new AccountRequest(idRequest, config.getRealmId(), normalizedEmail,
-                StatusAccountInVerify.verified, idUser, now, expiryOf(config, now), false);
+                StatusAccountInVerify.verified, idUser, username, browserContext, now, expiryOf(config, now), false);
     }
+
+    // ===== Settling =====
 
     /**
      * Turns a waiting request into the account it describes, and returns the identity that account
@@ -174,11 +181,7 @@ public class AccountVerifiedService {
      */
     public String validate(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
-        if (!request.isPending()) {
-            throw new IllegalArgumentException("Cette demande de création de compte a déjà été traitée.");
-        }
+        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
         if (isExpired(request)) {
             // Deleted on the spot rather than left for the sweep: the delay has passed, so the row
             // must go, and it must not become an account on the way out.
@@ -188,39 +191,88 @@ public class AccountVerifiedService {
 
         String blob = accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
-        PendingAccount pending = unseal(blob);
-
-        try {
-            String idUser = AppContext.get().getUserService().createAccountFromRequest(pending);
-            accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.verified);
-            LogAPI.info("AccountVerifiedService", "[T10] Demande " + idRequest + " validée : compte créé sur "
-                    + pending.realmId() + " pour l'identité " + idUser + ".");
-            return idUser;
-        } catch (RuntimeException failure) {
-            accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
-            // The document is gone, so its vault entries lead to nothing any more.
-            releaseVaultEntries(pending);
-            throw failure;
-        }
+        return create(new ConsumedRequest(request, unseal(blob)));
     }
 
-    /** Refuses a waiting request — by its owner, or by an administrator of the realm. */
+    /**
+     * Shows a request's detail to the owner of the address, and refuses it in the same move: the row
+     * becomes {@link StatusAccountInVerify#rejected} and its document leaves the table. What comes
+     * back is the only copy left — see {@link ConsumedRequest}, and the class javadoc for why this
+     * order and not the other.
+     *
+     * @throws IllegalArgumentException no such request, or one already settled
+     */
+    public ConsumedRequest consumeDetails(String idRequest, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
+        String blob = accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
+        accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
+        LogAPI.info("AccountVerifiedService", "[T10] Détail de la demande " + idRequest
+                + " remis à son destinataire : demande refusée tant qu'elle n'est pas explicitement validée.");
+        return new ConsumedRequest(request, unseal(blob));
+    }
+
+    /**
+     * Creates the account of a request whose detail was read — the one move that undoes the refusal
+     * {@link #consumeDetails} wrote. Only the screen holding that copy can call it.
+     */
+    public String validateConsumed(ConsumedRequest consumed) {
+        return create(consumed);
+    }
+
+    /**
+     * Refuses a waiting request, for good: the document and everything it put in the vaults go, the
+     * row stays as the trace of the refusal.
+     */
     public void reject(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
-        if (!request.isPending()) {
-            throw new IllegalArgumentException("Cette demande de création de compte a déjà été traitée.");
-        }
+        requirePending(idRequest, normalizedEmail);
         accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
                 .map(this::unseal)
                 .ifPresent(this::releaseVaultEntries);
+        accountVerifiedRepository.clearVaultRefs(idRequest, normalizedEmail);
         accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
         LogAPI.info("AccountVerifiedService", "[T10] Demande de création de compte " + idRequest + " refusée.");
     }
 
     /**
-     * Deletes a request and everything it put in the vaults.
+     * Confirms the refusal already written by {@link #consumeDetails} — the screen says it is done
+     * with the copy it held, so the material that copy named is deleted now rather than by the sweep.
+     */
+    public void rejectConsumed(ConsumedRequest consumed) {
+        releaseVaultEntries(consumed.document());
+        accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
+    }
+
+    /** The account a consumed request describes, plus the bookkeeping that follows from it. */
+    private String create(ConsumedRequest consumed) {
+        PendingAccount pending = consumed.document();
+        try {
+            String idUser = AppContext.get().getUserService().createAccountFromRequest(pending);
+            accountVerifiedRepository.updateStatut(consumed.idRequest(), consumed.email(), StatusAccountInVerify.verified);
+            // The vault material is the account's now: forgotten here, never deleted.
+            accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
+            LogAPI.info("AccountVerifiedService", "[T10] Demande " + consumed.idRequest()
+                    + " validée : compte créé sur " + pending.realmId() + " pour l'identité " + idUser + ".");
+            return idUser;
+        } catch (RuntimeException failure) {
+            accountVerifiedRepository.updateStatut(consumed.idRequest(), consumed.email(), StatusAccountInVerify.rejected);
+            // The document is gone, so its vault entries lead to nothing any more.
+            releaseVaultEntries(pending);
+            accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
+            throw failure;
+        }
+    }
+
+    // ===== Deleting =====
+
+    /**
+     * Deletes a request still waiting, and everything it put in the vaults.
+     * <p>
+     * Only a waiting request: a settled one is the trace of what happened and is kept (see the class
+     * javadoc). An address erased entirely goes through
+     * {@link #deleteAllVerificationRequestsForEmail} instead, which is not bound by that.
      * <p>
      * Order, as everywhere in T10: the encryption key before the row it belongs to — the row's
      * document is the only thing naming that key — and the password hash after it, so a failure
@@ -228,40 +280,108 @@ public class AccountVerifiedService {
      */
     public void delete(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        Optional<PendingAccount> pending = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail)
-                .map(AccountCheckVerif::blobAccount)
-                .map(this::unseal);
-        pending.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(dbManager, account.twoFactorSecret()));
-        accountVerifiedRepository.deleteOneEntry(idRequest, normalizedEmail);
-        pending.map(PendingAccount::passwordIdHash)
-                .ifPresent(idHash -> new HashVaultDataBase(dbManager).delete(idHash));
+        Optional<AccountCheckVerif> row = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail);
+        if (row.isEmpty()) {
+            return;
+        }
+        if (!row.get().isPending()) {
+            throw new IllegalArgumentException("Une demande déjà traitée est conservée : elle ne se supprime pas.");
+        }
+        deleteRow(row.get());
     }
 
     /** Every request filed for this address — part of erasing what belongs to it (see Rgpd). */
     public void deleteAllVerificationRequestsForEmail(String email) {
         String normalizedEmail = normalizeEmail(email);
         for (AccountCheckVerif request : accountVerifiedRepository.findAllWithBlobForEmail(normalizedEmail)) {
-            delete(request.idRequest(), request.email());
+            deleteRow(request);
+        }
+    }
+
+    /** The row and its vault material, whatever its status — the callers above decide who may. */
+    private void deleteRow(AccountCheckVerif row) {
+        Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
+        document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(dbManager, account.twoFactorSecret()));
+        if (document.isEmpty() && row.secretVaultRef() != null) {
+            // Document already consumed: the reference on the row is what is left to find the key by.
+            GlobalEncryptCipher.deleteVaultKey(dbManager, row.secretVaultRef());
+        }
+        accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
+        String idHash = document.map(PendingAccount::passwordIdHash).orElse(row.passwordHashRef());
+        if (idHash != null) {
+            new HashVaultDataBase(dbManager).delete(idHash);
         }
     }
 
     /**
-     * One request as screens and the API see it — without its document, and empty once its delay
-     * has passed.
+     * Deletes every request of one realm still waiting past the delay its host set, documents and
+     * vault entries included — what makes that delay a maximum rather than a wish. Returns how many
+     * were removed.
+     */
+    public int deleteExpired(String realmId) {
+        AppConfig config = config(realmId);
+        long threshold = System.currentTimeMillis() - config.getAccountRequestMaxKeep().getMillis();
+        List<AccountCheckVerif> expired = accountVerifiedRepository.findExpiredPending(config.getRealmId(), threshold);
+        for (AccountCheckVerif request : expired) {
+            deleteRow(request);
+        }
+        if (!expired.isEmpty()) {
+            LogAPI.info("AccountVerifiedService", "[T10] " + expired.size()
+                    + " demande(s) de création de compte supprimée(s) sur " + config.getRealmId()
+                    + " : durée maximale de conservation atteinte.");
+        }
+        return expired.size();
+    }
+
+    /**
+     * Deletes the vault material of settled requests nobody came back to — a detail read and then
+     * abandoned, whose only copy died with its session. The rows stay; what they still named in the
+     * vaults does not.
      * <p>
-     * Every read below leaves an expired request out rather than waiting for the sweep to come
-     * round: the delay says how long the request exists, so past it there is nothing to answer,
-     * whichever of the two happens first.
+     * The window is the realm's own session lifetime: the choice belongs to the session that opened
+     * the detail, so once that session could no longer exist, neither can its copy.
+     */
+    public int releaseAbandonedVaultMaterial(String realmId) {
+        AppConfig config = config(realmId);
+        long threshold = System.currentTimeMillis() - config.getSessionTimeout().getMillis();
+        List<AccountCheckVerif> abandoned = accountVerifiedRepository
+                .findAbandonedVaultMaterial(config.getRealmId(), threshold);
+        for (AccountCheckVerif request : abandoned) {
+            if (request.passwordHashRef() != null) {
+                new HashVaultDataBase(dbManager).delete(request.passwordHashRef());
+            }
+            if (request.secretVaultRef() != null) {
+                GlobalEncryptCipher.deleteVaultKey(dbManager, request.secretVaultRef());
+            }
+            accountVerifiedRepository.clearVaultRefs(request.idRequest(), request.email());
+        }
+        if (!abandoned.isEmpty()) {
+            LogAPI.info("AccountVerifiedService", "[T10] " + abandoned.size()
+                    + " demande(s) réglée(s) sur " + config.getRealmId()
+                    + " : matériel de coffre abandonné supprimé.");
+        }
+        return abandoned.size();
+    }
+
+    // ===== Reading =====
+
+    /**
+     * One request as screens and the API see it — without its document, and empty once a waiting
+     * request has run out of its delay.
+     * <p>
+     * A waiting request past its delay is left out rather than waited for: the delay says how long it
+     * exists. A settled one is always answered — it is kept for exactly that.
      */
     public Optional<AccountCheckVerif> getRecordNoBlob(String email, String idRequest) {
         return accountVerifiedRepository.findRecordNoBlob(normalizeEmail(email), idRequest)
-                .filter(request -> !isExpired(request));
+                .filter(this::stillExists);
     }
 
     public Optional<StatusAccountInVerify> getStatus(String email, String idRequest) {
         return getRecordNoBlob(email, idRequest).map(AccountCheckVerif::statusRequest);
     }
 
+    /** Every request of this address, settled ones included, newest first. */
     public List<AccountCheckVerif> getAllRecordsNoBlobForEmail(String email) {
         return alive(accountVerifiedRepository.findListRecordNoBlob(normalizeEmail(email)));
     }
@@ -276,13 +396,32 @@ public class AccountVerifiedService {
         return alive(accountVerifiedRepository.findPendingForRealm(realmId));
     }
 
-    private List<AccountCheckVerif> alive(List<AccountCheckVerif> requests) {
-        return requests.stream().filter(request -> !isExpired(request)).toList();
+    /** Every realm a request was ever filed for — including realms no longer registered. */
+    public List<String> realmIdsWithRequests() {
+        return accountVerifiedRepository.findAllRealmIds();
     }
 
-    /** When this request is deleted, validated or not — epoch millis. */
+    /** When a waiting request is deleted — epoch millis. */
     public long expiryOf(AccountCheckVerif request) {
         return expiryOf(config(request.realmId()), request.createdAt());
+    }
+
+    /**
+     * Until when this request stops another registration of the same address on the same realm — see
+     * the class javadoc. 0 for a request that blocks nothing.
+     */
+    public long blockedUntil(AccountCheckVerif request) {
+        return switch (request.statusRequest()) {
+            case noVerified -> expiryOf(request);
+            case rejected -> request.lastChange() + config(request.realmId()).getAccountRequestMaxKeep().getMillis();
+            // The account exists: what stops a registration there is the account, not this row — and
+            // an account since deleted must not keep its address out of the realm for good.
+            case verified -> 0;
+        };
+    }
+
+    private boolean blocksNewRequest(AccountCheckVerif request) {
+        return blockedUntil(request) > System.currentTimeMillis();
     }
 
     private static long expiryOf(AppConfig config, long createdAt) {
@@ -290,32 +429,25 @@ public class AccountVerifiedService {
     }
 
     private boolean isExpired(AccountCheckVerif request) {
-        return expiryOf(request) <= System.currentTimeMillis();
+        return request.isPending() && expiryOf(request) <= System.currentTimeMillis();
     }
 
-    /**
-     * Deletes every request of one realm past the delay its host set, documents and vault entries
-     * included — what makes that delay a maximum rather than a wish. Returns how many were removed.
-     * Called by the sweep (AccountRequestPurge), and by anything that wants it run now.
-     */
-    public int deleteExpired(String realmId) {
-        AppConfig config = config(realmId);
-        long threshold = System.currentTimeMillis() - config.getAccountRequestMaxKeep().getMillis();
-        List<AccountCheckVerif> expired = accountVerifiedRepository.findExpired(config.getRealmId(), threshold);
-        for (AccountCheckVerif request : expired) {
-            delete(request.idRequest(), request.email());
-        }
-        if (!expired.isEmpty()) {
-            LogAPI.info("AccountVerifiedService", "[T10] " + expired.size()
-                    + " demande(s) de création de compte supprimée(s) sur " + config.getRealmId()
-                    + " : durée maximale de conservation atteinte.");
-        }
-        return expired.size();
+    /** A settled request always exists; a waiting one only until its delay runs out. */
+    private boolean stillExists(AccountCheckVerif request) {
+        return !isExpired(request);
     }
 
-    /** Every realm a request was ever filed for — including realms no longer registered. */
-    public List<String> realmIdsWithRequests() {
-        return accountVerifiedRepository.findAllRealmIds();
+    private List<AccountCheckVerif> alive(List<AccountCheckVerif> requests) {
+        return requests.stream().filter(this::stillExists).toList();
+    }
+
+    private AccountCheckVerif requirePending(String idRequest, String normalizedEmail) {
+        AccountCheckVerif request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
+                .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
+        if (!request.isPending()) {
+            throw new IllegalArgumentException("Cette demande de création de compte a déjà été traitée.");
+        }
+        return request;
     }
 
     /**

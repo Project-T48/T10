@@ -8,6 +8,7 @@ import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T14;
 import com.projectt48.T10.realm.T15;
 import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
@@ -99,10 +100,22 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
      * @return the identity the new account belongs to
      */
     protected static String joinRealmAsOwner(String targetRealmId, String email, String username, String password,
-                                             String fromRealmId, String currentPassword, HttpSession session) {
+                                             String fromRealmId, HttpSession session) {
         AccountRequest request = Accounts.registerAccount(targetRealmId, email, username, password)
                 .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être déposée"));
-        return Accounts.approveAccountRequest(fromRealmId, currentPassword, request.idRequest(), session)
+        return Accounts.approveAccountRequest(fromRealmId, request.idRequest(), rescueKeyOf(fromRealmId, session), session)
                 .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être validée"));
+    }
+
+    /**
+     * A usable rescue key of the account this session holds on this realm — what an order on the
+     * requests screen spends. Regenerating is how a test gets one it knows: the keys handed out at
+     * registration are shown once and not kept anywhere readable.
+     */
+    protected static String rescueKeyOf(String realmId, HttpSession session) {
+        String idUser = Accounts.getCurrentUser(realmId, session)
+                .orElseThrow(() -> new AssertionError("La session n'est pas connectée à " + realmId))
+                .idUser();
+        return RescueKeys.regenerateRescueKeys(realmId, idUser, false).getFirst();
     }
 }

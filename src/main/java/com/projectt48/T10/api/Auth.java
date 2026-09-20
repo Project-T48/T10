@@ -94,6 +94,7 @@ public final class Auth {
             String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken);
             AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, connect.idUser()));
+            notePendingAccountRequests(realmId, connect.idUser(), session);
             return success;
 
         } catch (RealmLoginDisabledException e) {
@@ -135,6 +136,7 @@ public final class Auth {
             String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken);
             AuthResult.Success success = new AuthResult.Success(pending.idUser(), newDeviceToken);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, pending.idUser()));
+            notePendingAccountRequests(realmId, pending.idUser(), session);
             return success;
 
         } catch (TooManyAttemptsException e) {
@@ -158,6 +160,25 @@ public final class Auth {
         return Optional.empty();
     }
 
+
+    /**
+     * Counts the registrations waiting on this account's address, once, at the login that opened the
+     * session — so the first T10 page says so (see Accounts#consumePendingAccountRequestsNotice).
+     * <p>
+     * Here rather than on every page render: this is one indexed read per login, and the answer is
+     * about the identity, not about the page being opened. A failure to count must never fail a
+     * login that has otherwise succeeded, so a database in trouble simply says nothing.
+     */
+    private static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
+        try {
+            String email = AppContext.get().getUserService().email(idUser);
+            int waiting = AppContext.get().getUserVerifiedService().getPendingForEmail(email).size();
+            TargetUrlCache.markPendingAccountRequests(session, waiting);
+        } catch (RuntimeException failure) {
+            LogAPI.config("Auth", "[T10] Demandes de création de compte non comptées pour la session sur "
+                    + realmId + " : " + failure.getMessage());
+        }
+    }
 
     private static String issueDeviceToken(String idUser, String realmId, String presentedToken) {
         if (presentedToken == null) {
@@ -201,6 +222,20 @@ public final class Auth {
     }
 
 
+    /**
+     * How many registrations are waiting on the address of the account that just logged in, once —
+     * zero afterwards, and zero when there is nothing waiting.
+     * <p>
+     * Counted at the login (one read), shown by whichever page reads this first: T10 shows it on its
+     * own pages, and a host that would rather say it on its landing page reads it here instead.
+     * Not a screen of its own and not a popup: a session logged into ten realms would mean ten
+     * interruptions, and an interruption that repeats is one people learn to click away.
+     */
+    public static int consumePendingAccountRequestsNotice(HttpSession session) {
+        return TargetUrlCache.consumePendingAccountRequests(session);
+    }
+
+
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, VaadinSession session) {
         return login(realmId, email, rawPassword, clientIp, deviceToken, VaadinSessionBridge.toHttpSession(session));
     }
@@ -231,5 +266,10 @@ public final class Auth {
 
     public static boolean consumeAccountBlocked(String realmId, VaadinSession session) {
         return consumeAccountBlocked(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** VaadinSession overload of {@link #consumePendingAccountRequestsNotice(HttpSession)}. */
+    public static int consumePendingAccountRequestsNotice(VaadinSession session) {
+        return consumePendingAccountRequestsNotice(VaadinSessionBridge.toHttpSession(session));
     }
 }

@@ -151,9 +151,15 @@ public class Rgpd {
      * Rgpd#deleteAllRealmData per realm).
      */
     private static boolean deleteUser(String idUser) {
+        // Read while the identity is still there: the account requests filed on this address are
+        // keyed on the address, and nothing would lead to them once it is gone.
+        String email = AppContext.get().getUserService().email(idUser);
         boolean identityDeleted = AppContext.get().getUserService().deleteGlobalIdentity(idUser);
         if (identityDeleted) {
             AppContext.get().getUserSettingService().deleteUserSetting(idUser);
+            // Including the ones kept as a trace: an erasure erases, and an archive naming an address
+            // is data about the person who held it.
+            AppContext.get().getUserVerifiedService().deleteAllVerificationRequestsForEmail(email);
         }
         return identityDeleted;
     }

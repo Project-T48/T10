@@ -156,12 +156,18 @@ c'est à l'hôte de confirmer l'adresse à sa façon, puis d'appeler
 `Accounts.validateAccountRequest(realm, adresse, idDemande)` — T10 n'envoie aucun message. Un ADMIN
 du realm peut aussi valider depuis l'API `Admin`.
 
-L'argument est la **durée maximale de conservation** de la demande. Passé ce délai, la ligne est
-supprimée — validée, refusée ou jamais regardée — et ne peut plus devenir un compte. Valeurs
-possibles : `FIFTEEN_MINUTES`, `THIRTY_MINUTES`, `ONE_HOUR`, `FIVE_HOURS`, `TWELVE_HOURS`, `ONE_DAY`
-(défaut), `SEVEN_DAYS`. `withAccountRequestMaxKeep(...)` change ce seul délai sans exiger de
-validation ; il s'applique de toute façon, puisqu'une inscription sur une adresse déjà connue attend
-son titulaire sur n'importe quel realm.
+L'argument est la **durée maximale de conservation d'une demande en attente**. Passé ce délai, la
+ligne est supprimée avec ses entrées de coffre et ne peut plus devenir un compte. Valeurs possibles :
+`FIFTEEN_MINUTES`, `THIRTY_MINUTES`, `ONE_HOUR`, `FIVE_HOURS`, `TWELVE_HOURS`, `ONE_DAY` (défaut),
+`SEVEN_DAYS`. `withAccountRequestMaxKeep(...)` change ce seul délai sans exiger de validation ; il
+s'applique de toute façon, puisqu'une inscription sur une adresse déjà connue attend son titulaire
+sur n'importe quel realm.
+
+Une demande **réglée** — validée ou refusée — n'est pas supprimée : elle reste comme trace de ce qui
+est arrivé à une adresse sur ce realm, et ne contient plus rien d'exploitable. Le délai lui sert
+d'autre chose : c'est aussi la durée pendant laquelle un refus empêche un nouveau dépôt sur la même
+adresse, le temps qu'il faut pour qu'un tiers ne redépose pas dans la seconde. Seul un effacement
+RGPD de l'adresse emporte ces traces.
 
 ### `SessionTimeout` — jeu fermé
 

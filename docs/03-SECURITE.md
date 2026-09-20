@@ -270,21 +270,41 @@ Qui valide, et quand :
 **Une seule inscription par adresse et par realm.** Une deuxième tentative ne dépose rien : elle
 répond avec la demande déjà là — « validation en cours » ou « refusée ». Personne ne réessaie avec un
 autre identifiant, personne n'empile des documents contre une adresse qui n'est pas la sienne, et la
-personne dont c'est l'adresse n'est sollicitée qu'une fois. L'adresse redevient libre quand la
-demande disparaît.
+personne dont c'est l'adresse n'est sollicitée qu'une fois.
 
-**Durée maximale de conservation.** Le dev fixe par realm combien de temps une demande peut rester
-en table (`AutomaticDeleteVerifiedAccount` : 15 min, 30 min, 1 h, 5 h, 12 h, 1 jour, 7 jours). Ce
-n'est pas une intention : passé ce délai la ligne **doit** être partie. Elle l'est des deux côtés —
-un balayage la supprime toutes les cinq minutes avec ses entrées de coffre (`AccountRequestPurge`),
-et d'ici là toute lecture la refuse. Le délai s'applique à toutes les demandes : en attente, validée
-ou refusée.
+Ce qui bloque n'est pas l'archive, c'est une **fenêtre vivante** : une demande en attente bloque
+jusqu'à son délai, une demande refusée pendant ce même délai après le refus — pour qu'on ne redépose
+pas dans la seconde — et une demande validée ne bloque rien, puisque ce qui empêche de s'inscrire
+est alors le compte lui-même. Un compte supprimé ne condamne donc pas son adresse sur ce realm.
+
+**Conservé d'un côté, supprimé de l'autre.** Le dev fixe par realm combien de temps une demande
+**en attente** peut rester en table (`AutomaticDeleteVerifiedAccount` : 15 min, 30 min, 1 h, 5 h,
+12 h, 1 jour, 7 jours). Ce n'est pas une intention : passé ce délai la ligne **doit** être partie.
+Elle l'est des deux côtés — un balayage la supprime toutes les cinq minutes avec ses entrées de
+coffre (`AccountRequestPurge`), et d'ici là toute lecture la refuse.
+
+Une demande **réglée** — validée ou refusée — est au contraire **conservée** : c'est la trace de ce
+qui est arrivé à une adresse sur un realm, elle ne contient plus rien d'exploitable (le document est
+vidé au moment du règlement), et seul un effacement RGPD de l'adresse l'emporte. Seule une demande
+en attente se supprime, ce qui garde la règle vraie des états qu'on ajoutera plus tard.
+
+**Le refus est écrit avant qu'on demande quoi que ce soit.** Ouvrir le détail d'une demande
+(« plus d'information ») la refuse dans le même geste et sort le document de la table : la seule
+copie restante vit dans l'écran qui l'a lue. Fenêtre fermée, session perdue, serveur redémarré — le
+refus tient, sans que rien n'ait à être défait et sans que la sécurité repose sur l'attention de
+quelqu'un. Valider depuis cet écran est le seul geste qui le retourne.
 
 L'identité globale reste une adresse email que personne n'a vérifiée : c'est précisément pourquoi
-une inscription sur une adresse connue ne rejoint plus rien toute seule. Son titulaire voit la
-demande dans *Mon compte* → *Demandes déposées avec mon adresse* (`/accountRequests`), ressaisit le
-mot de passe du compte auquel il est connecté, et valide ou refuse. Valider, c'est aussi ainsi qu'on
-se donne un compte sur un realm de plus : s'inscrire là-bas, puis valider ici.
+une inscription sur une adresse connue ne rejoint plus rien toute seule. Son titulaire voit ses
+comptes et les demandes déposées sur son adresse dans *Mon compte* → onglet *Mes realms*, avec le
+realm, l'identifiant demandé, le navigateur déclaré au dépôt et le temps restant. Quatre issues :
+valider, invalider, plus d'information, ou — depuis le détail — **invalider et créer le compte
+soi-même**, avec un identifiant et un mot de passe de son choix. Cette dernière est aussi la manière
+de se donner un compte sur un realm de plus sans attendre personne.
+
+**Une clé de secours par demande.** Ce qui crée un compte sur votre identité en consomme une, comme
+un export ou une suppression de vos données. Refuser n'en consomme aucune : sans cela, déposer des
+demandes contre quelqu'un serait un moyen de vider ses clés.
 
 Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
 administrateur (`withAdminEmail`), et la création d'un compte par un fournisseur OIDC — voir plus

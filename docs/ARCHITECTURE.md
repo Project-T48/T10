@@ -204,20 +204,33 @@ naît à la validation (`AccountVerifiedService`).
 | `AccountVerifiedService` | ce que déposer, valider, refuser et supprimer veut dire — jamais **qui** en a le droit, ce qui appartient à `api.Accounts`/`api.Admin`, qui voient la session |
 | `AccountVerifiedDbManager` | les lignes ; deux familles de lecture, avec et sans le document (`findWithBlob` n'est appelé qu'aux deux endroits qui en ont besoin) |
 | `PendingAccount` | le document : realm, adresse, identifiant, `idHash` du mot de passe, second facteur chiffré, rôle |
-| `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; une base indisponible reporte la passe suivante |
+| `ConsumedRequest` | la copie volatile rendue quand le détail est lu — ce qui rend le refus déjà écrit encore retournable, et seulement tant que l'écran vit |
+| `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; supprime les demandes en attente expirées, et libère le matériel de coffre des demandes réglées jamais reprises. Une base indisponible reporte la passe suivante |
+| `BrowserContext` | la ligne « Firefox sur Windows · fr-FR » relevée dans les en-têtes au dépôt : une indication pour le titulaire de l'adresse, jamais une preuve, et aucune adresse IP conservée |
+| `view.part.AccountRequestTable` | le tableau de *Mon compte* → *Mes realms* : comptes présents et demandes, quatre issues, une clé de secours pour ce qui crée un compte |
 
 Règles tenues ici :
 
 - **Aucun mot de passe dans le document.** Il est haché au dépôt via `PasswordHasher` (coffre) et le
   document ne porte que l'`idHash`. `UserDataBase.linkUserToRealmPrepared` crée la ligne du compte à
   partir de ce matériel déjà haché — rien n'est re-haché, puisque rien ne détient le mot de passe.
-- Le document est **scellé** (`SecretCipher.seal`) avant d'aller en base, et vidé (`NULL`) au moment
-  exact où il devient un compte : une demande devient un compte une fois.
+- Le document est **scellé** (`SecretCipher.seal`) avant d'aller en base, et sort de la table
+  (`blobAccount = NULL`) au moment exact où il devient un compte **ou** où son détail est remis à son
+  destinataire : un document quitte cette table une fois.
+- **Le refus est écrit d'abord.** `consumeDetails` passe la ligne en `rejected` et rend la seule
+  copie restante (`ConsumedRequest`), que l'écran garde en session. Ce qui rend le retour en arrière
+  possible n'est donc pas un état en base mais une copie volatile : tout ce qui interrompt laisse le
+  refus, sans rien à finaliser plus tard.
+- Les colonnes `passwordHashRef` / `secretVaultRef` gardent la trace du matériel de coffre qu'un
+  document nommait, précisément parce qu'il n'est plus là pour le nommer. Elles sont vidées quand ce
+  matériel est repris par le compte créé, ou supprimé ; le balayage s'occupe des écrans jamais
+  revenus (fenêtre : la durée de session du realm).
 - Suppression : clé de chiffrement du coffre **avant** la ligne (seul le document nomme cette clé),
   haché du mot de passe **après** — les deux règles de coffre déjà en vigueur ailleurs.
-- **Une inscription par adresse et par realm**, et une durée maximale de conservation qui vaut
-  interdiction de garder : passé le délai, toute lecture refuse la demande et le balayage la
-  supprime.
+- **Seule une demande en attente se supprime.** Une demande réglée est conservée comme trace ; ce qui
+  empêche une nouvelle inscription n'est donc pas l'archive mais une fenêtre vivante
+  (`blockedUntil`). Le délai maximal vaut interdiction de garder : passé lui, toute lecture refuse la
+  demande en attente et le balayage la supprime.
 
 ---
 

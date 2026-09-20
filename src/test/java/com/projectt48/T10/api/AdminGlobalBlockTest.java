@@ -59,7 +59,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         HttpSession own = new FakeHttpSession();
         logIn(own, HOST_REALM, account);
         joinRealmAsOwner(SECOND_HOST_REALM, account.email(), "u-" + UUID.randomUUID(), PASSWORD,
-                HOST_REALM, PASSWORD, own);
+                HOST_REALM, own);
         return account.idUser();
     }
 

@@ -1,6 +1,7 @@
 package com.projectt48.T10.view;
 
 import com.projectt48.T10.functions.ViewTitle;
+import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
@@ -11,6 +12,7 @@ import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.T10.functions.ViewHeaderFooter;
 import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.HasDynamicTitle;
@@ -77,6 +79,15 @@ public class homeView extends Composite<VerticalLayout> implements BeforeEnterOb
         this.config = Realms.getCurrentRealmConfig(this.vaadinSession);
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);
         T48Theme.apply(this.darkTheme);
+
+        // Counted at the login and said once, on whichever T10 page is opened first (see Auth) —
+        // this one is often it, being where a visitor lands with no host index route.
+        int waiting = Auth.consumePendingAccountRequestsNotice(this.vaadinSession);
+        if (waiting > 0) {
+            new SnackBar(Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(),
+                    "T10AccountRequestsWaitingNotice", this.vaadinSession) + " (" + waiting + ")",
+                    SnackBar.Type.SUCCESS).show();
+        }
 
         new PlayCircleAnimation(
                 this,

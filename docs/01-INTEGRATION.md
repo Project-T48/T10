@@ -217,10 +217,17 @@ switch (result) {
 >
 > Pour valider : `Accounts.validateAccountRequest(realm, adresse, idDemande)` après votre propre
 > confirmation de l'adresse (T10 n'envoie rien), `Admin.validateAccountRequest(..., session)` pour un
-> ADMIN du realm, `Accounts.approveAccountRequest(realm, motDePasse, idDemande, session)` pour le
+> ADMIN du realm, `Accounts.approveAccountRequest(realm, idDemande, cléDeSecours, session)` pour le
 > titulaire de l'adresse — c'est le seul chemin quand l'adresse est déjà une identité. L'écran de T10
-> correspondant est *Mon compte* → *Demandes déposées avec mon adresse* (`/accountRequests`). Les
-> clés de secours se génèrent à la validation, pas au dépôt.
+> correspondant est *Mon compte* → onglet *Mes realms*. Les clés de secours du compte créé se
+> génèrent à la validation, pas au dépôt.
+>
+> Une clé de secours est consommée par ce qui crée un compte (`approveAccountRequest`,
+> `approveConsumedAccountRequest`, `createAccountOnRealm`), jamais par un refus.
+>
+> `Auth.consumePendingAccountRequestsNotice(session)` rend, une fois, le nombre de demandes en
+> attente sur l'adresse du compte qui vient de se connecter : de quoi le dire sur votre page
+> d'accueil. T10 le dit sur les siennes.
 
 > **Compte bloqué.** `Blocked` est répondu avant la vérification du mot de passe et du code TOTP,
 > donc quel que soit le mot de passe. Un servlet protégé répond `403 account_blocked`, au Basic comme
@@ -234,8 +241,8 @@ switch (result) {
 
 | Groupe | Ce qu'on y trouve |
 |---|---|
-| `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` |
-| `Accounts` | `registerAccount` · `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
+| `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumePendingAccountRequestsNotice` |
+| `Accounts` | `registerAccount` · `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `approveAccountRequest` · `refuseAccountRequest` · `createAccountOnRealm` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
 | `RescueKeys` | `regenerateRescueKeys` · `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` |
 | `Passkeys` | `startPasskeyRegistration` · `finishPasskeyRegistration` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `deletePasskey` |

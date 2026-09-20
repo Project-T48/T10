@@ -54,7 +54,7 @@ class RgpdScopeTest extends AppContextTestBase {
         HttpSession owner = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, owner));
         assertEquals(idUser, joinRealmAsOwner(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD,
-                HOST_REALM, PASSWORD, owner));
+                HOST_REALM, owner));
 
         session = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));

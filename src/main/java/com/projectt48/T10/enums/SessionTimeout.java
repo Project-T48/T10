@@ -39,6 +39,11 @@ public enum SessionTimeout {
         return minutes;
     }
 
+    /** Milliseconds — for anything comparing against an epoch stamp. */
+    public long getMillis() {
+        return minutes * 60L * 1000L;
+    }
+
     /** Servlet unit: what HttpSession#setMaxInactiveInterval expects. */
     public int getSeconds() {
         return minutes * 60;

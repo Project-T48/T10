@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.*;
@@ -9,6 +10,7 @@ import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.AccountCheckVerif;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.T10.records.PublicUserInfo;
 import com.projectt48.T10.records.RecordIdUser;
@@ -142,7 +144,7 @@ public final class Accounts {
         }
         try {
             AccountRequest request = AppContext.get().getUserVerifiedService()
-                    .submit(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null);
+                    .submit(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null, BrowserContext.current());
             request.idUserIfCreated().ifPresent(idUser ->
                     ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
             return Optional.of(request);
@@ -251,28 +253,91 @@ public final class Accounts {
     }
 
     /**
-     * Approves a request filed on your address, from an account you hold: the account is created on
-     * the realm the request names, for your identity.
-     * <p>
-     * The password of the account you are logged into is asked again — the proof that the person in
-     * front of the screen is the owner of the address, not somebody sitting at a session left open.
-     * Rescue keys belong to the new account: the caller shows them, as at any other creation.
-     *
-     * @throws IdentityProofRefusedException the password of the current account is wrong
-     * @throws IllegalArgumentException      no such request on your address, or one already handled
+     * Every request filed on your address, settled ones included, newest first — what the table in
+     * "Mon compte" lists next to the accounts you already hold.
      */
-    public static Optional<String> approveAccountRequest(String realmId, String currentPassword, String idRequest,
+    public static List<AccountRequest> myAccountRequests(String realmId, HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        return AppContext.get().getUserVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
+                .map(Accounts::describe)
+                .toList();
+    }
+
+    /**
+     * Reads the detail of a request filed on your address — and refuses it in the same move.
+     * <p>
+     * The refusal is written before you are asked anything, and the document leaves the table: what
+     * comes back is the only copy left, and it lives in your screen. Close the window, lose the
+     * session, restart the server, and the request stays refused. Nothing to undo, nothing relying on
+     * anyone paying attention.
+     * <p>
+     * Hand that copy back to {@link #approveConsumedAccountRequest} to create the account after all,
+     * or to {@link #dismissConsumedAccountRequest} to say you are done with it.
+     *
+     * @throws IllegalArgumentException the session is not logged into this realm, or there is no such
+     *                                  waiting request on your address
+     */
+    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        requireOwnRequest(email, idRequest);
+        return AppContext.get().getUserVerifiedService().consumeDetails(idRequest, email);
+    }
+
+    /**
+     * Creates the account a request asked for, from its detail you have just read — the one move that
+     * undoes the refusal {@link #consumeAccountRequestDetails} wrote.
+     * <p>
+     * A rescue key is spent: creating an account on your identity is one of the acts this library
+     * asks a single-use key for, like exporting or erasing your data. Refusing spends none — nobody
+     * else gets to drain your keys by filing requests you have to turn down.
+     *
+     * @throws IdentityProofRefusedException the rescue key is wrong or already used
+     * @throws IllegalArgumentException      the account can no longer be created (its identifier was
+     *                                       taken while the request waited)
+     */
+    public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
+                                                                  String rescueKey, HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        if (consumed == null || !email.equals(consumed.email())) {
+            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
+        }
+        if (refusedByKillSwitch(consumed.realmId())) {
+            return Optional.empty();
+        }
+        requireRescueKey(realmId, session, rescueKey);
+        String idUser = AppContext.get().getUserVerifiedService().validateConsumed(consumed);
+        LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + consumed.realmId()
+                + " à la demande de son propriétaire, validée depuis " + realmId + ".");
+        ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), idUser));
+        return Optional.of(idUser);
+    }
+
+    /**
+     * Says the copy handed out by {@link #consumeAccountRequestDetails} is done with: the request was
+     * already refused, and what it still held in the vaults is deleted now rather than by the sweep.
+     * Spends no rescue key — it creates nothing.
+     */
+    public static void dismissConsumedAccountRequest(ConsumedRequest consumed) {
+        if (consumed != null) {
+            AppContext.get().getUserVerifiedService().rejectConsumed(consumed);
+        }
+    }
+
+    /**
+     * Approves a request filed on your address without reading its detail first — the same outcome as
+     * reading it and approving, in one call, for a caller that has shown enough of it to decide
+     * (the identifier it asks for, the realm, when it was filed).
+     * <p>
+     * A rescue key is spent, for the reason given on {@link #approveConsumedAccountRequest}.
+     */
+    public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         AccountCheckVerif request = requireOwnRequest(email, idRequest);
-        if (!verifyPassword(realmId, email, currentPassword)) {
-            LogAPI.warn("Accounts", "[T10] Validation de la demande " + idRequest + " refusée : mot de passe"
-                    + " du compte connecté sur " + realmId + " incorrect.");
-            throw new IdentityProofRefusedException();
-        }
         if (refusedByKillSwitch(request.realmId())) {
             return Optional.empty();
         }
+        requireRescueKey(realmId, session, rescueKey);
         String idUser = AppContext.get().getUserVerifiedService().validate(idRequest, email);
         LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + request.realmId()
                 + " à la demande de son propriétaire, validée depuis " + realmId + ".");
@@ -281,13 +346,50 @@ public final class Accounts {
     }
 
     /**
-     * Refuses a request filed on your address. No password: refusing creates nothing, and somebody
-     * who could use a session left open to refuse it already holds the account.
+     * Refuses a request filed on your address, for good. Spends no rescue key: refusing creates
+     * nothing, and asking for one would let anybody empty your keys by filing requests.
      */
     public static void refuseAccountRequest(String realmId, String idRequest, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
         AppContext.get().getUserVerifiedService().reject(idRequest, email);
+    }
+
+    /**
+     * Gives your identity an account on another realm, with an identifier and a password you choose
+     * — what the screen offers next to a request you refused, and what somebody uses to hold an
+     * account on one more realm without waiting for anybody.
+     * <p>
+     * A rescue key is spent, for the reason given on {@link #approveConsumedAccountRequest}. The new
+     * account gets the role USER and no second factor unless one is passed; its own rescue keys are
+     * generated by the caller, as at any creation.
+     *
+     * @throws IdentityProofRefusedException the rescue key is wrong or already used
+     * @throws IllegalArgumentException      the realm takes no sign-ups, the identifier is taken, the
+     *                                       password is refused, or this identity already has an
+     *                                       account there
+     */
+    public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
+                                                        String twoFactorSecret, String realmId, String rescueKey,
+                                                        HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        if (refusedByKillSwitch(targetRealmId)) {
+            return Optional.empty();
+        }
+        if (!Realms.isRealmRegistered(targetRealmId)) {
+            throw new IllegalArgumentException("[T10] Création refusée : realm inconnu.");
+        }
+        requireRescueKey(realmId, session, rescueKey);
+        try {
+            String idUser = AppContext.get().getUserService()
+                    .registerNewAccount(targetRealmId, email, username, password, twoFactorSecret, null, true);
+            LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + targetRealmId
+                    + " à sa propre demande, depuis " + realmId + ".");
+            ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));
+            return Optional.of(idUser);
+        } catch (SelfRegistrationDisabledException e) {
+            return Optional.empty();
+        }
     }
 
     /** The address of the account this session is logged into on this realm. */
@@ -305,6 +407,20 @@ public final class Accounts {
         return email;
     }
 
+    /**
+     * Spends one of the rescue keys of the account this session holds on this realm. Single use: the
+     * key is consumed whether or not what follows succeeds, which is why callers check what can fail
+     * before getting here.
+     */
+    private static void requireRescueKey(String realmId, HttpSession session, String rescueKey) {
+        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
+        if (rescueKey == null || rescueKey.isBlank()
+                || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
+            LogAPI.warn("Accounts", "[T10] Ordre refusé sur " + realmId + " : clé de secours invalide.");
+            throw new IdentityProofRefusedException();
+        }
+    }
+
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
     private static AccountCheckVerif requireOwnRequest(String email, String idRequest) {
         return AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
@@ -315,8 +431,8 @@ public final class Accounts {
 
     private static AccountRequest describe(AccountCheckVerif request) {
         return new AccountRequest(request.idRequest(), request.realmId(), request.email(),
-                request.statusRequest(), null, request.createdAt(),
-                AppContext.get().getUserVerifiedService().expiryOf(request), true);
+                request.statusRequest(), null, request.usernameRequested(), request.browserContext(),
+                request.createdAt(), AppContext.get().getUserVerifiedService().expiryOf(request), true);
     }
 
 
@@ -377,12 +493,32 @@ public final class Accounts {
         return myPendingAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
-    public static Optional<String> approveAccountRequest(String realmId, String currentPassword, String idRequest,
+    public static List<AccountRequest> myAccountRequests(String realmId, VaadinSession session) {
+        return myAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, VaadinSession session) {
+        return consumeAccountRequestDetails(realmId, idRequest, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
+                                                                  String rescueKey, VaadinSession session) {
+        return approveConsumedAccountRequest(realmId, consumed, rescueKey, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          VaadinSession session) {
-        return approveAccountRequest(realmId, currentPassword, idRequest, VaadinSessionBridge.toHttpSession(session));
+        return approveAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static void refuseAccountRequest(String realmId, String idRequest, VaadinSession session) {
         refuseAccountRequest(realmId, idRequest, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
+                                                        String twoFactorSecret, String realmId, String rescueKey,
+                                                        VaadinSession session) {
+        return createAccountOnRealm(targetRealmId, username, password, twoFactorSecret, realmId, rescueKey,
+                VaadinSessionBridge.toHttpSession(session));
     }
 }

@@ -6,6 +6,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -96,7 +97,7 @@ class AccountRequestTest extends AppContextTestBase {
         String username = "u-" + UUID.randomUUID();
         AccountRequest request = registerOnSecondRealm(username);
 
-        assertEquals(idUser, Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session)
+        assertEquals(idUser, Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session)
                 .orElseThrow());
 
         AuthResult.Success onSecondRealm = assertInstanceOf(AuthResult.Success.class,
@@ -112,7 +113,7 @@ class AccountRequestTest extends AppContextTestBase {
     void theFiledPasswordIsTheAccountsPassword() {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
-        Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session).orElseThrow();
+        Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session).orElseThrow();
 
         assertInstanceOf(AuthResult.InvalidCredentials.class,
                 Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, new FakeHttpSession()),
@@ -120,26 +121,99 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A wrong password proves nothing, and creates nothing")
-    void wrongPasswordApprovesNothing() {
+    @DisplayName("A wrong rescue key proves nothing, and creates nothing")
+    void wrongRescueKeyApprovesNothing() {
         logInOnHost();
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
 
         assertThrows(IdentityProofRefusedException.class,
-                () -> Accounts.approveAccountRequest(HOST_REALM, "MauvaisMotDePasse1!", request.idRequest(), session));
+                () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), "MauvaiseCle", session));
 
         assertEquals(List.of(HOST_REALM), realms());
     }
 
     @Test
-    @DisplayName("Without a login on the account's realm, nothing is approved — the password alone is not enough")
-    void passwordWithoutLoginApprovesNothing() {
+    @DisplayName("Without a login on the account's realm, nothing is approved")
+    void approvingNeedsALogin() {
         AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
 
         assertThrows(IllegalArgumentException.class,
-                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session));
+                () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), "peu-importe", session));
 
         assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("Reading a request's detail refuses it there and then")
+    void readingTheDetailRefusesTheRequest() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+
+        assertEquals(StatusAccountInVerify.rejected,
+                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
+                "La demande est refusée avant qu'on ait demandé quoi que ce soit");
+        assertEquals(SECOND_HOST_REALM, consumed.realmId());
+        assertEquals(List.of(HOST_REALM), realms(), "Rien n'est créé par la lecture du détail");
+    }
+
+    @Test
+    @DisplayName("Abandoned after its detail was read, the request stays refused")
+    void abandoningTheDetailLeavesItRefused() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+
+        // Nothing else happens: the session dies, the window closes, the server restarts.
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), "peu-importe", session));
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("The copy handed out with the detail is what creates the account after all")
+    void theConsumedCopyStillCreatesTheAccount() {
+        logInOnHost();
+        String username = "u-" + UUID.randomUUID();
+        AccountRequest request = registerOnSecondRealm(username);
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), session);
+
+        assertEquals(idUser, Accounts.approveConsumedAccountRequest(HOST_REALM, consumed,
+                rescueKeyOf(HOST_REALM, session), session).orElseThrow());
+
+        assertEquals(username, Accounts.getUsername(SECOND_HOST_REALM, idUser));
+        assertEquals(StatusAccountInVerify.verified,
+                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+    }
+
+    @Test
+    @DisplayName("Refusing spends no rescue key — nobody drains them by filing requests")
+    void refusingSpendsNoKey() {
+        logInOnHost();
+        int before = RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser);
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+
+        assertEquals(before, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser));
+    }
+
+    @Test
+    @DisplayName("A settled request is kept, and the owner still sees it")
+    void settledRequestsAreKept() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
+
+        assertTrue(Accounts.myAccountRequests(HOST_REALM, session).stream()
+                        .anyMatch(listed -> listed.idRequest().equals(request.idRequest())),
+                "Le tableau de Mon compte montre aussi les demandes réglées");
+        assertTrue(Accounts.myPendingAccountRequests(HOST_REALM, session).isEmpty(),
+                "Elle n'attend plus rien pour autant");
+        assertThrows(IllegalArgumentException.class,
+                () -> AppContext.get().getUserVerifiedService().delete(request.idRequest(), email),
+                "Une demande réglée ne se supprime pas");
     }
 
     @Test
@@ -153,7 +227,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other));
 
         assertThrows(IllegalArgumentException.class,
-                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), other));
+                () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, other), other));
         assertEquals(List.of(HOST_REALM), realms());
     }
 
@@ -166,7 +240,7 @@ class AccountRequestTest extends AppContextTestBase {
         Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), session);
 
         assertThrows(IllegalArgumentException.class,
-                () -> Accounts.approveAccountRequest(HOST_REALM, PASSWORD, request.idRequest(), session));
+                () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session));
         assertEquals(List.of(HOST_REALM), realms());
         assertEquals(StatusAccountInVerify.rejected,
                 Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());

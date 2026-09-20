@@ -11,18 +11,25 @@ import java.util.Optional;
 import static com.projectt48.T10.db.JdbcSupport.*;
 
 /**
- * confAccountBlobVerif — the account creations waiting for their validation (see
- * AccountVerifiedService, which owns the rules; this layer only reads and writes rows).
+ * confAccountBlobVerif — the account creations waiting for their validation, and the trace of those
+ * already settled (see AccountVerifiedService, which owns the rules; this layer only reads and
+ * writes rows).
  * <p>
- * Two ways to read a request, and the difference matters: {@code …NoBlob} reads leave
- * blobAccount out and are what screens, the API and the logs get, while {@link #findWithBlob}
- * is called at the two points that need the document itself — creating the account, and purging
- * a request whose vault entries must go with it.
+ * Two ways to read a request, and the difference matters: {@code …NoBlob} reads leave blobAccount
+ * out and are what screens, the API and the logs get, while {@link #findWithBlob} is called at the
+ * points that consume the document — creating the account, showing its detail to the owner of the
+ * address, and deleting a request that never became anything.
  */
 public class AccountVerifiedDbManager {
 
-    private static final String COLUMNS_NO_BLOB =
-            "SELECT idRequest, realmId, email, statusRequest, createdAt, lastModif FROM confAccountBlobVerif";
+    private static final String FIELDS_NO_BLOB =
+            "idRequest, realmId, email, statusRequest, usernameRequested, browserContext,"
+                    + " passwordHashRef, secretVaultRef, createdAt, lastModif";
+
+    private static final String COLUMNS_NO_BLOB = "SELECT " + FIELDS_NO_BLOB + " FROM confAccountBlobVerif";
+
+    private static final String COLUMNS_WITH_BLOB =
+            "SELECT " + FIELDS_NO_BLOB + ", blobAccount FROM confAccountBlobVerif";
 
     private final AccountDbManager dbManager;
 
@@ -49,6 +56,10 @@ public class AccountVerifiedDbManager {
                 rs.getString("email"),
                 blob,
                 status(rs.getString("statusRequest")),
+                rs.getString("usernameRequested"),
+                rs.getString("browserContext"),
+                rs.getString("passwordHashRef"),
+                rs.getString("secretVaultRef"),
                 rs.getLong("createdAt"),
                 lastModification);
     }
@@ -56,7 +67,7 @@ public class AccountVerifiedDbManager {
     /**
      * A status written by a version that knew a name this one does not reads as
      * {@link StatusAccountInVerify#rejected}: a request nobody here can interpret must not stay
-     * validatable, and the row is still purged on its realm's retention.
+     * validatable, and the row is kept as every settled request is.
      */
     private static StatusAccountInVerify status(String stored) {
         try {
@@ -68,21 +79,21 @@ public class AccountVerifiedDbManager {
 
     public void insert(AccountCheckVerif record) {
         executeUpdate(dbManager,
-                "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, statusRequest, blobAccount, createdAt, lastModif)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, statusRequest, blobAccount,"
+                        + " usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt, lastModif)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 "Erreur lors de l'enregistrement de la demande de création de compte pour l'email : " + record.email(),
                 record.idRequest(),
                 record.realmId(),
                 record.email(),
                 record.statusRequest().name(),
                 record.blobAccount(),
+                record.usernameRequested(),
+                record.browserContext(),
+                record.passwordHashRef(),
+                record.secretVaultRef(),
                 record.createdAt(),
                 record.lastModif());
-    }
-
-    public Optional<StatusAccountInVerify> findStatus(String email, String idRequest) {
-        return querySingle(dbManager, "SELECT statusRequest FROM confAccountBlobVerif WHERE email = ? AND idRequest = ?",
-                rs -> status(rs.getString("statusRequest")), email, idRequest);
     }
 
     public Optional<AccountCheckVerif> findRecordNoBlob(String email, String idRequest) {
@@ -90,7 +101,7 @@ public class AccountVerifiedDbManager {
                 AccountVerifiedDbManager::toInfoNoBlob, email, idRequest);
     }
 
-    /** Every request filed for this address, newest first — whatever their status. */
+    /** Every request filed for this address, newest first — whatever became of them. */
     public List<AccountCheckVerif> findListRecordNoBlob(String email) {
         return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? ORDER BY createdAt DESC",
                 AccountVerifiedDbManager::toInfoNoBlob, email);
@@ -109,9 +120,8 @@ public class AccountVerifiedDbManager {
     }
 
     /**
-     * The request this address filed on this realm, whatever became of it — one registration is all
-     * an address gets there until that request is deleted (see AccountVerifiedService#submit).
-     * Newest first, so a row left by a version that allowed several answers for the current one.
+     * The last request this address filed on this realm, whatever became of it — what decides
+     * whether it may file another one (see AccountVerifiedService#submit).
      */
     public Optional<AccountCheckVerif> findLatestForRealmAndEmail(String realmId, String email) {
         return querySingle(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND email = ? ORDER BY createdAt DESC",
@@ -120,24 +130,37 @@ public class AccountVerifiedDbManager {
 
     /** The full row, document included — see the class javadoc for who may call this. */
     public Optional<AccountCheckVerif> findWithBlob(String idRequest, String email) {
-        return querySingle(dbManager,
-                "SELECT idRequest, realmId, email, statusRequest, blobAccount, createdAt, lastModif"
-                        + " FROM confAccountBlobVerif WHERE idRequest = ? AND email = ?",
+        return querySingle(dbManager, COLUMNS_WITH_BLOB + " WHERE idRequest = ? AND email = ?",
                 AccountVerifiedDbManager::toInfoWithBlob, idRequest, email);
     }
 
     /**
-     * Requests of one realm filed before {@code createdBefore}, documents included so the caller
-     * can take their vault entries with them (see AccountRequestPurge).
+     * Requests of one realm still waiting and filed before {@code createdBefore}, documents included
+     * so the caller can take their vault entries with them (see AccountRequestPurge). Only those:
+     * a settled request is kept, however old it is.
      */
-    public List<AccountCheckVerif> findExpired(String realmId, long createdBefore) {
+    public List<AccountCheckVerif> findExpiredPending(String realmId, long createdBefore) {
         return queryList(dbManager,
-                "SELECT idRequest, realmId, email, statusRequest, blobAccount, createdAt, lastModif"
-                        + " FROM confAccountBlobVerif WHERE realmId = ? AND createdAt < ? ORDER BY createdAt",
-                AccountVerifiedDbManager::toInfoWithBlob, realmId, createdBefore);
+                COLUMNS_WITH_BLOB + " WHERE realmId = ? AND statusRequest = ? AND createdAt < ? ORDER BY createdAt",
+                AccountVerifiedDbManager::toInfoWithBlob, realmId, StatusAccountInVerify.noVerified.name(),
+                createdBefore);
     }
 
-    /** Every realm a request was filed for — so the purge covers realms no longer registered. */
+    /**
+     * Settled requests of one realm that still name vault material, last touched before
+     * {@code changedBefore} — an owner who opened a request's detail and never came back to choose.
+     * The row stays; what it still holds in the vaults does not.
+     */
+    public List<AccountCheckVerif> findAbandonedVaultMaterial(String realmId, long changedBefore) {
+        return queryList(dbManager,
+                COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest <> ?"
+                        + " AND (passwordHashRef IS NOT NULL OR secretVaultRef IS NOT NULL)"
+                        + " AND COALESCE(lastModif, createdAt) < ?",
+                AccountVerifiedDbManager::toInfoNoBlob, realmId, StatusAccountInVerify.noVerified.name(),
+                changedBefore);
+    }
+
+    /** Every realm a request was filed for — so the sweep covers realms no longer registered. */
     public List<String> findAllRealmIds() {
         return queryList(dbManager, "SELECT DISTINCT realmId FROM confAccountBlobVerif",
                 rs -> rs.getString("realmId"));
@@ -151,8 +174,10 @@ public class AccountVerifiedDbManager {
     }
 
     /**
-     * Reads the document and empties the column in one step — a request is turned into an account
-     * exactly once, and what is left behind is a trace, not something a second call could replay.
+     * Reads the document and empties the column in one step — a document leaves this table once,
+     * whether it goes on to become an account or into the screen that shows its detail. What is left
+     * behind is a trace, not something a second call could replay.
+     * <p>
      * Empty if there is no such request, or if its document is already gone.
      */
     public Optional<String> selectAndDeleteBlob(String idRequest, String email) {
@@ -167,8 +192,20 @@ public class AccountVerifiedDbManager {
                         + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
                 "Erreur lors de la suppression du document de la demande : " + email + " - " + idRequest,
                 System.currentTimeMillis(), idRequest, email);
-        // Lost the race against another validation of the same request: that one has the document.
+        // Lost the race against another reader of the same request: that one has the document.
         return cleared == 1 ? blob : Optional.empty();
+    }
+
+    /**
+     * Forgets the vault material this request named — called once that material has been taken over
+     * by the account that was created, or deleted from the vaults.
+     */
+    public void clearVaultRefs(String idRequest, String email) {
+        executeUpdate(dbManager,
+                "UPDATE confAccountBlobVerif SET passwordHashRef = NULL, secretVaultRef = NULL"
+                        + " WHERE idRequest = ? AND email = ?",
+                "Erreur lors de la libération des références de coffre : " + email + " - " + idRequest,
+                idRequest, email);
     }
 
     public void deleteOneEntry(String idRequest, String email) {
@@ -178,9 +215,7 @@ public class AccountVerifiedDbManager {
 
     /** Every request filed for this address, documents included — for the caller to clean up. */
     public List<AccountCheckVerif> findAllWithBlobForEmail(String email) {
-        return queryList(dbManager,
-                "SELECT idRequest, realmId, email, statusRequest, blobAccount, createdAt, lastModif"
-                        + " FROM confAccountBlobVerif WHERE email = ?",
+        return queryList(dbManager, COLUMNS_WITH_BLOB + " WHERE email = ?",
                 AccountVerifiedDbManager::toInfoWithBlob, email);
     }
 }

@@ -23,9 +23,15 @@ import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
 import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
+import com.projectt48.T10.view.part.AccountRequestTable;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -86,6 +92,14 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 .orElse(null);
         this.darkTheme = Prefs.isDarkTheme(session);
         T48Theme.apply(this.darkTheme);
+        // Counted at the login, said once, wherever the person lands first (see Auth) — the tab
+        // "Mes realms" is where they are settled.
+        int waiting = Auth.consumePendingAccountRequestsNotice(session);
+        if (waiting > 0) {
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
+                    "T10AccountRequestsWaitingNotice", session) + " (" + waiting + ")",
+                    SnackBar.Type.SUCCESS).show();
+        }
         new PlayCircleAnimation(
                 this,
                 PlayCircleAnimation.getAnimationStyleByTheme(this.darkTheme),
@@ -233,18 +247,35 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 new AnchorRow(downloadLink, false));
 
         globalPart.add(rule.createRuleGuideLine());
-        // The registrations filed with this address on other realms — this account's owner settles
-        // them, and nobody else (accountRequestView). The count is not shown here on purpose: it
-        // would be one database read on every render of this page.
-        Button accountRequests = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountRequestsButton", VaadinSession.getCurrent()));
-        accountRequests.addClickListener(event -> UI.getCurrent().navigate(accountRequestView.class));
-        globalPart.add(new ButtonRow(buttonBlue, accountRequests, false));
-
-        globalPart.add(rule.createRuleGuideLine());
         globalPart.add(new ButtonRow(buttonRed, deleteAllData, false));
-        rule.createRuleCenter(globalPart);
 
-        rule.createRuleGuideLine();
+        // Three tabs rather than one long column: this page had grown to hold the identity, the
+        // theme, the data, the keys, the tokens, the passkeys — and now the realms and the requests
+        // filed on this address. A tab's content is built when it is opened (the Supplier form of
+        // addTab), so the realms tab reads the database only if somebody looks at it, and reads it
+        // again each time rather than showing a list settled minutes ago.
+        FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user");
+        FontAwesomeIcon realmsIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "layer-group");
+        FontAwesomeIcon securityIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "shield-halved");
+        TabLayout tabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
+        tabs.addTab(translate("T10TabAccount"), accountIcon, true, () -> globalPart);
+        tabs.addTab(translate("T10TabRealms"), realmsIcon, false,
+                () -> new AccountRequestTable(this.realmConfig, this.idUser));
+        tabs.addTab(translate("T10TabSecurity"), securityIcon, true, this::realmTabContent);
+        rule.createRuleCenter(tabs);
+
+        getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
+    }
+
+    /**
+     * The tab of the realm being looked at: which one, and everything that belongs to the account
+     * there (see selectContent) — identifier, password, second factor, rescue keys, tokens,
+     * passkeys.
+     */
+    private Component realmTabContent() {
+        Div content = new Div();
+        content.setWidthFull();
+        Rules tabRule = new Rules();
 
         // The realms this account is authenticated on (see Auth#getAuthenticatedRealms), resolved
         // to their config via Realms#getRealmConfig. A realmId the registry no longer knows
@@ -262,24 +293,17 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 switchRealm(selected);
             }
         });
-        rule.createRuleCenter(new CardContainer().createCard70(
-                new SelectRow<AppConfig>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectRealmHelp", VaadinSession.getCurrent())
-                        , select, true)
-        ));
-
-        rule.createRuleGuideLine();
+        content.add(new CardContainer().createCard70(
+                new SelectRow<AppConfig>(translate("T10SelectRealmLabel"), translate("T10SelectRealmHelp"),
+                        select, true)));
+        content.add(tabRule.createRuleGuideLine());
 
         CardContainer realmTitleCard = new CardContainer();
-        realmTitleCard.createCardParticularDev(rule.createTitle(
-                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyTitleRealmPart", VaadinSession.getCurrent())
-        ));
-        rule.createRuleCenter(realmTitleCard);
-        rule.createRuleGuideLine();
+        realmTitleCard.createCardParticularDev(tabRule.createTitle(translate("T10KeyTitleRealmPart")));
+        content.add(realmTitleCard);
         selectContent();
-
-        rule.createRuleCenter(selectPart);
-
-        getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
+        content.add(selectPart);
+        return content;
     }
 
     private void selectContent() {

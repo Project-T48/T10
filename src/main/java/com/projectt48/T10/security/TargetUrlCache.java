@@ -26,6 +26,7 @@ public final class TargetUrlCache {
     private static final String ATTR_EXPIRED_PREFIX = "SESSION_EXPIRED_";
     private static final String ATTR_BLOCKED_PREFIX = "ACCOUNT_BLOCKED_";
     private static final String ATTR_OIDC_CALLBACK_FAILURE = "T10_OIDC_CALLBACK_FAILURE";
+    private static final String ATTR_PENDING_ACCOUNT_REQUESTS = "T10_PENDING_ACCOUNT_REQUESTS";
     // Admin-block check cache (see SessionRules) — re-checked against the DB at most once per
     // this interval per (session, realm), instead of on every single request, unless a block was
     // set or lifted in this JVM since (UserBlockService#changeCount): the delay remains only for a
@@ -235,6 +236,33 @@ public final class TargetUrlCache {
         if (session != null) {
             session.setAttribute(ATTR_BLOCKED_PREFIX + realmId, Boolean.TRUE);
         }
+    }
+
+    /**
+     * How many registrations are waiting on this account's address (see AccountVerifiedService),
+     * counted once at the login that opened this session — the one place where reading it costs a
+     * query nobody pays twice.
+     * <p>
+     * Not per realm: the requests are the identity's, wherever they were filed, and one message
+     * saying "2 demandes attendent" beats one per realm the session is logged into.
+     */
+    public static void markPendingAccountRequests(HttpSession session, int count) {
+        if (session != null && count > 0) {
+            session.setAttribute(ATTR_PENDING_ACCOUNT_REQUESTS, count);
+        }
+    }
+
+    /**
+     * Reads and clears that count — shown once, on the first T10 page opened after the login. Zero
+     * when there is nothing waiting, or when it has already been shown.
+     */
+    public static int consumePendingAccountRequests(HttpSession session) {
+        if (session == null) {
+            return 0;
+        }
+        Object count = session.getAttribute(ATTR_PENDING_ACCOUNT_REQUESTS);
+        session.removeAttribute(ATTR_PENDING_ACCOUNT_REQUESTS);
+        return (count instanceof Integer pending) ? pending : 0;
     }
 
     /**

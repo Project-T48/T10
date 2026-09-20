@@ -19,14 +19,21 @@ import java.util.Optional;
  * still waiting or was refused. The account appears, or it does not; nobody gets to try again with
  * another username until the request has been deleted.
  *
- * @param expiresAt when the request is deleted, validated or not (see
- *                  AutomaticDeleteVerifiedAccount) — epoch millis
+ * @param usernameRequested the identifier the registration asked for — what lets the owner of the
+ *                          address recognise their own registration
+ * @param browserContext    what the browser declared when it was filed ("Firefox sur Windows ·
+ *                          fr-FR"), or {@code null}. An indication, never a proof
+ * @param expiresAt         when a waiting request is deleted (see AutomaticDeleteVerifiedAccount) —
+ *                          epoch millis; a settled request is kept, and this is only when it stops
+ *                          standing in the way of a new registration
  */
 public record AccountRequest(String idRequest,
                              String realmId,
                              String email,
                              StatusAccountInVerify status,
                              String idUser,
+                             String usernameRequested,
+                             String browserContext,
                              long createdAt,
                              long expiresAt,
                              boolean alreadyFiled) {

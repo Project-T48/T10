@@ -85,7 +85,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
         // the host realm as `ordinary`, not as this account. Linked at its owner's request, from its login.
         logIn(SECOND_HOST_REALM, other);
         joinRealmAsOwner(HOST_REALM, other.email(), "u-" + UUID.randomUUID(), PASSWORD,
-                SECOND_HOST_REALM, PASSWORD, session);
+                SECOND_HOST_REALM, session);
         Roles.addRole(HOST_REALM, other.idUser(), Role.ADMIN);
 
         logIn(HOST_REALM, ordinary);

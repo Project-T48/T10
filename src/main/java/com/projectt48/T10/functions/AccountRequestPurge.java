@@ -78,6 +78,10 @@ public final class AccountRequestPurge {
         for (String realmId : realmIds) {
             try {
                 deleted += service.deleteExpired(realmId);
+                // The other half of the sweep: a request settled long enough ago that the screen
+                // holding its document cannot still exist keeps nothing in the vaults. The row
+                // stays — a settled request is kept — only its material goes.
+                service.releaseAbandonedVaultMaterial(realmId);
             } catch (RuntimeException failure) {
                 // One realm's failure must not stop the others from being swept.
                 LogAPI.warn("AccountRequestPurge", "[T10] Suppression des demandes de création de compte"
