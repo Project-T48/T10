@@ -3,12 +3,17 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.Service.ApiTokenService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.functions.VaadinSessionBridge;
+import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.ApiTokenInfo;
 import com.projectt48.T10.records.ApiTokenIssued;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
+
+import com.vaadin.flow.server.VaadinSession;
+import jakarta.servlet.http.HttpSession;
 
 import java.time.Duration;
 import java.util.List;
@@ -88,8 +93,64 @@ public final class Tokens {
         return AppContext.get().getApiTokenService().list(realmId, idUser);
     }
 
+    /**
+     * Issues a token for the account this session holds — <b>one rescue key</b>.
+     * <p>
+     * This is the call a screen makes. A token is a durable credential: it outlives the session that
+     * minted it, it carries the account's roles, and nothing about it expires with the browser. A
+     * session left open must not be able to walk away with one, which is exactly what it could do
+     * while {@link #issue(String, String, String, Set, Duration)} — no session, no key — was what
+     * the screen called.
+     *
+     * @throws IdentityProofRefusedException the rescue key is wrong or already used
+     * @throws IllegalArgumentException      the session is not logged into this realm, or a role was
+     *                                       asked for that the account does not hold
+     */
+    public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
+                                       String rescueKey, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Émission de jeton");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Émission de jeton");
+        return issue(realmId, idUser, label, roles, lifetime);
+    }
+
+    /** VaadinSession overload of {@link #issue(String, String, Set, Duration, String, HttpSession)}. */
+    public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
+                                       String rescueKey, VaadinSession session) {
+        return issue(realmId, label, roles, lifetime, rescueKey, VaadinSessionBridge.toHttpSession(session));
+    }
+
     public static boolean revoke(String realmId, String idUser, String publicId) {
         return AppContext.get().getApiTokenService().revoke(realmId, idUser, publicId);
+    }
+
+    /**
+     * Revokes one token of the account this session holds — <b>one rescue key</b>.
+     * <p>
+     * Taking an access away is a decision too: the integrations somebody runs on their own tokens
+     * stop working, and they stop without warning. It is not the dangerous direction, which is why
+     * it asks for the same thing as the rest rather than for more.
+     */
+    public static boolean revoke(String realmId, String publicId, String rescueKey, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de jeton");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de jeton");
+        return revoke(realmId, idUser, publicId);
+    }
+
+    /** VaadinSession overload of {@link #revoke(String, String, String, HttpSession)}. */
+    public static boolean revoke(String realmId, String publicId, String rescueKey, VaadinSession session) {
+        return revoke(realmId, publicId, rescueKey, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** Revokes every token of the account this session holds — <b>one rescue key</b>, once. */
+    public static int revokeAll(String realmId, String rescueKey, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de tous les jetons");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de tous les jetons");
+        return revokeAll(realmId, idUser);
+    }
+
+    /** VaadinSession overload of {@link #revokeAll(String, String, HttpSession)}. */
+    public static int revokeAll(String realmId, String rescueKey, VaadinSession session) {
+        return revokeAll(realmId, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
 

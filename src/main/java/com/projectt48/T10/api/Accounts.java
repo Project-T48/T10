@@ -440,18 +440,38 @@ public final class Accounts {
         return email;
     }
 
-    /**
-     * Spends one of the rescue keys of the account this session holds on this realm. Single use: the
-     * key is consumed whether or not what follows succeeds, which is why callers check what can fail
-     * before getting here.
-     */
+    /** See {@link ApiSupport#requireRescueKey} — every order on the requests screen spends one. */
     private static void requireRescueKey(String realmId, HttpSession session, String rescueKey) {
-        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
-        if (rescueKey == null || rescueKey.isBlank()
-                || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
-            LogAPI.warn("Accounts", "[T10] Ordre refusé sur " + realmId + " : clé de secours invalide.");
-            throw new IdentityProofRefusedException();
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Ordre");
+    }
+
+    /**
+     * Changes the identifier this account is known by on this realm — one rescue key.
+     * <p>
+     * It is the name other people see and the one its owner types to log in: changing it from a
+     * session left open is a way of taking an account over quietly, and of impersonating somebody
+     * on a realm where names are how people recognise each other.
+     *
+     * @throws IdentityProofRefusedException the rescue key is wrong or already used
+     * @throws IllegalArgumentException      the session is not logged into this realm
+     */
+    public static boolean updateUsername(String realmId, String newUsername, String rescueKey, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Changement de nom");
+        if (newUsername == null || newUsername.isBlank()) {
+            throw new IllegalArgumentException("[T10] Un nom d'utilisateur est requis.");
         }
+        if (!newUsername.equals(getUsername(realmId, idUser)) && existsByUsername(realmId, newUsername)) {
+            // Checked before the key is spent: a name already taken is not the visitor's mistake to
+            // pay for.
+            throw new IllegalArgumentException("[T10] Le nom d'utilisateur est déjà utilisé dans ce realm.");
+        }
+        requireRescueKey(realmId, session, rescueKey);
+        return updateUsername(realmId, idUser, newUsername);
+    }
+
+    /** VaadinSession overload of {@link #updateUsername(String, String, String, HttpSession)}. */
+    public static boolean updateUsername(String realmId, String newUsername, String rescueKey, VaadinSession session) {
+        return updateUsername(realmId, newUsername, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** The request, provided it was filed on this address — nobody settles somebody else's. */

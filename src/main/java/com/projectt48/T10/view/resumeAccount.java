@@ -321,26 +321,34 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         usernameField.setWidthFull();
         usernameField.setRequired(true);
 
-        Button userNameButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountConnectSubmit", VaadinSession.getCurrent()));
+        Button userNameButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ValidateButton", VaadinSession.getCurrent()));
         userNameButton.addClickListener(e -> {
             String newUsername = usernameField.getValue();
-            if (!newUsername.isBlank()) {
-                boolean unchanged = newUsername.equals(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser));
-                if (!unchanged && Accounts.existsByUsername(this.realmConfig.getRealmId(), newUsername)) {
-                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
-                    return;
-                }
-
-                if (Accounts.updateUsername(this.realmConfig.getRealmId(), this.idUser, newUsername)) {
-                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
-                } else {
-                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
-                }
+            if (newUsername.isBlank()
+                    || newUsername.equals(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser))) {
+                return;
             }
+            // Checked before a key is asked for: a name already taken costs nothing to find out.
+            if (Accounts.existsByUsername(this.realmConfig.getRealmId(), newUsername)) {
+                new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                return;
+            }
+            askKeyThen(key -> {
+                try {
+                    boolean done = Accounts.updateUsername(this.realmConfig.getRealmId(), newUsername, key,
+                            VaadinSession.getCurrent());
+                    new SnackBar(translate(done ? "T10SnackbarMAJreussite" : "T10SnackbarConfEditError"),
+                            done ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
+                } catch (IdentityProofRefusedException refused) {
+                    keyRefused();
+                } catch (IllegalArgumentException refused) {
+                    new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+                }
+            });
         });
 
         selectPart.createMultiColumnRow(true,
-                new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SelectTitleChangeRealmSettingPart", VaadinSession.getCurrent()), usernameField, true),
+                new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ChangeUsernameLabel", VaadinSession.getCurrent()), usernameField, true),
                 new ButtonRow(buttonBlue, userNameButton, false)
         );
 
@@ -526,12 +534,15 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         lifetimeSelect.setValue(TokenLifetime.DEFAULT);
 
         Button createButton = new Button(translate("T10ApiTokenCreateButton"));
-        createButton.addClickListener(e -> {
+        createButton.addClickListener(e -> askKeyThen(key -> {
             String label = labelField.isEmpty() ? translate("T10ApiTokenDefaultLabel") : labelField.getValue();
             ApiTokenIssued issued;
             try {
-                issued = Tokens.issue(realmId, this.idUser, label,
-                        roleGroup.getValue(), lifetimeSelect.getValue().duration());
+                issued = Tokens.issue(realmId, label, roleGroup.getValue(),
+                        lifetimeSelect.getValue().duration(), key, session);
+            } catch (IdentityProofRefusedException refused) {
+                keyRefused();
+                return;
             } catch (IllegalArgumentException roleNotHeld) {
                 // A role taken away since this screen was drawn: say so, and redraw the picker from
                 // what the account holds now.
@@ -558,7 +569,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     selectContent();
                 }
             });
-        });
+        }));
 
         selectPart.createMultiColumnRow(true,
                 new TextFieldRow(translate("T10ApiTokenLabelLabel"), labelField, true),
@@ -584,14 +595,17 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 // Already revoked or expired: nothing left to revoke, and offering the button would
                 // suggest the token is still doing something.
                 revokeButton.setEnabled(token.isUsableAt(now));
-                revokeButton.addClickListener(e -> {
-                    if (Tokens.revoke(realmId, this.idUser, token.publicId())) {
-                        new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-                    } else {
-                        new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                revokeButton.addClickListener(e -> askKeyThen(key -> {
+                    try {
+                        boolean done = Tokens.revoke(realmId, token.publicId(), key, VaadinSession.getCurrent());
+                        new SnackBar(translate(done ? "T10SnackbarMAJreussite" : "T10SnackbarConfEditError"),
+                                done ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
+                    } catch (IdentityProofRefusedException refused) {
+                        keyRefused();
+                        return;
                     }
                     selectContent();
-                });
+                }));
 
                 selectPart.createMultiColumnRow(true,
                         new TextFieldRow(null, summary, false),
@@ -603,11 +617,17 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         // the return above for exactly that case — and never showed.
         if (tokens.stream().anyMatch(token -> token.isUsableAt(now))) {
             Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
-            revokeAllButton.addClickListener(e -> {
-                int revoked = Tokens.revokeAll(realmId, this.idUser);
+            revokeAllButton.addClickListener(e -> askKeyThen(key -> {
+                int revoked;
+                try {
+                    revoked = Tokens.revokeAll(realmId, key, VaadinSession.getCurrent());
+                } catch (IdentityProofRefusedException refused) {
+                    keyRefused();
+                    return;
+                }
                 new SnackBar(translate("T10ApiTokenRevokedCount") + " " + revoked, SnackBar.Type.SUCCESS).show();
                 selectContent();
-            });
+            }));
             selectPart.add(new ButtonRow(buttonRed, revokeAllButton, false));
         }
     }
@@ -636,6 +656,31 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
     private String translate(String key) {
         return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key, VaadinSession.getCurrent());
+    }
+
+    /**
+     * Asks for one rescue key, then runs the action with it.
+     * <p>
+     * The key is checked here without being spent ({@link EnterRescueKeyForOperation}) and handed on
+     * raw: the API call that follows is what spends it, so the guard lives on the server and not in
+     * this screen. A screen that only asked, and then called an API that asks nothing, would be a
+     * lock drawn on the door.
+     */
+    private void askKeyThen(java.util.function.Consumer<String> action) {
+        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        EnterRescueKeyForOperation form = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
+                code -> {
+                    popup.close();
+                    action.accept(code);
+                },
+                popup::close, popup);
+        popup.add(form);
+        popup.open();
+    }
+
+    /** What every key-guarded action says when the key is refused by the server. */
+    private void keyRefused() {
+        new SnackBar(translate("T10RestoryKeyNoValid"), SnackBar.Type.ERROR).show();
     }
 
     /**
@@ -707,7 +752,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         passkeyLabelField.setPlaceholder(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyLabelPlaceholder", VaadinSession.getCurrent()));
 
         Button addPasskeyButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyAddButton", VaadinSession.getCurrent()));
-        addPasskeyButton.addClickListener(e -> {
+        // The key is asked for before the ceremony, not after: making somebody touch their
+        // authenticator and only then telling them the key was wrong would be a poor trade.
+        addPasskeyButton.addClickListener(e -> askKeyThen(rescueKey -> {
             String rpId = RequestOrigin.currentHost();
             String origin = RequestOrigin.currentOrigin();
             if (rpId == null || origin == null) {
@@ -729,7 +776,13 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     new SnackBar(parsed.get("error").getAsString(), SnackBar.Type.ERROR).show();
                     return;
                 }
-                boolean success = Passkeys.finishPasskeyRegistration(realmId, this.idUser, label, origin, rpId, jsonResult, session);
+                boolean success;
+                try {
+                    success = Passkeys.registerPasskey(realmId, label, origin, rpId, jsonResult, rescueKey, session);
+                } catch (IdentityProofRefusedException refused) {
+                    keyRefused();
+                    return;
+                }
                 if (success) {
                     new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
                 } else {
@@ -737,7 +790,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 }
                 selectContent();
             });
-        });
+        }));
 
         selectPart.createMultiColumnRow(true,
                 new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitleHelp", VaadinSession.getCurrent()), passkeyLabelField, true)
@@ -756,10 +809,16 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 labelField.setReadOnly(true);
 
                 Button deleteButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyDeleteButton", VaadinSession.getCurrent()));
-                deleteButton.addClickListener(e -> {
-                    Passkeys.deletePasskey(realmId, this.idUser, credential.credentialIdBase64());
+                deleteButton.addClickListener(e -> askKeyThen(key -> {
+                    try {
+                        Passkeys.deletePasskey(realmId, credential.credentialIdBase64(), key,
+                                VaadinSession.getCurrent());
+                    } catch (IdentityProofRefusedException refused) {
+                        keyRefused();
+                        return;
+                    }
                     selectContent();
-                });
+                }));
 
                 selectPart.createMultiColumnRow(true,
                         new TextFieldRow(null, labelField, false),

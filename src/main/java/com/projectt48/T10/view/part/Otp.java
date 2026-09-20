@@ -41,7 +41,7 @@ public class Otp extends Composite<VerticalLayout> {
         // 2. Recovery key button
         if (onRescueRequested != null) {
             Button rescueButton = new Button(
-                    i18n.getInstance().get(urlOrFileI18n, "T10RestoryButtonPasswordForgot"),
+                    i18n.getInstance().get(urlOrFileI18n, "T10OtpLostCode"),
                     e -> onRescueRequested.run()
             );
 

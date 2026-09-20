@@ -250,15 +250,39 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
 
     /**
      * Logs out of a specific realm.
+     * <p>
+     * Reloading in place is right only while the page still leads somewhere: on a page of the realm
+     * just left — "Mon compte" is the usual one, since that is where the menu was open — the reload
+     * lands on a private route the session no longer holds, and T10 answers with the login form.
+     * Somebody who just chose to leave is then asked to come back in, which reads as the logout
+     * having failed.
      */
     private void handleLogout(String realmId) {
-        Auth.logout(realmId, VaadinSession.getCurrent());
-        UI.getCurrent().getPage().reload();
+        VaadinSession session = VaadinSession.getCurrent();
+        boolean leavingTheCurrentPage = realmId.equals(Realms.getCurrentRealmConfig(session).getRealmId());
+        Auth.logout(realmId, session);
+        if (leavingTheCurrentPage) {
+            leaveForLandingPage();
+        } else {
+            // Another realm's page: it is still this session's to read, and a reload keeps the
+            // visitor where they were, with the menu simply showing one realm less.
+            UI.getCurrent().getPage().reload();
+        }
     }
 
     private void handleLogoutAll() {
         Auth.logoutAll(VaadinSession.getCurrent());
-        UI.getCurrent().getPage().reload();
+        // Nothing private is reachable any more, whichever page this was.
+        leaveForLandingPage();
+    }
+
+    /**
+     * Leaves for the landing page with a page load, not a navigation: the new page must build its
+     * own context rather than inherit the one of the page being left (see loginView, same move).
+     */
+    private void leaveForLandingPage() {
+        String landing = Realms.defaultLandingPath();
+        UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
     }
 
     /**

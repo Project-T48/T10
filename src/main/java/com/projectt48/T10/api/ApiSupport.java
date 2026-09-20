@@ -148,6 +148,46 @@ final class ApiSupport {
                 && AppContext.get().getUserService().verify2FaCode(realmId, idUser, otpCode) != null;
     }
 
+    /**
+     * The account this session holds on this realm, refusing outright when there is none.
+     *
+     * @throws IllegalArgumentException the session is not logged into this realm
+     */
+    static String requireOwnAccount(String realmId, HttpSession session, String operation) {
+        SecurityContext context = securityContext(realmId, session);
+        String idUser = context.getUserId();
+        if (!context.isAuthenticated() || idUser == null) {
+            throw new IllegalArgumentException("[T10] " + operation + " refusé : la session n'est pas connectée au realm "
+                    + realmId + ".");
+        }
+        return idUser;
+    }
+
+    /**
+     * Spends one of the rescue keys of the account this session holds on this realm.
+     * <p>
+     * Single use: the key is consumed whether or not what follows succeeds, which is why callers
+     * check what can fail before getting here.
+     * <p>
+     * <b>What this is for.</b> A session proves who opened it, once, and then stays open. Anything
+     * that outlives the session — a credential minted, a name others will see, an access taken away
+     * — is a decision, and a decision asks for something the person has rather than something the
+     * browser kept. Which is also why regenerating a set of keys asks the account to prove itself
+     * again ({@link RescueKeys#regenerateRescueKeys(String, String, String, boolean, HttpSession)}):
+     * without that, this whole guard would rest on an open session.
+     *
+     * @throws IdentityProofRefusedException the key is wrong, already spent, or absent
+     */
+    static void requireRescueKey(String realmId, HttpSession session, String rescueKey, String operation) {
+        String idUser = securityContext(realmId, session).getUserId();
+        if (rescueKey == null || rescueKey.isBlank()
+                || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
+            LogAPI.warn("ApiSupport", "[T10] " + operation + " refusé sur " + realmId
+                    + " : clé de secours invalide.");
+            throw new IdentityProofRefusedException();
+        }
+    }
+
     static boolean isDisabledBootstrapAdmin(String realmId, String idUser) {
         return !AdminAccountBootstrap.isEnabled() && AdminAccountBootstrap.isBootstrapAdmin(realmId, idUser);
     }
