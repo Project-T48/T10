@@ -47,6 +47,7 @@ public class AppContext {
     private final Key keyService;
     private final User userService;
     private final AccountVerifiedService userVerifiedService;
+    private final com.projectt48.T10.Service.RegistrationSteps registrationSteps;
     private final UserSetting userSetting;
     private final RoleService roleService;
     private final WebAuthnService webAuthnService;
@@ -92,6 +93,7 @@ public class AppContext {
         this.userService = new User(dbManager);
         this.userSetting = new UserSetting(dbManager);
         this.userVerifiedService = new AccountVerifiedService(dbManager);
+        this.registrationSteps = new com.projectt48.T10.Service.RegistrationSteps(dbManager);
         this.roleService = new RoleService(dbManager);
         this.webAuthnService = new WebAuthnService(dbManager);
         this.oidcService = new OidcService();
@@ -650,5 +652,10 @@ public class AppContext {
 
     public AccountVerifiedService getUserVerifiedService() {
         return userVerifiedService;
+    }
+
+    /** What a realm asks of an account beyond the account itself — see Service.RegistrationSteps. */
+    public com.projectt48.T10.Service.RegistrationSteps getRegistrationSteps() {
+        return registrationSteps;
     }
 }
