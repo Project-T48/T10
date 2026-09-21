@@ -127,9 +127,12 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
                 .captionProvider(index -> captionFor(declared, index))
                 .build();
         DynamicPanel panel = new DynamicPanel(breadcrumb);
+        // Built once and kept: the host's form is the host's, and rebuilding it under somebody
+        // filling it in would empty it. What renews a step is this method running again, which is
+        // what happens when one has just been answered.
         for (RegistrationStep step : declared) {
             panel.addView(labelOf(step), FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "list-check"),
-                    false, () -> build(step, panel));
+                    true, () -> build(step, panel));
         }
         // Only what is owed may be opened: a step already answered is not a page to go back to, and
         // one further along has not been reached.

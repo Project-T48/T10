@@ -212,15 +212,17 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         FontAwesomeIcon createIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
         this.entryTabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
         this.createAccountTabIndex = -1;
-        // Built when opened, and rebuilt each time: the login form takes a snapshot of who is
-        // already authenticated, and a creation abandoned half-way must start over rather than come
-        // back where it was left.
+        // Built when first opened, and KEPT. A tab is a place one looks at and comes back from —
+        // going to check the other one and returning to an emptied form is losing work by moving
+        // the eyes. Worse on the creation side: a tab rebuilt after the account exists would drop
+        // the rescue keys being shown, which are shown once. What starts an attempt over is this
+        // method running again, not a glance at the neighbouring tab.
         if (this.realmConfig.isLoginAllowed()) {
-            this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, false, this::loginTab);
+            this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, true, this::loginTab);
         }
         if (this.realmConfig.isSelfRegistrationAllowed()) {
             this.createAccountTabIndex = this.entryTabs.getTabCount();
-            this.entryTabs.addTab(translate("T10TabCreateAccount"), createIcon, false, this::createAccountTab);
+            this.entryTabs.addTab(translate("T10TabCreateAccount"), createIcon, true, this::createAccountTab);
         }
         this.dynamicFormArea.add(this.entryTabs);
     }
@@ -452,7 +454,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
      * answering it twice would file a second registration.
      */
     private Component createAccountTab() {
-        // Fresh attempt: a visitor who abandoned a previous one and came back starts over.
+        // Runs once per tab strip, the strip being rebuilt by showLoginStep: that is what starts a
+        // fresh attempt, not a tab switch.
         this.postRegistrationHandled = false;
         this.createdIdUser = null;
         this.pendingRegistration = null;
@@ -467,10 +470,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
         FontAwesomeIcon keyIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "key");
 
+        // Each step is built when it is first reached and kept afterwards: what has been typed into
+        // one must still be there on coming back to it, and a step rebuilt would ask again for what
+        // it already has — a new secret for the authenticator, a second set of rescue keys.
         DynamicPanel panel = new DynamicPanel(breadcrumb);
-        panel.addView(translate("T10StepAccount"), accountIcon, false, () -> accountFormStep(panel));
-        panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
-        panel.addView(translate("T10StepKeys"), keyIcon, false, () -> keysStep(panel));
+        panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
+        panel.addView(translate("T10StepOtp"), otpIcon, true, () -> otpStep(panel));
+        panel.addView(translate("T10StepKeys"), keyIcon, true, () -> keysStep(panel));
 
         // The account exists from the last step on: nothing behind it may be answered again.
         panel.setNavigationGuard((from, to) -> this.createdIdUser == null || to == 2);
