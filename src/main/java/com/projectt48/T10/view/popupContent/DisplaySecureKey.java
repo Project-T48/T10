@@ -93,10 +93,20 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
 
         Div cardParticularDev = new CardContainer().createCardParticularDev();
         cardParticularDev.setText(Prefs.translate(this.idRealm, I18nName.account.getValue(), "T10KeyResetTitle", VaadinSession.getCurrent()));
-        popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
-        popup.addFooter(
-                new AnchorRow(downloadLink, true),
-                new ButtonRow(buttonGreen, copyButton, true));
+
+        if (this.popup != null) {
+            popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
+            popup.addFooter(
+                    new AnchorRow(downloadLink, true),
+                    new ButtonRow(buttonGreen, copyButton, true));
+        } else {
+            // Shown as a step of a panel rather than in a popup (see loginView): the title and the
+            // two buttons have nowhere else to go, and they are not decoration — keys nobody can
+            // copy or download are keys nobody keeps.
+            ruleCenter.createRuleCenter(cardParticularDev);
+            formContainer.add(new AnchorRow(downloadLink, true));
+            formContainer.add(new ButtonRow(buttonGreen, copyButton, true));
+        }
 
         ruleCenter.createRuleCenter(formContainer);
         getContent().add(ruleCenter);

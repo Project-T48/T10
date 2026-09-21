@@ -25,7 +25,12 @@ import com.projectt48.T10.view.popupContent.DisplaySecureKey;
 import com.projectt48.T10.view.popupContent.OtpGenerate;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.utils.T48Theme;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.DynamicPanel;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.StepBreadcrumb;
+import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
 import com.projectt48.T10.functions.ViewHeaderFooter;
@@ -71,6 +76,12 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private String previousUserIdBeforeLogin;
     private String stashedDeviceToken;
     private boolean postRegistrationHandled;
+    /** What the creation form was filled with, while the panel walks its steps. */
+    private UserRegister pendingRegistration;
+    /** The identity the account got, from the moment it exists — the keys step reads it. */
+    private String createdIdUser;
+    private TabLayout entryTabs;
+    private int createAccountTabIndex = -1;
 
     public loginView() {
         getContent().setPadding(false);
@@ -181,26 +192,76 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
     }
 
+    /**
+     * The two ways in, as two tabs: sign in, or create an account.
+     * <p>
+     * They used to be two screens linked by a button each — "Créer un compte" on one, "Se connecter
+     * à un compte existant" on the other. Which meant the second way in was always one click and one
+     * screen away, and which of the two you were on had to be read from the title. A tab says both
+     * exist and which one is open, in the place where the choice is made.
+     * <p>
+     * A realm that takes no sign-ups shows one tab, and a realm whose login is disabled shows the
+     * other: the tab strip states what the realm allows instead of hiding a button.
+     */
     public void showLoginStep() {
         this.dynamicFormArea.removeAll();
         this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountConnectTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
         this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+
+        FontAwesomeIcon loginIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-to-bracket");
+        FontAwesomeIcon createIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
+        this.entryTabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
+        this.createAccountTabIndex = -1;
+        // Built when opened, and rebuilt each time: the login form takes a snapshot of who is
+        // already authenticated, and a creation abandoned half-way must start over rather than come
+        // back where it was left.
+        if (this.realmConfig.isLoginAllowed()) {
+            this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, false, this::loginTab);
+        }
+        if (this.realmConfig.isSelfRegistrationAllowed()) {
+            this.createAccountTabIndex = this.entryTabs.getTabCount();
+            this.entryTabs.addTab(translate("T10TabCreateAccount"), createIcon, false, this::createAccountTab);
+        }
+        this.dynamicFormArea.add(this.entryTabs);
+    }
+
+    /**
+     * The login form's own "create an account" link, now that the two are tabs: it opens the other
+     * tab rather than replacing the screen. The link stays because it sits where somebody realises
+     * they have no account — inside the form they just failed to fill.
+     */
+    private void openCreateAccountTab() {
+        if (this.entryTabs != null && this.createAccountTabIndex >= 0) {
+            this.entryTabs.setActiveIndex(this.createAccountTabIndex);
+        }
+    }
+
+    /** Signing in: the form, and whatever identity providers the realm registered. */
+    private Component loginTab() {
         // Snapshot taken before any login attempt: used to reject a login for a DIFFERENT
         // account already authenticated on this realm. Auth.login()/verifyOtp() don't
         // enforce this themselves, so the guard lives here (see rejectIfDifferentAccount).
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()), this.realmConfig, this.realmConfig.getRealmId());
         this.previousUserIdBeforeLogin = context.getStatus() == SecurityContext.AuthStatus.ANONYMOUS ? null : context.getUserId();
 
-        formLogin loginForm = new formLogin(
+        Div tab = new Div();
+        tab.setWidthFull();
+        tab.add(new formLogin(
                 this.realmConfig,
                 this::handleLoginResult,
                 this::rescueAccountPartOne,
-                this::createAccount,
+                this::openCreateAccountTab,
                 this.stashedDeviceToken
-        );
-        this.dynamicFormArea.add(loginForm);
+        ));
+        WidgetOidc oidcWidget = new WidgetOidc(this.realmConfig);
+        oidcWidget.connect(true);
+        tab.add(oidcWidget);
+        return tab;
+    }
 
-        createOrConnectDiv(true);
+    private String translate(String key) {
+        return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key,
+                VaadinSession.getCurrent());
     }
 
 
@@ -376,35 +437,131 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
      * what is done with a filled-in registration — the second-factor popup when one was asked for,
      * the account and its rescue keys otherwise.
      */
-    private void createAccount() {
-        if (!this.realmConfig.isSelfRegistrationAllowed()) {
-            return;
-        }
-        this.dynamicFormArea.removeAll();
-        // Fresh attempt: a visitor who abandoned a previous one and came back must get the
-        // realm's extra step again, not be skipped past it by the earlier run's guard.
+    /**
+     * Creating an account, as the sequence it actually is: the account, its second factor if one is
+     * wanted, then its rescue keys.
+     * <p>
+     * It used to be a form followed by two popups stacked on each other, and a popup is a poor place
+     * for a step you cannot go back to or skip — the visitor could not see how many were left, and
+     * the rescue keys, the one thing worth keeping, arrived in a window that closes. A panel shows
+     * the road and where one stands on it.
+     * <p>
+     * <b>The steps are not all always walked.</b> Without a second factor, the middle one is skipped
+     * — {@code setStepEnabled} says so rather than the panel pretending it was done. And once the
+     * account exists, going back is refused: the form behind has already been acted on, and
+     * answering it twice would file a second registration.
+     */
+    private Component createAccountTab() {
+        // Fresh attempt: a visitor who abandoned a previous one and came back starts over.
         this.postRegistrationHandled = false;
+        this.createdIdUser = null;
+        this.pendingRegistration = null;
 
-        cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
-        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+        StepBreadcrumb breadcrumb = StepBreadcrumb.builder()
+                .progressBar(true)
+                .stepNumbers(true)
+                .build();
+        // Icons in locals, not inline: a quoted icon name sitting inside a translate(...) call
+        // reads to TranslationConsistencyTest's scanner as a translation key that does not exist.
+        FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
+        FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
+        FontAwesomeIcon keyIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "key");
+
+        DynamicPanel panel = new DynamicPanel(breadcrumb);
+        panel.addView(translate("T10StepAccount"), accountIcon, false, () -> accountFormStep(panel));
+        panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
+        panel.addView(translate("T10StepKeys"), keyIcon, false, () -> keysStep(panel));
+
+        // The account exists from the last step on: nothing behind it may be answered again.
+        panel.setNavigationGuard((from, to) -> this.createdIdUser == null || to == 2);
+        return panel;
+    }
+
+    /** Step 1 — what the account will be. */
+    private Component accountFormStep(DynamicPanel panel) {
         // withOtpStep: the toggle is offered, and starts on — a second factor is the default here,
         // and the form hands back what was chosen (UserRegister#isUseOtp).
-        this.dynamicFormArea.add(new AccountCreateForm(this.realmConfig, null, true, user -> {
+        return new AccountCreateForm(this.realmConfig, null, true, user -> {
+            this.pendingRegistration = user;
             if (user.isUseOtp()) {
-                openOtpPopup(user);
+                panel.setStepEnabled(1, true);
+                panel.forceNavigate(1);
             } else {
-                registerWithoutOtp(user);
+                // Said, not hidden: the panel shows three steps and this one is not walked.
+                panel.setStepEnabled(1, false);
+                registerWithoutOtp(user, panel);
             }
-        }));
+        });
+    }
 
-        createOrConnectDiv(false);
+    /** Step 2 — the second factor, when one was asked for. The account is created here. */
+    private Component otpStep(DynamicPanel panel) {
+        UserRegister user = this.pendingRegistration;
+        if (user == null) {
+            return new Div();
+        }
+        return new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
+            try {
+                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(),
+                        user.getEmail(), user.getUsername(), user.getPassword(), secret);
+                if (!accountCameOutOfIt(request)) {
+                    return;
+                }
+                // The second factor the visitor just set up travels with the request when there is
+                // one, encrypted: the same authenticator works once the account is validated.
+                new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
+                panel.forceNavigate(2);
+            } catch (IllegalArgumentException e) {
+                new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
+            } catch (CaptchaRequiredException e) {
+                // Captcha switched on after this page was shown: the reload goes through it.
+                UI.getCurrent().getPage().reload();
+            }
+        }, null);
+    }
+
+    /** Step 3 — the rescue keys, shown where they can be read, copied and downloaded. */
+    private Component keysStep(DynamicPanel panel) {
+        if (this.createdIdUser == null) {
+            return new Div();
+        }
+        Div step = new Div();
+        step.setWidthFull();
+        step.add(new DisplaySecureKey(this.realmConfig.getRealmId(),
+                RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.createdIdUser, false), null));
+
+        Button done = new Button(translate("T10StepFinish"),
+                e -> afterAccountCreated(this.createdIdUser, this.pendingRegistration));
+        step.add(new FormComposant().add(new ButtonRow(buttonGreen, done, false)));
+        return step;
     }
 
     /**
-     * Files the registration of somebody who did not want a second factor, and shows what came of
-     * it: the account and its rescue keys, or the request that is waiting for somebody.
+     * What a registration answered, turned into "there is an account now" or into the screen that
+     * says why there is not. Records the identity so the keys step can read it.
      */
-    private void registerWithoutOtp(UserRegister user) {
+    private boolean accountCameOutOfIt(Optional<AccountRequest> request) {
+        if (request.isEmpty()) {
+            new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+            return false;
+        }
+        if (!request.get().isCreated()) {
+            // Filed, not created: the address is somebody's on another realm, or this realm
+            // confirms its registrations. Rescue keys belong to an account, so they come with the
+            // validation, not here.
+            showAccountRequestFiled(request.get());
+            return false;
+        }
+        this.createdIdUser = request.get().idUser();
+        return true;
+    }
+
+    /**
+     * Files the registration of somebody who did not want a second factor, then goes straight to
+     * the keys step — the middle one is not walked, and the panel says so rather than skipping it
+     * silently.
+     */
+    private void registerWithoutOtp(UserRegister user, DynamicPanel panel) {
         Optional<AccountRequest> request;
         try {
             request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
@@ -416,44 +573,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             UI.getCurrent().getPage().reload();
             return;
         }
-        if (request.isEmpty()) {
-            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+        if (!accountCameOutOfIt(request)) {
             return;
         }
-        if (!request.get().isCreated()) {
-            // Filed, not created: the address is somebody's on another realm, or this realm
-            // confirms its registrations. Rescue keys belong to an account, so they come with the
-            // validation, not here.
-            showAccountRequestFiled(request.get());
-            return;
-        }
-        String idUser = request.get().idUser();
-
-        // Not modal: a modal popup has no close button, and the rescue keys offer no way on of
-        // their own — the visitor was stuck on them, the account's next step never reached.
-        Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-        List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
-
-        DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
-        popupContainer.add(displaySecureKey);
-
-        popupContainer.open();
-
-        popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
-            @Override
-            public void onOpen() {
-            }
-
-            @Override
-            public void onCloseByButton() {
-                afterAccountCreated(idUser, user);
-            }
-
-            @Override
-            public void onClose() {
-                afterAccountCreated(idUser, user);
-            }
-        });
+        panel.forceNavigate(2);
     }
 
     /**
@@ -476,79 +599,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         showLoginStep();
     }
 
-    private void createOrConnectDiv(boolean connect) {
 
-        WidgetOidc formOidcWidget = new WidgetOidc(realmConfig);
-        formOidcWidget.connect(true);
-        this.dynamicFormArea.add(formOidcWidget);
-
-        if (connect) {
-            if (realmConfig.isSelfRegistrationAllowed()) {
-                Button createAccount = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10CreateAccountButton", VaadinSession.getCurrent()), e -> this.createAccount());
-                this.dynamicFormArea.add(new FormComposant().add(new ButtonRow(buttonGreen, createAccount, false)));
-            }
-        } else {
-            if (realmConfig.isLoginAllowed()) {
-                Button connectAccount = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ConnectAccountButton", VaadinSession.getCurrent()), e -> this.showLoginStep());
-                this.dynamicFormArea.add(new FormComposant().add(new ButtonRow(buttonGreen, connectAccount, false)));
-            }
-        }
-    }
-
-    private void openOtpPopup(UserRegister user) {
-        Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-        OtpGenerate[] contentForm = new OtpGenerate[1];
-
-        contentForm[0] = new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
-            try {
-                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword(), secret);
-                if (request.isEmpty()) {
-                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
-                    popupContainer.close();
-                    return;
-                }
-                if (!request.get().isCreated()) {
-                    // The second factor the visitor just set up travels with the request, encrypted:
-                    // the same authenticator works once the account is validated.
-                    popupContainer.close();
-                    showAccountRequestFiled(request.get());
-                    return;
-                }
-                String idUser = request.get().idUser();
-                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserCreated", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
-
-                contentForm[0].removeFromPopup();
-                List<String> keysUser = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), idUser, false);
-                DisplaySecureKey displaySecureKey = new DisplaySecureKey(this.realmConfig.getRealmId(), keysUser, popupContainer);
-                popupContainer.add(displaySecureKey);
-
-                popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
-                    @Override
-                    public void onOpen() {
-                    }
-
-                    @Override
-                    public void onCloseByButton() {
-                        afterAccountCreated(idUser, user);
-                    }
-
-                    @Override
-                    public void onClose() {
-                        afterAccountCreated(idUser, user);
-                    }
-                });
-            } catch (IllegalArgumentException e) {
-                new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
-                popupContainer.close();
-            } catch (CaptchaRequiredException e) {
-                // Captcha switched on after this page was shown: the reload goes through it.
-                UI.getCurrent().getPage().reload();
-            }
-        }, popupContainer);
-
-        popupContainer.add(contentForm[0]);
-        popupContainer.open();
-    }
 
     @Override
     public String getPageTitle() {

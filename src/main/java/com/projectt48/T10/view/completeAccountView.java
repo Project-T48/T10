@@ -18,7 +18,11 @@ import com.projectt48.T10.records.PublicUserInfo;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.utils.T48Theme;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.DynamicPanel;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.StepBreadcrumb;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
@@ -34,6 +38,7 @@ import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
@@ -90,34 +95,74 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
         showNextStep();
     }
 
-    /** The next step the account owes, or the way on when it owes none. */
+    /**
+     * The realm's steps, as the sequence they are — a panel showing how many there are and where
+     * one stands, rather than one form after another with no horizon.
+     * <p>
+     * <b>The caption says whose forms these are.</b> What is shown inside a step is written by the
+     * application, not by T10: its fields, its wording, its rules. Somebody filling it should know
+     * that, so they know who to ask when a field makes no sense — and so that T10 is not blamed for
+     * a question it never wrote, nor credited with one it cannot vouch for.
+     */
     private void showNextStep() {
         getContent().removeAll();
         this.rule = new Rules();
 
+        List<RegistrationStep> declared = AppContext.get().getRegistrationSteps()
+                .declaredBy(this.realmConfig.getRealmId());
         Optional<RegistrationStep> owed = AppContext.get().getRegistrationSteps()
                 .nextStepOwedBy(this.realmConfig.getRealmId(), this.idUser);
-        if (owed.isEmpty()) {
+        if (owed.isEmpty() || declared.isEmpty()) {
             leaveForApplication();
             return;
         }
-        RegistrationStep step = owed.get();
 
         CardContainer title = new CardContainer();
         title.createCardParticularDev(rule.createTitle(translate("T10RegistrationStepTitle")));
         rule.createRuleCenter(title);
-        rule.add(rule.createRuleLabelLeft(translate(step.required()
-                ? "T10RegistrationStepRequired" : "T10RegistrationStepOptional")));
 
-        Component stepView = build(step);
-        if (stepView == null) {
-            rule.add(rule.createRuleLabelLeft(translate("T10RegistrationStepBroken")));
-        } else {
-            rule.add(stepView);
+        StepBreadcrumb breadcrumb = StepBreadcrumb.builder()
+                .progressBar(true)
+                .stepNumbers(true)
+                .captionProvider(index -> captionFor(declared, index))
+                .build();
+        DynamicPanel panel = new DynamicPanel(breadcrumb);
+        for (RegistrationStep step : declared) {
+            panel.addView(labelOf(step), FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "list-check"),
+                    false, () -> build(step, panel));
         }
+        // Only what is owed may be opened: a step already answered is not a page to go back to, and
+        // one further along has not been reached.
+        int current = declared.indexOf(owed.get());
+        panel.setNavigationGuard((from, to) -> to == currentIndexOwed(declared));
+        panel.forceNavigate(Math.max(current, 0));
 
+        rule.add(panel);
         rule.add(new FormComposant().add(new ButtonRow(buttonGrey, logoutButton(), false)));
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
+    }
+
+    /** The caption under the breadcrumb: whose form this is, and whether it may be skipped. */
+    private String captionFor(List<RegistrationStep> declared, int index) {
+        String whose = translate("T10RegistrationStepHostOwned");
+        if (index < 0 || index >= declared.size()) {
+            return whose;
+        }
+        return whose + " " + translate(declared.get(index).required()
+                ? "T10RegistrationStepRequired" : "T10RegistrationStepOptional");
+    }
+
+    /** Which step is owed right now, by index — what the guard allows and nothing else. */
+    private int currentIndexOwed(List<RegistrationStep> declared) {
+        return AppContext.get().getRegistrationSteps()
+                .nextStepOwedBy(this.realmConfig.getRealmId(), this.idUser)
+                .map(declared::indexOf)
+                .orElse(-1);
+    }
+
+    /** A step's name in the breadcrumb: the view's simple name, which is the host's own word. */
+    private String labelOf(RegistrationStep step) {
+        return step.view().getSimpleName();
     }
 
     /**
@@ -127,25 +172,32 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
      * finished, which for a required one means an account that stays unusable. That is the contract
      * {@link RegistrationStepView} states, and it is the host's to honour.
      */
-    private Component build(RegistrationStep step) {
+    private Component build(RegistrationStep step, DynamicPanel panel) {
         try {
             Component view = step.view().getDeclaredConstructor().newInstance();
             if (!(view instanceof RegistrationStepView stepView)) {
                 LogAPI.error("completeAccountView", "[T10] L'étape " + step.id() + " du realm "
                         + this.realmConfig.getRealmId() + " n'implémente pas RegistrationStepView.", null);
-                return null;
+                return brokenStep();
             }
             stepView.initialise(account(), () -> {
                 AppContext.get().getRegistrationSteps()
                         .markCompleted(this.realmConfig.getRealmId(), this.idUser, step);
+                // Rebuilt rather than navigated: what is owed has just changed, so the guard, the
+                // breadcrumb and the captions all have a new answer to give.
                 showNextStep();
             });
             return view;
         } catch (ReflectiveOperationException | RuntimeException failure) {
             LogAPI.error("completeAccountView", "[T10] Étape " + step.id() + " du realm "
                     + this.realmConfig.getRealmId() + " impossible à construire.", failure);
-            return null;
+            return brokenStep();
         }
+    }
+
+    /** Shown in place of a step the host's own code could not produce. */
+    private Component brokenStep() {
+        return new Rules().createRuleLabelLeft(translate("T10RegistrationStepBroken"));
     }
 
     private NewAccount account() {

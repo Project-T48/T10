@@ -85,7 +85,13 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
 
         this.header = new Rules().createRuleCenter(cardParticularDev);
-        popup.addHeader(this.header);
+        if (this.popup != null) {
+            popup.addHeader(this.header);
+        } else {
+            // Shown as a step of a panel rather than in a popup (see loginView): its title belongs
+            // to it, since there is no popup header to lend one.
+            ruleCenter.createRuleCenter(cardParticularDev);
+        }
         ruleCenter.createRuleCenter(formContainer);
         getContent().add(ruleCenter);
     }
@@ -96,6 +102,9 @@ public class OtpGenerate extends Composite<VerticalLayout> {
      * content left both titles stacked in the header.
      */
     public void removeFromPopup() {
+        if (this.popup == null) {
+            return;
+        }
         popup.remove(this);
         header.removeFromParent();
     }
