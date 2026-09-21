@@ -14,6 +14,7 @@ import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.T10.records.PublicUserInfo;
 import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.CaptchaGuard;
 import com.projectt48.T10.security.KillSwitch;
@@ -47,6 +48,46 @@ public final class Accounts {
         return Optional.of(ApiSupport.buildPublicUserInfo(realmId, idUser));
     }
 
+
+    /**
+     * Whether this account has answered everything its realm asks of it — the question a host must
+     * be able to put to T10 rather than assume the answer to.
+     * <p>
+     * <b>An account can exist and not be usable.</b> It comes into being before the realm's own
+     * registration steps are walked (see RegistrationStepsSupport), and until they are, T10 refuses
+     * it every private page and every servlet of that realm. A host that keeps its own tables, or
+     * decides anything on its side from "there is an account", has to ask this before deciding —
+     * otherwise it grants on its own what T10 is refusing on its side.
+     * <p>
+     * True for a realm that declares no step: there is nothing to owe. See
+     * {@link #pendingRegistrationStep(String, String)} to name what is missing.
+     */
+    public static boolean isRegistrationComplete(String realmId, String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return false;
+        }
+        return AppContext.get().getRegistrationSteps().isUsable(realmId, idUser);
+    }
+
+    /** The same question about the account this session holds — false when nobody is signed in. */
+    public static boolean isRegistrationComplete(String realmId, HttpSession session) {
+        return isRegistrationComplete(realmId, ApiSupport.securityContext(realmId, session).getUserId());
+    }
+
+    public static boolean isRegistrationComplete(String realmId, VaadinSession session) {
+        return isRegistrationComplete(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * The step this account still owes, if any — so a host can name it in its own screens instead of
+     * only knowing that something is missing. Empty when nothing is owed.
+     */
+    public static Optional<RegistrationStep> pendingRegistrationStep(String realmId, String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return Optional.empty();
+        }
+        return AppContext.get().getRegistrationSteps().nextStepOwedBy(realmId, idUser);
+    }
 
     public static boolean isPasswordValid(String realmId, String password) {
         return Password.isValid(realmId, password);

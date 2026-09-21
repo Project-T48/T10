@@ -423,6 +423,31 @@ identifiée par le nom de classe de la vue. Ce que vous collectez reste chez vou
 Renommer la vue redemande son étape — rien d'autre ne peut dire si l'ancienne question et la
 nouvelle sont la même.
 
+### Demandez avant de décider
+
+Un compte **existe avant d'être exploitable**. T10 lui refuse tout ce qui est privé sur son realm,
+mais votre code, lui, voit un compte d'apparence ordinaire. S'il en tire une conclusion de son côté
+— écrire une ligne, ouvrir un droit, considérer l'inscription faite —, il accorde ce que T10 refuse.
+
+Posez la question :
+
+```java
+if (!Accounts.isRegistrationComplete(realmId, session)) {
+    // Ce compte n'a pas fini ce que le realm lui demande : ne rien lui accorder ici.
+    Accounts.pendingRegistrationStep(realmId, idUser)   // pour nommer ce qui manque
+            .ifPresent(step -> …);
+}
+```
+
+La réponse voyage aussi avec le compte : `PublicUserInfo.registrationComplete()`, pour qu'elle soit
+là où on lit le compte et pas derrière une méthode à laquelle on ne pense pas. Un realm qui ne
+déclare aucune étape répond toujours `true` — il n'y a rien à devoir.
+
+> Cela **signale**, cela ne rend pas l'erreur impossible : le compte est bien écrit avant les
+> étapes. Inverser l'ordre — le document d'abord, les étapes ensuite, et le compte écrit en
+> dernier par T10 — fermerait la question par construction, au prix d'un changement de sens sur
+> les quatre chemins qui créent un compte. C'est un chantier de v2, pas un réglage.
+
 > **Remplace `AccountCreationSupport`, supprimée en 0.0.85.** L'ancienne interface rendait un
 > composant : savoir si un realm avait une étape exigeait d'en construire une, donc l'étape ne
 > pouvait qu'être **proposée**, jamais exigée. Et elle n'était appelée que par la page de

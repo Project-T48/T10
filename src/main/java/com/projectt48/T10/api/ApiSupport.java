@@ -104,7 +104,9 @@ final class ApiSupport {
                 .orElseGet(() -> AppContext.get().getConfig(realmId).isDarkTheme());
         Locale language = settings != null ? settings.language() : null;
 
-        return new PublicUserInfo(idUser, realmId, username, roles, darkTheme, language);
+        boolean registrationComplete = AppContext.get().getRegistrationSteps().isUsable(realmId, idUser);
+
+        return new PublicUserInfo(idUser, realmId, username, roles, darkTheme, language, registrationComplete);
     }
 
     /**

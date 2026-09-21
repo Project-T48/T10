@@ -116,4 +116,21 @@ class RegistrationStepsTest extends AppContextTestBase {
         steps.markCompleted(HOST_REALM, idUser, RegistrationStep.required(ProfileStep.class));
         steps.forgetEverywhere(idUser);
     }
+
+    @Test
+    @DisplayName("A host can ask, and the answer travels with the account")
+    void theApiSaysWhetherAnAccountIsFinished() {
+        // The whole point of the public question: a host must not have to guess. And the answer is
+        // carried BY PublicUserInfo, because that is where a host reads an account — a flag that is
+        // never filled in reads as false, and every account would look unfinished.
+        assertTrue(Accounts.isRegistrationComplete(HOST_REALM, idUser));
+        assertTrue(Accounts.getUserInfo(HOST_REALM, idUser).orElseThrow().registrationComplete(),
+                "Le drapeau doit être rempli depuis le service, pas laissé à sa valeur par défaut");
+        assertTrue(Accounts.pendingRegistrationStep(HOST_REALM, idUser).isEmpty());
+
+        // Nobody signed in is not "finished": the question is about an account, and there is none.
+        assertFalse(Accounts.isRegistrationComplete(HOST_REALM, (String) null));
+        assertFalse(Accounts.isRegistrationComplete(HOST_REALM, "  "));
+        assertTrue(Accounts.pendingRegistrationStep(HOST_REALM, null).isEmpty());
+    }
 }
