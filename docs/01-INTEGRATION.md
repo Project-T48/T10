@@ -250,8 +250,13 @@ switch (result) {
 > génèrent à la validation, pas au dépôt.
 >
 > Une clé de secours est consommée par **chaque ordre** sur une demande — `approveAccountRequest`,
-> `refuseAccountRequest`, `consumeAccountRequestDetails` — et une seule : ce qui suit l'ouverture
-> d'un détail (`approveConsumedAccountRequest`, `createAccountForConsumedRequest`) ne repaie rien.
+> `refuseAccountRequest`, `consumeAccountRequestDetails`, `reopenRefusedRequest` — et une seule : ce
+> qui suit l'ouverture d'un détail (`approveConsumedAccountRequest`,
+> `createAccountForConsumedRequest`) ne repaie rien.
+>
+> **Un refus n'expire pas.** Il tient l'adresse hors du realm jusqu'à ce que son titulaire le lève
+> (`reopenRefusedRequest`) : un délai voudrait dire que déposer contre l'adresse de quelqu'un ne
+> coûte que de la patience. Seule une demande **en attente** est tenue par un délai.
 >
 > **Régénérer des clés depuis un écran exige de prouver le compte à nouveau** :
 > `RescueKeys.regenerateRescueKeys(realm, motDePasse, codeOtp, removeOld, session)`. La variante

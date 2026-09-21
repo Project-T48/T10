@@ -45,10 +45,12 @@ import java.util.Optional;
  * (Rgpd) takes it away. Only a waiting request is ever deleted, which is also what keeps this rule
  * true of any status added later.
  * <p>
- * <b>Filing once.</b> An address files one request per realm. What blocks a second one is a live
- * window, not the archive: a waiting request blocks until its delay runs out, a refused one for the
- * same delay after the refusal — so nobody re-files against an address the moment it was refused —
- * and a validated one blocks nothing, since what stops a registration there is the account itself.
+ * <b>Filing once.</b> An address files one request per realm, and what blocks a second one depends
+ * on who has decided what. A <b>waiting</b> request blocks until its delay runs out: nobody has
+ * decided anything, so time decides. A <b>refused</b> one blocks with no end date, and only the
+ * owner of the address lifts it ({@link #reopen}): a delay would mean that filing against somebody's
+ * address costs nothing but patience, while each refusal costs them a rescue key. A <b>validated</b>
+ * one blocks nothing, since what stops a registration there is the account itself.
  * <p>
  * <b>Refusing first.</b> Showing a request's detail to the owner of the address ({@link
  * #consumeDetails}) writes the refusal and takes the document out of the table in the same move. The
@@ -57,6 +59,13 @@ import java.util.Optional;
  * no attention is relied on.
  */
 public class AccountVerifiedService {
+
+    /**
+     * What {@link #blockedUntil} answers for a refusal: no date, because no date lifts it. Compared
+     * against the clock like any other, so nothing has to know it is a special value — but nothing
+     * should print it either, and callers branch on the status instead (see AccountRequest).
+     */
+    public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
     private final AccountDbManager dbManager;
     private final AccountVerifiedDbManager accountVerifiedRepository;
@@ -273,6 +282,31 @@ public class AccountVerifiedService {
     // ===== Deleting =====
 
     /**
+     * Takes back a refusal, so that address may register on that realm again.
+     * <p>
+     * The one way a refusal is lifted, and it belongs to whoever wrote it — the owner of the
+     * address. Time never lifts it: see the class javadoc for why that asymmetry matters.
+     * <p>
+     * The row is <b>kept</b>, with a status saying it was reopened: what was filed and refused there
+     * stays readable, and a new registration files a new row beside it. There is nothing left to
+     * release — a refused request gave up its document and its vault material when it was refused
+     * ({@link #reject}, {@link #rejectConsumed}).
+     *
+     * @throws IllegalArgumentException the request is not one that was refused
+     */
+    public void reopen(String idRequest, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        AccountCheckVerif row = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
+                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte est introuvable."));
+        if (!row.isRejected()) {
+            throw new IllegalArgumentException("Seule une demande refusée peut être rouverte.");
+        }
+        accountVerifiedRepository.updateStatut(idRequest, normalizedEmail, StatusAccountInVerify.reopened);
+        LogAPI.info("AccountVerifiedService", "[T10] Refus levé sur la demande " + idRequest
+                + " : l'adresse peut à nouveau s'inscrire sur " + row.realmId() + ".");
+    }
+
+    /**
      * Deletes a request still waiting, and everything it put in the vaults.
      * <p>
      * Only a waiting request: a settled one is the trace of what happened and is kept (see the class
@@ -418,10 +452,13 @@ public class AccountVerifiedService {
     public long blockedUntil(AccountCheckVerif request) {
         return switch (request.statusRequest()) {
             case noVerified -> expiryOf(request);
-            case rejected -> request.lastChange() + config(request.realmId()).getAccountRequestMaxKeep().getMillis();
+            // Waiting does not undo a refusal — see the class javadoc.
+            case rejected -> BLOCKED_UNTIL_LIFTED;
             // The account exists: what stops a registration there is the account, not this row — and
             // an account since deleted must not keep its address out of the realm for good.
             case verified -> 0;
+            // The refusal was taken back: the row is kept as a trace and stops standing in the way.
+            case reopened -> 0;
         };
     }
 

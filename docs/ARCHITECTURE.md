@@ -227,10 +227,12 @@ Règles tenues ici :
   revenus (fenêtre : la durée de session du realm).
 - Suppression : clé de chiffrement du coffre **avant** la ligne (seul le document nomme cette clé),
   haché du mot de passe **après** — les deux règles de coffre déjà en vigueur ailleurs.
-- **Seule une demande en attente se supprime.** Une demande réglée est conservée comme trace ; ce qui
-  empêche une nouvelle inscription n'est donc pas l'archive mais une fenêtre vivante
-  (`blockedUntil`). Le délai maximal vaut interdiction de garder : passé lui, toute lecture refuse la
-  demande en attente et le balayage la supprime.
+- **Seule une demande en attente se supprime.** Une demande réglée est conservée comme trace, y
+  compris quand son refus est levé — elle passe alors à `reopened` et cesse de bloquer. Ce qui
+  empêche une nouvelle inscription est `blockedUntil` : un délai pour une demande en attente, et
+  **aucune date de fin** pour un refus, que seul le titulaire de l'adresse lève. Le délai maximal
+  vaut interdiction de garder : passé lui, toute lecture refuse la demande en attente et le balayage
+  la supprime.
 
 ---
 

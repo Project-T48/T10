@@ -406,6 +406,22 @@ public final class Accounts {
     }
 
     /**
+     * Takes back a refusal you wrote, so that address may register on that realm again.
+     * <p>
+     * A refusal has no end date — waiting never lifts it, because filing against somebody's address
+     * would otherwise cost nothing but patience while each refusal costs them a rescue key. This is
+     * the one way out, and it is yours. One rescue key, as by every order.
+     * <p>
+     * The refused request is <b>kept</b>, marked reopened: what was filed there stays readable.
+     */
+    public static void reopenRefusedRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
+        String email = requireOwnEmail(realmId, session);
+        requireOwnRefusedRequest(email, idRequest);
+        requireRescueKey(realmId, session, rescueKey);
+        AppContext.get().getUserVerifiedService().reopen(idRequest, email);
+    }
+
+    /**
      * Gives your identity an account on the realm a request you have just read named, with an
      * identifier and a password of your own choosing — what the detail screen offers next to the
      * refusal it wrote.
@@ -523,6 +539,14 @@ public final class Accounts {
                         "[T10] Aucune demande en attente sur cette adresse pour cet identifiant."));
     }
 
+    /** The same, for the one order that applies to a request already settled — see reopen. */
+    private static AccountCheckVerif requireOwnRefusedRequest(String email, String idRequest) {
+        return AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+                .filter(AccountCheckVerif::isRejected)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "[T10] Aucune demande refusée sur cette adresse pour cet identifiant."));
+    }
+
     private static AccountRequest describe(AccountCheckVerif request) {
         return new AccountRequest(request.idRequest(), request.realmId(), request.email(),
                 request.statusRequest(), null, request.usernameRequested(), request.browserContext(),
@@ -611,6 +635,11 @@ public final class Accounts {
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          VaadinSession session) {
         return approveAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static void reopenRefusedRequest(String realmId, String idRequest, String rescueKey,
+                                            VaadinSession session) {
+        reopenRefusedRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey,

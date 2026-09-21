@@ -272,10 +272,20 @@ répond avec la demande déjà là — « validation en cours » ou « refusée 
 autre identifiant, personne n'empile des documents contre une adresse qui n'est pas la sienne, et la
 personne dont c'est l'adresse n'est sollicitée qu'une fois.
 
-Ce qui bloque n'est pas l'archive, c'est une **fenêtre vivante** : une demande en attente bloque
-jusqu'à son délai, une demande refusée pendant ce même délai après le refus — pour qu'on ne redépose
-pas dans la seconde — et une demande validée ne bloque rien, puisque ce qui empêche de s'inscrire
-est alors le compte lui-même. Un compte supprimé ne condamne donc pas son adresse sur ce realm.
+Ce qui bloque dépend de **qui a décidé quoi**. Une demande en attente bloque jusqu'à son délai :
+personne n'a tranché, c'est donc le temps qui tranche. Une demande **refusée bloque sans date de
+fin**, et seul le titulaire de l'adresse lève ce refus (`Accounts.reopenRefusedRequest`, depuis
+*Mon compte* → *Mes realms*). Une demande validée ne bloque rien, puisque ce qui empêche de
+s'inscrire est alors le compte lui-même : un compte supprimé ne condamne pas son adresse.
+
+> **Pourquoi le refus n'expire pas.** Il a expiré, jusqu'en 0.0.91, au bout du même délai qu'une
+> demande en attente. Celui qui déposait contre l'adresse de quelqu'un n'avait donc qu'à attendre la
+> fin du délai et recommencer, aussi longtemps qu'il le voulait — chaque refus coûtant **une clé de
+> secours** à la personne visée, et chaque nouvelle tentative ne lui coûtant rien. Le rapport était
+> à l'envers. Le refus est une décision : seule la personne qui l'a prise la reprend.
+>
+> La ligne refusée n'est pas effacée quand le refus est levé : elle passe à `reopened`. Ce qui a été
+> déposé et refusé reste lisible, et une nouvelle inscription écrit une nouvelle ligne à côté.
 
 **Conservé d'un côté, supprimé de l'autre.** Le dev fixe par realm combien de temps une demande
 **en attente** peut rester en table (`AutomaticDeleteVerifiedAccount` : 15 min, 30 min, 1 h, 5 h,
@@ -317,7 +327,7 @@ soi-même**, avec un identifiant et un mot de passe de son choix. Cette dernièr
 de se donner un compte sur un realm de plus sans attendre personne.
 
 **Une clé de secours par demande.** Chaque ordre en consomme une, quel qu'il soit — valider,
-invalider, ou ouvrir le détail, qui refuse de lui-même. Régler ce que quelqu'un a déposé sur votre
+invalider, ouvrir le détail qui refuse de lui-même, ou lever un refus. Régler ce que quelqu'un a déposé sur votre
 adresse est une décision, et T10 demande une clé à usage unique pour une décision, comme pour un
 export ou une suppression de vos données. Ce qui suit l'ouverture d'un détail ne repaie rien :
 l'ordre a été payé en le donnant.

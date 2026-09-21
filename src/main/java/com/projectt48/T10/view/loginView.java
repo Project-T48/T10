@@ -344,17 +344,22 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         message.setWidthFull();
         this.dynamicFormArea.add(message);
 
-        // When the address becomes free again — and it does become free again. A refusal is final
-        // for the registration it answered, and stays written; it does not shut a realm on an
-        // address for good. Saying the date is what separates a decision from a dead end, and it
-        // was the one thing this screen never said.
-        if (request.expiresAt() > System.currentTimeMillis()) {
-            Div retry = new Div();
-            retry.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
+        // What it would take to register here after all — and the answer is not the same for the two
+        // cases. A request still waiting is held by a delay, so the date is what to say. A refusal
+        // is held by a decision, and no date lifts it: saying "try again on the 14th" there would be
+        // a promise T10 does not keep (see AccountVerifiedService#blockedUntil).
+        Div next = new Div();
+        if (request.isRejected()) {
+            next.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
+                    "T10AccountRequestRefusedLifting", VaadinSession.getCurrent()));
+            next.setWidthFull();
+            this.dynamicFormArea.add(next);
+        } else if (request.expiresAt() > System.currentTimeMillis()) {
+            next.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
                     "T10AccountRequestRetryAfter", VaadinSession.getCurrent())
                     + " " + RETRY_WHEN.format(Instant.ofEpochMilli(request.expiresAt())));
-            retry.setWidthFull();
-            this.dynamicFormArea.add(retry);
+            next.setWidthFull();
+            this.dynamicFormArea.add(next);
         }
 
         Button backToLogin = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ConnectAccountButton", VaadinSession.getCurrent()),

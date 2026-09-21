@@ -170,6 +170,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             case noVerified -> translate("T10AccountRequestsStatusPending");
             case verified -> translate("T10AccountRequestsStatusValidated");
             case rejected -> translate("T10AccountRequestsStatusRefused");
+            case reopened -> translate("T10AccountRequestsStatusReopened");
         };
     }
 
@@ -201,6 +202,15 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     /** The order cell: a choice and a button, on the rows that still have something to decide. */
     private Div orderCell(Line line) {
         Div cell = new Div();
+        // A refused row has one thing left to decide, and it is the opposite of the other three:
+        // letting that address register here again. Nothing else lifts a refusal — not the sweep,
+        // not the delay, not an administrator.
+        if (line.isRequest() && line.request().isRejected()) {
+            Button reopen = new Button(translate("T10AccountRequestsOrderReopen"));
+            reopen.addClickListener(event -> askKeyThen(key -> reopen(line, key)));
+            cell.add(reopen);
+            return cell;
+        }
         if (!line.isPending()) {
             return cell;
         }
@@ -234,6 +244,23 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
                 case VALIDATE -> validate(line, key);
             }
         });
+    }
+
+    /** Lifts a refusal this identity wrote — the address may register on that realm again. */
+    private void reopen(Line line, String rescueKey) {
+        try {
+            Accounts.reopenRefusedRequest(this.realmConfig.getRealmId(), line.request().idRequest(),
+                    rescueKey, this.session);
+        } catch (IdentityProofRefusedException refused) {
+            new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
+            return;
+        } catch (IllegalArgumentException refused) {
+            new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            refresh();
+            return;
+        }
+        new SnackBar(translate("T10AccountRequestsReopenDone"), SnackBar.Type.SUCCESS).show();
+        refresh();
     }
 
     private void refuse(Line line, String rescueKey) {

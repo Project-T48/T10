@@ -37,6 +37,11 @@ public record AccountCheckVerif(String idRequest,
         return statusRequest == StatusAccountInVerify.noVerified;
     }
 
+    /** Whether it was refused and not yet lifted — the one status that blocks with no end date. */
+    public boolean isRejected() {
+        return statusRequest == StatusAccountInVerify.rejected;
+    }
+
     /** Whether vault material filed with this request is still waiting to be taken over or deleted. */
     public boolean holdsVaultMaterial() {
         return passwordHashRef != null || secretVaultRef != null;

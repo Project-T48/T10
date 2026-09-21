@@ -6,6 +6,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.Service.AccountVerifiedService;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -340,5 +341,71 @@ class AccountRequestTest extends AppContextTestBase {
                 "Un refus ne doit rien écrire");
         assertTrue(AppContext.get().getUserService().idUserByEmail(unknown).isEmpty(),
                 "Aucun compte ne doit exister pour cette adresse");
+    }
+
+    @Test
+    @DisplayName("A refusal has no end date: waiting never lifts it")
+    void aRefusalDoesNotExpire() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+
+        // Filing again answers with the refusal already there, and names no date to come back on.
+        // It used to name one — the same delay as a waiting request — which meant that filing
+        // against somebody's address cost nothing but patience, while each refusal cost them a key.
+        AccountRequest again = registerOnSecondRealm("u-" + UUID.randomUUID());
+        assertTrue(again.isRejected());
+        assertTrue(again.alreadyFiled());
+        assertEquals(AccountVerifiedService.BLOCKED_UNTIL_LIFTED, again.expiresAt(),
+                "Aucune date ne lève un refus");
+        assertEquals(List.of(HOST_REALM), realms());
+    }
+
+    @Test
+    @DisplayName("Only the owner of the address lifts a refusal — and the trace survives it")
+    void theOwnerLiftsTheRefusal() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+
+        Accounts.reopenRefusedRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+
+        // Kept, not deleted: what was filed and refused there stays readable.
+        assertEquals(StatusAccountInVerify.reopened,
+                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+
+        // And the address may file again — a new row, beside the old one.
+        AccountRequest fresh = registerOnSecondRealm("u-" + UUID.randomUUID());
+        assertTrue(fresh.isPending(), "Le refus levé, une nouvelle demande se dépose");
+        assertFalse(fresh.alreadyFiled());
+        assertFalse(request.idRequest().equals(fresh.idRequest()), "C'est une nouvelle ligne");
+    }
+
+    @Test
+    @DisplayName("Lifting a refusal costs a rescue key, as every order does")
+    void reopeningNeedsARescueKey() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+
+        // On its own, and last: one wrong key arms the progressive delay, so a good one offered
+        // straight after is refused for being too soon (BruteForceGuard) — not for being wrong.
+        assertThrows(IdentityProofRefusedException.class,
+                () -> Accounts.reopenRefusedRequest(HOST_REALM, request.idRequest(), "fausse-cle", session));
+        assertEquals(StatusAccountInVerify.rejected,
+                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
+                "Une clé refusée ne lève rien");
+    }
+
+    @Test
+    @DisplayName("Reopening applies to a refusal and to nothing else")
+    void onlyARefusalReopens() {
+        logInOnHost();
+        AccountRequest waiting = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.reopenRefusedRequest(HOST_REALM, waiting.idRequest(),
+                        rescueKeyOf(HOST_REALM, session), session),
+                "Une demande en attente se règle, elle ne se rouvre pas");
     }
 }
