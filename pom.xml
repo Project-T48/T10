@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.86</version>
+    <version>0.0.87</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -20,7 +20,7 @@
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
         <vaadin.version>25.2.6</vaadin.version>
-        <projectt48.vaadinUi.version>2.5.0</projectt48.vaadinUi.version>
+        <projectt48.vaadinUi.version>2.5.1</projectt48.vaadinUi.version>
         <globalEncrypt-vector.version>1.5.0</globalEncrypt-vector.version>
         <modelUnify.version>3.0.0</modelUnify.version>
         <logFacility.version>1.2.2</logFacility.version>

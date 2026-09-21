@@ -14,9 +14,9 @@ import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.view.popupContent.DisplaySecureKey;
+import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
 import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
@@ -28,7 +28,6 @@ import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
-import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.server.VaadinSession;
 
 import java.time.Instant;
@@ -381,27 +380,19 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     /**
      * Asks for one rescue key, then runs the order. One key per request: what creates an account
      * spends one, and the screen says how many are left (see the class javadoc).
+     * <p>
+     * The same component as everywhere else a rescue key is typed — one box per character — so that
+     * a key looks the same whichever screen asks for it, and the sentence saying what this one buys
+     * goes in the popup's header rather than above the field.
      */
     private void askKeyThen(java.util.function.Consumer<String> order) {
         Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
-        Rules rule = new Rules();
-        FormComposant form = new FormComposant();
-        form.add(rule.createRuleLabelLeft(translate("T10AccountRequestsKeyAsked")));
-
-        PasswordField key = new PasswordField();
-        key.setWidthFull();
-        Button confirm = new Button(translate("T10AccountRequestsRunOrder"));
-        confirm.addClickListener(event -> {
-            if (key.isEmpty()) {
-                new SnackBar(translate("T10AccountRequestsKeyRefused"), SnackBar.Type.ERROR).show();
-                return;
-            }
-            popup.close();
-            order.accept(key.getValue());
-        });
-        form.add(new PasswordFieldRow(translate("T10AccountRequestsKeyLabel"), key, true));
-        form.add(new ButtonRow(buttonGreen, confirm, false));
-        popup.add(form);
+        popup.add(new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
+                key -> {
+                    popup.close();
+                    order.accept(key);
+                },
+                popup::close, popup, translate("T10AccountRequestsKeyAsked")));
         popup.open();
     }
 

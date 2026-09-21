@@ -27,6 +27,16 @@ public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
     private final String realmId;
 
     public EnterRescueKeyForOperation(String idRealm, String idUser, Consumer<String> onProcessComplete, Runnable onCancel, Popup popup) {
+        this(idRealm, idUser, onProcessComplete, onCancel, popup, null);
+    }
+
+    /**
+     * @param headerText what the popup's header says in place of the generic title, for a caller
+     *                   whose key buys something precise enough to be worth naming — the subject of
+     *                   a popup belongs in its header, not above its field. {@code null} or blank
+     *                   keeps the generic title.
+     */
+    public EnterRescueKeyForOperation(String idRealm, String idUser, Consumer<String> onProcessComplete, Runnable onCancel, Popup popup, String headerText) {
         this.realmId = idRealm;
         getContent().setPadding(false);
         getContent().setMargin(false);
@@ -61,7 +71,9 @@ public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
         });
         otpInputField.focus();
         Div cardParticularDev = new CardContainer().createCardParticularDev();
-        cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RescuesKeyTitle", VaadinSession.getCurrent()));
+        cardParticularDev.setText(headerText == null || headerText.isBlank()
+                ? Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RescuesKeyTitle", VaadinSession.getCurrent())
+                : headerText);
         popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
     }
 }
