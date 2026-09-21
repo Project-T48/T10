@@ -51,6 +51,10 @@ import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,6 +70,11 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 @Route("login")
 @AccountRealm(bindsRealm = false)
 public class loginView extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
+
+    /** When an address becomes free again, written in the reader's own locale. */
+    private static final DateTimeFormatter RETRY_WHEN = DateTimeFormatter
+            .ofLocalizedDateTime(FormatStyle.SHORT)
+            .withZone(ZoneId.systemDefault());
 
     private final VerticalLayout dynamicFormArea = new VerticalLayout();
     private AppConfig realmConfig;
@@ -335,6 +344,19 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         message.setWidthFull();
         this.dynamicFormArea.add(message);
 
+        // When the address becomes free again — and it does become free again. A refusal is final
+        // for the registration it answered, and stays written; it does not shut a realm on an
+        // address for good. Saying the date is what separates a decision from a dead end, and it
+        // was the one thing this screen never said.
+        if (request.expiresAt() > System.currentTimeMillis()) {
+            Div retry = new Div();
+            retry.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
+                    "T10AccountRequestRetryAfter", VaadinSession.getCurrent())
+                    + " " + RETRY_WHEN.format(Instant.ofEpochMilli(request.expiresAt())));
+            retry.setWidthFull();
+            this.dynamicFormArea.add(retry);
+        }
+
         Button backToLogin = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ConnectAccountButton", VaadinSession.getCurrent()),
                 event -> showLoginStep());
         this.dynamicFormArea.add(new FormComposant().add(new ButtonRow(buttonBlue, backToLogin, false)));
@@ -582,6 +604,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         if (!accountCameOutOfIt(request)) {
             return;
         }
+        // The same word as the other road to this step: creating an account without a second factor
+        // is not a quieter event than creating one with it, and only the OTP branch said so.
+        new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
         panel.forceNavigate(2);
     }
 

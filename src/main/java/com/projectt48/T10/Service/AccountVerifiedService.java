@@ -113,9 +113,12 @@ public class AccountVerifiedService {
                 .filter(this::blocksNewRequest);
         if (blocking.isPresent()) {
             AccountCheckVerif previous = blocking.get();
+            // blockedUntil, not expiryOf: what the visitor is owed is the date they may file again,
+            // and for a refused request that is counted from the refusal, not from the filing. The
+            // two coincide only while a request is still waiting (see AccountRequest#expiresAt).
             return new AccountRequest(previous.idRequest(), previous.realmId(), previous.email(),
                     previous.statusRequest(), null, previous.usernameRequested(), previous.browserContext(),
-                    previous.createdAt(), expiryOf(previous), true);
+                    previous.createdAt(), blockedUntil(previous), true);
         }
         // A waiting request that has run out of its delay is deleted here rather than waited for: the
         // address is free again exactly when the setting says it is, not when the sweep next runs.

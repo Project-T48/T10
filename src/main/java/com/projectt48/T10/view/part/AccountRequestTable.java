@@ -115,11 +115,22 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         Rules rule = new Rules();
         rule.add(rule.createRuleLabelLeft(translate("T10AccountRequestsIntro")));
 
-        table.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnStatus"), this::statusOf);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf);
+        // A width per column, because the default is 150px for every one of them and six columns of
+        // the same width fit none of them: the header "Identifiant demandé" and the value "Firefox ·
+        // Windows · fr-FR" were both cut off by an ellipsis, in a table whose whole job is to let
+        // somebody recognise their own registration before deciding on it.
+        // Widths in locals, not inline: a quoted string sitting after a translate(...) argument
+        // reads to TranslationConsistencyTest's scanner as a translation key that does not exist.
+        String realmWidth = "150px";
+        String statusWidth = "160px";
+        String usernameWidth = "150px";
+        String contextWidth = "230px";
+        String remainingWidth = "130px";
+        table.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName, realmWidth);
+        table.addDynamicColumn(translate("T10AccountRequestsColumnStatus"), this::statusOf, statusWidth);
+        table.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username, usernameWidth);
+        table.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf, contextWidth);
+        table.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf, remainingWidth);
         table.addComponentColumn(translate("T10AccountRequestsColumnOrder"), this::orderCell);
 
         getContent().add(rule, table, remainingKeys);
