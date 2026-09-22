@@ -448,10 +448,14 @@ La réponse voyage aussi avec le compte : `PublicUserInfo.registrationComplete()
 là où on lit le compte et pas derrière une méthode à laquelle on ne pense pas. Un realm qui ne
 déclare aucune étape répond toujours `true` — il n'y a rien à devoir.
 
-> Cela **signale**, cela ne rend pas l'erreur impossible : le compte est bien écrit avant les
-> étapes. Inverser l'ordre — le document d'abord, les étapes ensuite, et le compte écrit en
-> dernier par T10 — fermerait la question par construction, au prix d'un changement de sens sur
-> les quatre chemins qui créent un compte. C'est un chantier de v2, pas un réglage.
+> **Où passe la frontière.** T10 garantit **l'accès** — rien de privé n'est atteignable tant que
+> votre étape n'a pas dit « fini » — et il garantit que **sa réponse est vraie** : l'API ne décrit
+> pas comme utilisable un compte qu'il refuse par ailleurs. Il ne garantit pas **vos données** :
+> `onComplete.run()` est votre parole, et T10 n'a aucun vocabulaire pour vérifier vos tables.
+>
+> Écrire le compte en dernier, après vos étapes plutôt qu'avant, n'y changerait rien : ce serait
+> encore votre code qui dirait quand l'écrire. Cela déplacerait le moment, pas l'autorité. C'est
+> pourquoi T10 ne le fait pas — la garantie qu'on en attendrait n'existe pas.
 
 > **Remplace `AccountCreationSupport`, supprimée en 0.0.85.** L'ancienne interface rendait un
 > composant : savoir si un realm avait une étape exigeait d'en construire une, donc l'étape ne
