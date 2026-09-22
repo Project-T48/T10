@@ -135,6 +135,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, this.realmConfig.getRealmId());
         if (context.getStatus() == SecurityContext.AuthStatus.AUTHENTICATED) {
+            // Signed in and still owing what the realm asks: the summary and the steps are where
+            // they belong, not the landing page. Since a registration opens its own session, this is
+            // also what a reload in the middle of one lands on — the road picked up rather than lost.
+            if (!AppContext.get().getRegistrationSteps().isUsable(this.realmConfig.getRealmId(), context.getUserId())) {
+                Forward.to(event, "completeAccount");
+                return;
+            }
             // Not "/": that is a path, not a route, and a host with no index route has nothing
             // registered under it — an already-authenticated visitor opening the login page was
             // thrown at Vaadin's "route not found" page, which lists the application's routes and
@@ -625,6 +632,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         // The application asks for more, and says so here rather than three pages later on a private
         // page nobody warned about. Whose forms these are is stated, as it is on completeAccountView.
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
+        // How many, because "a little more" is not a quantity and somebody deciding whether to carry
+        // on now or come back later is entitled to know what they are agreeing to. It costs a count
+        // of a list already in hand.
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwedCount") + " " + owed.size()));
         step.add(rules.createRuleLabelLeft(translate("T10RegistrationStepHostOwned")));
 
         Button leave = new Button(translate("T10StepStatusInterrupt"), e -> leaveForLandingPage());
