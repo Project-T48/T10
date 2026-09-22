@@ -151,6 +151,63 @@ public final class Accounts {
     }
 
     /**
+     * Writes the document a registration becomes, and stops there — no account yet.
+     * <p>
+     * For a screen that composes a registration over several steps and must be able to take it back:
+     * what exists between {@code fileRegistration} and {@link #commitRegistration} is one row and the
+     * vault entries it names, and {@link #discardRegistration} removes both. Nothing an account owns
+     * is written in between, so going back has nothing to unpick.
+     * <p>
+     * Everything else calls {@link #registerAccount}, which is this followed by the commit.
+     */
+    public static Optional<AccountRequest> fileRegistration(String realmId, String email, String username,
+                                                            String rawPassword, String verifiedTwoFactorSecret) {
+        if (refusedByKillSwitch(realmId)) {
+            return Optional.empty();
+        }
+        if (CaptchaGuard.isRequired(realmId, null)) {
+            throw new CaptchaRequiredException(realmId);
+        }
+        try {
+            return Optional.of(AppContext.get().getUserVerifiedService()
+                    .file(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null,
+                            BrowserContext.current()));
+        } catch (SelfRegistrationDisabledException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Makes the filed document real: the account exists when this answers {@code verified}, and the
+     * request stays waiting when the realm asks somebody to confirm it.
+     * <p>
+     * The decision is the service's, not the caller's — see {@code AccountVerifiedService#commit}.
+     * A screen that guessed it would be giving a second opinion on a rule it does not own.
+     */
+    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email) {
+        if (refusedByKillSwitch(realmId)) {
+            return Optional.empty();
+        }
+        AccountRequest settled = AppContext.get().getUserVerifiedService().commit(idRequest, email);
+        // Here and not at filing: a host's listener is told an account was registered when one was,
+        // which is this moment and no earlier.
+        settled.idUserIfCreated().ifPresent(idUser ->
+                ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
+        return Optional.of(settled);
+    }
+
+    /**
+     * Throws away a document nobody committed — what going back in a multi-step registration means.
+     * <p>
+     * Takes the vault entries with it: the password hash, and the second-factor secret if one was
+     * set up. Only a document still waiting can be discarded, which is the same rule that protects a
+     * settled request from being erased (see {@code AccountVerifiedService#delete}).
+     */
+    public static void discardRegistration(String idRequest, String email) {
+        AppContext.get().getUserVerifiedService().delete(idRequest, email);
+    }
+
+    /**
      * The same, and <b>opens the session</b> when an account came out of it.
      * <p>
      * Only this shape may: the session is opened for the identity <i>this very call</i> just

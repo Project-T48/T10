@@ -86,8 +86,18 @@ public class AccountVerifiedService {
     // ===== Filing =====
 
     /**
-     * Files a registration, and validates it straight away when nothing has to be confirmed — see
-     * the class javadoc for which of the two happens.
+     * Writes the document a registration becomes, and <b>stops there</b>: no account, whatever the
+     * realm's rules — that decision belongs to {@link #commit}.
+     * <p>
+     * What it touches is the request row and the two vault entries the document names: the hash of
+     * the password, and the key of the second-factor secret when one was set up. Both are referenced
+     * on the row ({@code passwordHashRef}, {@code secretVaultRef}), which is what lets
+     * {@link #delete} take them away with it. Nothing is written to {@code confUser},
+     * {@code confUserRealm}, {@code confUserRole}, {@code userKey} or anything else an account owns.
+     * <p>
+     * That is what makes a registration composed over several steps take-backable: going back
+     * destroys a document and its vault entries, and leaves no half-built account behind — not even
+     * a second-factor secret sitting in the vault with nothing to belong to.
      *
      * @param role           the role the account gets, {@code null} for {@link Role#USER}
      * @param browserContext what the browser declared, for the owner of the address to read later
@@ -97,9 +107,9 @@ public class AccountVerifiedService {
      *                                           password the realm refuses, or this address already
      *                                           has an account there
      */
-    public AccountRequest submit(String realmId, String email, String username, String rawPassword,
-                                 @Nullable String verifiedSecret, @Nullable Role role,
-                                 @Nullable String browserContext) {
+    public AccountRequest file(String realmId, String email, String username, String rawPassword,
+                               @Nullable String verifiedSecret, @Nullable Role role,
+                               @Nullable String browserContext) {
         AppConfig config = config(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN) {
@@ -166,17 +176,80 @@ public class AccountVerifiedService {
                 seal(pending), StatusAccountInVerify.noVerified, username, browserContext,
                 passwordIdHash, GlobalEncryptCipher.vaultRefOf(encryptedSecret), now, null));
 
+        AccountRequest filed = new AccountRequest(idRequest, config.getRealmId(), normalizedEmail,
+                StatusAccountInVerify.noVerified, null, username, browserContext, now, expiryOf(config, now), false);
         if (joinsExistingIdentity || config.isAccountVerificationRequired()) {
             LogAPI.info("AccountVerifiedService", "[T10] Demande de création de compte " + idRequest
                     + " sur " + config.getRealmId() + " en attente de validation"
                     + (joinsExistingIdentity ? " par le propriétaire de l'identité." : "."));
-            return new AccountRequest(idRequest, config.getRealmId(), normalizedEmail,
-                    StatusAccountInVerify.noVerified, null, username, browserContext, now, expiryOf(config, now), false);
+        }
+        return filed;
+    }
+
+    /**
+     * Files a registration and settles it in the same breath — what a caller wants when the whole
+     * thing happens in one call ({@code Accounts.registerAccount}, a host's own code, a servlet).
+     * <p>
+     * Exactly {@link #file} followed by {@link #commit}, which is what this method always did: the
+     * two halves are now separable, for a screen that composes a registration over several steps and
+     * must be able to take it back before anything exists.
+     */
+    public AccountRequest submit(String realmId, String email, String username, String rawPassword,
+                                 @Nullable String verifiedSecret, @Nullable Role role,
+                                 @Nullable String browserContext) {
+        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext);
+        if (filed.alreadyFiled()) {
+            // Nothing was filed: an earlier request is in the way and this answers with it.
+            return filed;
+        }
+        return commit(filed.idRequest(), filed.email());
+    }
+
+    /**
+     * Turns a filed document into the account it describes — or leaves it waiting, when waiting is
+     * what its realm asks for.
+     * <p>
+     * <b>The one place a registration becomes real.</b> Filing writes a document and nothing else
+     * (see {@link #file}); this is where {@code confUser}, {@code confUserRealm} and the rest are
+     * written, and it is the caller's to time. A screen that composes a registration over several
+     * steps calls it once, at the end, so that going back destroys a document rather than trying to
+     * unpick an account.
+     * <p>
+     * It decides nothing the filing did not already settle: a registration on an address that is
+     * already an identity waits for its owner, a realm that confirms its sign-ups waits for an
+     * administrator, and everything else becomes an account here. That is why the decision lives in
+     * the service rather than in the screen — a screen guessing it would be a second opinion.
+     *
+     * @return what the request has become: {@code verified} with the identity, or {@code noVerified}
+     *         and still waiting
+     * @throws IllegalArgumentException no such request, one already settled, or one past its delay
+     */
+    public AccountRequest commit(String idRequest, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
+        AppConfig config = config(request.realmId());
+        PendingAccount document = readDocument(idRequest, normalizedEmail);
+
+        boolean waits = config.isAccountVerificationRequired()
+                || (document != null && document.joinsExistingIdentity());
+        if (waits) {
+            return new AccountRequest(idRequest, request.realmId(), normalizedEmail,
+                    StatusAccountInVerify.noVerified, null, request.usernameRequested(),
+                    request.browserContext(), request.createdAt(), expiryOf(request), false);
         }
 
         String idUser = validate(idRequest, normalizedEmail);
-        return new AccountRequest(idRequest, config.getRealmId(), normalizedEmail,
-                StatusAccountInVerify.verified, idUser, username, browserContext, now, expiryOf(config, now), false);
+        return new AccountRequest(idRequest, request.realmId(), normalizedEmail,
+                StatusAccountInVerify.verified, idUser, request.usernameRequested(),
+                request.browserContext(), request.createdAt(), expiryOf(request), false);
+    }
+
+    /** The sealed document of a request still waiting, or {@code null} when it no longer holds one. */
+    private PendingAccount readDocument(String idRequest, String normalizedEmail) {
+        return accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail)
+                .map(AccountCheckVerif::blobAccount)
+                .map(this::unseal)
+                .orElse(null);
     }
 
     // ===== Settling =====
