@@ -192,6 +192,46 @@ HTTP. Un servlet appelé par un programme incapable de résoudre un captcha le d
 
 ---
 
+## Deux preuves, et elles ne s'échangent pas
+
+Quand un compte décide quelque chose **sur lui-même**, T10 lui demande une preuve. Il y en a deux, et
+le choix entre elles n'est pas une question de confort.
+
+### Preuve par clé de secours — `RescueKeys`
+
+Une clé à usage unique, dépensée maintenant, pour quelque chose qui arrive maintenant : régler une
+inscription déposée sur votre adresse, révoquer un jeton, changer d'identifiant, poser ou retirer une
+passkey. Chaque geste en coûte une, et les clés s'épuisent — c'est le principe, et c'est pourquoi en
+manquer doit rester sans gravité.
+
+### Preuve par reconnexion — `Orders`
+
+Le compte demande, et la réponse lui est remise à sa **prochaine connexion**. Rien ne se produit dans
+la session qui demande.
+
+> **Pourquoi la seconde existe.** Une clé de secours est une chose qu'il faut vous avoir remise. Un
+> compte né d'une première arrivée par fournisseur d'identité n'en a jamais reçu : T10 lui a généré
+> un mot de passe que personne n'a jamais vu. Il ne pouvait donc rien prouver, n'obtenait aucune
+> clé — et ne pouvait pas non plus en poser un, cela coûte une clé. Il était fermé à double tour,
+> définitivement et en silence.
+>
+> La preuve n'a jamais été le mot de passe, ni la clé. C'est l'**authentification**, sous la forme
+> dont le compte dispose : un mot de passe, un fournisseur, une passkey. Toutes finissent au même
+> entonnoir, donc toutes paient.
+
+Trois règles tiennent ce second bloc :
+
+- **Demander n'accorde rien.** L'ordre est une requête, la reconnexion est ce qui paie. Ce qu'une
+  session peut récolter est relevé à son ouverture ; un ordre déposé pendant cette session n'y est
+  pas, sinon une session laissée ouverte redeviendrait un moyen d'obtenir des clés.
+- **Un ordre n'est pas transitif.** Il nomme le realm depuis lequel il a été demandé, et seul ce
+  realm l'exécute. Les realms n'exigent pas la même chose de qui s'y connecte : un ordre récoltable
+  partout laisserait le plus permissif payer l'exigence du plus strict.
+- **Demander n'est pas révoquer.** Les clés actuelles restent valables jusqu'à la remise du nouveau
+  jeu — sinon qui échoue ensuite à se reconnecter se retrouverait sans rien.
+
+---
+
 ## Réponses à usage unique
 
 Un code TOTP ouvre **une** connexion. Il reste valable pendant toute sa fenêtre de 30 secondes, et le

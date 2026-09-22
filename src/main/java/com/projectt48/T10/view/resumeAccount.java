@@ -447,18 +447,18 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
         // Keys waiting from an order placed before this session opened: handing them over IS the
         // order being carried out, so the button collects rather than asks again.
-        boolean waiting = RescueKeys.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        boolean waiting = Orders.hasSomethingWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
         if (waiting) {
             resetKey.setText(translate("T10KeyButtonCollect"));
         }
         resetKey.addClickListener(e -> {
-            if (RescueKeys.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+            if (Orders.hasSomethingWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
                 showCollectedKeys(numberOfKey, resetKey, enumLength);
                 return;
             }
             // Nothing waiting: this is a request, and what pays for it is the next connection —
             // not the password, which an account arriving through a provider has never chosen.
-            RescueKeys.askForKeysAtNextConnection(this.realmConfig.getRealmId(),
+            Orders.askForKeys(this.realmConfig.getRealmId(),
                     resetAllKeys.getValue(), VaadinSession.getCurrent());
             new SnackBar(translate("T10KeyOrderPlaced"), SnackBar.Type.SUCCESS).show();
             resetKey.setEnabled(false);
@@ -684,7 +684,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
     private void showCollectedKeys(TextField numberOfKey, Button resetKey, int enumLength) {
         List<String> keys;
         try {
-            keys = RescueKeys.collectKeysOrderedEarlier(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+            keys = Orders.collectKeys(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
         } catch (RuntimeException refused) {
             new SnackBar(translate("T10KeyOrderFailed"), SnackBar.Type.ERROR).show();
             return;

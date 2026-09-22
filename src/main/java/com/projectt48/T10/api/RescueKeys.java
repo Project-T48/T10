@@ -14,7 +14,21 @@ import com.projectt48.T10.security.CaptchaGuard;
 
 import java.util.List;
 
-// =====================================================================
+/**
+ * The first of T10's two ways of proving that an account means what it asks — <b>proof by rescue
+ * key</b>: a one-time key, spent now, for something that happens now.
+ * <p>
+ * This is what guards the decisions an account takes about itself in the session it is in: settling
+ * a registration filed on its address, revoking a token, changing its identifier, adding or
+ * removing a passkey. Each costs one key, and keys run out — which is the point, and which is why
+ * running out has to be harmless.
+ * <p>
+ * <b>Getting a set is the other proof.</b> A screen may not mint keys here, because a session able
+ * to mint and read a set is a session able to do everything those keys guard. Asking for keys is a
+ * request paid for by the next connection ({@link Orders}), and that is also what lets an account
+ * arriving through an identity provider have any at all: it has no password it has ever chosen, so
+ * it could never have proved itself here.
+ */
 public final class RescueKeys {
     private RescueKeys() {
         // groupe statique, non instanciable
@@ -39,62 +53,6 @@ public final class RescueKeys {
         return AppContext.get().getKeyService().setKeys(idUser, realmId, removeOldKeys);
     }
 
-    /**
-     * Asks for a fresh set of keys, to be handed over at this account's <b>next connection</b>.
-     * <p>
-     * This replaces asking for the password and the one-time code on the spot, and the reason is not
-     * comfort. An account created by an identity provider has a password T10 generated and nobody
-     * has ever seen: it could prove nothing, so it could obtain no key — and it could not set a
-     * password either, because that costs a key. It was shut out of every key-guarded action for
-     * good. The proof was never the password; it is the authentication, in whatever form the account
-     * has one, and a reconnection is exactly that.
-     * <p>
-     * <b>The old keys keep working until the new set is handed over.</b> Asking is not revoking:
-     * killing them now would leave anybody who then fails to reconnect with nothing at all.
-     *
-     * @param reset {@code true} to throw the current keys away and start a whole new set,
-     *              {@code false} to keep them and top the set back up
-     * @throws IllegalArgumentException the session is not logged into this realm
-     */
-    public static void askForKeysAtNextConnection(String realmId, boolean reset, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Demande de clés de secours");
-        AppContext.get().getPendingOrders().place(realmId, idUser,
-                reset ? PendingOrderType.resetKey : PendingOrderType.addKey);
-    }
-
-    public static void askForKeysAtNextConnection(String realmId, boolean reset, VaadinSession session) {
-        askForKeysAtNextConnection(realmId, reset, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /**
-     * Hands over the keys an order was placed for, if this session may collect any — empty
-     * otherwise, which is the ordinary case.
-     * <p>
-     * Only what was already waiting when this session opened is collectable: an order placed a
-     * minute ago, in this same session, is not (see Auth#noteWaitingOrders). That is what makes the
-     * reconnection the price rather than a formality.
-     * <p>
-     * The order is given up here, once the keys exist and are on their way to being shown. A screen
-     * that asks must show what it gets: nothing else will offer it again.
-     */
-    public static List<String> collectKeysOrderedEarlier(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Remise des clés de secours");
-        List<String> handed = new java.util.ArrayList<>();
-        for (PendingOrderType type : ApiSupport.ordersReady(session, realmId)) {
-            handed.addAll(AppContext.get().getPendingOrders().carryOut(realmId, idUser, type));
-            ApiSupport.forgetOrderReady(session, realmId, type);
-        }
-        return List.copyOf(handed);
-    }
-
-    public static List<String> collectKeysOrderedEarlier(String realmId, VaadinSession session) {
-        return collectKeysOrderedEarlier(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** Whether this session has keys waiting to be collected — what a screen asks before offering. */
-    public static boolean hasKeysWaiting(String realmId, VaadinSession session) {
-        return !ApiSupport.ordersReady(VaadinSessionBridge.toHttpSession(session), realmId).isEmpty();
-    }
 
 
 
