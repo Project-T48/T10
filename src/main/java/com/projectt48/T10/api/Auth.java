@@ -105,6 +105,64 @@ public final class Auth {
         }
     }
 
+    /**
+     * Opens the session of an account that has just been created, in the same breath as its
+     * creation — without asking again for what was just given.
+     * <p>
+     * <b>Nothing is taken on trust here.</b> The visitor chose the password a moment ago in this
+     * same session, and when the realm's registration asked for a second factor they set up the
+     * authenticator and typed a valid code: that code is what created the account. Both factors
+     * have been proved, more recently and more directly than any sign-in would prove them. Asking
+     * for them again is friction with no evidence behind it.
+     * <p>
+     * It goes through {@link SecurityContext#login}, the one funnel every way in ends at — so the
+     * session id is renewed against fixation, the identity is shared with the session's other
+     * realms, and the host's realm-opened listener runs, exactly as for a password login.
+     * <p>
+     * And it is what makes an interrupted registration recoverable: with a session open, the
+     * summary and the realm's own steps are one road, walked now or on coming back.
+     *
+     * <b>What is proved is not what is permitted.</b> Having just created the account says who this
+     * is; it does not say the account may open a session. Everything a password login refuses for
+     * reasons other than the credentials is refused here too, and for the same reasons: the service
+     * switched off by its operator, a realm that takes registrations but allows no login, an
+     * identity blocked elsewhere. The account is created either way — it simply does not open.
+     *
+     * @param idUser the identity the registration produced — never an account created for somebody
+     *               else, which is why this is not public API
+     * @return whether the session was opened
+     */
+    static boolean openSessionAfterRegistration(String realmId, String idUser, HttpSession session) {
+        if (idUser == null || session == null) {
+            return false;
+        }
+        if (KillSwitch.isEngaged()) {
+            LogAPI.config("Auth", "[T10] Session refusée après inscription sur " + realmId
+                    + " : installation coupée par son exploitant.");
+            return false;
+        }
+        if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
+            LogAPI.config("Auth", "[T10] Session refusée après inscription sur " + realmId
+                    + " : ce realm n'autorise pas la connexion.");
+            return false;
+        }
+        if (blockedResult(realmId, idUser).isPresent()) {
+            LogAPI.warn("Auth", "[T10] Session refusée après inscription sur " + realmId
+                    + " pour l'identité " + idUser + " : compte bloqué.");
+            return false;
+        }
+        ApiSupport.securityContext(realmId, session).login(new RecordIdUser(idUser), session);
+        ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
+        notePendingAccountRequests(realmId, idUser, session);
+        LogAPI.config("Auth", "[T10] Session ouverte à la suite de l'inscription sur " + realmId
+                + " pour l'identité " + idUser + ".");
+        return true;
+    }
+
+    static boolean openSessionAfterRegistration(String realmId, String idUser, VaadinSession session) {
+        return openSessionAfterRegistration(realmId, idUser, VaadinSessionBridge.toHttpSession(session));
+    }
+
     public static AuthResult verifyOtp(String realmId, String code, String clientIp, String deviceToken, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "verifyOtp");

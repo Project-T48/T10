@@ -344,6 +344,29 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("Only a verified registration opens a session; a filed request stays two stages")
+    void onlyACreatedAccountOpensItsSession() {
+        // Created outright: the credentials were just given, in this session, and the account exists.
+        HttpSession fresh = new FakeHttpSession();
+        String plain = "ouverte-" + UUID.randomUUID() + "@example.com";
+        assertTrue(Accounts.registerAccountAndOpenSession(HOST_REALM, plain, "u-" + UUID.randomUUID(),
+                PASSWORD, fresh).orElseThrow().isCreated());
+        assertTrue(Auth.isAuthenticated(HOST_REALM, fresh));
+
+        // Filed, not created: the realm confirms its registrations, so somebody else decides later.
+        // Nothing to open, and the two stages stay separate — which is the whole point of the status.
+        registerVerifyingHostRealm();
+        HttpSession waiting = new FakeHttpSession();
+        String pending = "attente-" + UUID.randomUUID() + "@example.com";
+        AccountRequest filed = Accounts.registerAccountAndOpenSession(VERIFYING_REALM, pending,
+                "u-" + UUID.randomUUID(), PASSWORD, waiting).orElseThrow();
+        assertTrue(filed.isPending());
+        assertFalse(filed.isCreated());
+        assertFalse(Auth.isAuthenticated(VERIFYING_REALM, waiting),
+                "Une demande en attente n'ouvre rien : il n'y a pas encore de compte");
+    }
+
+    @Test
     @DisplayName("A refusal has no end date: waiting never lifts it")
     void aRefusalDoesNotExpire() {
         logInOnHost();

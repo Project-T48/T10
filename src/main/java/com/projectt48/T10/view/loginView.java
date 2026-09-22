@@ -530,8 +530,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
         return new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
             try {
-                Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(),
-                        user.getEmail(), user.getUsername(), user.getPassword(), secret);
+                Optional<AccountRequest> request = Accounts.registerAccountAndOpenSession(this.realmConfig.getRealmId(),
+                        user.getEmail(), user.getUsername(), user.getPassword(), secret, VaadinSession.getCurrent());
                 if (!accountCameOutOfIt(request)) {
                     // A request was filed instead of an account: the summary is where that is said.
                     if (this.filedRequest != null) {
@@ -610,9 +610,15 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 .declaredBy(this.realmConfig.getRealmId());
         if (owed.isEmpty()) {
             // Nothing beyond T10: the registration is over, and the only thing left is to sign in.
-            step.add(rules.createRuleLabelLeft(translate("T10StepStatusNothingOwed")));
+            // Signed in already, so the way out is the application, not the sign-in form. A session
+            // that could not be opened falls back to it, and says nothing that is not true.
+            boolean signedIn = Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+            step.add(rules.createRuleLabelLeft(translate(
+                    signedIn ? "T10StepStatusSignedIn" : "T10StepStatusNothingOwed")));
             step.add(new FormComposant().add(new ButtonRow(buttonGreen,
-                    new Button(translate("T10StepFinish"), e -> afterAccountCreated()), false)));
+                    new Button(translate("T10StepFinish"),
+                            e -> { if (signedIn) { leaveForLandingPage(); } else { afterAccountCreated(); } }),
+                    false)));
             return step;
         }
 
@@ -621,7 +627,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
         step.add(rules.createRuleLabelLeft(translate("T10RegistrationStepHostOwned")));
 
-        Button leave = new Button(translate("T10StepStatusInterrupt"), e -> afterAccountCreated());
+        Button leave = new Button(translate("T10StepStatusInterrupt"), e -> leaveForLandingPage());
         Button carryOn = new Button(translate("T10StepStatusCarryOn"), e -> goToHostSteps());
         step.add(new FormComposant()
                 .add(new ButtonRow(buttonGrey, leave, false))
@@ -630,16 +636,21 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * On to the host's own steps — which are behind a sign-in, and that is not a detour.
+     * On to the realm's own steps — the same screen somebody reaches by coming back tomorrow.
      * <p>
-     * Creating an account does not open a session ({@code Accounts.registerAccount} never touches
-     * it), and the host's steps write under an identity. Asking for the password once here is what
-     * makes the same road work on the way back: somebody who interrupts and returns tomorrow signs
-     * in and lands on completeAccountView, which is this same sequence entered at the step owed.
+     * There is a session by now: the registration opened it with what was just given, so continuing
+     * and resuming are one road rather than two. If it could not be opened — the service switched
+     * off, a realm that allows no login, an identity blocked — the account exists all the same, and
+     * the honest answer is to say so and send them to the sign-in rather than to a page that would
+     * bounce them straight back.
      */
     private void goToHostSteps() {
-        new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
-        showLoginStep();
+        if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+            new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
+            showLoginStep();
+            return;
+        }
+        UI.getCurrent().navigate("completeAccount");
     }
 
     /**
@@ -671,7 +682,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private void registerWithoutOtp(UserRegister user, DynamicPanel panel) {
         Optional<AccountRequest> request;
         try {
-            request = Accounts.registerAccount(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword());
+            request = Accounts.registerAccountAndOpenSession(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword(), VaadinSession.getCurrent());
         } catch (IllegalArgumentException e) {
             new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
             return;

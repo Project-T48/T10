@@ -151,6 +151,49 @@ public final class Accounts {
     }
 
     /**
+     * The same, and <b>opens the session</b> when an account came out of it.
+     * <p>
+     * Only this shape may: the session is opened for the identity <i>this very call</i> just
+     * created, from credentials the caller supplied in this request. There is no version taking an
+     * idUser, because a method that opens a session for an identity somebody names is an
+     * authentication bypass with a polite signature.
+     * <p>
+     * Nothing is taken on trust — see {@link Auth#openSessionAfterRegistration}.
+     * <p>
+     * <b>Only a {@code verified} outcome opens anything</b>, which {@link AccountRequest#isCreated()}
+     * is: an account exists and this call made it. A registration that filed a request instead —
+     * {@code noVerified}, waiting for the owner of the address or for the realm to confirm it, or
+     * {@code rejected} — opens nothing and must not, and the two stages stay separate as they were:
+     * the registration answers, and somebody else decides later. There is no session to open because
+     * there is no account, and chaining anything onto it would be pretending otherwise.
+     */
+    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
+                                                                         String rawPassword, String verifiedTwoFactorSecret,
+                                                                         HttpSession session) {
+        Optional<AccountRequest> answer = registerAccount(realmId, email, username, rawPassword, verifiedTwoFactorSecret);
+        answer.filter(AccountRequest::isCreated)
+                .ifPresent(created -> Auth.openSessionAfterRegistration(realmId, created.idUser(), session));
+        return answer;
+    }
+
+    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
+                                                                         String rawPassword, HttpSession session) {
+        return registerAccountAndOpenSession(realmId, email, username, rawPassword, null, session);
+    }
+
+    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
+                                                                         String rawPassword, String verifiedTwoFactorSecret,
+                                                                         VaadinSession session) {
+        return registerAccountAndOpenSession(realmId, email, username, rawPassword, verifiedTwoFactorSecret,
+                VaadinSessionBridge.toHttpSession(session));
+    }
+
+    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
+                                                                         String rawPassword, VaadinSession session) {
+        return registerAccountAndOpenSession(realmId, email, username, rawPassword, null, session);
+    }
+
+    /**
      * Files a registration on this realm — and creates the account right away when nothing has to be
      * validated first (see AccountVerifiedService, which decides between the two).
      * <p>
