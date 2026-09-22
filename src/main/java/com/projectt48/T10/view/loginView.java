@@ -522,11 +522,15 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 panel.setStepEnabled(1, true);
                 panel.forceNavigate(1);
             } else {
-                // Said, not hidden: the panel shows three steps and this one is not walked.
+                // Said, not hidden: the panel shows the step and says it is not walked.
                 panel.setStepEnabled(1, false);
                 registerWithoutOtp(user, panel);
             }
-        });
+        },
+        // The breadcrumb answers the toggle straight away rather than at submit time: a step shown
+        // as walked while the toggle says otherwise is the panel contradicting the form, and the
+        // visitor is the one who has to work out which of the two is telling the truth.
+        wantsOtp -> panel.setStepEnabled(1, wantsOtp));
     }
 
     /** Step 2 — the second factor, when one was asked for. The account is created here. */

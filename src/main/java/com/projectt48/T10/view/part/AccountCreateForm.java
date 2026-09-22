@@ -49,6 +49,17 @@ public class AccountCreateForm extends Composite<VerticalLayout> {
      */
     public AccountCreateForm(AppConfig realmConfig, String fixedEmail, boolean withOtpStep,
                              Consumer<UserRegister> onSubmit) {
+        this(realmConfig, fixedEmail, withOtpStep, onSubmit, null);
+    }
+
+    /**
+     * @param onOtpChoiceChanged told each time the second-factor toggle moves, so a caller showing
+     *                           the registration as a sequence can say straight away whether that
+     *                           step is walked. Without it, the toggle and the step disagree until
+     *                           the form is submitted, and the visitor reads the disagreement.
+     */
+    public AccountCreateForm(AppConfig realmConfig, String fixedEmail, boolean withOtpStep,
+                             Consumer<UserRegister> onSubmit, Consumer<Boolean> onOtpChoiceChanged) {
         this.realmConfig = realmConfig;
         getContent().setPadding(false);
         getContent().setMargin(false);
@@ -58,6 +69,9 @@ public class AccountCreateForm extends Composite<VerticalLayout> {
 
         Checkbox toggleOTP = new Checkbox();
         toggleOTP.setValue(withOtpStep);
+        if (onOtpChoiceChanged != null) {
+            toggleOTP.addValueChangeListener(change -> onOtpChoiceChanged.accept(change.getValue()));
+        }
 
         TextField emailField = new TextField();
         emailField.setId("email");
