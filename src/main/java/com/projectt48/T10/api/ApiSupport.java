@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.interfaces.*;
@@ -277,6 +278,44 @@ final class ApiSupport {
 
     /** Where a probe leaves what it found, for the screen that asked for it. */
     static final String OIDC_PROBE_RESULT = "T10_OIDC_PROBE_RESULT";
+
+    /** Orders this session may collect, marked when it opened — see Auth#noteWaitingOrders. */
+    private static final String ORDERS_READY = "T10_ORDERS_READY";
+
+    static void markOrdersReady(HttpSession session, String realmId, List<PendingOrderType> types) {
+        if (session == null) {
+            return;
+        }
+        if (types == null || types.isEmpty()) {
+            session.removeAttribute(ORDERS_READY + "_" + realmId);
+            return;
+        }
+        session.setAttribute(ORDERS_READY + "_" + realmId, List.copyOf(types));
+    }
+
+    /**
+     * What this session may collect on that realm — what was waiting when it opened, and nothing
+     * placed since.
+     * <p>
+     * Reading does not clear it: an order is given up when it has been carried out, and a screen
+     * that reads the list and then fails to show anything must not have spent the reconnection.
+     */
+    @SuppressWarnings("unchecked")
+    static List<PendingOrderType> ordersReady(HttpSession session, String realmId) {
+        if (session == null) {
+            return List.of();
+        }
+        Object marked = session.getAttribute(ORDERS_READY + "_" + realmId);
+        return marked instanceof List<?> list ? List.copyOf((List<PendingOrderType>) list) : List.of();
+    }
+
+    /** Forgets one order for this session, once it has actually been carried out. */
+    static void forgetOrderReady(HttpSession session, String realmId, PendingOrderType type) {
+        List<PendingOrderType> left = ordersReady(session, realmId).stream()
+                .filter(ready -> ready != type)
+                .toList();
+        markOrdersReady(session, realmId, left);
+    }
 
     /** The identifier T10 would give an account created from these claims — visible for the probe. */
     static String usernameFor(OidcProviderConfig config, String email, Map<String, Object> claims) {

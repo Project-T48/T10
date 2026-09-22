@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
@@ -39,49 +40,62 @@ public final class RescueKeys {
     }
 
     /**
-     * A fresh set of rescue keys for the account this session holds — <b>after that account has
-     * proved itself again</b>: its password, and its one-time code when it has a second factor.
+     * Asks for a fresh set of keys, to be handed over at this account's <b>next connection</b>.
      * <p>
-     * This is the call a screen makes. Without it, every other use of a rescue key rests on nothing:
-     * whoever sits at an open session mints a set, reads it off the screen, and holds what the keys
-     * were guarding — an export, an erasure, an account created on this identity. Asking here closes
-     * that, and it costs the account holder one password they know by heart.
+     * This replaces asking for the password and the one-time code on the spot, and the reason is not
+     * comfort. An account created by an identity provider has a password T10 generated and nobody
+     * has ever seen: it could prove nothing, so it could obtain no key — and it could not set a
+     * password either, because that costs a key. It was shut out of every key-guarded action for
+     * good. The proof was never the password; it is the authentication, in whatever form the account
+     * has one, and a reconnection is exactly that.
      * <p>
-     * The old keys are invalidated when {@code removeOldKeys}: that is the point of regenerating, and
-     * it is also what makes running out of keys a non-event, since a fresh set is always one
-     * re-authentication away.
+     * <b>The old keys keep working until the new set is handed over.</b> Asking is not revoking:
+     * killing them now would leave anybody who then fails to reconnect with nothing at all.
      *
-     * @param otpCode the current one-time code, or {@code null} for an account without a second factor
-     * @throws IdentityProofRefusedException the password or the code is wrong
-     * @throws TooManyAttemptsException      the progressive delay is running — one wrong password is
-     *                                       enough to arm it, so a screen says so instead of
-     *                                       reporting the next, correct one as wrong
-     * @throws IllegalArgumentException      the session is not logged into this realm
+     * @param reset {@code true} to throw the current keys away and start a whole new set,
+     *              {@code false} to keep them and top the set back up
+     * @throws IllegalArgumentException the session is not logged into this realm
      */
-    public static List<String> regenerateRescueKeys(String realmId, String password, String otpCode,
-                                                    boolean removeOldKeys, HttpSession session) {
-        SecurityContext context = ApiSupport.securityContext(realmId, session);
-        String idUser = context.getUserId();
-        if (!context.isAuthenticated() || idUser == null) {
-            throw new IllegalArgumentException("[T10] Régénération refusée : la session n'est pas connectée au realm "
-                    + realmId + ".");
-        }
-        if (!ApiSupport.provesItsOwnAccount(realmId, idUser, password, otpCode)) {
-            LogAPI.warn("RescueKeys", "[T10] Régénération des clés refusée sur " + realmId
-                    + " : le compte connecté ne s'est pas prouvé à nouveau.");
-            throw new IdentityProofRefusedException();
-        }
-        LogAPI.info("RescueKeys", "[T10] Clés de secours régénérées sur " + realmId
-                + " pour l'identité " + idUser + ".");
-        return regenerateRescueKeys(realmId, idUser, removeOldKeys);
+    public static void askForKeysAtNextConnection(String realmId, boolean reset, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Demande de clés de secours");
+        AppContext.get().getPendingOrders().place(realmId, idUser,
+                reset ? PendingOrderType.resetKey : PendingOrderType.addKey);
     }
 
-    /** VaadinSession overload of {@link #regenerateRescueKeys(String, String, String, boolean, HttpSession)}. */
-    public static List<String> regenerateRescueKeys(String realmId, String password, String otpCode,
-                                                    boolean removeOldKeys, VaadinSession session) {
-        return regenerateRescueKeys(realmId, password, otpCode, removeOldKeys,
-                VaadinSessionBridge.toHttpSession(session));
+    public static void askForKeysAtNextConnection(String realmId, boolean reset, VaadinSession session) {
+        askForKeysAtNextConnection(realmId, reset, VaadinSessionBridge.toHttpSession(session));
     }
+
+    /**
+     * Hands over the keys an order was placed for, if this session may collect any — empty
+     * otherwise, which is the ordinary case.
+     * <p>
+     * Only what was already waiting when this session opened is collectable: an order placed a
+     * minute ago, in this same session, is not (see Auth#noteWaitingOrders). That is what makes the
+     * reconnection the price rather than a formality.
+     * <p>
+     * The order is given up here, once the keys exist and are on their way to being shown. A screen
+     * that asks must show what it gets: nothing else will offer it again.
+     */
+    public static List<String> collectKeysOrderedEarlier(String realmId, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Remise des clés de secours");
+        List<String> handed = new java.util.ArrayList<>();
+        for (PendingOrderType type : ApiSupport.ordersReady(session, realmId)) {
+            handed.addAll(AppContext.get().getPendingOrders().carryOut(realmId, idUser, type));
+            ApiSupport.forgetOrderReady(session, realmId, type);
+        }
+        return List.copyOf(handed);
+    }
+
+    public static List<String> collectKeysOrderedEarlier(String realmId, VaadinSession session) {
+        return collectKeysOrderedEarlier(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** Whether this session has keys waiting to be collected — what a screen asks before offering. */
+    public static boolean hasKeysWaiting(String realmId, VaadinSession session) {
+        return !ApiSupport.ordersReady(VaadinSessionBridge.toHttpSession(session), realmId).isEmpty();
+    }
+
 
 
     public static int countRemainingRescueKeys(String realmId, String idUser) {

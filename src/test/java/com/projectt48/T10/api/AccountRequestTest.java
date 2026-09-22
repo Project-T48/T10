@@ -216,17 +216,26 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("Regenerating rescue keys asks the account to prove itself again")
-    void regeneratingAsksForTheAccountsOwnCredentials() {
+    @DisplayName("Asking for rescue keys is paid for by the next connection, not by this one")
+    void keysAreHandedOverAtTheNextConnection() {
         logInOnHost();
+        RescueKeys.askForKeysAtNextConnection(HOST_REALM, true, session);
 
-        List<String> keys = RescueKeys.regenerateRescueKeys(HOST_REALM, PASSWORD, null, true, session);
-        assertFalse(keys.isEmpty(), "Le mot de passe du compte connecté suffit, et lui seul");
+        // Not in this session, and that is the entire mechanism: the order was placed after it
+        // opened, so nothing about it has been proved. A screen that could collect here would make
+        // the reconnection a formality, and a session left open would be a way of getting keys.
+        assertTrue(RescueKeys.collectKeysOrderedEarlier(HOST_REALM, session).isEmpty(),
+                "Un ordre déposé dans cette session ne se récolte pas dans cette session");
 
-        // Wrong password last, and not the other way round: a failed attempt arms the progressive
-        // delay of the brute-force guard, exactly as it does on the login page.
-        assertThrows(IdentityProofRefusedException.class,
-                () -> RescueKeys.regenerateRescueKeys(HOST_REALM, "MauvaisMotDePasse1!", null, true, session));
+        // Signing in again is the proof — whatever form it takes, which is what lets an account
+        // arriving through a provider obtain keys at all. It has no password it has ever chosen.
+        HttpSession later = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, later));
+
+        assertFalse(RescueKeys.collectKeysOrderedEarlier(HOST_REALM, later).isEmpty(),
+                "La reconnexion paie l'ordre, et les clés sont remises");
+        assertTrue(RescueKeys.collectKeysOrderedEarlier(HOST_REALM, later).isEmpty(),
+                "Et une seule fois : l'ordre est consommé en étant exécuté");
     }
 
     @Test

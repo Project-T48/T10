@@ -6,10 +6,12 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.PendingOrder;
 import com.projectt48.T10.records.RecordUserConnect;
 import com.projectt48.T10.security.CaptchaGuard;
 import com.projectt48.T10.security.IpRateLimiter;
@@ -234,6 +236,35 @@ public final class Auth {
             TargetUrlCache.markPendingAccountRequests(session, waiting);
         } catch (RuntimeException failure) {
             LogAPI.config("Auth", "[T10] Demandes de création de compte non comptées pour la session sur "
+                    + realmId + " : " + failure.getMessage());
+        }
+        noteWaitingOrders(realmId, idUser, session);
+    }
+
+    /**
+     * Marks in the session which orders this account may collect — the ones that were already
+     * waiting when it signed in.
+     * <p>
+     * <b>Read here and nowhere else, and that is the whole mechanism.</b> An order says "at your
+     * next connection", so what makes it collectable is the login, not the fact of being connected.
+     * A screen asking the database directly would carry out an order placed a minute ago in this
+     * same session, and the reconnection — the proof the order is paid with — would never have
+     * happened.
+     * <p>
+     * Only the kinds are kept. Nothing is carried out here: the keys are minted by the screen that
+     * shows them, so nothing secret passes through the session (see Service.PendingOrders).
+     */
+    private static void noteWaitingOrders(String realmId, String idUser, HttpSession session) {
+        try {
+            List<PendingOrderType> ready = AppContext.get().getPendingOrders()
+                    .waitingFor(realmId, idUser).stream()
+                    .map(PendingOrder::type)
+                    .toList();
+            ApiSupport.markOrdersReady(session, realmId, ready);
+        } catch (RuntimeException failure) {
+            // A login that otherwise succeeded must not fail over this: the order stays in the
+            // table and the next connection offers it again.
+            LogAPI.config("Auth", "[T10] Ordres en attente non relevés pour la session sur "
                     + realmId + " : " + failure.getMessage());
         }
     }

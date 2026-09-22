@@ -445,28 +445,24 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         numberOfKey.setReadOnly(true);
 
         Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
-        resetKey.addClickListener(e -> askOwnCredentials(keys -> {
-            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-            DisplaySecureKey contentForm = new DisplaySecureKey(this.realmConfig.getRealmId(), keys, popupContainer);
-            popupContainer.add(contentForm);
-            popupContainer.open();
-
-            popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
-                @Override
-                public void onOpen() {
-                }
-
-                @Override
-                public void onCloseByButton() {
-                }
-
-                @Override
-                public void onClose() {
-                    numberOfKey.setValue(RescueKeys.countRemainingRescueKeys(resumeAccount.this.realmConfig.getRealmId(), resumeAccount.this.idUser) + " / " + enumLength);
-                    resetKey.setEnabled(false);
-                }
-            });
-        }, resetAllKeys.getValue()));
+        // Keys waiting from an order placed before this session opened: handing them over IS the
+        // order being carried out, so the button collects rather than asks again.
+        boolean waiting = RescueKeys.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        if (waiting) {
+            resetKey.setText(translate("T10KeyButtonCollect"));
+        }
+        resetKey.addClickListener(e -> {
+            if (RescueKeys.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+                showCollectedKeys(numberOfKey, resetKey, enumLength);
+                return;
+            }
+            // Nothing waiting: this is a request, and what pays for it is the next connection —
+            // not the password, which an account arriving through a provider has never chosen.
+            RescueKeys.askForKeysAtNextConnection(this.realmConfig.getRealmId(),
+                    resetAllKeys.getValue(), VaadinSession.getCurrent());
+            new SnackBar(translate("T10KeyOrderPlaced"), SnackBar.Type.SUCCESS).show();
+            resetKey.setEnabled(false);
+        });
         selectPart.createMultiColumnRow(true
                 , new TextFieldRow(null, numberOfKey, true),
                 FormComposant.buildColumn(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyRequest", VaadinSession.getCurrent()), new ToggleButtonRow(null, Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ResetAllKeyHelp", VaadinSession.getCurrent()), resetAllKeys, false)),
@@ -678,68 +674,53 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         popup.open();
     }
 
+    /**
+     * Hands over the keys an order was placed for, and says so either way.
+     * <p>
+     * A snackbar on both outcomes, because silence after a click reads as a failure: somebody who
+     * asked for keys, logged out, logged back in and clicked is entitled to be told what happened —
+     * including that nothing did.
+     */
+    private void showCollectedKeys(TextField numberOfKey, Button resetKey, int enumLength) {
+        List<String> keys;
+        try {
+            keys = RescueKeys.collectKeysOrderedEarlier(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        } catch (RuntimeException refused) {
+            new SnackBar(translate("T10KeyOrderFailed"), SnackBar.Type.ERROR).show();
+            return;
+        }
+        if (keys.isEmpty()) {
+            new SnackBar(translate("T10KeyOrderNothing"), SnackBar.Type.ERROR).show();
+            resetKey.setText(translate("T10KeyButtonUpdate"));
+            return;
+        }
+        new SnackBar(translate("T10KeyOrderDone"), SnackBar.Type.SUCCESS).show();
+
+        Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+        popupContainer.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, popupContainer));
+        popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
+            @Override
+            public void onOpen() {
+            }
+
+            @Override
+            public void onCloseByButton() {
+            }
+
+            @Override
+            public void onClose() {
+                numberOfKey.setValue(RescueKeys.countRemainingRescueKeys(
+                        resumeAccount.this.realmConfig.getRealmId(), resumeAccount.this.idUser) + " / " + enumLength);
+                resetKey.setEnabled(false);
+            }
+        });
+        popupContainer.open();
+    }
+
     /** What every key-guarded action says when the key is refused by the server. */
     private void keyRefused() {
         new SnackBar(translate("T10RestoryKeyNoValid"), SnackBar.Type.ERROR).show();
     }
-
-    /**
-     * Asks the account to prove itself again — its password, and its one-time code when it has a
-     * second factor — then hands the fresh set of rescue keys to {@code onGenerated}.
-     * <p>
-     * Regenerating is what makes running out of keys harmless, so it stays one click away; but a set
-     * of keys minted and read on screen is everything those keys guard. Somebody sitting at a session
-     * left open must not walk off with them (see RescueKeys#regenerateRescueKeys with a session).
-     */
-    private void askOwnCredentials(java.util.function.Consumer<List<String>> onGenerated, boolean removeOldKeys) {
-        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
-        FormComposant form = new FormComposant();
-        form.add(rule.createRuleLabelLeft(translate("T10RescueKeyProofAsked")));
-
-        PasswordField password = new PasswordField();
-        password.setWidthFull();
-        TextField otpCode = new TextField();
-        otpCode.setWidthFull();
-        boolean withOtp = Otp.isUseOtp(this.realmConfig.getRealmId(), this.idUser);
-
-        Button confirm = new Button(translate("T10KeyButtonUpdate"));
-        confirm.addClickListener(event -> {
-            List<String> keys;
-            try {
-                keys = RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), password.getValue(),
-                        withOtp ? otpCode.getValue() : null, removeOldKeys, VaadinSession.getCurrent());
-            } catch (TooManyAttemptsException waiting) {
-                // Said apart from a wrong password on purpose: one typo arms the progressive delay,
-                // so the next attempt is refused however right it is. Called "refused", it reads as
-                // "you no longer know your own password", and the answer to that is to type it
-                // again — which is what would actually lock the account.
-                password.clear();
-                otpCode.clear();
-                new SnackBar(translate("T10SnackbarTooManyAttempts")
-                        + " (" + waiting.getRetryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
-                return;
-            } catch (IdentityProofRefusedException refused) {
-                password.clear();
-                otpCode.clear();
-                new SnackBar(translate("T10RescueKeyProofRefused"), SnackBar.Type.ERROR).show();
-                return;
-            } catch (IllegalArgumentException refused) {
-                new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
-                return;
-            }
-            popup.close();
-            onGenerated.accept(keys);
-        });
-
-        form.add(new PasswordFieldRow(translate("T10Password"), password, true));
-        if (withOtp) {
-            form.add(new TextFieldRow(translate("T10accountOtpTitle"), otpCode, true));
-        }
-        form.add(new ButtonRow(buttonGreen, confirm, false));
-        popup.add(form);
-        popup.open();
-    }
-
     /**
      * Adds a new passkey (browser-side WebAuthn ceremony, see WebAuthnBridge) and lists
      * passkeys already registered for this account on this realm, with deletion support.
