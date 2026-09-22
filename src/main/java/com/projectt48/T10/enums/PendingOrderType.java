@@ -41,10 +41,4 @@ public enum PendingOrderType {
         };
     }
 
-    /** Whether the order is about the identity as a whole rather than one of its accounts. */
-    public boolean isGlobal() {
-        return switch (this) {
-            case resetKey, addKey -> false;
-        };
-    }
 }

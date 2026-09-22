@@ -14,14 +14,21 @@
 -- Placing an order grants nothing by itself: it is a request, and the reconnection is the proof.
 -- Somebody holding a live session gains no more than they already had.
 --
--- realmId is NULLABLE, and null means every realm this identity holds. Rescue keys belong to an
--- account on a realm, so their orders name one; erasing an identity does not, and an order that had
--- to name a realm would either be repeated once per realm — several requests where the person made
--- one — or quietly miss the realms they were not looking at.
+-- AN ORDER NAMES ITS REALM, ALWAYS, AND IS NOT TRANSITIVE: the realm it was placed on is the only
+-- realm that may carry it out. Signing in somewhere else does nothing to it, however much the same
+-- identity owns both.
+--
+-- That is a rule about proof, not about tidiness. Realms do not ask the same thing of the people
+-- who sign in to them — one may demand a second factor, another may trust a provider, a third may
+-- be an internal tool behind a network. An order collected at whichever realm was easiest to enter
+-- would let the weakest of them pay for the strongest, and the person who asked would never see it
+-- happen.
+--
+-- So even an erasure covering every account of an identity hangs on the realm it was asked from:
+-- that realm is the referent, and its reconnection is the price. There is no realm-less order.
 --
 -- One row per (account, realm, order): asking twice for the same thing is the same order, and the
--- unique constraint says so rather than queueing two. It does not catch two GLOBAL orders of one
--- type, because SQL counts NULLs as distinct; place() checks before inserting, which does.
+-- unique constraint says so rather than queueing two.
 --
 -- Whether a row expires depends on what it asks for, and PendingOrderType is where that is written.
 -- A key order expires on the realm's own retention for a registration document: an unclaimed grant
@@ -34,7 +41,7 @@
 CREATE TABLE IF NOT EXISTS userPendingOrder (
     id ${idColumnDefinition},
     idUser VARCHAR(255) NOT NULL,
-    realmId VARCHAR(255),
+    realmId VARCHAR(255) NOT NULL,
     orderType VARCHAR(50) NOT NULL,
     createdAt BIGINT NOT NULL,
     CONSTRAINT uk_pending_order UNIQUE (idUser, realmId, orderType)

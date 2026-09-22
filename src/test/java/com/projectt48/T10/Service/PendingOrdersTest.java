@@ -65,22 +65,17 @@ class PendingOrdersTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An order naming no realm is owed at whichever realm the account signs in to")
-    void aGlobalOrderIsOwedEverywhere() {
-        // The plumbing the identity-wide orders will run on — an erasure or an export belongs to the
-        // identity, not to one of its accounts. Exercised here with a key order because that is what
-        // exists today; what matters is the NULL, and there are two traps in it. "realmId = ?" never
-        // matches a NULL, so a global order read with the per-realm query is invisible — and an
-        // erasure nobody can see is an erasure that never happens.
-        orders.place(null, idUser, PendingOrderType.addKey);
+    @DisplayName("An order is not transitive: only the realm it was asked from carries it out")
+    void anOrderIsNotTransitive() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
 
-        List<PendingOrder> waiting = orders.waitingFor(HOST_REALM, idUser);
-        assertEquals(1, waiting.size(), "Un ordre sans realm est dû là où la personne se connecte");
-        assertEquals(null, waiting.getFirst().realmId());
-
-        // And it is taken away by the statement that knows about NULL, not by the other one.
-        orders.carryOut(null, idUser, PendingOrderType.addKey);
-        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+        // Realms do not ask the same thing of the people who sign in to them. If an order could be
+        // collected wherever the identity happens to have an account, the realm with the loosest
+        // sign-in would pay for the strictest one's demand — and the person who asked would never
+        // see it happen.
+        assertTrue(orders.waitingFor(SECOND_HOST_REALM, idUser).isEmpty(),
+                "Se connecter ailleurs ne récolte rien");
+        assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size());
     }
 
     @Test
@@ -108,13 +103,12 @@ class PendingOrdersTest extends AppContextTestBase {
     @DisplayName("Erasing an account forgets what it had asked for")
     void erasureForgetsTheOrders() {
         orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
-        orders.place(null, idUser, PendingOrderType.resetKey);
+        orders.place(HOST_REALM, idUser, PendingOrderType.resetKey);
+        assertEquals(2, orders.waitingFor(HOST_REALM, idUser).size());
 
         orders.forget(HOST_REALM, idUser);
-        assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size(),
-                "Effacer un realm ne touche pas ce qui appartient à l'identité");
 
-        orders.forgetEverywhere(idUser);
-        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty(),
+                "Effacer les données d'un compte sur un realm emporte ce qu'il y avait demandé");
     }
 }

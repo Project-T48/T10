@@ -31,25 +31,6 @@ public class PendingOrderDataBase {
                 PendingOrderDataBase::toOrder, realmId, idUser);
     }
 
-    /**
-     * The same, plus the identity's own orders — those with no realm, which are owed wherever this
-     * person signs in (see the migration on realmId).
-     */
-    public List<PendingOrder> findForAccountOrIdentity(String realmId, String idUser) {
-        return queryList(dbManager,
-                "SELECT idUser, realmId, orderType, createdAt FROM userPendingOrder "
-                        + "WHERE idUser = ? AND (realmId = ? OR realmId IS NULL) ORDER BY createdAt",
-                PendingOrderDataBase::toOrder, idUser, realmId);
-    }
-
-    /** Every order of this identity that names no realm. */
-    public List<PendingOrder> findGlobal(String idUser) {
-        return queryList(dbManager,
-                "SELECT idUser, realmId, orderType, createdAt FROM userPendingOrder "
-                        + "WHERE idUser = ? AND realmId IS NULL ORDER BY createdAt",
-                PendingOrderDataBase::toOrder, idUser);
-    }
-
     private static PendingOrder toOrder(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new PendingOrder(rs.getString("idUser"), rs.getString("realmId"),
                 PendingOrderType.valueOf(rs.getString("orderType")), rs.getLong("createdAt"));
@@ -61,8 +42,7 @@ public class PendingOrderDataBase {
      * asking again does not renew a delay that has started running.
      */
     public void place(String realmId, String idUser, PendingOrderType type, long createdAt) {
-        List<PendingOrder> already = realmId == null ? findGlobal(idUser) : findFor(realmId, idUser);
-        if (already.stream().anyMatch(order -> order.type() == type)) {
+        if (findFor(realmId, idUser).stream().anyMatch(order -> order.type() == type)) {
             return;
         }
         executeUpdate(dbManager,
@@ -71,23 +51,12 @@ public class PendingOrderDataBase {
                 idUser, realmId, type.name(), createdAt);
     }
 
-    /**
-     * Takes one order away — called when it has been carried out, and by nothing else.
-     * <p>
-     * {@code realmId} null takes the identity's own order of that type: {@code = ?} never matches a
-     * NULL, so the two cases need two statements rather than one clever one.
-     */
+    /** Takes one order away — called when it has been carried out, and by nothing else. */
     public void consume(String realmId, String idUser, PendingOrderType type) {
-        String failure = "Erreur lors de la consommation de l'ordre " + type + " pour l'idUser : " + idUser;
-        if (realmId == null) {
-            executeUpdate(dbManager,
-                    "DELETE FROM userPendingOrder WHERE realmId IS NULL AND idUser = ? AND orderType = ?",
-                    failure, idUser, type.name());
-            return;
-        }
         executeUpdate(dbManager,
                 "DELETE FROM userPendingOrder WHERE realmId = ? AND idUser = ? AND orderType = ?",
-                failure, realmId, idUser, type.name());
+                "Erreur lors de la consommation de l'ordre " + type + " pour l'idUser : " + idUser,
+                realmId, idUser, type.name());
     }
 
     /** Orders of one kind filed before {@code createdBefore} on this realm — past its delay. */

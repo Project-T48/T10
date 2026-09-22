@@ -48,10 +48,7 @@ public class PendingOrders {
      * nobody keeps an order alive indefinitely by asking for it over and over.
      */
     public void place(String realmId, String idUser, PendingOrderType type) {
-        // realmId may be null on purpose: that is an order about the identity rather than about one
-        // of its accounts (see the migration). Refusing it here would have made the nullable column
-        // unreachable — which is what it did until a test asked for one.
-        if (idUser == null || type == null) {
+        if (realmId == null || idUser == null || type == null) {
             return;
         }
         repository.place(realmId, idUser, type, System.currentTimeMillis());
@@ -69,12 +66,12 @@ public class PendingOrders {
         if (realmId == null || idUser == null) {
             return List.of();
         }
+        // This realm's orders and no others: an order is not transitive, and signing in elsewhere
+        // does nothing to it (see the migration). The realm it was asked from is the realm whose
+        // reconnection pays for it.
         long now = System.currentTimeMillis();
-        // This realm's orders AND the identity's own, which belong to no realm in particular and are
-        // therefore owed at whichever one this person signs in to (see the migration on realmId).
-        return repository.findForAccountOrIdentity(realmId, idUser).stream()
-                .filter(order -> !order.type().expires()
-                        || order.createdAt() >= now - keepMillis(order.realmId(), realmId))
+        return repository.findFor(realmId, idUser).stream()
+                .filter(order -> !order.type().expires() || order.createdAt() >= now - keepMillis(realmId))
                 .toList();
     }
 
@@ -86,7 +83,7 @@ public class PendingOrders {
      * nothing to show answers empty, and is taken away all the same.
      */
     public List<String> carryOut(String realmId, String idUser, PendingOrderType type) {
-        if (idUser == null || type == null) {
+        if (realmId == null || idUser == null || type == null) {
             return List.of();
         }
         List<String> produced = switch (type) {
@@ -112,7 +109,7 @@ public class PendingOrders {
                 continue;
             }
             for (String realmId : repository.findAllRealmIds()) {
-                repository.deleteExpired(realmId, type, now - keepMillis(realmId, realmId));
+                repository.deleteExpired(realmId, type, now - keepMillis(realmId));
             }
         }
     }
@@ -127,13 +124,7 @@ public class PendingOrders {
         repository.deleteForIdentity(idUser);
     }
 
-    /**
-     * How long an order of this kind is kept, read from the realm it names — or, for one that names
-     * none, from the realm it is being collected at. A global order has no realm of its own, and the
-     * delay only ever applies to the kinds that expire anyway.
-     */
-    private long keepMillis(String orderRealmId, String fallbackRealmId) {
-        String realmId = orderRealmId != null ? orderRealmId : fallbackRealmId;
+    private long keepMillis(String realmId) {
         return AppContext.get().getConfig(realmId).getAccountRequestMaxKeep().getMillis();
     }
 }
