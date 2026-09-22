@@ -88,6 +88,15 @@ public final class AccountRequestPurge {
                         + " impossible sur " + realmId + " : " + failure.getMessage());
             }
         }
+        // Orders waiting for a connection that never came, on the same delay and for the same
+        // reason: something half-done may wait exactly as long as its realm lets a half-made
+        // registration wait (see Service.PendingOrders).
+        try {
+            AppContext.get().getPendingOrders().deleteExpired();
+        } catch (RuntimeException failure) {
+            LogAPI.warn("AccountRequestPurge", "[T10] Suppression des ordres expirés reportée : "
+                    + failure.getMessage());
+        }
         return deleted;
     }
 }

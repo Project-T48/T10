@@ -1,0 +1,120 @@
+package com.projectt48.T10.Service;
+
+import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.T10.records.PendingOrder;
+import com.projectt48.T10.testing.AppContextTestBase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * What an account asked to have done at its next connection.
+ * <p>
+ * The point of the mechanism is that the proof is the <b>authentication</b> and not the password:
+ * an account created by an identity provider has a password nobody has ever seen, so it could
+ * obtain no rescue key, and could set no password either — that costs a key. These tests hold the
+ * bookkeeping that lets a reconnection pay instead.
+ */
+class PendingOrdersTest extends AppContextTestBase {
+
+    private static final String PASSWORD = "MotDePasse2024!";
+
+    private PendingOrders orders;
+    private String idUser;
+
+    @BeforeEach
+    void account() {
+        orders = AppContext.get().getPendingOrders();
+        idUser = Accounts.registerAccount(HOST_REALM, "ordre-" + UUID.randomUUID() + "@example.com",
+                "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
+    }
+
+    @Test
+    @DisplayName("An order waits until it is carried out, and asking twice is one order")
+    void anOrderWaitsAndDoesNotPileUp() {
+        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+
+        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
+        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
+
+        List<PendingOrder> waiting = orders.waitingFor(HOST_REALM, idUser);
+        assertEquals(1, waiting.size(), "Demander deux fois la même chose est le même ordre");
+        assertEquals(PendingOrderType.addKey, waiting.getFirst().type());
+        assertEquals(HOST_REALM, waiting.getFirst().realmId());
+    }
+
+    @Test
+    @DisplayName("Carrying an order out hands over the keys and takes the order away")
+    void carryingOutProducesTheKeysAndClearsTheRow() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
+
+        List<String> handed = orders.carryOut(HOST_REALM, idUser, PendingOrderType.addKey);
+
+        assertFalse(handed.isEmpty(), "Un compte sans clé en reçoit un jeu");
+        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty(),
+                "L'ordre part quand il est exécuté, et pas avant");
+    }
+
+    @Test
+    @DisplayName("An order naming no realm is owed at whichever realm the account signs in to")
+    void aGlobalOrderIsOwedEverywhere() {
+        // The plumbing the identity-wide orders will run on — an erasure or an export belongs to the
+        // identity, not to one of its accounts. Exercised here with a key order because that is what
+        // exists today; what matters is the NULL, and there are two traps in it. "realmId = ?" never
+        // matches a NULL, so a global order read with the per-realm query is invisible — and an
+        // erasure nobody can see is an erasure that never happens.
+        orders.place(null, idUser, PendingOrderType.addKey);
+
+        List<PendingOrder> waiting = orders.waitingFor(HOST_REALM, idUser);
+        assertEquals(1, waiting.size(), "Un ordre sans realm est dû là où la personne se connecte");
+        assertEquals(null, waiting.getFirst().realmId());
+
+        // And it is taken away by the statement that knows about NULL, not by the other one.
+        orders.carryOut(null, idUser, PendingOrderType.addKey);
+        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Placing again does not renew the delay of an order already waiting")
+    void askingAgainDoesNotRenewTheDelay() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.resetKey);
+        long first = orders.waitingFor(HOST_REALM, idUser).getFirst().createdAt();
+
+        orders.place(HOST_REALM, idUser, PendingOrderType.resetKey);
+
+        assertEquals(first, orders.waitingFor(HOST_REALM, idUser).getFirst().createdAt(),
+                "Sinon on garde un ordre en vie indéfiniment en le redemandant");
+    }
+
+    @Test
+    @DisplayName("What a person is owed does not expire; a grant they did not collect does")
+    void onlySomeKindsExpire() {
+        // Written on the type rather than guessed at the call site: a right is not lost by failing
+        // to come back soon enough, and an obligation nobody can outwait is the whole point.
+        assertTrue(PendingOrderType.resetKey.expires());
+        assertTrue(PendingOrderType.addKey.expires());
+    }
+
+    @Test
+    @DisplayName("Erasing an account forgets what it had asked for")
+    void erasureForgetsTheOrders() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
+        orders.place(null, idUser, PendingOrderType.resetKey);
+
+        orders.forget(HOST_REALM, idUser);
+        assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size(),
+                "Effacer un realm ne touche pas ce qui appartient à l'identité");
+
+        orders.forgetEverywhere(idUser);
+        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+    }
+}

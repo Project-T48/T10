@@ -48,6 +48,7 @@ public class AppContext {
     private final User userService;
     private final AccountVerifiedService userVerifiedService;
     private final com.projectt48.T10.Service.RegistrationSteps registrationSteps;
+    private final com.projectt48.T10.Service.PendingOrders pendingOrders;
     private final UserSetting userSetting;
     private final RoleService roleService;
     private final WebAuthnService webAuthnService;
@@ -94,6 +95,7 @@ public class AppContext {
         this.userSetting = new UserSetting(dbManager);
         this.userVerifiedService = new AccountVerifiedService(dbManager);
         this.registrationSteps = new com.projectt48.T10.Service.RegistrationSteps(dbManager);
+        this.pendingOrders = new com.projectt48.T10.Service.PendingOrders(dbManager);
         this.roleService = new RoleService(dbManager);
         this.webAuthnService = new WebAuthnService(dbManager);
         this.oidcService = new OidcService();
@@ -657,5 +659,10 @@ public class AppContext {
     /** What a realm asks of an account beyond the account itself — see Service.RegistrationSteps. */
     public com.projectt48.T10.Service.RegistrationSteps getRegistrationSteps() {
         return registrationSteps;
+    }
+
+    /** What an account asked to have done at its next connection — see Service.PendingOrders. */
+    public com.projectt48.T10.Service.PendingOrders getPendingOrders() {
+        return pendingOrders;
     }
 }
