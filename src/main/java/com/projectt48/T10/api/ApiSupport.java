@@ -95,6 +95,49 @@ final class ApiSupport {
         }
     }
 
+    static final List<T10Callbacks.DataExportRequestedListener> DATA_EXPORT_LISTENERS = new CopyOnWriteArrayList<>();
+    static final List<T10Callbacks.AccountErasureRequestedListener> ACCOUNT_ERASURE_LISTENERS = new CopyOnWriteArrayList<>();
+
+    /**
+     * Tells the application, and waits — the opposite of the five above, on purpose.
+     * <p>
+     * Those are notifications: they run on another thread and a listener that throws is logged and
+     * forgotten, because nothing depends on them. These two are <b>obligations</b>: what the
+     * application does with them is half the work, so its answer is part of the transaction. It runs
+     * here, on this thread, while the person waits, and returning without throwing is what says the
+     * work is done.
+     * <p>
+     * No listener means nothing to wait for, so an application that registers none is taken to have
+     * nothing to add or erase — which is what keeps every existing host working unchanged.
+     *
+     * @return whether every listener agreed; false leaves the order in place for the next connection
+     */
+    static boolean fireAndAwait(String realmId, String idUser, PendingOrderType type) {
+        try {
+            switch (type) {
+                case exportData -> {
+                    for (T10Callbacks.DataExportRequestedListener listener : DATA_EXPORT_LISTENERS) {
+                        listener.onDataExportRequested(realmId, idUser);
+                    }
+                }
+                case eraseAccount -> {
+                    for (T10Callbacks.AccountErasureRequestedListener listener : ACCOUNT_ERASURE_LISTENERS) {
+                        listener.onAccountErasureRequested(realmId, idUser);
+                    }
+                }
+                default -> {
+                    return true;
+                }
+            }
+            return true;
+        } catch (Exception refused) {
+            LogAPI.warn("ApiSupport", "[T10] L'application a refusé l'ordre " + type + " sur " + realmId
+                    + " pour l'identité " + idUser + " : " + refused
+                    + ". L'ordre est conservé pour la prochaine connexion.");
+            return false;
+        }
+    }
+
     static PublicUserInfo buildPublicUserInfo(String realmId, String idUser) {
         String username = AppContext.get().getUserService().username(realmId, idUser);
         Set<Role> roles = AppContext.get().getRoleService().getRoles(realmId, idUser);

@@ -86,14 +86,43 @@ public class PendingOrders {
         if (realmId == null || idUser == null || type == null) {
             return List.of();
         }
+        // The application goes FIRST on the orders that concern it, and its agreement is what makes
+        // them done. An erasure T10 performed before asking would leave a host holding personal data
+        // keyed on an identity that no longer exists — unreachable, and unerasable.
+        if (type.needsTheHost() && !hostAgreed(realmId, idUser, type)) {
+            return List.of();
+        }
         List<String> produced = switch (type) {
             case resetKey -> AppContext.get().getKeyService().setKeys(idUser, realmId, true);
             case addKey -> AppContext.get().getKeyService().setKeys(idUser, realmId, false);
+            // Nothing for the screen to show: what the person asked for has been done, and for an
+            // erasure the row this order lives in goes with the rest of the account.
+            case exportData -> List.of();
+            case eraseAccount -> {
+                com.projectt48.T10.Service.Rgpd.deleteRealm(realmId, idUser);
+                yield List.of();
+            }
         };
         repository.consume(realmId, idUser, type);
         LogAPI.config("PendingOrders", "[T10] Ordre " + type + " exécuté sur " + realmId
                 + " pour l'identité " + idUser + ".");
         return produced;
+    }
+
+    /** Hook the api package fills in — the service must not reach into the callback registry. */
+    private boolean hostAgreed(String realmId, String idUser, PendingOrderType type) {
+        return hostAgreement == null || hostAgreement.agrees(realmId, idUser, type);
+    }
+
+    /** What asks the application, and waits for its answer — see ApiSupport#fireAndAwait. */
+    public interface HostAgreement {
+        boolean agrees(String realmId, String idUser, PendingOrderType type);
+    }
+
+    private HostAgreement hostAgreement;
+
+    public void setHostAgreement(HostAgreement hostAgreement) {
+        this.hostAgreement = hostAgreement;
     }
 
     /**

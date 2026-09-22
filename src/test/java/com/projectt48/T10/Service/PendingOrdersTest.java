@@ -97,6 +97,33 @@ class PendingOrdersTest extends AppContextTestBase {
         // to come back soon enough, and an obligation nobody can outwait is the whole point.
         assertTrue(PendingOrderType.resetKey.expires());
         assertTrue(PendingOrderType.addKey.expires());
+        assertFalse(PendingOrderType.exportData.expires());
+        assertFalse(PendingOrderType.eraseAccount.expires());
+
+        assertFalse(PendingOrderType.resetKey.needsTheHost());
+        assertTrue(PendingOrderType.exportData.needsTheHost());
+        assertTrue(PendingOrderType.eraseAccount.needsTheHost());
+    }
+
+    @Test
+    @DisplayName("An application that refuses leaves the order, and leaves the account whole")
+    void aRefusingHostStopsEverything() {
+        orders.setHostAgreement((realmId, user, type) -> false);
+        try {
+            orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount);
+
+            orders.carryOut(HOST_REALM, idUser, PendingOrderType.eraseAccount);
+
+            // Nothing erased on either side, and the order still there for the next connection.
+            // T10 going first would leave the application holding data keyed on an identity that
+            // no longer exists — unreachable, and unerasable.
+            assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size(),
+                    "Un hôte qui refuse ne perd pas l'ordre");
+            assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM),
+                    "Et le compte n'est pas effacé");
+        } finally {
+            orders.setHostAgreement(null);
+        }
     }
 
     @Test

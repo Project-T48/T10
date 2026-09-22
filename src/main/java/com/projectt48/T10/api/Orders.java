@@ -48,6 +48,79 @@ public final class Orders {
     }
 
     /**
+     * Hands the service the one thing it cannot reach: the application's answer.
+     * <p>
+     * {@code Service.PendingOrders} must not know about the callback registry — that lives in this
+     * package, behind {@code ApiSupport}. Called once at startup (AppLifecycleObserver), so a
+     * service built before the callbacks exist still ends up asking them.
+     */
+    public static void wireHostAgreement() {
+        AppContext.get().getPendingOrders().setHostAgreement(ApiSupport::fireAndAwait);
+    }
+
+    /**
+     * Asks for this account's data, so the application can hand over what it holds of its own.
+     * <p>
+     * Answered at the next connection, and <b>the application's agreement is what ends it</b>: an
+     * export it never heard about would be T10's half presented as the whole.
+     *
+     * @throws IllegalArgumentException the session is not logged into this realm
+     */
+    public static void askForDataExport(String realmId, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Demande d'export des données");
+        AppContext.get().getPendingOrders().place(realmId, idUser, PendingOrderType.exportData);
+    }
+
+    public static void askForDataExport(String realmId, VaadinSession session) {
+        askForDataExport(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * Asks for this account to be erased on this realm — the application's data first, then T10's.
+     * <p>
+     * It costs a reconnection and no longer a rescue key, which is not a relaxation: a key is a
+     * thing one may have written down, a reconnection is a thing one has to be able to do. It is
+     * also what finally lets an account arriving through a provider exercise the right at all — it
+     * has no key, and never could have had one.
+     *
+     * @throws IllegalArgumentException the session is not logged into this realm
+     */
+    public static void askForErasure(String realmId, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Demande de suppression du compte");
+        AppContext.get().getPendingOrders().place(realmId, idUser, PendingOrderType.eraseAccount);
+    }
+
+    public static void askForErasure(String realmId, VaadinSession session) {
+        askForErasure(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * Carries out everything this session may collect that is not about keys, and says how it went.
+     * <p>
+     * Separate from {@link #collectKeys} because the answers differ: keys are shown, an export or an
+     * erasure is simply done or not. False means the application refused or failed, the order is
+     * still there, and the next connection will offer it again.
+     */
+    public static boolean carryOutHostOrders(String realmId, VaadinSession session) {
+        HttpSession http = VaadinSessionBridge.toHttpSession(session);
+        String idUser = ApiSupport.requireOwnAccount(realmId, http, "Exécution des ordres");
+        boolean everything = true;
+        for (PendingOrderType type : ApiSupport.ordersReady(http, realmId)) {
+            if (!type.needsTheHost()) {
+                continue;
+            }
+            AppContext.get().getPendingOrders().carryOut(realmId, idUser, type);
+            boolean done = AppContext.get().getPendingOrders().waitingFor(realmId, idUser).stream()
+                    .noneMatch(left -> left.type() == type);
+            everything &= done;
+            if (done) {
+                ApiSupport.forgetOrderReady(http, realmId, type);
+            }
+        }
+        return everything;
+    }
+
+    /**
      * Asks for a set of rescue keys, to be handed over at this account's next connection.
      * <p>
      * <b>The keys it has now keep working until then.</b> Asking is not revoking: killing them at

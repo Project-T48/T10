@@ -55,4 +55,36 @@ public final class T10Callbacks {
     public interface AccountLockedListener {
         void onAccountLocked(String realmId, String identifier, long retryAfterSeconds);
     }
+
+    /**
+     * This account has asked for its data, and the application holds some of it.
+     * <p>
+     * T10 only ever knew its own half. An application keying its tables on {@code idUser} — which is
+     * what T10 tells it to do — had no way of learning that an export was asked for.
+     * <p>
+     * <b>Unlike the listeners above, this one is not fire-and-forget.</b> It runs while the person
+     * is waiting, and <b>returning without throwing is the acknowledgement</b>: T10 then considers
+     * the order done and forgets it. Throw, and the order stays — the next connection asks again.
+     * An application that registers nothing is taken to have nothing to add.
+     */
+    @FunctionalInterface
+    public interface DataExportRequestedListener {
+        void onDataExportRequested(String realmId, String idUser);
+    }
+
+    /**
+     * This account is being erased, and the application must erase its own data for it — <b>now, and
+     * before T10 erases anything</b>.
+     * <p>
+     * That order is deliberate. Were T10 to go first, an application that then failed would be left
+     * holding personal data keyed on an identity that no longer exists: unreachable, and unerasable.
+     * <p>
+     * <b>Returning without throwing is the acknowledgement</b>, and only then does T10 erase its own
+     * side. Throw, and nothing is erased at all — the account stays whole and the next connection
+     * tries again. An application that registers nothing is taken to have nothing to erase.
+     */
+    @FunctionalInterface
+    public interface AccountErasureRequestedListener {
+        void onAccountErasureRequested(String realmId, String idUser);
+    }
 }
