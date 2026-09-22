@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
@@ -205,6 +206,32 @@ public final class Accounts {
      */
     public static void discardRegistration(String idRequest, String email) {
         AppContext.get().getUserVerifiedService().delete(idRequest, email);
+    }
+
+    /**
+     * Makes the document real and, when an account came out of it, opens its session and orders its
+     * first set of rescue keys.
+     * <p>
+     * The three in this order, and the order matters: the keys are <b>ordered before the session
+     * opens</b>, so the session that opens sees the order waiting and the screen can hand them over
+     * on the spot. Reversed, the keys would wait for a connection that has already happened.
+     * <p>
+     * They are ordered rather than minted because minting means showing, and whatever shows them has
+     * to be looking at somebody. An order waits for a connection instead — which is how the four
+     * ways an account is born all end up with keys the same way, including the one that never had
+     * any: an arrival through an identity provider, which no screen accompanies.
+     * <p>
+     * Only this shape opens a session: the account is the one <i>this call</i> just made real, and
+     * there is no version taking an idUser somebody names.
+     */
+    public static Optional<AccountRequest> commitRegistrationAndOpenSession(String realmId, String idRequest,
+                                                                            String email, VaadinSession session) {
+        Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
+        settled.filter(AccountRequest::isCreated).ifPresent(created -> {
+            AppContext.get().getPendingOrders().place(realmId, created.idUser(), PendingOrderType.addKey);
+            Auth.openSessionAfterRegistration(realmId, created.idUser(), session);
+        });
+        return settled;
     }
 
     /**

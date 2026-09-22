@@ -93,6 +93,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private String createdIdUser;
     /** The request filed when no account came out of it — the summary says so instead of a dead end. */
     private AccountRequest filedRequest;
+    /** The document written so far, while the panel composes — replaced on every pass, never edited. */
+    private String filedIdRequest;
+    private String filedEmail;
     private TabLayout entryTabs;
     private int createAccountTabIndex = -1;
 
@@ -466,7 +469,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         // reads to TranslationConsistencyTest's scanner as a translation key that does not exist.
         FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
         FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
-        FontAwesomeIcon keyIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "key");
 
         // Three steps, three answers on caching, because they do not hold the same thing.
         //
@@ -484,10 +486,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         DynamicPanel panel = new DynamicPanel(breadcrumb);
         panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
         panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
-        panel.addView(translate("T10StepKeys"), keyIcon, true, () -> keysStep(panel));
-        // The last step of T10's own road, and the first place the whole thing is readable: what the
-        // registration produced, and what is still owed. It is REBUILT, because what it states
-        // changes underneath it — a step answered, a request settled.
+        // Three steps, not four: the keys have left the registration. They are handed over at the
+        // first connection like every other set (Orders), which is also how an account arriving
+        // through a provider finally gets one. The summary is where that happens, because the
+        // summary is where the account comes into being.
         panel.addView(translate("T10StepStatus"), statusIcon, false, () -> statusStep(panel));
 
         // Only what has been reached may be opened. The breadcrumb's own steps are clickable, and
@@ -496,17 +498,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         // or 3 before filling the form: both answer with an empty view when there is nothing to show
         // yet, and the one that is kept then stayed empty for good.
         panel.setNavigationGuard((from, to) -> switch (to) {
-            // The form, until the account exists: after that it has been acted on, and answering it
-            // twice would file a second registration.
+            // The form, until the account exists. Before that, coming back is free: what is written
+            // is a document, and returning here throws it away (see fileTheDocument).
             case 0 -> this.createdIdUser == null;
             // The second factor, once the form has said it wants one and before the account exists.
             case 1 -> this.createdIdUser == null && this.pendingRegistration != null
                     && this.pendingRegistration.isUseOtp();
-            // The keys, once there is an account to have any.
-            case 2 -> this.createdIdUser != null;
-            // The summary, as soon as the registration has produced anything at all — an account, or
-            // a request waiting for somebody. It is the one step a visitor may always come back to.
-            case 3 -> this.createdIdUser != null || this.filedRequest != null;
+            // The summary, once there is a document to make real — or something to report about it.
+            case 2 -> this.filedIdRequest != null || this.createdIdUser != null || this.filedRequest != null;
             default -> false;
         });
         return panel;
@@ -518,13 +517,20 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         // and the form hands back what was chosen (UserRegister#isUseOtp).
         return new AccountCreateForm(this.realmConfig, null, true, user -> {
             this.pendingRegistration = user;
+            // The form writes a DOCUMENT, not an account — and rewrites it if this is a second pass.
+            // Nothing in confUser exists until the summary, so coming back here really does undo
+            // what was done: the previous document goes, with the vault entries it named, including
+            // a second-factor secret set up and then thought better of.
+            if (!fileTheDocument(user, null)) {
+                return;
+            }
             if (user.isUseOtp()) {
                 panel.setStepEnabled(1, true);
                 panel.forceNavigate(1);
             } else {
                 // Said, not hidden: the panel shows the step and says it is not walked.
                 panel.setStepEnabled(1, false);
-                registerWithoutOtp(user, panel);
+                panel.forceNavigate(2);
             }
         },
         // The breadcrumb answers the toggle straight away rather than at submit time: a step shown
@@ -540,45 +546,92 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             return new Div();
         }
         return new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
-            try {
-                Optional<AccountRequest> request = Accounts.registerAccountAndOpenSession(this.realmConfig.getRealmId(),
-                        user.getEmail(), user.getUsername(), user.getPassword(), secret, VaadinSession.getCurrent());
-                if (!accountCameOutOfIt(request)) {
-                    // A request was filed instead of an account: the summary is where that is said.
-                    if (this.filedRequest != null) {
-                        panel.forceNavigate(3);
-                    }
-                    return;
-                }
-                // The second factor the visitor just set up travels with the request when there is
-                // one, encrypted: the same authenticator works once the account is validated.
-                new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
+            // The secret is known only now, and the document was written without it. Rewriting the
+            // document is how it gets in — the same move as coming back to the form, which is why
+            // there is only one of them.
+            if (fileTheDocument(user, secret)) {
                 panel.forceNavigate(2);
-            } catch (IllegalArgumentException e) {
-                new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
-            } catch (CaptchaRequiredException e) {
-                // Captcha switched on after this page was shown: the reload goes through it.
-                UI.getCurrent().getPage().reload();
             }
         }, null);
     }
 
-    /** Step 3 — the rescue keys, shown where they can be read, copied and downloaded. */
-    private Component keysStep(DynamicPanel panel) {
-        if (this.createdIdUser == null) {
-            return new Div();
+    /**
+     * Writes the document this registration has become so far, replacing whatever was written
+     * before — the one move that changes what is filed.
+     * <p>
+     * Replacing and not editing, because a document is sealed: its password hash and its
+     * second-factor secret live in the vaults, and the row names them. Throwing the old one away
+     * takes them with it ({@code Accounts.discardRegistration}), which is exactly what "cancel the
+     * second factor I was setting up" has to mean.
+     * <p>
+     * Nothing here creates an account, so nothing here has to be undone — that is the whole point
+     * of the split, and the reason going back is now free.
+     *
+     * @return whether the document was written; a refusal has already been shown
+     */
+    private boolean fileTheDocument(UserRegister user, String verifiedSecret) {
+        discardTheDocument();
+        try {
+            Optional<AccountRequest> filed = Accounts.fileRegistration(this.realmConfig.getRealmId(),
+                    user.getEmail(), user.getUsername(), user.getPassword(), verifiedSecret);
+            if (filed.isEmpty()) {
+                new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+                return false;
+            }
+            this.filedIdRequest = filed.get().idRequest();
+            this.filedEmail = filed.get().email();
+            return true;
+        } catch (IllegalArgumentException refused) {
+            new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            return false;
+        } catch (CaptchaRequiredException e) {
+            // Captcha switched on after this page was shown: the reload goes through it.
+            UI.getCurrent().getPage().reload();
+            return false;
         }
-        Div step = new Div();
-        step.setWidthFull();
-        step.add(new DisplaySecureKey(this.realmConfig.getRealmId(),
-                RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.createdIdUser, false), null));
+    }
 
-        // Not "finished" any more: the keys are read, and what follows is the summary saying where
-        // the account stands. Leaving used to happen here, which is why an interrupted registration
-        // had nowhere to come back to.
-        Button done = new Button(translate("T10StepNext"), e -> panel.forceNavigate(3));
-        step.add(new FormComposant().add(new ButtonRow(buttonGreen, done, false)));
-        return step;
+    /**
+     * Makes the filed document real — once, and only from the summary.
+     * <p>
+     * What comes out is either an account, and then the session opens with the credentials just
+     * given and a set of rescue keys is ordered for it, or a request still waiting because somebody
+     * has to say yes first. Both are reported by the step that called this; neither is decided here
+     * (see {@code Accounts.commitRegistration}).
+     */
+    private void makeItReal() {
+        if (this.filedIdRequest == null || this.createdIdUser != null || this.filedRequest != null) {
+            return;
+        }
+        Optional<AccountRequest> settled;
+        try {
+            settled = Accounts.commitRegistrationAndOpenSession(this.realmConfig.getRealmId(),
+                    this.filedIdRequest, this.filedEmail, VaadinSession.getCurrent());
+        } catch (RuntimeException refused) {
+            new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            return;
+        }
+        this.filedIdRequest = null;
+        this.filedEmail = null;
+        if (settled.isEmpty() || !accountCameOutOfIt(settled)) {
+            return;
+        }
+        new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
+    }
+
+    /** Throws away the document written so far, if there is one — going back, or starting over. */
+    private void discardTheDocument() {
+        if (this.filedIdRequest == null) {
+            return;
+        }
+        try {
+            Accounts.discardRegistration(this.filedIdRequest, this.filedEmail);
+        } catch (RuntimeException failure) {
+            // Already gone, or settled meanwhile: nothing to undo, and nothing worth stopping for.
+            LogAPI.config("loginView", "[T10] Document d'inscription déjà retiré : " + failure.getMessage());
+        }
+        this.filedIdRequest = null;
+        this.filedEmail = null;
     }
 
     /**
@@ -599,6 +652,12 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         step.setWidthFull();
         Rules rules = new Rules();
 
+        // THE COMMIT. Everything before this wrote a document; this is where an account is written,
+        // or where the document is left waiting for whoever has to say yes. Reaching this step is
+        // the gesture that engages — which is why it is named, and why going back was free until
+        // now.
+        makeItReal();
+
         if (this.filedRequest != null) {
             // No account: a request is waiting for somebody, or was refused. Same words as the
             // screen this replaces, in the panel rather than in place of it.
@@ -616,6 +675,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
 
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusAccountReady")));
+
+        // The keys, here rather than in a step of their own: they are handed over at the first
+        // connection, and the session that just opened is it. Shown once, in the panel, where they
+        // can be read, copied and downloaded.
+        List<String> keys = Orders.collectKeys(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        if (!keys.isEmpty()) {
+            step.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, null));
+        }
 
         List<RegistrationStep> owed = AppContext.get().getRegistrationSteps()
                 .declaredBy(this.realmConfig.getRealmId());
@@ -687,36 +754,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
         this.createdIdUser = request.get().idUser();
         return true;
-    }
-
-    /**
-     * Files the registration of somebody who did not want a second factor, then goes straight to
-     * the keys step — the middle one is not walked, and the panel says so rather than skipping it
-     * silently.
-     */
-    private void registerWithoutOtp(UserRegister user, DynamicPanel panel) {
-        Optional<AccountRequest> request;
-        try {
-            request = Accounts.registerAccountAndOpenSession(this.realmConfig.getRealmId(), user.getEmail(), user.getUsername(), user.getPassword(), VaadinSession.getCurrent());
-        } catch (IllegalArgumentException e) {
-            new SnackBar(e.getMessage(), SnackBar.Type.ERROR).show();
-            return;
-        } catch (CaptchaRequiredException e) {
-            // Captcha switched on after this page was shown: the reload goes through it.
-            UI.getCurrent().getPage().reload();
-            return;
-        }
-        if (!accountCameOutOfIt(request)) {
-            // A request was filed instead of an account: the summary is where that is said.
-            if (this.filedRequest != null) {
-                panel.forceNavigate(3);
-            }
-            return;
-        }
-        // The same word as the other road to this step: creating an account without a second factor
-        // is not a quieter event than creating one with it, and only the OTP branch said so.
-        new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
-        panel.forceNavigate(2);
     }
 
     /**
