@@ -3,6 +3,7 @@ package com.projectt48.T10.view;
 import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.Service.DeviceTokenService;
 import com.projectt48.T10.api.*;
+import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
@@ -19,6 +20,7 @@ import com.projectt48.T10.models.UserRegister;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.NewAccount;
 import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.view.part.*;
 import com.projectt48.T10.view.part.Otp;
 import com.projectt48.T10.view.popupContent.DisplaySecureKey;
@@ -89,6 +91,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private UserRegister pendingRegistration;
     /** The identity the account got, from the moment it exists — the keys step reads it. */
     private String createdIdUser;
+    /** The request filed when no account came out of it — the summary says so instead of a dead end. */
+    private AccountRequest filedRequest;
     private TabLayout entryTabs;
     private int createAccountTabIndex = -1;
 
@@ -326,47 +330,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         return false;
     }
 
-    /**
-     * What a registration that did not create an account shows: the request was filed, and it is
-     * waiting for somebody — or it was already refused.
-     * <p>
-     * A screen rather than a passing message: this is the answer to the form the visitor just
-     * filled, and it is the only place they are told that their account does not exist yet.
-     */
-    private void showAccountRequestFiled(AccountRequest request) {
-        this.dynamicFormArea.removeAll();
-        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10AccountRequestTitle", VaadinSession.getCurrent()));
-        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
-
-        Div message = new Div();
-        message.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
-                request.isRejected() ? "T10AccountRequestRefused" : "T10AccountRequestPending", VaadinSession.getCurrent()));
-        message.setWidthFull();
-        this.dynamicFormArea.add(message);
-
-        // What it would take to register here after all — and the answer is not the same for the two
-        // cases. A request still waiting is held by a delay, so the date is what to say. A refusal
-        // is held by a decision, and no date lifts it: saying "try again on the 14th" there would be
-        // a promise T10 does not keep (see AccountVerifiedService#blockedUntil).
-        Div next = new Div();
-        if (request.isRejected()) {
-            next.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
-                    "T10AccountRequestRefusedLifting", VaadinSession.getCurrent()));
-            next.setWidthFull();
-            this.dynamicFormArea.add(next);
-        } else if (request.expiresAt() > System.currentTimeMillis()) {
-            next.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
-                    "T10AccountRequestRetryAfter", VaadinSession.getCurrent())
-                    + " " + RETRY_WHEN.format(Instant.ofEpochMilli(request.expiresAt())));
-            next.setWidthFull();
-            this.dynamicFormArea.add(next);
-        }
-
-        Button backToLogin = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ConnectAccountButton", VaadinSession.getCurrent()),
-                event -> showLoginStep());
-        this.dynamicFormArea.add(new FormComposant().add(new ButtonRow(buttonBlue, backToLogin, false)));
-    }
-
     private void showOtpStep(RecordIdUser idUser) {
         this.dynamicFormArea.removeAll();
         this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
@@ -486,6 +449,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.postRegistrationHandled = false;
         this.createdIdUser = null;
         this.pendingRegistration = null;
+        this.filedRequest = null;
 
         StepBreadcrumb breadcrumb = StepBreadcrumb.builder()
                 .progressBar(true)
@@ -508,10 +472,16 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         //
         // The keys are KEPT: building that step MINTS a set of rescue keys, and a second build would
         // mint a second, silently retiring the set already read and written down.
+        FontAwesomeIcon statusIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "clipboard-check");
+
         DynamicPanel panel = new DynamicPanel(breadcrumb);
         panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
         panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
         panel.addView(translate("T10StepKeys"), keyIcon, true, () -> keysStep(panel));
+        // The last step of T10's own road, and the first place the whole thing is readable: what the
+        // registration produced, and what is still owed. It is REBUILT, because what it states
+        // changes underneath it — a step answered, a request settled.
+        panel.addView(translate("T10StepStatus"), statusIcon, false, () -> statusStep(panel));
 
         // Only what has been reached may be opened. The breadcrumb's own steps are clickable, and
         // this guard is what answers them — the flow itself moves by forceNavigate, which does not
@@ -527,6 +497,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                     && this.pendingRegistration.isUseOtp();
             // The keys, once there is an account to have any.
             case 2 -> this.createdIdUser != null;
+            // The summary, as soon as the registration has produced anything at all — an account, or
+            // a request waiting for somebody. It is the one step a visitor may always come back to.
+            case 3 -> this.createdIdUser != null || this.filedRequest != null;
             default -> false;
         });
         return panel;
@@ -560,6 +533,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 Optional<AccountRequest> request = Accounts.registerAccount(this.realmConfig.getRealmId(),
                         user.getEmail(), user.getUsername(), user.getPassword(), secret);
                 if (!accountCameOutOfIt(request)) {
+                    // A request was filed instead of an account: the summary is where that is said.
+                    if (this.filedRequest != null) {
+                        panel.forceNavigate(3);
+                    }
                     return;
                 }
                 // The second factor the visitor just set up travels with the request when there is
@@ -585,10 +562,84 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         step.add(new DisplaySecureKey(this.realmConfig.getRealmId(),
                 RescueKeys.regenerateRescueKeys(this.realmConfig.getRealmId(), this.createdIdUser, false), null));
 
-        Button done = new Button(translate("T10StepFinish"),
-                e -> afterAccountCreated(this.createdIdUser, this.pendingRegistration));
+        // Not "finished" any more: the keys are read, and what follows is the summary saying where
+        // the account stands. Leaving used to happen here, which is why an interrupted registration
+        // had nowhere to come back to.
+        Button done = new Button(translate("T10StepNext"), e -> panel.forceNavigate(3));
         step.add(new FormComposant().add(new ButtonRow(buttonGreen, done, false)));
         return step;
+    }
+
+    /**
+     * Step 4 — where the registration stands, and what is left of it.
+     * <p>
+     * It is the end of T10's own road and the beginning of the host's: the account exists (or does
+     * not, and it says why), the keys have been read, and what remains is whatever the realm
+     * declares for itself ({@link com.projectt48.T10.interfaces.RegistrationStepsSupport}). Two ways
+     * on from here, and both are honest about what they do.
+     * <p>
+     * <b>Why this step had to exist.</b> Leaving used to happen at the keys, which meant an
+     * interrupted registration had nowhere to come back to: the account was written, the session was
+     * not opened by it, and the panel's state lived only in this view. Somebody who closed the tab
+     * lost keys they could not ask for again. A summary is a place to return to.
+     */
+    private Component statusStep(DynamicPanel panel) {
+        Div step = new Div();
+        step.setWidthFull();
+        Rules rules = new Rules();
+
+        if (this.filedRequest != null) {
+            // No account: a request is waiting for somebody, or was refused. Same words as the
+            // screen this replaces, in the panel rather than in place of it.
+            step.add(rules.createRuleLabelLeft(translate(
+                    this.filedRequest.isRejected() ? "T10AccountRequestRefused" : "T10AccountRequestPending")));
+            if (this.filedRequest.isRejected()) {
+                step.add(rules.createRuleLabelLeft(translate("T10AccountRequestRefusedLifting")));
+            } else if (this.filedRequest.expiresAt() > System.currentTimeMillis()) {
+                step.add(rules.createRuleLabelLeft(translate("T10AccountRequestRetryAfter")
+                        + " " + RETRY_WHEN.format(Instant.ofEpochMilli(this.filedRequest.expiresAt()))));
+            }
+            step.add(new FormComposant().add(new ButtonRow(buttonBlue,
+                    new Button(translate("T10ConnectAccountButton"), e -> showLoginStep()), false)));
+            return step;
+        }
+
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusAccountReady")));
+
+        List<RegistrationStep> owed = AppContext.get().getRegistrationSteps()
+                .declaredBy(this.realmConfig.getRealmId());
+        if (owed.isEmpty()) {
+            // Nothing beyond T10: the registration is over, and the only thing left is to sign in.
+            step.add(rules.createRuleLabelLeft(translate("T10StepStatusNothingOwed")));
+            step.add(new FormComposant().add(new ButtonRow(buttonGreen,
+                    new Button(translate("T10StepFinish"), e -> afterAccountCreated()), false)));
+            return step;
+        }
+
+        // The application asks for more, and says so here rather than three pages later on a private
+        // page nobody warned about. Whose forms these are is stated, as it is on completeAccountView.
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
+        step.add(rules.createRuleLabelLeft(translate("T10RegistrationStepHostOwned")));
+
+        Button leave = new Button(translate("T10StepStatusInterrupt"), e -> afterAccountCreated());
+        Button carryOn = new Button(translate("T10StepStatusCarryOn"), e -> goToHostSteps());
+        step.add(new FormComposant()
+                .add(new ButtonRow(buttonGrey, leave, false))
+                .add(new ButtonRow(buttonGreen, carryOn, false)));
+        return step;
+    }
+
+    /**
+     * On to the host's own steps — which are behind a sign-in, and that is not a detour.
+     * <p>
+     * Creating an account does not open a session ({@code Accounts.registerAccount} never touches
+     * it), and the host's steps write under an identity. Asking for the password once here is what
+     * makes the same road work on the way back: somebody who interrupts and returns tomorrow signs
+     * in and lands on completeAccountView, which is this same sequence entered at the step owed.
+     */
+    private void goToHostSteps() {
+        new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
+        showLoginStep();
     }
 
     /**
@@ -603,8 +654,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         if (!request.get().isCreated()) {
             // Filed, not created: the address is somebody's on another realm, or this realm
             // confirms its registrations. Rescue keys belong to an account, so they come with the
-            // validation, not here.
-            showAccountRequestFiled(request.get());
+            // validation, not here — the summary says so, in the panel, instead of replacing the
+            // screen with a dead end.
+            this.filedRequest = request.get();
             return false;
         }
         this.createdIdUser = request.get().idUser();
@@ -629,6 +681,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             return;
         }
         if (!accountCameOutOfIt(request)) {
+            // A request was filed instead of an account: the summary is where that is said.
+            if (this.filedRequest != null) {
+                panel.forceNavigate(3);
+            }
             return;
         }
         // The same word as the other road to this step: creating an account without a second factor
@@ -649,7 +705,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
      * <p>
      * Runs once per attempt: the rescue-key popup reports both onCloseByButton and onClose.
      */
-    private void afterAccountCreated(String idUser, UserRegister user) {
+    private void afterAccountCreated() {
         if (this.postRegistrationHandled) {
             return;
         }
