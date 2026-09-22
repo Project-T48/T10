@@ -497,16 +497,38 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
         FontAwesomeIcon keyIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "key");
 
-        // Each step is built when it is first reached and kept afterwards: what has been typed into
-        // one must still be there on coming back to it, and a step rebuilt would ask again for what
-        // it already has — a new secret for the authenticator, a second set of rescue keys.
+        // Three steps, three answers on caching, because they do not hold the same thing.
+        //
+        // The form is KEPT: it holds what was typed, and rebuilding it under somebody would empty it.
+        //
+        // The second factor is REBUILT: it is not a form, it is a view of what the first step just
+        // said. Frozen at its first build, it would offer a QR code for the username of an attempt
+        // since corrected — and the account would be created under the old one. Nothing it shows is
+        // committed until the code is accepted, so producing a fresh secret costs nothing.
+        //
+        // The keys are KEPT: building that step MINTS a set of rescue keys, and a second build would
+        // mint a second, silently retiring the set already read and written down.
         DynamicPanel panel = new DynamicPanel(breadcrumb);
         panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
-        panel.addView(translate("T10StepOtp"), otpIcon, true, () -> otpStep(panel));
+        panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
         panel.addView(translate("T10StepKeys"), keyIcon, true, () -> keysStep(panel));
 
-        // The account exists from the last step on: nothing behind it may be answered again.
-        panel.setNavigationGuard((from, to) -> this.createdIdUser == null || to == 2);
+        // Only what has been reached may be opened. The breadcrumb's own steps are clickable, and
+        // this guard is what answers them — the flow itself moves by forceNavigate, which does not
+        // ask. It used to allow anything until the account existed, which let a visitor open step 2
+        // or 3 before filling the form: both answer with an empty view when there is nothing to show
+        // yet, and the one that is kept then stayed empty for good.
+        panel.setNavigationGuard((from, to) -> switch (to) {
+            // The form, until the account exists: after that it has been acted on, and answering it
+            // twice would file a second registration.
+            case 0 -> this.createdIdUser == null;
+            // The second factor, once the form has said it wants one and before the account exists.
+            case 1 -> this.createdIdUser == null && this.pendingRegistration != null
+                    && this.pendingRegistration.isUseOtp();
+            // The keys, once there is an account to have any.
+            case 2 -> this.createdIdUser != null;
+            default -> false;
+        });
         return panel;
     }
 
