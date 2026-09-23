@@ -19,45 +19,49 @@ public final class Orders {
     }
 
     /** Asks for rescue keys. */
-    public static void askForKeys(String realmId, boolean reset, HttpSession session) {
-        place(realmId, reset ? PendingOrderType.resetKey : PendingOrderType.addKey, session);
+    public static boolean askForKeys(String realmId, boolean reset, HttpSession session) {
+        return place(realmId, reset ? PendingOrderType.resetKey : PendingOrderType.addKey, session);
     }
 
-    public static void askForKeys(String realmId, boolean reset, VaadinSession session) {
-        askForKeys(realmId, reset, VaadinSessionBridge.toHttpSession(session));
+    public static boolean askForKeys(String realmId, boolean reset, VaadinSession session) {
+        return askForKeys(realmId, reset, VaadinSessionBridge.toHttpSession(session));
     }
 
-    public static void askForDataExport(String realmId, HttpSession session) {
-        place(realmId, PendingOrderType.exportData, session);
+    public static boolean askForDataExport(String realmId, HttpSession session) {
+        return place(realmId, PendingOrderType.exportData, session);
     }
 
-    public static void askForDataExport(String realmId, VaadinSession session) {
-        askForDataExport(realmId, VaadinSessionBridge.toHttpSession(session));
+    public static boolean askForDataExport(String realmId, VaadinSession session) {
+        return askForDataExport(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** Erasure of this realm's account. */
-    public static void askForErasure(String realmId, HttpSession session) {
-        place(realmId, PendingOrderType.eraseAccount, session);
+    public static boolean askForErasure(String realmId, HttpSession session) {
+        return place(realmId, PendingOrderType.eraseAccount, session);
     }
 
-    public static void askForErasure(String realmId, VaadinSession session) {
-        askForErasure(realmId, VaadinSessionBridge.toHttpSession(session));
+    public static boolean askForErasure(String realmId, VaadinSession session) {
+        return askForErasure(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**
      * Erasure of the whole identity, anchored on {@code realmId}: only that realm carries it out.
      */
-    public static void askForIdentityErasure(String realmId, HttpSession session) {
-        place(realmId, PendingOrderType.eraseIdentity, session);
+    public static boolean askForIdentityErasure(String realmId, HttpSession session) {
+        return place(realmId, PendingOrderType.eraseIdentity, session);
     }
 
-    public static void askForIdentityErasure(String realmId, VaadinSession session) {
-        askForIdentityErasure(realmId, VaadinSessionBridge.toHttpSession(session));
+    public static boolean askForIdentityErasure(String realmId, VaadinSession session) {
+        return askForIdentityErasure(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** Whether this session may carry out an order of this type on this realm. */
     public static boolean isReady(String realmId, PendingOrderType type, HttpSession session) {
-        return ApiSupport.ordersReady(session, realmId).contains(type);
+        // Marked at login, and still waiting now: it may have been replaced, erased or expired
+        // since.
+        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
+        return idUser != null && ApiSupport.ordersReady(session, realmId).contains(type)
+                && AppContext.get().getPendingOrders().isWaiting(realmId, idUser, type);
     }
 
     public static boolean isReady(String realmId, PendingOrderType type, VaadinSession session) {
@@ -65,8 +69,7 @@ public final class Orders {
     }
 
     public static boolean hasKeysWaiting(String realmId, VaadinSession session) {
-        return ApiSupport.ordersReady(VaadinSessionBridge.toHttpSession(session), realmId).stream()
-                .anyMatch(type -> !type.needsTheHost());
+        return isReady(realmId, PendingOrderType.resetKey, session) || isReady(realmId, PendingOrderType.addKey, session);
     }
 
     /** Carries out the key orders this session may collect and returns the keys, in clear, once. */
@@ -87,8 +90,12 @@ public final class Orders {
         return collectKeys(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
-    private static void place(String realmId, PendingOrderType type, HttpSession session) {
+    /**
+     * @return false when refused because an erasure is waiting — at most one key order and one
+     * export, or one erasure.
+     */
+    private static boolean place(String realmId, PendingOrderType type, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Ordre " + type);
-        AppContext.get().getPendingOrders().place(realmId, idUser, type);
+        return AppContext.get().getPendingOrders().place(realmId, idUser, type);
     }
 }

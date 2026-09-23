@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS userKey (
 );
 CREATE INDEX IF NOT EXISTS idx_userKey_idUser ON userKey(idUser);
 
--- userWebAuthnCredential — passkeys registered by an account on a realm.
+-- userWebAuthnCredential — passkeys registered by an account on a realm. A passkey is revoked, not
+-- deleted: the authenticator keeps its key, T10 stops trusting it, and revokedAt says since when.
+-- Only an erasure of the account removes the rows.
 -- Database: T10 account database.
 CREATE TABLE IF NOT EXISTS userWebAuthnCredential (
     id ${idColumnDefinition},
@@ -24,6 +26,7 @@ CREATE TABLE IF NOT EXISTS userWebAuthnCredential (
     label VARCHAR(255),
     credentialJson VARCHAR(8000) NOT NULL,
     createdAtEpochMs BIGINT NOT NULL,
+    revokedAt BIGINT,
     CONSTRAINT uk_webauthn_credential_id UNIQUE (credentialId)
 );
 CREATE INDEX IF NOT EXISTS idx_webauthn_idUser_idRealm ON userWebAuthnCredential(idUser, idRealm);

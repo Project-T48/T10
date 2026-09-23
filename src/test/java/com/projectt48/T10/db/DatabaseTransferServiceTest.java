@@ -73,7 +73,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @DisplayName("The data export covers every table the migrations create, and nothing else")
     void theExportCoversEveryTable() throws SQLException {
         // Three tables were added after the list was written and were silently left out of every
-        // backup: refusals, finished registration steps, and erasure orders that must never be lost.
+        // backup: refusals, finished registration steps, and erasure orders that must never be
+        // lost.
         java.util.Set<String> schema = new java.util.TreeSet<>();
         try (Connection connection = dbManager.getConnection();
              ResultSet tables = connection.getMetaData().getTables(connection.getCatalog(),

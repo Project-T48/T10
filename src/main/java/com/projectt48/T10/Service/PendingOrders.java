@@ -18,13 +18,39 @@ public class PendingOrders {
         this.repository = new PendingOrderDataBase(dbManager);
     }
 
-    /** Idempotent, and keeps the first {@code createdAt}: asking again does not renew the delay. */
-    public void place(String realmId, String idUser, PendingOrderType type) {
+    /**
+     * Places an order, applying the rules that keep an account's orders consistent — at most one
+     * key order and one export, or a single erasure:
+     *
+     * @return false when refused because an erasure is waiting
+     */
+    public boolean place(String realmId, String idUser, PendingOrderType type) {
         if (realmId == null || idUser == null || type == null) {
-            return;
+            return false;
+        }
+        List<PendingOrderType> current = repository.findFor(realmId, idUser).stream().map(PendingOrder::type).toList();
+        if (type.isErasure()) {
+            repository.deleteForAccount(realmId, idUser);
+        } else if (current.stream().anyMatch(PendingOrderType::isErasure)) {
+            LogAPI.config("PendingOrders", "[T10] Ordre " + type + " refusé sur " + realmId + " pour " + idUser
+                    + " : une suppression est en attente.");
+            return false;
+        } else if (type == PendingOrderType.resetKey) {
+            repository.consume(realmId, idUser, PendingOrderType.addKey);
+        } else if (type == PendingOrderType.addKey && current.contains(PendingOrderType.resetKey)) {
+            return true;
         }
         repository.place(realmId, idUser, type, System.currentTimeMillis());
         LogAPI.config("PendingOrders", "[T10] Ordre " + type + " déposé sur " + realmId + " pour " + idUser + ".");
+        return true;
+    }
+
+    /**
+     * Whether this order still waits — what a session marked at login must check before acting on
+     * it.
+     */
+    public boolean isWaiting(String realmId, String idUser, PendingOrderType type) {
+        return waitingFor(realmId, idUser).stream().anyMatch(order -> order.type() == type);
     }
 
     /** This realm's orders only (orders are not transitive), expired ones left out. */
@@ -41,6 +67,11 @@ public class PendingOrders {
     /** Carries out a key order and returns the keys in clear, once. */
     public List<String> carryOut(String realmId, String idUser, PendingOrderType type) {
         if (realmId == null || idUser == null || type == null || type.needsTheHost()) {
+            return List.of();
+        }
+        // Marked ready at login is not enough: since then it may have been replaced, erased or
+        // expired.
+        if (!isWaiting(realmId, idUser, type)) {
             return List.of();
         }
         List<String> keys = AppContext.get().getKeyService().setKeys(idUser, realmId, type == PendingOrderType.resetKey);

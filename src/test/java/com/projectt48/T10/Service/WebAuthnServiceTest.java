@@ -145,10 +145,24 @@ class WebAuthnServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("Deleting credentials for a user without any is harmless")
-    void deletingAbsentCredentialsIsHarmless() {
+    @DisplayName("Revoking or erasing credentials for a user without any is harmless")
+    void revokingAbsentCredentialsIsHarmless() {
         service.deleteAllCredentials(REALM, idUser);
-        service.deleteCredential(REALM, idUser, "credential-inexistant");
+        service.revokeCredential(REALM, idUser, "credential-inexistant");
+    }
+
+    @Test
+    @DisplayName("A revoked passkey no longer logs in, though the device still holds its key")
+    void aRevokedPasskeyIsRefused() throws GeneralSecurityException {
+        SoftwarePasskey passkey = register();
+        assertEquals(Optional.of(idUser), logIn(passkey, passkey.keys(), 1));
+
+        service.revokeCredential(REALM, idUser,
+                java.util.Base64.getEncoder().encodeToString(passkey.credentialId()));
+
+        // The same device, the same key, a valid signature: refused all the same.
+        assertEquals(Optional.empty(), logIn(passkey, passkey.keys(), 2));
+        assertTrue(service.listCredentials(REALM, idUser).isEmpty(), "Une passkey révoquée n'est plus proposée");
     }
 
     @Test

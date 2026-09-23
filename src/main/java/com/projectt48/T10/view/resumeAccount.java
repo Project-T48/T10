@@ -188,7 +188,10 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         displayDataUser.addClickListener(event -> {
             String realmId = this.realmConfig.getRealmId();
             if (!Orders.isReady(realmId, PendingOrderType.exportData, VaadinSession.getCurrent())) {
-                Orders.askForDataExport(realmId, VaadinSession.getCurrent());
+                if (!Orders.askForDataExport(realmId, VaadinSession.getCurrent())) {
+                    new SnackBar(translate("T10OrderRefusedErasurePending"), SnackBar.Type.ERROR).show();
+                    return;
+                }
                 new SnackBar(translate("T10OrderPlaced"), SnackBar.Type.SUCCESS).show();
                 displayDataUser.setEnabled(false);
                 return;
@@ -429,8 +432,10 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 return;
             }
             // Nothing waiting: this is a request, and what pays for it is the next connection
-            Orders.askForKeys(this.realmConfig.getRealmId(),
-                    resetAllKeys.getValue(), VaadinSession.getCurrent());
+            if (!Orders.askForKeys(this.realmConfig.getRealmId(), resetAllKeys.getValue(), VaadinSession.getCurrent())) {
+                new SnackBar(translate("T10OrderRefusedErasurePending"), SnackBar.Type.ERROR).show();
+                return;
+            }
             new SnackBar(translate("T10KeyOrderPlaced"), SnackBar.Type.SUCCESS).show();
             resetKey.setEnabled(false);
         });
@@ -468,6 +473,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         }
         button.addClickListener(event -> {
             if (!Orders.isReady(realmId, type, VaadinSession.getCurrent())) {
+                // An erasure replaces every other waiting order on this realm, keys and export
+                // included.
                 if (type == PendingOrderType.eraseIdentity) {
                     Orders.askForIdentityErasure(realmId, VaadinSession.getCurrent());
                 } else {
@@ -751,10 +758,10 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 labelField.setWidthFull();
                 labelField.setReadOnly(true);
 
-                Button deleteButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyDeleteButton", VaadinSession.getCurrent()));
+                Button deleteButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyRevokeButton", VaadinSession.getCurrent()));
                 deleteButton.addClickListener(e -> askKeyThen(key -> {
                     try {
-                        Passkeys.deletePasskey(realmId, credential.credentialIdBase64(), key,
+                        Passkeys.revokePasskey(realmId, credential.credentialIdBase64(), key,
                                 VaadinSession.getCurrent());
                     } catch (IdentityProofRefusedException refused) {
                         keyRefused();

@@ -18,6 +18,11 @@ public enum PendingOrderType {
     /** Erase the whole identity, anchored on the realm it was asked from: the application first. */
     eraseIdentity;
 
+    /** An erasure stands alone: asking for one replaces every other order, and blocks new ones. */
+    public boolean isErasure() {
+        return this == eraseAccount || this == eraseIdentity;
+    }
+
     /** Key orders expire on the realm's retention; what a person is owed does not. */
     public boolean expires() {
         return !needsTheHost();

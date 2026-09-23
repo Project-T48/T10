@@ -170,6 +170,10 @@ public class WebAuthnService {
         if (stored == null) {
             return Optional.empty();
         }
+        if (stored.isRevoked()) {
+            LogAPI.warn("WebAuthnService", "[T10] Passkey révoquée présentée sur " + idRealm + " : " + credentialIdBase64 + ".");
+            return Optional.empty();
+        }
 
         Optional<CredentialRecord> readable = fromStorageJson(stored.credentialJson());
         if (readable.isEmpty()) {
@@ -205,8 +209,9 @@ public class WebAuthnService {
         return credentialRepository.existsForRealm(idRealm);
     }
 
-    public void deleteCredential(String idRealm, String idUser, String credentialIdBase64) {
-        credentialRepository.delete(idRealm, idUser, credentialIdBase64);
+    /** Stops trusting a passkey from now on; the authenticator keeps its key, T10 refuses it. */
+    public void revokeCredential(String idRealm, String idUser, String credentialIdBase64) {
+        credentialRepository.revoke(idRealm, idUser, credentialIdBase64, System.currentTimeMillis());
     }
 
     public void deleteAllCredentials(String idRealm, String idUser) {

@@ -102,10 +102,52 @@ class PendingOrdersTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A reset replaces a waiting top-up, and a top-up beside a reset adds nothing")
+    void resetAndAddAreExclusive() {
+        // The account starts with the addKey its creation ordered.
+        assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.resetKey));
+        assertEquals(List.of(PendingOrderType.resetKey), types());
+
+        assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.addKey));
+        assertEquals(List.of(PendingOrderType.resetKey), types(), "Un reset donne déjà un jeu complet");
+    }
+
+    @Test
+    @DisplayName("An erasure replaces every other order, and refuses new ones while it waits")
+    void anErasureStandsAlone() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.exportData);
+        assertEquals(2, types().size());
+
+        assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount));
+        assertEquals(List.of(PendingOrderType.eraseAccount), types());
+
+        assertFalse(orders.place(HOST_REALM, idUser, PendingOrderType.resetKey));
+        assertFalse(orders.place(HOST_REALM, idUser, PendingOrderType.exportData));
+        assertEquals(List.of(PendingOrderType.eraseAccount), types());
+
+        // The latest erasure asked is the one that stands.
+        assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.eraseIdentity));
+        assertEquals(List.of(PendingOrderType.eraseIdentity), types());
+    }
+
+    @Test
+    @DisplayName("A superseded order carries out nothing, even if a session had marked it ready")
+    void aSupersededOrderDoesNothing() {
+        orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount);
+
+        // The creation's addKey is gone: collecting it now must mint nothing.
+        assertTrue(orders.carryOut(HOST_REALM, idUser, PendingOrderType.addKey).isEmpty());
+    }
+
+    private List<PendingOrderType> types() {
+        return orders.waitingFor(HOST_REALM, idUser).stream().map(PendingOrder::type).toList();
+    }
+
+    @Test
     @DisplayName("Erasing an account forgets what it had asked for")
     void erasureForgetsTheOrders() {
         orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
-        orders.place(HOST_REALM, idUser, PendingOrderType.resetKey);
+        orders.place(HOST_REALM, idUser, PendingOrderType.exportData);
         assertEquals(2, orders.waitingFor(HOST_REALM, idUser).size());
 
         orders.forget(HOST_REALM, idUser);

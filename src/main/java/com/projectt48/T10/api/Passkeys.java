@@ -101,8 +101,12 @@ public final class Passkeys {
                 .toList();
     }
 
-    public static void deletePasskey(String realmId, String idUser, String credentialIdBase64) {
-        AppContext.get().getWebAuthnService().deleteCredential(realmId, idUser, credentialIdBase64);
+    /**
+     * Revokes a passkey, for code acting on its own authority: the key stays on the device, T10
+     * refuses it.
+     */
+    public static void revokePasskey(String realmId, String idUser, String credentialIdBase64) {
+        AppContext.get().getWebAuthnService().revokeCredential(realmId, idUser, credentialIdBase64);
     }
 
     /**
@@ -126,18 +130,18 @@ public final class Passkeys {
                 VaadinSessionBridge.toHttpSession(session));
     }
 
-    /** Deletes a passkey of the account this session holds — one rescue key. */
-    public static void deletePasskey(String realmId, String credentialIdBase64, String rescueKey,
+    /** Revokes a passkey of the account this session holds — one rescue key. */
+    public static void revokePasskey(String realmId, String credentialIdBase64, String rescueKey,
                                      HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression de passkey");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Suppression de passkey");
-        deletePasskey(realmId, idUser, credentialIdBase64);
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de passkey");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de passkey");
+        revokePasskey(realmId, idUser, credentialIdBase64);
     }
 
-    /** VaadinSession overload of {@link #deletePasskey(String, String, String, HttpSession)}. */
-    public static void deletePasskey(String realmId, String credentialIdBase64, String rescueKey,
+    /** VaadinSession overload of {@link #revokePasskey(String, String, String, HttpSession)}. */
+    public static void revokePasskey(String realmId, String credentialIdBase64, String rescueKey,
                                      VaadinSession session) {
-        deletePasskey(realmId, credentialIdBase64, rescueKey, VaadinSessionBridge.toHttpSession(session));
+        revokePasskey(realmId, credentialIdBase64, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static WebAuthnRegistrationChallenge startPasskeyRegistration(String realmId, String idUser, String username, String displayName, String rpId, String rpName, VaadinSession session) {
