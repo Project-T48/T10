@@ -42,9 +42,7 @@ public class UserSettingDataBase {
                         throw JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
-                    // Retry itself failed (not necessarily the race insertFailed assumed) — keep
-                    // the original INSERT failure as the primary cause, attach this one too,
-                    // rather than silently discarding insertFailed's diagnostic info.
+                    // Retry itself failed (not necessarily the race insertFailed assumed)
                     DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;
@@ -64,11 +62,7 @@ public class UserSettingDataBase {
         }
     }
 
-    /**
-     * Deletes all of idUser's settings. Unlike every other *DataBase#delete method in this
-     * package, idUser only — confUserSetting has no realmId column, settings are global to the
-     * user across all their realms (see class-level callers).
-     */
+    /** Deletes all of idUser's settings. */
     public void deleteByUser(String idUser) {
         String deleteSql = "DELETE FROM confUserSetting WHERE idUser = ?";
         try (Connection conn = dbManager.getConnection()) {
@@ -78,15 +72,7 @@ public class UserSettingDataBase {
         }
     }
 
-    /**
-     * The theme this user actually chose, empty when they never chose one.
-     * <p>
-     * Separate from {@link #findUserSettings} because that method cannot express the difference:
-     * {@code darkTheme} is a primitive, so a row set that carries a language and no theme comes
-     * back saying "light", which is indistinguishable from a real choice and silently outranks the
-     * realm's own {@code AppConfig.withDarkTheme()}. Same problem, same answer as
-     * RealmConfigOverride#hasSessionTimeout.
-     */
+    /** The theme this user actually chose, empty when they never chose one. */
     public Optional<Boolean> findThemePreference(@Nonnull String idUser) {
         String sql = "SELECT settingValue FROM confUserSetting WHERE idUser = ? AND settingKey = ?";
 

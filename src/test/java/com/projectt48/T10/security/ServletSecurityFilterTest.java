@@ -53,7 +53,10 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     static class PrivateServlet extends HttpServlet {
     }
 
-    /** An application servlet open to anyone: the filter lets it through, and what it throws comes back up. */
+    /**
+     * An application servlet open to anyone: the filter lets it through, and what it throws comes
+     * back up.
+     */
     @AccountRealm(access = RouteAccess.PUBLIC)
     static class PublicServlet extends HttpServlet {
     }
@@ -103,8 +106,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     void queuedWorkRunsOnceTheResponseIsSent() throws Exception {
         FakeHttp.Response response = new FakeHttp.Response();
         List<Boolean> committedWhenRun = new ArrayList<>();
-        // What LoginTabReloader does from inside a login: the tabs it reloads must not ask the server
-        // again before the browser has the renewed session cookie.
+        // What LoginTabReloader does from inside a login: the tabs it reloads must not ask the
+        // server again before the browser has the renewed session cookie.
         FilterChain chain = (request, resp) ->
                 CurrentHttpRequest.afterResponse(() -> committedWhenRun.add(response.committed()));
 

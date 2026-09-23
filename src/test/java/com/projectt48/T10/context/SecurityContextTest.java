@@ -22,11 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The session/auth state machine every access check ultimately reads. Its per-realm isolation is
- * the property that matters most: authenticating on one realm must never grant access to another
- * within the same browser session, and logging out of one must not sign the user out of the rest.
- */
+/** The session/auth state machine every access check ultimately reads. */
 class SecurityContextTest {
 
     private HttpSession session;
@@ -48,7 +44,8 @@ class SecurityContextTest {
 
     @AfterEach
     void removeRealmListeners() {
-        // Process-wide: a listener left behind would run on every later login or logout in this JVM.
+        // Process-wide: a listener left behind would run on every later login or logout in this
+        // JVM.
         SecurityContext.onRealmClosed(null);
         SecurityContext.onRealmOpened(null);
     }
@@ -256,8 +253,8 @@ class SecurityContextTest {
 
         ctx(realmA).logout(session);
 
-        // Only AUTHENTICATED counts in the registry: a realm stuck at the OTP step must not keep
-        // a session looking signed-in after the real login was dropped.
+        // Only AUTHENTICATED counts in the registry: a realm stuck at the OTP step must not keep a
+        // session looking signed-in after the real login was dropped.
         assertNull(SecurityContext.getSharedUserId(session));
         assertFalse(SecurityContext.isAnyRealmAuthenticated(session));
     }
@@ -268,7 +265,7 @@ class SecurityContextTest {
         ctx(realmA).login(new RecordIdUser("user-1"), session);
 
         // A later request rebuilds the context from the session attribute rather than the local
-        // reference — this is what actually happens between two HTTP requests.
+        // reference
         SecurityContext reread = SecurityContext.getHttp(session, realmA, realmA.getRealmId());
         assertTrue(reread.isAuthenticated());
         assertEquals("user-1", reread.getUserId());

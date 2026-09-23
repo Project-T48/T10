@@ -4,15 +4,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
-/**
- * The screens of the administration area, and which of the two panels each belongs to.
- * <p>
- * The split follows blast radius, not convenience: {@link Role#DEV} covers what touches the
- * INSTALLATION — where the data lives, moving it wholesale, and how the realm itself is declared —
- * while {@link Role#ADMIN} covers what touches a realm's users and settings. Before it, repointing
- * the database sat one tab away from renaming the application, reachable by any administrator of
- * any realm.
- */
+/** The screens of the administration area, and which of the two panels each belongs to. */
 public enum AdminPageDisplay {
     dashboard("T10TitleAdminDashboardMain", Role.ADMIN),
     realmConf("T10TitleAdminDashboardRealm", Role.DEV),

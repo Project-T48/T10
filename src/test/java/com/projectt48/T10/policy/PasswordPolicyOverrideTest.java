@@ -18,10 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The rule that makes the admin screen safe to expose: what an administrator saves can only ever
  * make the password rule stricter.
- * <p>
- * These tests are the guarantee itself, not a check on the form. The screen refuses a weaker value
- * so the administrator is told; the merge below is what makes a weaker value harmless even if it
- * reaches the file by another route — a hand edit, an older build, a restored backup.
  */
 class PasswordPolicyOverrideTest extends AppContextTestBase {
 
@@ -31,8 +27,7 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
 
     @AfterEach
     void dropWhatTheseTestsStored() {
-        // Leaving one behind would tighten the rule for every later test class in this JVM — and
-        // the accounts they create would start failing validation.
+        // Leaving one behind would tighten the rule for every later test class in this JVM
         Accounts.resetPasswordPolicyOverride(HOST_REALM);
     }
 

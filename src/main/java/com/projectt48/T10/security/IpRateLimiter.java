@@ -23,12 +23,6 @@ import java.util.concurrent.TimeUnit;
  * cleartext anywhere persistent — an IP is reduced to an HMAC-SHA256 digest the moment it enters
  * this class, keyed under a secret that itself never leaves the JVM and is discarded (rotated)
  * every 24h.
- * <p>
- * Complementary to {@link BruteForceGuard}, not a replacement: BruteForceGuard punishes repeated
- * FAILURES against one key (e.g. "login:REALM:email") with exponential backoff — it does nothing
- * for an attacker who spreads guesses across many different emails from one IP. This class caps
- * total ATTEMPTS (success or failure) per (action, IP) in a rolling 60s window, regardless of
- * which account is targeted.
  */
 public final class IpRateLimiter {
 
@@ -36,13 +30,12 @@ public final class IpRateLimiter {
 
     private static final int WINDOW_SECONDS = 60;
     private static final int STRICT_CAP = 20;
-    // Recognized device (see DeviceTokenService) relaxes, but never fully exempts: a leaked
-    // device token or several legitimate users behind one shared-NAT IP must still hit a
-    // backstop.
+    // Recognized device (see DeviceTokenService) relaxes, but never fully exempts: a leaked device
+    // token or several legitimate users behind one shared-NAT IP must still hit a backstop.
     private static final int RELAXED_CAP = STRICT_CAP * 5;
     private static final long KEY_ROTATION_SECONDS = TimeUnit.HOURS.toSeconds(24);
-    // Independent of the 24h full-clear: bounds memory between rotations against one-off
-    // (action, ip) pairs never looked up again — same rationale as BruteForceGuard's cleaner.
+    // Independent of the 24h full-clear: bounds memory between rotations against one-off (action,
+    // ip) pairs never looked up again
     private static final long CLEANUP_INTERVAL_SECONDS = WINDOW_SECONDS * 2L;
 
     private static volatile SecretKeySpec hmacKey = generateKey();
@@ -57,7 +50,7 @@ public final class IpRateLimiter {
         });
         // Rotating the key AND clearing COUNTS together is deliberate: old HMACs are meaningless
         // under a new key anyway, so this single action satisfies both "renewed every 24h" and
-        // bounded memory — no separate expiry logic needed for the 24h part.
+        // bounded memory
         scheduler.scheduleAtFixedRate(IpRateLimiter::rotateKey,
                 KEY_ROTATION_SECONDS, KEY_ROTATION_SECONDS, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(IpRateLimiter::evictStaleEntries,
@@ -88,14 +81,8 @@ public final class IpRateLimiter {
 
     /**
      * Throws {@link TooManyAttemptsException} if (action, ip)'s current 60s window is over cap.
-     * Counts THIS call as one attempt regardless of outcome — unlike BruteForceGuard there is no
-     * separate recordFailure()/recordSuccess(), the point is total volume, not failure streaks.
-     * <p>
-     * No-op if ip is null/blank: without a request context (e.g. called from a non-web caller),
-     * there is nothing to key on — fail open rather than throw or silently block every caller.
      *
-     * @param relaxed true for a recognized device (see DeviceTokenService) — a materially higher
-     *                cap, not a full exemption; see class javadoc.
+     * @param relaxed true for a recognized device (see DeviceTokenService)
      */
     public static void assertNotRateLimited(String action, String ip, boolean relaxed) {
         if (ip == null || ip.isBlank()) {
@@ -132,17 +119,12 @@ public final class IpRateLimiter {
 
     /**
      * A currently-active (action, IP) window — for admin visibility (see
-     * view/part/SecurityMonitor). key is "action:hmac(ip)": the HMAC digest, never the raw IP —
-     * that's the whole point of this class (see class javadoc), so this view can show volume per
-     * anonymous source but never identify WHICH IP, by design. count is compared by the caller
-     * against getStrictCap()/getRelaxedCap() to judge whether it's currently blocking.
+     * view/part/SecurityMonitor).
      */
     public record ActiveWindow(String key, int count, Instant windowStart) {
     }
 
-    /**
-     * Every (action, IP) window still within its 60s lifetime, highest-count-first. Read-only.
-     */
+    /** Every (action, IP) window still within its 60s lifetime, highest-count-first. */
     public static List<ActiveWindow> listActiveWindows() {
         Instant now = Instant.now();
         List<ActiveWindow> result = new ArrayList<>();

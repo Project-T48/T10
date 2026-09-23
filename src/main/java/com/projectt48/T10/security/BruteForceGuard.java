@@ -17,11 +17,6 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Generic exponential-backoff brute-force guard, keyed by an arbitrary string (e.g.
  * "login:REALM:email", "otp:REALM:idUser", "rescue:REALM:idUser").
- *
- * Each failure doubles the required delay before the next attempt (capped); success resets the
- * counter. State is in-memory and auto-expires after inactivity.
- *
- * Known limitation: state is per-JVM instance, not shared — single-instance deployments only.
  */
 public final class BruteForceGuard {
 
@@ -33,8 +28,7 @@ public final class BruteForceGuard {
 
     // Lock striping (same pattern as functions/utilSave.java): a fixed number of locks hashed by
     // key, instead of one lock per key (unbounded growth) or one global lock (kills throughput
-    // across unrelated keys). Two different keys may occasionally share a stripe — harmless
-    // extra serialization, still correct.
+    // across unrelated keys).
     private static final int LOCK_STRIPES = 64;
     private static final ReentrantLock[] LOCKS = new ReentrantLock[LOCK_STRIPES];
 
@@ -46,8 +40,8 @@ public final class BruteForceGuard {
 
     static {
         // Periodic purge independent of access: without it, an attacker could grow ATTEMPTS
-        // unbounded via failures under keys never looked up again (checkBlocked only purges the
-        // key it reads).
+        // unbounded via failures under keys never looked up again (checkBlocked only purges the key
+        // it reads).
         ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "brute-force-guard-cleaner");
             t.setDaemon(true);
@@ -80,10 +74,7 @@ public final class BruteForceGuard {
 
     /**
      * Acquires the stripe lock for this key, serializing assertNotBlocked() + the eventual
-     * recordFailure()/recordSuccess() against concurrent callers using the same key. Without
-     * this, N parallel requests for the same key can all pass assertNotBlocked() before any of
-     * them records a failure, letting an attacker submit N guesses per throttle window instead
-     * of one. Always release via try-with-resources.
+     * recordFailure()/recordSuccess() against concurrent callers using the same key.
      */
     public static Guard acquire(String key) {
         ReentrantLock lock = LOCKS[Math.floorMod(key.hashCode(), LOCK_STRIPES)];
@@ -91,19 +82,14 @@ public final class BruteForceGuard {
         return lock::unlock;
     }
 
-    /**
-     * Throws {@link TooManyAttemptsException} if the key is currently blocked. Call before any
-     * password / OTP / rescue-key check.
-     */
+    /** Throws {@link TooManyAttemptsException} if the key is currently blocked. */
     public static void assertNotBlocked(String key) {
         checkBlocked(key).ifPresent(remaining -> {
             throw new TooManyAttemptsException(remaining.getSeconds() + 1);
         });
     }
 
-    /**
-     * Records a failure for the given key, incrementing the counter and the required delay.
-     */
+    /** Records a failure for the given key, incrementing the counter and the required delay. */
     public static void recordFailure(String key) {
         ATTEMPTS.compute(key, (k, existing) -> {
             int count = (existing == null) ? 1 : existing.failureCount() + 1;
@@ -111,9 +97,7 @@ public final class BruteForceGuard {
         });
     }
 
-    /**
-     * Resets the failure counter for the given key (call after a success).
-     */
+    /** Resets the failure counter for the given key (call after a success). */
     public static void recordSuccess(String key) {
         ATTEMPTS.remove(key);
     }
@@ -144,17 +128,14 @@ public final class BruteForceGuard {
 
     /**
      * A key currently under an active backoff delay — for admin visibility (see
-     * view/part/SecurityMonitor). key is the raw string passed to assertNotBlocked/recordFailure
-     * (e.g. "login:REALM:email") — already visible to an admin elsewhere (user search), not a new
-     * exposure.
+     * view/part/SecurityMonitor).
      */
     public record ActiveLockout(String key, int failureCount, Instant lastFailureAt, long retryAfterSeconds) {
     }
 
     /**
      * Every key currently blocked (not just tracked — a key with failures whose delay has already
-     * elapsed is omitted), most-blocked-first. Read-only: does not evict or otherwise mutate
-     * state, unlike assertNotBlocked's incidental cleanup on an individual expired key.
+     * elapsed is omitted), most-blocked-first.
      */
     public static List<ActiveLockout> listActiveLockouts() {
         Instant now = Instant.now();
@@ -173,8 +154,8 @@ public final class BruteForceGuard {
     }
 
     /**
-     * listActiveLockouts, limited to one realm's keys — for an administrator of that realm, who has no
-     * business seeing, nor unlocking, the accounts of another.
+     * listActiveLockouts, limited to one realm's keys — for an administrator of that realm, who has
+     * no business seeing, nor unlocking, the accounts of another.
      */
     public static List<ActiveLockout> listActiveLockouts(String realmId) {
         if (realmId == null) {
@@ -185,11 +166,7 @@ public final class BruteForceGuard {
                 .toList();
     }
 
-    /**
-     * The realm a key belongs to. Every key T10 builds reads {@code action:REALM:rest} — "login:T11:
-     * someone@example.com", "otp:T11:idUser", IpRateLimiter's "login:T11:hmac" — so it is the second
-     * segment; null for a key of any other shape, which then appears in no realm's view.
-     */
+    /** The realm a key belongs to. */
     static String realmOf(String key) {
         if (key == null) {
             return null;

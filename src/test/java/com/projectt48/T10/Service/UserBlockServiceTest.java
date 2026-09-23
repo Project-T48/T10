@@ -118,8 +118,8 @@ class UserBlockServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("An expired block stops applying on its own")
     void expiredBlockNoLongerApplies() {
-        // A duration already in the past: getActiveBlock filters on timestampEnd, so no cleanup
-        // job is needed for a block to lapse.
+        // A duration already in the past: getActiveBlock filters on timestampEnd, so no cleanup job
+        // is needed for a block to lapse.
         service.setBlock(idUser, REALM_A, ADMIN, -ONE_HOUR);
 
         assertTrue(service.getActiveBlock(idUser, REALM_A).isEmpty(),

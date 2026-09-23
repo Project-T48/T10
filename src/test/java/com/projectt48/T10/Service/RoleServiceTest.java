@@ -16,11 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The RBAC layer every @AccountRealm(requiredRoleForNoPublicAccess = ...) check ultimately reads. Two properties
- * carry real security weight and are easy to break silently: GUEST is never stored (it means "no
- * role recorded", so hasRole(GUEST) is always true), and the model is flat — holding ADMIN does
- * NOT imply USER, so a check for USER must fail on an admin-only account rather than pass by
- * inheritance.
+ * The RBAC layer every @AccountRealm(requiredRoleForNoPublicAccess = ...) check ultimately reads.
  */
 class RoleServiceTest extends DatabaseTestBase {
 
@@ -45,8 +41,7 @@ class RoleServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("GUEST needs no assignment: everyone always has it")
     void guestIsAlwaysSatisfied() {
-        // GUEST mirrors RouteAccess.PUBLIC — requiring it means requiring nothing beyond being
-        // authenticated, so it must hold even for a user with no stored role at all.
+        // GUEST mirrors RouteAccess.PUBLIC
         assertTrue(roleService.hasRole(REALM, idUser, Role.GUEST));
         assertTrue(roleService.hasRole(REALM, idUser, null));
     }
@@ -135,8 +130,7 @@ class RoleServiceTest extends DatabaseTestBase {
     void rolesAreScopedPerRealm() {
         roleService.setRoles(REALM, idUser, EnumSet.of(Role.ADMIN));
 
-        // Being an admin on one realm must never grant admin on another — the admin panel is
-        // reachable from any realm the session is authenticated on.
+        // Being an admin on one realm must never grant admin on another
         assertTrue(roleService.hasRole(REALM, idUser, Role.ADMIN));
         assertFalse(roleService.hasRole(OTHER_REALM, idUser, Role.ADMIN),
                 "Un rôle ne doit valoir que sur son propre realm");

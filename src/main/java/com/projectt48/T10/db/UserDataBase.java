@@ -11,7 +11,6 @@ import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.globalEncryptCore.model.hashOutput;
 import jakarta.annotation.Nullable;
 
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,8 +21,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class UserDataBase {
 
     // Sentinel passed as idUser when the email itself is unknown (see User#authenticate), so
-    // exactly one PBKDF2 pass (real or dummy) always runs regardless of which lookup failed —
-    // never zero (short-circuit) and never two (see findByIdUserRealmAndPassword below).
+    // exactly one PBKDF2 pass (real or dummy) always runs regardless of which lookup failed
     public static final String UNKNOWN_EMAIL_SENTINEL_ID_USER = "T10-unknown-email-sentinel";
 
     private final AccountDbManager dbManager;
@@ -43,11 +41,7 @@ public class UserDataBase {
                 idUser, normalizeEmail(email));
     }
 
-    /**
-     * Deletes idUser's global identity. Caller's responsibility to have already verified no
-     * confUserRealm link references this idUser (see Service.User#deleteGlobalIdentity) — this
-     * layer does not re-check, it just deletes the row.
-     */
+    /** Deletes idUser's global identity. */
     public void deleteGlobalUser(String idUser) {
         String sql = "DELETE FROM confUser WHERE idUser = ?";
         executeUpdate(dbManager, sql, "Erreur lors de la suppression de l'identité globale pour l'idUser : " + idUser, idUser);
@@ -69,11 +63,7 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getInt("count") == 0, realmId).orElse(true);
     }
 
-    /**
-     * Verifies the password for an idUser already resolved (via username or email) on a realm.
-     * password stores an idHash (see PasswordHasher/HashVaultDataBase), not the hash itself —
-     * verify() resolves everything else it needs (hashData, salt, params) from the vault.
-     */
+    /** Verifies the password for an idUser already resolved (via username or email) on a realm. */
     public Optional<RecordUserConnect> findByIdUserRealmAndPassword(String realmId, String idUser, String rawPassword) {
         String sql = "SELECT username, password, twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         AtomicBoolean rowFound = new AtomicBoolean(false);
@@ -91,11 +81,7 @@ public class UserDataBase {
             );
         }, realmId, idUser);
 
-        // Exactly one hash pass always runs: real (inside the mapper) if a row was found —
-        // whether the password matched or not — dummy only if no row existed at all. Running
-        // the dummy pass in the wrong-password case too (as a previous version did, keying off
-        // result.isEmpty() rather than row presence) would run the hash twice there, creating a
-        // third, distinguishable timing bucket alongside "unknown"/"correct password".
+        // Exactly one hash pass always runs: real (inside the mapper) if a row was found
         if (!rowFound.get()) {
             PasswordHasher.verifyDummy(rawPassword);
         }
@@ -120,8 +106,8 @@ public class UserDataBase {
     }
 
     /**
-     * Whether idUser (resolved via email) already has a link to this realm — prevents
-     * double registration on the same realm with the same email.
+     * Whether idUser (resolved via email) already has a link to this realm — prevents double
+     * registration on the same realm with the same email.
      */
     public boolean isRegisteredOnRealm(String realmId, String idUser) {
         String sql = "SELECT COUNT(*) AS count FROM confUserRealm WHERE realmId = ? AND idUser = ?";
@@ -132,10 +118,7 @@ public class UserDataBase {
         String sql = "SELECT email FROM confUser WHERE idUser = ?";
         return querySingle(dbManager, sql, rs -> rs.getString("email"), idUser);
     }
-    /**
-     * Finds idUser by realm-scoped username. Username is unique per (realmId, username),
-     * not globally.
-     */
+    /** Finds idUser by realm-scoped username. */
     public RecordIdUser findIdUserByUsername(String realmId, String username) {
         String sql = "SELECT idUser FROM confUserRealm WHERE realmId = ? AND username = ?";
         return querySingle(dbManager, sql, rs -> new RecordIdUser(rs.getString("idUser")), realmId, username)
@@ -147,21 +130,12 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getString("username"), realmId, idUser);
     }
 
-    /**
-     * level used to hash idUser's password on this realm — resolved via the hash vault (see
-     * PasswordHasher/HashVaultDataBase), since passwordLevel is no longer a confUserRealm column.
-     * Falls back to PasswordHasher's default if the password's idHash isn't found in the vault.
-     */
+    /** Falls back to PasswordHasher's default if the password's idHash isn't found in the vault. */
     public enumLevel findLevelByIdUser(String realmId, String idUser) {
         return findPasswordHashOutput(realmId, idUser).map(hashOutput::level).orElse(PasswordHasher.DEFAULT_LEVEL);
     }
 
-    /**
-     * typeHash used to hash idUser's password on this realm — enumTypeHash (PBKDF2/SCrypt/
-     * BCrypt), not enumAlgoSymmetric: that enum only applies to twoFactorSecret's
-     * GlobalEncryptCipher encryption, not to PasswordHasher hashing. Resolved via the hash vault,
-     * same as findLevelByIdUser.
-     */
+    /** Resolved via the hash vault, same as findLevelByIdUser. */
     public enumTypeHash findTypeHashByIdUser(String realmId, String idUser) {
         return findPasswordHashOutput(realmId, idUser).map(hashOutput::typeHash).orElse(PasswordHasher.DEFAULT_TYPE_HASH);
     }
@@ -176,10 +150,6 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getString("password"), realmId, idUser);
     }
 
-    /**
-     * level used to encrypt idUser's twoFactorSecret on this realm (GlobalEncryptCipher) —
-     * falls back to its default if the row predates the twoFactorSecretLevel column.
-     */
     public enumLevel findTwoFactorSecretLevelByIdUser(String realmId, String idUser) {
         String sql = "SELECT twoFactorSecretLevel FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         String data = querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecretLevel"), realmId, idUser)
@@ -187,10 +157,6 @@ public class UserDataBase {
         return enumLevel.valueOf(data);
     }
 
-    /**
-     * algo used to encrypt idUser's twoFactorSecret on this realm (GlobalEncryptCipher) —
-     * falls back to its default if the row predates the twoFactorSecretAlgo column.
-     */
     public enumAlgoSymmetric findTwoFactorSecretAlgoByIdUser(String realmId, String idUser) {
         String sql = "SELECT twoFactorSecretAlgo FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         String data = querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecretAlgo"), realmId, idUser)
@@ -199,10 +165,7 @@ public class UserDataBase {
     }
     /**
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
-     * was entitled to link — see Service.User#registerNewAccount and #createAccountFromRequest). Password is
-     * hashed (stored as an idHash — see PasswordHasher/HashVaultDataBase) and the TOTP secret encrypted
-     * before storage. twoFactorSecretLevel/twoFactorSecretAlgo are stored alongside their value for
-     * SQL-queryable auditing — the password's level/typeHash live in the hash vault instead.
+     * was entitled to link — see Service.User#registerNewAccount and #createAccountFromRequest).
      */
     public void linkUserToRealm(String realmId, RecordUserConnect user,
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
@@ -218,14 +181,8 @@ public class UserDataBase {
     /**
      * The same row as {@link #linkUserToRealm}, from material hashed and encrypted earlier — what a
      * validated account request is made of (see AccountVerifiedService/PendingAccount).
-     * <p>
-     * The password's hash was stored in the vault when the request was filed and only its idHash
-     * travels; the TOTP secret was encrypted then too, and moves in as it is. Nothing here goes
-     * through PasswordHasher or GlobalEncryptCipher again: re-hashing would need the password, which
-     * a pending request deliberately does not keep.
      *
-     * @param secretLevel level/algo the secret was encrypted with, {@code null} when there is none —
-     *                    stored alongside it for SQL-queryable auditing, as the other path does
+     * @param secretLevel level/algo the secret was encrypted with, {@code null} when there is none
      */
     public void linkUserToRealmPrepared(String realmId, String idUser, String username, String passwordIdHash,
                                         @Nullable String encryptedSecret, @Nullable String secretLevel,
@@ -236,11 +193,7 @@ public class UserDataBase {
                 encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null);
     }
 
-    /**
-     * password is stored as an idHash — see PasswordHasher/HashVaultDataBase. The former password's
-     * hash is deleted once the row points at the new one: nothing leads to it any more, and it used to
-     * stay in the vault for good.
-     */
+    /** password is stored as an idHash — see PasswordHasher/HashVaultDataBase. */
     public void updatePasswordUser(String realmId, String idUser, String password, enumLevel level, enumTypeHash typeHash) {
         Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
         String newIdHash = PasswordHasher.hash(dbManager, password, level, typeHash);
@@ -263,12 +216,8 @@ public class UserDataBase {
     }
 
     /**
-     * level/algo (see GlobalEncryptCipher) are stored alongside the ciphertext for
-     * SQL-queryable auditing.
-     * <p>
-     * The former secret's key leaves the vault once the row points at the new ciphertext — or at none,
-     * when 2FA is turned off. Its idTransactionCallEncrypt lives only in the former blob, so it is read
-     * first; left there, the key stayed in the vault for good.
+     * level/algo (see GlobalEncryptCipher) are stored alongside the ciphertext for SQL-queryable
+     * auditing.
      */
     public void updateTwoFactorSecret(String realmId, String idUser, String secret, enumLevel level, enumAlgoSymmetric algo) {
         String selectSecretSql = "SELECT twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
@@ -288,17 +237,8 @@ public class UserDataBase {
 
     /**
      * Deletes idUser's link to this realm (username/password/2FA) — NOT the global confUser
-     * identity (idUser may still be linked to other realms; a caller wanting the identity gone
-     * too must check findAllRealmByIdUser() is empty first and delete it separately).
-     * <p>
-     * Everything the row leads to goes with it:
-     * <ul>
-     *   <li>the TOTP secret's key (GlobalEncryptCipher.deleteVaultEntry) — BEFORE the row: the vault
-     *       is keyed by idTransactionCallEncrypt, which lives only inside the blob (see
-     *       EncryptKeyVaultDataBase). Deleting the row first would orphan that key forever;</li>
-     *   <li>the password's hash (HashVaultDataBase) — AFTER the row: a hash deleted before a row that
-     *       then stayed would lock the account out. It used to be left in the vault.</li>
-     * </ul>
+     * identity (idUser may still be linked to other realms; a caller wanting the identity gone too
+     * must check findAllRealmByIdUser() is empty first and delete it separately).
      */
     public void deleteRealmLink(String realmId, String idUser) {
         String selectSql = "SELECT twoFactorSecret, password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
@@ -316,14 +256,10 @@ public class UserDataBase {
 
     /**
      * Admin user-management search (see Service/User#searchUsers, view/part/UserManagement) —
-     * matches a partial email, idUser, or username. limit bounds the query itself (not true
-     * pagination — the caller, GridTable, paginates client-side over whatever this returns). A
-     * blank query still works ("%%" matches everything), listing the first `limit` users of the
-     * realm.
+     * matches a partial email, idUser, or username.
      *
      * @param excludeIdUser optionally omitted from the results (e.g. the acting admin, so they
-     *                      don't see/block/demote themselves from their own user list) — null or
-     *                      blank excludes nothing.
+     * don't see/block/demote themselves from their own user list)
      */
     public List<UserSearchResult> searchUsers(@Nullable String excludeIdUser, String realmId, String query, int limit) {
         StringBuilder sql = new StringBuilder(

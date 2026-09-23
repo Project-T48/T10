@@ -23,16 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Which realms a person's export, and their erasure, cover.
- * <p>
- * One identity can hold accounts on several realms. Export and erasure used to reach every realm of the
- * identity — and a registration used to join an identity by an address nobody verified, so whoever
- * registered someone else's address on one realm could read that person's data on every other realm, and
- * delete their accounts there. Registrations no longer join (identities are linked at their owner's
- * request, see AccountLinkTest), and export and erasure cover the realm of the rescue key and the other
- * realms the session is logged into as the same account.
- */
+/** Which realms a person's export, and their erasure, cover. */
 class RgpdScopeTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -51,8 +42,8 @@ class RgpdScopeTest extends AppContextTestBase {
         email = "rgpd-portee-" + UUID.randomUUID() + "@example.com";
         idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
 
-        // The same identity on the second realm, at its owner's request: a registration of the address
-        // there files a request, which its owner approves. It logs nothing in on the second realm.
+        // The same identity on the second realm, at its owner's request: a registration of the
+        // address there files a request, which its owner approves.
         HttpSession owner = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, owner));
         assertEquals(idUser, joinRealmAsOwner(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD,

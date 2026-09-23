@@ -6,32 +6,10 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Makes a request that arrives before T10 has finished starting wait, instead of failing.
- * <p>
- * Under Quarkus nothing ordered T10's initialisation against the HTTP server accepting requests:
- * {@code T10StartupListener} observes StartupEvent with no priority, CDI observers have no
- * guaranteed order among themselves, and AccountSecurityFilter reaches
- * {@code AppContext.get()} unguarded. The result was intermittent — most starts were fine, some
- * greeted the first visitor with an IllegalStateException. "Sometimes" is the signature of a race,
- * and a race in the gate that decides who gets a session is not something to leave to luck.
- * <p>
- * Two halves fix it: {@code T10StartupListener} now runs first among startup observers, and this
- * gate covers whatever ordering that priority cannot guarantee. Waiting is the right behaviour
- * rather than failing — an initialisation takes seconds at most, and a visitor who waits two
- * seconds notices nothing, where an error page is remembered.
- * <p>
- * The wait is bounded: past {@link #MAX_WAIT} the caller is told T10 is not ready and shows the
- * startup view. An unbounded wait would turn a broken initialisation into a hung server, which is
- * harder to diagnose than a page that says what is happening.
- */
+/** Makes a request that arrives before T10 has finished starting wait, instead of failing. */
 public final class StartupGate {
 
-    /**
-     * How long a request waits for initialisation before being shown the startup view. Generous
-     * on purpose: the first start of an installation runs Flyway migrations and the admin
-     * bootstrap, which is the slowest T10 ever is.
-     */
+    /** How long a request waits for initialisation before being shown the startup view. */
     public static final Duration MAX_WAIT = Duration.ofMinutes(1);
 
     private static final CountDownLatch READY = new CountDownLatch(1);
@@ -40,11 +18,7 @@ public final class StartupGate {
         // utility class
     }
 
-    /**
-     * Signals that initialisation has finished — successfully or not. Called from a finally block:
-     * a failed initialisation must release waiters too, otherwise every request would sit for the
-     * full timeout before showing the same page.
-     */
+    /** Signals that initialisation has finished — successfully or not. */
     public static void markReady() {
         READY.countDown();
     }

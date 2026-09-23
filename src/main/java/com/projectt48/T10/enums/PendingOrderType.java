@@ -1,12 +1,9 @@
 package com.projectt48.T10.enums;
 
-/**
- * What an account asked to have done at its next connection (userPendingOrder).
- * Names are persisted: renaming one is a data migration.
- */
+/** What an account asked to have done at its next connection (userPendingOrder). */
 public enum PendingOrderType {
 
-    /** Replace this account's rescue keys with a new set. The old ones work until then. */
+    /** Replace this account's rescue keys with a new set. */
     resetKey,
 
     /** Top this account's rescue keys up to a full set. */

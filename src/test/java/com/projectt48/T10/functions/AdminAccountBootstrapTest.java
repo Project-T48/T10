@@ -26,15 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The host-side kill switch for T10's auto-created administrator (Admin#setBootstrapAdminEnabled).
- * <p>
- * The switch has to cover both halves to be worth anything: refusing to create the account is
- * useless on an installation that already has one, so what matters most here is that an EXISTING
- * bootstrap admin is refused at login — its password sits in plaintext in the admin config file,
- * so a host that turned the account off must not still be reachable through it.
- * <p>
- * The account is created once and reused across runs: its address is derived from the realm id and
- * is therefore fixed, while the H2 file under target/t10-test-data survives between `mvn test`
- * runs and would reject a second registration on confUser's unique email constraint.
  */
 class AdminAccountBootstrapTest extends AppContextTestBase {
 
@@ -114,8 +105,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         assertTrue(AdminAccountBootstrap.isBootstrapAdmin(HOST_REALM, adminIdUser));
 
         // Same account, different realm: the derived address differs, so it is not that realm's
-        // bootstrap admin — which is exactly why a host wanting one administrator across several
-        // realms has to configure the same adminEmail on each of them.
+        // bootstrap admin
         assertFalse(AdminAccountBootstrap.isBootstrapAdmin(TECHNICAL_REALM, adminIdUser));
     }
 
@@ -137,8 +127,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     @Test
     @DisplayName("An account merely holding the bootstrap address is not given DEV at startup")
     void devRoleGoesToTheBootstrapAdministratorOnly() {
-        // The test account holds the bootstrap address but was self-registered — exactly what anybody
-        // could do once the real bootstrap account is gone, on a realm open to sign-ups.
+        // The test account holds the bootstrap address but was self-registered
         AppConfig realm = AppContext.get().getConfig(HOST_REALM);
         Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.USER));
         try {

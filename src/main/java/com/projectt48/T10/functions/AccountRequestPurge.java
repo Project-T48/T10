@@ -14,19 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Deletes account requests past the delay their realm allows them (see
  * {@link com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount}).
- * <p>
- * The delay is a maximum, not a wish, so it is enforced from both ends: a request past it is
- * refused wherever it can be read (AccountVerifiedService), and this sweep is what actually takes
- * the row — and the vault entries its document named — out of the database. Every five minutes,
- * which is well inside the shortest delay a host may choose.
- * <p>
- * Realms are taken from the registrations AND from the table itself: a realm the host stopped
- * registering still has rows, and they have a delay to be deleted on too — {@code getConfig} answers
- * for an unknown realm with the application's default one, so those rows are swept on its delay
- * rather than left for good.
- * <p>
- * The sweep never brings the application down: a database that is unavailable fails this pass, which
- * is logged, and the next pass tries again.
  */
 public final class AccountRequestPurge {
 
@@ -40,7 +27,6 @@ public final class AccountRequestPurge {
 
     /**
      * Starts the sweep once per JVM — called once the realms are registered (AppLifecycleObserver).
-     * A daemon thread: it must never be the reason a server refuses to stop.
      */
     public static void start() {
         if (!STARTED.compareAndSet(false, true)) {
@@ -56,10 +42,7 @@ public final class AccountRequestPurge {
         sweeper.scheduleAtFixedRate(AccountRequestPurge::runOnce, 0, INTERVAL_MINUTES, TimeUnit.MINUTES);
     }
 
-    /**
-     * One sweep over every realm, now. Returns how many requests were deleted — 0 when T10 is not
-     * initialised yet, and 0 rather than a failure when the database is unavailable.
-     */
+    /** One sweep over every realm, now. */
     public static int runOnce() {
         if (!AppContext.isInitialized()) {
             return 0;
@@ -79,8 +62,7 @@ public final class AccountRequestPurge {
             try {
                 deleted += service.deleteExpired(realmId);
                 // The other half of the sweep: a request settled long enough ago that the screen
-                // holding its document cannot still exist keeps nothing in the vaults. The row
-                // stays — a settled request is kept — only its material goes.
+                // holding its document cannot still exist keeps nothing in the vaults.
                 service.releaseAbandonedVaultMaterial(realmId);
             } catch (RuntimeException failure) {
                 // One realm's failure must not stop the others from being swept.

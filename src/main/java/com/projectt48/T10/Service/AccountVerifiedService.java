@@ -30,41 +30,10 @@ import jakarta.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Accounts on their way to existing (confAccountBlobVerif).
- * <p>
- * A registration no longer writes an account: it files a request here, holding everything needed to
- * build that account later as one sealed document (see PendingAccount). The account appears when the
- * request is validated — and this class decides only WHAT each move does, never who is entitled to
- * it: that belongs to api.Accounts and api.Admin, which know the session.
- * <p>
- * <b>Kept, and deleted.</b> A request still waiting is deleted once it has spent the longest its
- * realm allows (AutomaticDeleteVerifiedAccount) — that delay is not a wish, the row must be gone.
- * A request that was settled, validated or refused, is <b>kept</b>: it is the trace of what happened
- * to an address on a realm, it holds nothing usable, and only an erasure of the address itself
- * (Rgpd) takes it away. Only a waiting request is ever deleted, which is also what keeps this rule
- * true of any status added later.
- * <p>
- * <b>Filing once.</b> An address files one request per realm, and what blocks a second one depends
- * on who has decided what. A <b>waiting</b> request blocks until its delay runs out: nobody has
- * decided anything, so time decides. A <b>refused</b> one blocks with no end date, and only the
- * owner of the address lifts it ({@link #reopen}): a delay would mean that filing against somebody's
- * address costs nothing but patience, while each refusal costs them a rescue key. A <b>validated</b>
- * one blocks nothing, since what stops a registration there is the account itself.
- * <p>
- * <b>Refusing first.</b> Showing a request's detail to the owner of the address ({@link
- * #consumeDetails}) writes the refusal and takes the document out of the table in the same move. The
- * only copy left is the one the screen holds, so everything that interrupts — a window closed, a
- * session lost, a server restarted — leaves the request refused. Nothing has to be remembered, and
- * no attention is relied on.
- */
+/** Accounts on their way to existing (confAccountBlobVerif). */
 public class AccountVerifiedService {
 
-    /**
-     * What {@link #blockedUntil} answers for a refusal: no date, because no date lifts it. Compared
-     * against the clock like any other, so nothing has to know it is a special value — but nothing
-     * should print it either, and callers branch on the status instead (see AccountRequest).
-     */
+    /** What {@link #blockedUntil} answers for a refusal: no date, because no date lifts it. */
     public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
     private final AccountDbManager dbManager;
@@ -86,26 +55,15 @@ public class AccountVerifiedService {
     // ===== Filing =====
 
     /**
-     * Writes the document a registration becomes, and <b>stops there</b>: no account, whatever the
-     * realm's rules — that decision belongs to {@link #commit}.
-     * <p>
-     * What it touches is the request row and the two vault entries the document names: the hash of
-     * the password, and the key of the second-factor secret when one was set up. Both are referenced
-     * on the row ({@code passwordHashRef}, {@code secretVaultRef}), which is what lets
-     * {@link #delete} take them away with it. Nothing is written to {@code confUser},
-     * {@code confUserRealm}, {@code confUserRole}, {@code userKey} or anything else an account owns.
-     * <p>
-     * That is what makes a registration composed over several steps take-backable: going back
-     * destroys a document and its vault entries, and leaves no half-built account behind — not even
-     * a second-factor secret sitting in the vault with nothing to belong to.
+     * Writes the document a registration becomes, and stops there: no account, whatever the realm's
+     * rules — that decision belongs to {@link #commit}.
      *
-     * @param role           the role the account gets, {@code null} for {@link Role#USER}
+     * @param role the role the account gets, {@code null} for {@link Role#USER}
      * @param browserContext what the browser declared, for the owner of the address to read later
-     *                       (see BrowserContext) — {@code null} for a registration made by code
+     * (see BrowserContext)
      * @throws SelfRegistrationDisabledException the realm does not take sign-ups
-     * @throws IllegalArgumentException          missing username, one already taken on this realm, a
-     *                                           password the realm refuses, or this address already
-     *                                           has an account there
+     * @throws IllegalArgumentException missing username, one already taken on this realm, a
+     * password the realm refuses, or this address already has an account there
      */
     public AccountRequest file(String realmId, String email, String username, String rawPassword,
                                @Nullable String verifiedSecret, @Nullable Role role,
@@ -133,14 +91,14 @@ public class AccountVerifiedService {
         if (blocking.isPresent()) {
             AccountCheckVerif previous = blocking.get();
             // blockedUntil, not expiryOf: what the visitor is owed is the date they may file again,
-            // and for a refused request that is counted from the refusal, not from the filing. The
-            // two coincide only while a request is still waiting (see AccountRequest#expiresAt).
+            // and for a refused request that is counted from the refusal, not from the filing.
             return new AccountRequest(previous.idRequest(), previous.realmId(), previous.email(),
                     previous.statusRequest(), null, previous.usernameRequested(), previous.browserContext(),
                     previous.createdAt(), blockedUntil(previous), true);
         }
-        // A waiting request that has run out of its delay is deleted here rather than waited for: the
-        // address is free again exactly when the setting says it is, not when the sweep next runs.
+        // A waiting request that has run out of its delay is deleted here rather than waited for:
+        // the address is free again exactly when the setting says it is, not when the sweep next
+        // runs.
         accountVerifiedRepository.findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
                 .filter(AccountCheckVerif::isPending)
                 .ifPresent(expired -> delete(expired.idRequest(), expired.email()));
@@ -189,10 +147,6 @@ public class AccountVerifiedService {
     /**
      * Files a registration and settles it in the same breath — what a caller wants when the whole
      * thing happens in one call ({@code Accounts.registerAccount}, a host's own code, a servlet).
-     * <p>
-     * Exactly {@link #file} followed by {@link #commit}, which is what this method always did: the
-     * two halves are now separable, for a screen that composes a registration over several steps and
-     * must be able to take it back before anything exists.
      */
     public AccountRequest submit(String realmId, String email, String username, String rawPassword,
                                  @Nullable String verifiedSecret, @Nullable Role role,
@@ -208,20 +162,9 @@ public class AccountVerifiedService {
     /**
      * Turns a filed document into the account it describes — or leaves it waiting, when waiting is
      * what its realm asks for.
-     * <p>
-     * <b>The one place a registration becomes real.</b> Filing writes a document and nothing else
-     * (see {@link #file}); this is where {@code confUser}, {@code confUserRealm} and the rest are
-     * written, and it is the caller's to time. A screen that composes a registration over several
-     * steps calls it once, at the end, so that going back destroys a document rather than trying to
-     * unpick an account.
-     * <p>
-     * It decides nothing the filing did not already settle: a registration on an address that is
-     * already an identity waits for its owner, a realm that confirms its sign-ups waits for an
-     * administrator, and everything else becomes an account here. That is why the decision lives in
-     * the service rather than in the screen — a screen guessing it would be a second opinion.
      *
-     * @return what the request has become: {@code verified} with the identity, or {@code noVerified}
-     *         and still waiting
+     * @return what the request has become: {@code verified} with the identity, or
+     * {@code noVerified} and still waiting
      * @throws IllegalArgumentException no such request, one already settled, or one past its delay
      */
     public AccountRequest commit(String idRequest, String email) {
@@ -244,7 +187,9 @@ public class AccountVerifiedService {
                 request.browserContext(), request.createdAt(), expiryOf(request), false);
     }
 
-    /** The sealed document of a request still waiting, or {@code null} when it no longer holds one. */
+    /**
+     * The sealed document of a request still waiting, or {@code null} when it no longer holds one.
+     */
     private PendingAccount readDocument(String idRequest, String normalizedEmail) {
         return accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail)
                 .map(AccountCheckVerif::blobAccount)
@@ -256,11 +201,7 @@ public class AccountVerifiedService {
 
     /**
      * Turns a waiting request into the account it describes, and returns the identity that account
-     * belongs to. The document is consumed on the way — a request becomes an account once.
-     * <p>
-     * A request that can no longer become an account (the username was taken while it waited, the
-     * realm stopped taking sign-ups) is marked {@link StatusAccountInVerify#rejected} and the failure
-     * is raised: its owner is told what happened instead of finding a request that stays there.
+     * belongs to.
      *
      * @throws IllegalArgumentException no such request, one already handled, or one that expired
      */
@@ -280,18 +221,15 @@ public class AccountVerifiedService {
     }
 
     /**
-     * Shows a request's detail to the owner of the address, and refuses it in the same move: the row
-     * becomes {@link StatusAccountInVerify#rejected} and its document leaves the table. What comes
-     * back is the only copy left — see {@link ConsumedRequest}, and the class javadoc for why this
-     * order and not the other.
+     * Shows a request's detail to the owner of the address, and refuses it in the same move: the
+     * row becomes {@link StatusAccountInVerify#rejected} and its document leaves the table.
      *
      * @throws IllegalArgumentException no such request, or one already settled
      */
     public ConsumedRequest consumeDetails(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
         AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
-        // Refused and emptied in one statement: see the repository — a document out of a row that
-        // still says "waiting" would be a request nobody could ever settle.
+        // Refused and emptied in one statement: see the repository
         String blob = accountVerifiedRepository
                 .selectAndSettleBlob(idRequest, normalizedEmail, StatusAccountInVerify.rejected)
                 .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
@@ -302,7 +240,7 @@ public class AccountVerifiedService {
 
     /**
      * Creates the account of a request whose detail was read — the one move that undoes the refusal
-     * {@link #consumeDetails} wrote. Only the screen holding that copy can call it.
+     * {@link #consumeDetails} wrote.
      */
     public String validateConsumed(ConsumedRequest consumed) {
         return create(consumed);
@@ -325,7 +263,8 @@ public class AccountVerifiedService {
 
     /**
      * Confirms the refusal already written by {@link #consumeDetails} — the screen says it is done
-     * with the copy it held, so the material that copy named is deleted now rather than by the sweep.
+     * with the copy it held, so the material that copy named is deleted now rather than by the
+     * sweep.
      */
     public void rejectConsumed(ConsumedRequest consumed) {
         releaseVaultEntries(consumed.document());
@@ -356,14 +295,6 @@ public class AccountVerifiedService {
 
     /**
      * Takes back a refusal, so that address may register on that realm again.
-     * <p>
-     * The one way a refusal is lifted, and it belongs to whoever wrote it — the owner of the
-     * address. Time never lifts it: see the class javadoc for why that asymmetry matters.
-     * <p>
-     * The row is <b>kept</b>, with a status saying it was reopened: what was filed and refused there
-     * stays readable, and a new registration files a new row beside it. There is nothing left to
-     * release — a refused request gave up its document and its vault material when it was refused
-     * ({@link #reject}, {@link #rejectConsumed}).
      *
      * @throws IllegalArgumentException the request is not one that was refused
      */
@@ -379,17 +310,7 @@ public class AccountVerifiedService {
                 + " : l'adresse peut à nouveau s'inscrire sur " + row.realmId() + ".");
     }
 
-    /**
-     * Deletes a request still waiting, and everything it put in the vaults.
-     * <p>
-     * Only a waiting request: a settled one is the trace of what happened and is kept (see the class
-     * javadoc). An address erased entirely goes through
-     * {@link #deleteAllVerificationRequestsForEmail} instead, which is not bound by that.
-     * <p>
-     * Order, as everywhere in T10: the encryption key before the row it belongs to — the row's
-     * document is the only thing naming that key — and the password hash after it, so a failure
-     * midway never leaves a row pointing at a hash that is gone.
-     */
+    /** Deletes a request still waiting, and everything it put in the vaults. */
     public void delete(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
         Optional<AccountCheckVerif> row = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail);
@@ -415,7 +336,8 @@ public class AccountVerifiedService {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(dbManager, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
-            // Document already consumed: the reference on the row is what is left to find the key by.
+            // Document already consumed: the reference on the row is what is left to find the key
+            // by.
             GlobalEncryptCipher.deleteVaultKey(dbManager, row.secretVaultRef());
         }
         accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
@@ -427,8 +349,7 @@ public class AccountVerifiedService {
 
     /**
      * Deletes every request of one realm still waiting past the delay its host set, documents and
-     * vault entries included — what makes that delay a maximum rather than a wish. Returns how many
-     * were removed.
+     * vault entries included — what makes that delay a maximum rather than a wish.
      */
     public int deleteExpired(String realmId) {
         AppConfig config = config(realmId);
@@ -447,11 +368,7 @@ public class AccountVerifiedService {
 
     /**
      * Deletes the vault material of settled requests nobody came back to — a detail read and then
-     * abandoned, whose only copy died with its session. The rows stay; what they still named in the
-     * vaults does not.
-     * <p>
-     * The window is the realm's own session lifetime: the choice belongs to the session that opened
-     * the detail, so once that session could no longer exist, neither can its copy.
+     * abandoned, whose only copy died with its session.
      */
     public int releaseAbandonedVaultMaterial(String realmId) {
         AppConfig config = config(realmId);
@@ -480,9 +397,6 @@ public class AccountVerifiedService {
     /**
      * One request as screens and the API see it — without its document, and empty once a waiting
      * request has run out of its delay.
-     * <p>
-     * A waiting request past its delay is left out rather than waited for: the delay says how long it
-     * exists. A settled one is always answered — it is kept for exactly that.
      */
     public Optional<AccountCheckVerif> getRecordNoBlob(String email, String idRequest) {
         return accountVerifiedRepository.findRecordNoBlob(normalizeEmail(email), idRequest)
@@ -519,16 +433,15 @@ public class AccountVerifiedService {
     }
 
     /**
-     * Until when this request stops another registration of the same address on the same realm — see
-     * the class javadoc. 0 for a request that blocks nothing.
+     * Until when this request stops another registration of the same address on the same realm —
+     * see the class javadoc.
      */
     public long blockedUntil(AccountCheckVerif request) {
         return switch (request.statusRequest()) {
             case noVerified -> expiryOf(request);
-            // Waiting does not undo a refusal — see the class javadoc.
+            // Waiting does not undo a refusal
             case rejected -> BLOCKED_UNTIL_LIFTED;
-            // The account exists: what stops a registration there is the account, not this row — and
-            // an account since deleted must not keep its address out of the realm for good.
+            // The account exists: what stops a registration there is the account, not this row
             case verified -> 0;
             // The refusal was taken back: the row is kept as a trace and stops standing in the way.
             case reopened -> 0;

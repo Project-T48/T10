@@ -32,10 +32,7 @@ import java.util.function.Consumer;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
 
-
-/**
- * Login form.
- */
+/** Login form. */
 public class formLogin extends Composite<VerticalLayout> {
 
     private final String realmId;
@@ -105,19 +102,18 @@ public class formLogin extends Composite<VerticalLayout> {
                     case AuthResult.Blocked b ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarAccountBlocked", VaadinSession.getCurrent())
                                     + (b.unblockAtEpochMs() == -1 ? "" : " (" + new java.util.Date(b.unblockAtEpochMs()) + ")"), SnackBar.Type.ERROR).show();
-                    // The captcha was switched on after this page was shown — the navigation guard
-                    // shows it before the form otherwise. Reloading takes the visitor through it.
+                    // The captcha was switched on after this page was shown
                     case AuthResult.CaptchaRequired ignored -> UI.getCurrent().getPage().reload();
-                    // The operator's reason stays server-side (log + admin dashboard): it names
-                    // the flaw being waited out, which is not something to hand the login page.
+                    // The operator's reason stays server-side (log + admin dashboard): it names the
+                    // flaw being waited out, which is not something to hand the login page.
                     case AuthResult.SystemDisabled ignored ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarSystemDisabled", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                 }
             }
         });
 
-        // 4bis. Passkey login (WebAuthn), discoverable-credential flow: no field needed,
-        // the browser offers the passkeys it knows for this domain.
+        // 4bis. Passkey login (WebAuthn), discoverable-credential flow: no field needed, the
+        // browser offers the passkeys it knows for this domain.
         Button passkeyButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10LoginWithPasskey", VaadinSession.getCurrent()));
         passkeyButton.setEnabled(loginAllowed);
         passkeyButton.addClickListener(event -> {
@@ -157,9 +153,6 @@ public class formLogin extends Composite<VerticalLayout> {
                 onRescueRequested.run();
             }
         });
-
-
-
 
         formContainer.add(new ButtonRow(buttonGreen, submitButton, false));
 

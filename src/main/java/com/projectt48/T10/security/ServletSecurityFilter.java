@@ -33,35 +33,7 @@ import java.util.Set;
 
 /**
  * T10's HTTP security boundary: every request passes here before any servlet runs, Vaadin's
- * included. Three things, in this order:
- * <ol>
- *   <li><b>Session rules</b>, on every request that carries a session: idle expiry per realm, admin
- *       blocks, the kill switch, the container's timeout (SessionRules).</li>
- *   <li><b>Vaadin tabs</b>: a request acting for a tab whose declared requirement no longer holds
- *       is refused before Vaadin runs anything (OpenTabs, VaadinProtocol).</li>
- *   <li><b>Protected servlets</b>: the servlet-side counterpart to {@link AccountSecurityFilter} —
- *       the same {@code @AccountRealm} contract, enforced on servlets instead of Vaadin views.</li>
- * </ol>
- * <p>
- * A refusal answers JSON with the appropriate status and never reaches the servlet — the endpoint
- * stays invisible to an unauthenticated caller, which is the point. Bodies say what is wrong and
- * nothing more: no realm name, no username, no hint whether the account exists.
- * <p>
- * <b>A database that fails ends the request with 500</b> (ServletDenial#SERVER_ERROR), whether the
- * failure comes from these checks or from the servlet behind them: T10 reads nothing it could not
- * read as "absent" (DatabaseAccessException).
- * <p>
- * The order is deliberate. An already-authenticated session passes first, so a browser that logged
- * in through the Vaadin view reaches a protected servlet without re-sending a password. Only when
- * there is no such session does T10 read {@code Authorization: Basic} and go through
- * {@link Auth#login} — the same code path, rate limiter, brute-force guard, kill switch and block
- * checks as the login form, never a parallel implementation.
- * <p>
- * A caller who passed the password but not the second factor is refused by default, exactly as
- * AccountSecurityFilter refuses an AWAITING_2FA session. An endpoint that genuinely accepts a
- * password alone declares it with {@code @AccountRealm(allowPendingTwoFactor = true)} — the
- * decision sits with whoever knows what the endpoint does, and the weakening is written down at
- * the endpoint rather than assumed globally.
+ * included.
  */
 public class ServletSecurityFilter implements Filter {
 
@@ -83,9 +55,8 @@ public class ServletSecurityFilter implements Filter {
         // Held for the thread while the request runs: renewing the session id at login takes the
         // request, and login code only has the session (CurrentHttpRequest).
         HttpServletRequest previous = CurrentHttpRequest.set(req);
-        // The realm the navigation guard records for the thread (UserSessionContext) is this request's
-        // only: without clearing it, a pooled thread handed the previous request's realm — possibly
-        // another visitor's — to the next one.
+        // The realm the navigation guard records for the thread (UserSessionContext) is this
+        // request's only: without clearing it, a pooled thread handed the previous request's realm
         UserSessionContext.clearCurrentRealm();
         try {
             filterHttp(req, resp, chain);
@@ -94,7 +65,7 @@ public class ServletSecurityFilter implements Filter {
             if (outage == null || resp.isCommitted()) {
                 throw failure;
             }
-            // Logged in full where it happened (JdbcSupport); here, which request it ended.
+            // Logged in full where it happened (JdbcSupport)
             LogAPI.warn("ServletSecurityFilter", "[T10] Base de données en échec pendant " + req.getMethod() + " "
                     + req.getRequestURI() + " : réponse 500. " + outage.getMessage());
             resp.reset();
@@ -110,7 +81,10 @@ public class ServletSecurityFilter implements Filter {
         }
     }
 
-    /** The DatabaseAccessException behind this failure, or null — a servlet may wrap it on its way out. */
+    /**
+     * The DatabaseAccessException behind this failure, or null — a servlet may wrap it on its way
+     * out.
+     */
     static DatabaseAccessException databaseFailure(Throwable failure) {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
@@ -137,19 +111,15 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
-        // Unresolvable target, or one a realm exempted: nothing more for this filter to decide. The
-        // startup scan is what guarantees a resolvable application servlet carries the annotation, so
-        // reaching this with none is not a silent hole — it means the servlet was added after the
-        // scan, and it is let through exactly as it would have been before this filter existed.
+        // Unresolvable target, or one a realm exempted: nothing more for this filter to decide.
         if (servletClass == null || UnguardedServlets.isExcluded(servletClass)) {
             chain.doFilter(req, resp);
             return;
         }
 
         AccountRealm annotation = servletClass.getAnnotation(AccountRealm.class);
-        // Recorded before anything else, public servlets included: a login, an account creation or a
-        // rescue-key check made from this servlet then skips the captcha (CaptchaGuard). Only the
-        // servlet's own annotation grants it.
+        // Recorded before anything else, public servlets included: a login, an account creation or
+        // a rescue-key check made from this servlet then skips the captcha (CaptchaGuard).
         if (annotation != null && annotation.captchaExempt()) {
             CurrentHttpRequest.markCaptchaExempt(req);
         }
@@ -159,9 +129,7 @@ public class ServletSecurityFilter implements Filter {
         }
 
         if (!AppContext.isInitialized()) {
-            // T10 is not up yet: no realm to check against, so nothing can be authorised. Views get
-            // a "starting" page; an API caller gets a status it can retry on. No realm is known
-            // here, so the body can only be T10's own.
+            // T10 is not up yet: no realm to check against, so nothing can be authorised.
             deny(resp, ServletDenial.STARTING, null);
             return;
         }
@@ -189,9 +157,7 @@ public class ServletSecurityFilter implements Filter {
 
         // An account that still owes its realm a required step is not usable on that realm, and an
         // API is not a way around that: a token minted before the step, or a Basic call, would
-        // otherwise reach what the browser is being kept out of. Nothing to redirect to here — a
-        // program has no screen to finish a step on — so it is refused, and the person finishes it
-        // in a browser (see completeAccountView).
+        // otherwise reach what the browser is being kept out of.
         if (!AppContext.get().getRegistrationSteps().isUsable(realmId, caller.idUser())) {
             LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName()
                     + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
@@ -212,16 +178,7 @@ public class ServletSecurityFilter implements Filter {
         chain.doFilter(req, resp);
     }
 
-    /**
-     * Vaadin traffic. Which view a message acts on is decided inside Vaadin's protocol, out of this
-     * filter's sight; what is checked here is the tab — the requirement the navigation guard declared
-     * for it (OpenTabs). A tab whose requirement no longer holds is refused before Vaadin runs
-     * anything, in the form its browser takes as "session ended" (VaadinProtocol).
-     * <p>
-     * A request naming no tab — a page load, a new tab — goes through: the navigation guard decides
-     * what that tab may show as it navigates, and declares it. So does a request with no session:
-     * Vaadin itself answers that the session expired.
-     */
+    /** Vaadin traffic. */
     private void filterVaadin(HttpServletRequest req, HttpServletResponse resp, FilterChain chain,
                               HttpSession session, long now) throws IOException, ServletException {
         VaadinProtocol.RequestType type = VaadinProtocol.typeOf(req);
@@ -243,8 +200,8 @@ public class ServletSecurityFilter implements Filter {
         try {
             chain.doFilter(req, resp);
         } finally {
-            // Once more when handled: an upload can outlast a short timeout, and its end is the visitor's.
-            // Read again, too: a navigation this request carried may have taken the tab to another realm.
+            // Once more when handled: an upload can outlast a short timeout, and its end is the
+            // visitor's.
             if (activity) {
                 recordTabActivity(req, session, System.currentTimeMillis());
             }
@@ -282,38 +239,20 @@ public class ServletSecurityFilter implements Filter {
             }
             return OpenTabs.isAllowed(session, servletName, tabId, now);
         } catch (IllegalStateException invalidated) {
-            // Invalidated meanwhile: no realm is left in it, and Vaadin answers the request as expired.
+            // Invalidated meanwhile: no realm is left in it, and Vaadin answers the request as
+            // expired.
             return true;
         }
     }
 
-    /**
-     * Who is making this request, and what they may use.
-     * <p>
-     * {@code tokenRoles} is null for a session or Basic login, meaning "whatever the account
-     * holds". For an API token it is the token's own reduced set, and that is what must be checked
-     * — reading the account's roles instead would silently hand a restricted token everything its
-     * owner can do, defeating the point of restricting it.
-     */
+    /** Who is making this request, and what they may use. */
     private record Caller(String idUser, Set<Role> tokenRoles) {
 
         boolean isToken() {
             return tokenRoles != null;
         }
 
-        /**
-         * Whether this caller may use {@code required} here.
-         * <p>
-         * GUEST is answered yes for both kinds of caller, and deliberately: GUEST is the absence of
-         * a requirement, not a role anybody holds — {@code RoleService#hasRole} already says so for
-         * a session, and a token's role set never contains it. Left to {@code contains}, an endpoint
-         * that explicitly asks for GUEST would refuse every token while admitting every session, for
-         * no reason either could explain.
-         * <p>
-         * A token whose set is <b>empty</b> is the other half of the same idea: it holds nothing, so
-         * it satisfies GUEST and nothing else. That is what an endpoint naming no role used to get
-         * for free, before the default became USER (see AccountRealm).
-         */
+        /** Whether this caller may use {@code required} here. */
         boolean holds(String realmId, Role required) {
             if (required == null || required == Role.GUEST) {
                 return true;
@@ -341,15 +280,7 @@ public class ServletSecurityFilter implements Filter {
         }
     }
 
-    /**
-     * Refuses a caller nobody could authenticate, with the reason authenticate() settled on.
-     * <p>
-     * A 401 carries the challenge. Bearer first, Basic second: a client that holds a token should be
-     * told to use it rather than pushed toward sending a password. A token that was sent and refused
-     * gets RFC 6750's {@code error="invalid_token"}. The realm parameter is the literal string "T10",
-     * never realmId — that would leak the host's realm naming to anonymous callers. Without this header
-     * a 401 is a dead end for a plain HTTP client.
-     */
+    /** Refuses a caller nobody could authenticate, with the reason authenticate() settled on. */
     private void refuseAuthentication(HttpServletResponse resp, Authentication refusal, AppConfig config)
             throws IOException {
         if (refusal.denial().getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
@@ -364,27 +295,18 @@ public class ServletSecurityFilter implements Filter {
     }
 
     /**
-     * Who is calling — or, when nobody could be authenticated, which refusal to send (ServletDenial):
-     * nothing sent, credentials refused, account blocked, captcha required, or too many attempts.
-     * <p>
-     * Three ways in, tried in this order: an existing session (a browser already logged in through
-     * the view), a Bearer API token, then HTTP Basic through the ordinary login path.
-     * <p>
-     * <b>A token is not subject to allowPending.</b> That flag exists because a password alone is
-     * one factor; a token is a possession factor in itself, deliberately issued for this purpose
-     * and revocable on its own. There is no half-authenticated state to allow or refuse.
+     * Who is calling — or, when nobody could be authenticated, which refusal to send
+     * (ServletDenial): nothing sent, credentials refused, account blocked, captcha required, or too
+     * many attempts.
      *
-     * @param allowPending whether a caller still owing a second factor counts — see
-     *                     {@code AccountRealm#allowPendingTwoFactor}, false unless this endpoint
-     *                     opted in. Applies to the session and Basic paths only.
+     * @param allowPending whether a caller still owing a second factor counts
      */
     private Authentication authenticate(HttpServletRequest req, AppConfig config, String realmId, boolean allowPending) {
         HttpSession session = req.getSession(false);
 
         if (session != null) {
-            // Already swept by SessionRules at the top of doFilter: an idle or blocked realm reads as
-            // logged out here. A call that gets through is activity on this realm, like a message from
-            // one of its tabs.
+            // Already swept by SessionRules at the top of doFilter: an idle or blocked realm reads
+            // as logged out here.
             SecurityContext secContext = SecurityContext.getHttp(session, config, realmId);
             SecurityContext.AuthStatus status = secContext.getStatus();
             if (status == SecurityContext.AuthStatus.AUTHENTICATED
@@ -398,7 +320,7 @@ public class ServletSecurityFilter implements Filter {
         if (bearer != null) {
             ApiTokenCheck check = Tokens.check(bearer);
             // Scoped to the realm the endpoint belongs to: a token issued on realm A must not open
-            // an endpoint of realm B, however valid it is in its own realm — nor say anything there.
+            // an endpoint of realm B, however valid it is in its own realm
             if (check.info() == null || !realmId.equals(check.info().realmId())) {
                 return Authentication.refused(ServletDenial.INVALID_CREDENTIALS, true);
             }
@@ -420,11 +342,6 @@ public class ServletSecurityFilter implements Filter {
 
         // getSession(true): login() needs somewhere to record the authenticated context, and a
         // machine client that ignores the returned cookie simply re-authenticates next call.
-        //
-        // Worth knowing when allowPending is true: for a 2FA account this call LEAVES the session
-        // in AWAITING_2FA, and the session branch above then accepts it on every later request. One
-        // Basic call therefore mints a cookie that keeps working — the weakening is not confined to
-        // the request that opted in.
         AuthResult result = Auth.login(realmId, credentials[0], credentials[1],
                 req.getRemoteAddr(), null, req.getSession(true));
 
@@ -436,20 +353,19 @@ public class ServletSecurityFilter implements Filter {
                     ? Authentication.of(new Caller(awaiting.idUser(), null))
                     : Authentication.refused(ServletDenial.INVALID_CREDENTIALS, false);
             // All three settled before the password is looked at (Auth#login), so naming them tells
-            // nothing about the credentials. The lockout counts failures for unknown emails too.
+            // nothing about the credentials.
             case AuthResult.CaptchaRequired ignored -> Authentication.refused(ServletDenial.CAPTCHA_REQUIRED, false);
             case AuthResult.Locked locked -> Authentication.tooManyAttempts(locked.retryAfterSeconds());
             case AuthResult.Blocked ignored -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED, false);
-            // Wrong password, unknown account, login closed: one answer, or the difference would tell
-            // a caller which accounts exist and which passwords are right.
+            // Wrong password, unknown account, login closed: one answer, or the difference would
+            // tell a caller which accounts exist and which passwords are right.
             default -> Authentication.refused(ServletDenial.INVALID_CREDENTIALS, false);
         };
     }
 
-
     /**
      * The token from an {@code Authorization: Bearer …} header, or null if absent or not shaped
-     * like one. Not validated here — that is {@link Tokens#check}'s job.
+     * like one.
      */
     private String bearerToken(HttpServletRequest req) {
         String header = req.getHeader("Authorization");
@@ -460,9 +376,7 @@ public class ServletSecurityFilter implements Filter {
         return value.isEmpty() ? null : value;
     }
 
-    /**
-     * {email, password} from the Authorization header, or null if absent or malformed.
-     */
+    /** {email, password} from the Authorization header, or null if absent or malformed. */
     private String[] basicCredentials(HttpServletRequest req) {
         String header = req.getHeader("Authorization");
         if (header == null || !header.regionMatches(true, 0, BASIC_PREFIX, 0, BASIC_PREFIX.length())) {
@@ -472,7 +386,7 @@ public class ServletSecurityFilter implements Filter {
             String decoded = new String(Base64.getDecoder().decode(header.substring(BASIC_PREFIX.length()).trim()),
                     StandardCharsets.UTF_8);
             // Split on the FIRST colon only: a colon is legal inside a password, illegal in the
-            // user id — splitting on all of them would corrupt such a password into a failed login.
+            // user id
             int separator = decoded.indexOf(':');
             if (separator < 0) {
                 return null;
@@ -498,8 +412,7 @@ public class ServletSecurityFilter implements Filter {
      * supplies one.
      *
      * @param config the realm whose errorBody() applies, or null when none is known yet (T10 not
-     *               initialised, the realm itself unresolvable, or the database failing — the cases
-     *               where asking a realm is impossible, or not worth the risk)
+     * initialised, the realm itself unresolvable, or the database failing
      */
     private void deny(HttpServletResponse resp, ServletDenial denial, AppConfig config) throws IOException {
         resp.setStatus(denial.getStatus());

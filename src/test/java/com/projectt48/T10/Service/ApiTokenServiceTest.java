@@ -22,12 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Covers opaque API tokens — a durable bearer credential, so the tests here are mostly about what
  * must NOT work.
- * <p>
- * Two properties carry most of the weight. The token splits into a publicId stored in the clear and
- * a secret that is only ever hashed, so possession of the database must not yield a usable token.
- * And the roles recorded at creation are re-intersected with the account's CURRENT roles on every
- * verification, so demoting someone disarms the tokens they already issued — the alternative being
- * a credential that outlives the authority it was granted under, with nobody remembering it exists.
  */
 class ApiTokenServiceTest extends DatabaseTestBase {
 
@@ -127,9 +121,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         long unknownIdNanos = timeOf(() -> service.verify(unknownId));
 
         // A ratio, not a wall-clock threshold: both paths run exactly one PBKDF2, so on any machine
-        // they should land within a hair of each other. The bar is set at a third to leave room for
-        // scheduling noise while still catching the real failure, which is not a small drift — it is
-        // the dummy hash disappearing, taking the unknown-id path from seconds to milliseconds.
+        // they should land within a hair of each other.
         assertTrue(unknownIdNanos * 3 >= wrongSecretNanos,
                 "Un publicId inconnu doit coûter autant qu'un mauvais secret — sinon on énumère les "
                         + "jetons valides au chronomètre. Inconnu : " + unknownIdNanos / 1_000_000
@@ -173,8 +165,6 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         String plainUser = "user-" + UUID.randomUUID();
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER));
 
-        // Refused rather than narrowed to USER, as it used to be: an account must not be able to
-        // declare a right it does not have, even one that would have been dropped.
         assertThrows(IllegalArgumentException.class,
                 () -> service.issue(REALM, plainUser, "tentative", Set.of(Role.USER, Role.ADMIN), -1));
         assertTrue(service.list(REALM, plainUser).isEmpty(), "Aucun jeton ne doit avoir été émis");
@@ -187,8 +177,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         assertTrue(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
                 "Au départ le jeton porte bien ADMIN");
 
-        // The account is demoted after the token was handed out — nobody goes back through the
-        // tokens, which is exactly the case this must survive.
+        // The account is demoted after the token was handed out
         roleService.setRoles(REALM, idUser, Set.of(Role.USER));
 
         ApiTokenInfo afterDemotion = service.verify(issued.token()).orElseThrow();
@@ -214,8 +203,6 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         ApiTokenIssued issued = service.issue(REALM, plainUser, "sans rôle", Set.of(), -1);
         assertEquals(Set.of(), issued.info().roles());
 
-        // Empty used to mean "whatever the account holds at each use": promoted later, the owner
-        // turned this token into an ADMIN one without ever asking for it.
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
 
         assertEquals(Set.of(), service.verify(issued.token()).orElseThrow().roles());

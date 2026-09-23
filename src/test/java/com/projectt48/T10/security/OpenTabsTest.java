@@ -26,9 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * What an open tab requires, and whether it still holds — the check ServletSecurityFilter runs on
  * every request of a tab.
- * <p>
- * Driven through the HttpSession. The Vaadin side — declaring from a UI, forgetting on detach —
- * needs a running Vaadin service and is left to runtime checks.
  */
 class OpenTabsTest extends AppContextTestBase {
 

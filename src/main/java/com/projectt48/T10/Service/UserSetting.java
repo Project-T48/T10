@@ -45,10 +45,7 @@ public class UserSetting {
         }
     }
 
-    /**
-     * Deletes idUser's settings. idUser only, no realmId — unlike every other Service#delete*
-     * method in this session, settings are global to the user across all their realms.
-     */
+    /** Deletes idUser's settings. */
     public void deleteUserSetting(String idUser) {
         if (idUser == null || idUser.isBlank()) return;
         settingRepository.deleteByUser(idUser);

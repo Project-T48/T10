@@ -11,15 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * JDBC helpers shared across repositories (UserDataBase, KeyDataBase, UserSettingDataBase).
- * Centralizes try-with-resources boilerplate and SQL error handling previously duplicated
- * (and inconsistently logged) in each repository.
- * <p>
- * <b>A failure is never an answer.</b> Reads and writes throw {@link DatabaseAccessException} when the
- * database fails. Reads used to log and come back empty, and an empty answer means something — no
- * block, no role, no account — so an outage decided in their place.
- */
+/** JDBC helpers shared across repositories (UserDataBase, KeyDataBase, UserSettingDataBase). */
 public final class JdbcSupport {
 
     private JdbcSupport() {
@@ -52,8 +44,7 @@ public final class JdbcSupport {
     }
 
     /**
-     * Runs a query, returning all rows mapped via {@code mapper}. Useful when comparison can't
-     * be done in SQL (e.g. hashed value compared app-side, see KeyDataBase.verifyKeyByUser).
+     * Runs a query, returning all rows mapped via {@code mapper}.
      *
      * @throws DatabaseAccessException if the database fails
      */
@@ -90,8 +81,7 @@ public final class JdbcSupport {
 
     /**
      * Best-effort bookkeeping that never throws: a use date, a verification counter — a write whose
-     * loss changes nothing a caller decides or reports. Never a deletion: a deletion that failed in
-     * silence was reported as done.
+     * loss changes nothing a caller decides or reports.
      */
     public static int executeUpdateQuiet(AccountDbManager dbManager, String sql, String errorMessage, Object... params) {
         try (Connection conn = dbManager.getConnection();
@@ -104,7 +94,10 @@ public final class JdbcSupport {
         }
     }
 
-    /** Logged here, where the statement is known; the exception carries it to whoever answers the request. */
+    /**
+     * Logged here, where the statement is known; the exception carries it to whoever answers the
+     * request.
+     */
     static DatabaseAccessException failure(String message, SQLException cause) {
         LogAPI.error("JdbcSupport", message, cause);
         return new DatabaseAccessException("[T10] " + message, cause);

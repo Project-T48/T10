@@ -1,20 +1,9 @@
 package com.projectt48.T10.enums;
 
 /**
- * How long a session may stay idle before the container drops it, as a closed set of choices
- * rather than a free-form number (see AppConfig#withSessionTimeout and the realm configuration
- * screen, view/part/RealmConfig).
- * <p>
- * A closed set on purpose: a session timeout is a security parameter with a narrow band of sane
- * values, and a free field invites both the useless (2 seconds, which logs everyone out mid-form)
- * and the dangerous (a day, which is no timeout at all). Six options cover every realistic policy
- * from a kiosk to an internal back-office.
- * <p>
- * {@link #DEFAULT} is thirty minutes — the servlet container's own customary default, so a realm
- * that never sets one keeps exactly the behaviour it had before this setting existed.
- * <p>
- * labelKey is a translation key (see Prefs#translate), not a display string — same
- * convention as {@link BlockDuration}.
+ * How long a session may stay idle before the container drops it, as a closed set of choices rather
+ * than a free-form number (see AppConfig#withSessionTimeout and the realm configuration screen,
+ * view/part/RealmConfig).
  */
 public enum SessionTimeout {
     FIVE_MINUTES(5, "T10SessionTimeoutFive"),
@@ -54,13 +43,8 @@ public enum SessionTimeout {
     }
 
     /**
-     * Resolves a persisted minute count back to its constant, falling back to {@link #DEFAULT}
-     * for anything unrecognized.
-     * <p>
-     * The fallback is what makes the persisted override backward-compatible: a realm
-     * configuration file written before this setting existed has no value at all and deserializes
-     * to 0, which lands here and yields the default rather than a zero-minute session that would
-     * expire instantly.
+     * Resolves a persisted minute count back to its constant, falling back to {@link #DEFAULT} for
+     * anything unrecognized.
      */
     public static SessionTimeout fromMinutes(int minutes) {
         for (SessionTimeout timeout : values()) {

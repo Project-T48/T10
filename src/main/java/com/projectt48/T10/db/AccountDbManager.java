@@ -32,13 +32,6 @@ import static com.projectt48.T10.functions.utilSave.generatePasswordBase;
  * T10's database: a pool T10 builds from a description ({@link AccountDbConfig} — encrypted local
  * H2, H2 server, PostgreSQL), or a {@link DataSource} the application supplies
  * ({@link PrefInitialiseCommon#of(DataSource)}).
- * <p>
- * <b>Which of the two is decided at first use, not at construction</b> — see
- * {@link #decidedAtFirstUse}. Under Quarkus, T10 initialises on a PLATFORM_BEFORE StartupEvent,
- * before the application's own startup observer calls {@code commonPref(...)}. A manager that
- * fixed its target when it was built ran on the H2 default whatever the application asked for,
- * and said nothing. Nothing reads the database before the application registers its first realm —
- * T10's own realm owns no accounts — so deciding at first use sees the application's choice.
  */
 public class AccountDbManager {
 
@@ -46,9 +39,7 @@ public class AccountDbManager {
     private static final String CLOSED_MESSAGE = "[T10] AccountDbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
     private static final String MIGRATIONS = "classpath:db/migration/T10";
     private static final String DEFAULT_HISTORY_TABLE = "flyway_schema_history";
-    /**
-     * Flyway history table on a database the application supplies — see {@link #historyFor}.
-     */
+    /** Flyway history table on a database the application supplies — see {@link #historyFor}. */
     static final String SUPPLIED_HISTORY_TABLE = "t10_schema_history";
     /**
      * PostgreSQL sslmode values that check the server's certificate — the others encrypt at best,
@@ -64,8 +55,7 @@ public class AccountDbManager {
     private final String h2Url;
     private final Object dataSourceLock = new Object();
 
-    // Decided together, once, under dataSourceLock (see resolve()). dataSource is written last: it is
-    // what marks the decision as made, so nothing reads the other fields half-set.
+    // Decided together, once, under dataSourceLock (see resolve()).
     private volatile DataSource dataSource;
     private volatile boolean ownsDataSource;
     private volatile AccountDbConfig describedConfig;
@@ -80,9 +70,7 @@ public class AccountDbManager {
         this(fixed(new PrefInitialiseCommon(config != null ? config : AccountDbConfig.h2Local())));
     }
 
-    /**
-     * A database the application supplies, known up front.
-     */
+    /** A database the application supplies, known up front. */
     public AccountDbManager(DataSource dataSource) {
         this(fixed(PrefInitialiseCommon.of(dataSource)));
     }
@@ -92,13 +80,13 @@ public class AccountDbManager {
         this.dbDir =  getPath(dbConf, null);
         this.dbName = dataBaseConfName.getValue();
         this.h2Url = "jdbc:h2:" + dbDir + File.separator + dbName + ";CIPHER=AES256;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;";
-        // printConnectionInfo() is no longer auto-called here: it leaked the full DB password
-        // to console on every startup. Still available for manual diagnostics.
+        // printConnectionInfo() is no longer auto-called here: it leaked the full DB password to
+        // console on every startup.
     }
 
     /**
-     * The startup path: {@code target} is asked for the first time the database is used, not now
-     * — see the class javadoc for why that matters under Quarkus.
+     * The startup path: {@code target} is asked for the first time the database is used, not now —
+     * see the class javadoc for why that matters under Quarkus.
      */
     public static AccountDbManager decidedAtFirstUse(Supplier<PrefInitialiseCommon> target) {
         return new AccountDbManager(target);
@@ -109,17 +97,14 @@ public class AccountDbManager {
     }
 
     /**
-     * H2 Console (known CVE surface, e.g. CVE-2021-42392) and printConnectionInfo() leak
-     * sensitive info if enabled by accident. Require explicit opt-in via
-     * -DT10_ALLOW_H2_CONSOLE=true (local dev only).
+     * H2 Console (known CVE surface, e.g. CVE-2021-42392) and printConnectionInfo() leak sensitive
+     * info if enabled by accident.
      */
     private static boolean isH2ConsoleAllowed() {
         return !Boolean.getBoolean("T10_ALLOW_H2_CONSOLE");
     }
 
-    /**
-     * Starts the H2 console (call at app startup, dev mode only).
-     */
+    /** Starts the H2 console (call at app startup, dev mode only). */
     public static synchronized void startH2Console() {
         if (isH2ConsoleAllowed()) {
             LogAPI.warn("AccountDbManager", "[H2 Console] Désactivée : définir -DT10_ALLOW_H2_CONSOLE=true pour l'activer explicitement (développement local uniquement, jamais en production).");
@@ -130,7 +115,7 @@ public class AccountDbManager {
             return;
         }
         try {
-            // "-webAllowOthers" is optional; remove it to restrict to localhost only.
+            // "-webAllowOthers" is optional
             h2ConsoleServer = Server.createWebServer("-webPort", "8082", "-webAllowOthers").start();
             LogAPI.info("AccountDbManager", "[H2 Console] Démarrée avec succès ! URL d'accès : " + h2ConsoleServer.getURL());
             new AccountDbManager(AccountDbConfig.h2Local()).startH2Console();
@@ -139,9 +124,7 @@ public class AccountDbManager {
         }
     }
 
-    /**
-     * Stops the H2 console (call on app shutdown).
-     */
+    /** Stops the H2 console (call on app shutdown). */
     public static synchronized void stopH2Console() {
         if (h2ConsoleServer != null && h2ConsoleServer.isRunning(true)) {
             h2ConsoleServer.stop();
@@ -149,16 +132,12 @@ public class AccountDbManager {
         }
     }
 
-    /**
-     * Whether the database has been opened — after which its target no longer changes.
-     */
+    /** Whether the database has been opened — after which its target no longer changes. */
     public boolean isResolved() {
         return dataSource != null;
     }
 
-    /**
-     * Whether the application supplied the database (PrefInitialiseCommon#of). Opens it if needed.
-     */
+    /** Whether the application supplied the database (PrefInitialiseCommon#of). */
     public boolean isSuppliedByApplication() {
         resolve();
         return !ownsDataSource;
@@ -166,7 +145,7 @@ public class AccountDbManager {
 
     /**
      * The configuration T10 built its pool from — empty when the application supplied the
-     * DataSource, since T10 then described nothing. Opens the database if needed.
+     * DataSource, since T10 then described nothing.
      */
     public Optional<AccountDbConfig> describedConfig() {
         resolve();
@@ -175,7 +154,6 @@ public class AccountDbManager {
 
     /**
      * Whether the database is PostgreSQL rather than H2 — the one dialect question T10's SQL asks.
-     * Opens the database if needed.
      */
     public boolean isPostgreSql() {
         resolve();
@@ -184,16 +162,14 @@ public class AccountDbManager {
 
     /**
      * The engine as its driver names it for a supplied database ("PostgreSQL 16.2"), the configured
-     * type otherwise. Opens the database if needed.
+     * type otherwise.
      */
     public String engineDescription() {
         resolve();
         return engineDescription;
     }
 
-    /**
-     * Gets a connection — from T10's own pool, or from the application's.
-     */
+    /** Gets a connection — from T10's own pool, or from the application's. */
     public Connection getConnection() throws SQLException {
         return resolve().getConnection();
     }
@@ -237,7 +213,7 @@ public class AccountDbManager {
         try {
             migrate(built, isPostgres, new History(DEFAULT_HISTORY_TABLE, "1"));
         } catch (RuntimeException e) {
-            // A pool whose schema could not be brought up is never handed out — nor left open.
+            // A pool whose schema could not be brought up is never handed out
             built.close();
             throw e;
         }
@@ -261,9 +237,7 @@ public class AccountDbManager {
             hikariConfig.setUsername(config.user());
             hikariConfig.setPassword(config.password());
         } else if (config.type() == DatabaseType.H2_REMOTE) {
-            // H2 server mode (TCP) — same SQL dialect/migrations as H2_LOCAL, but no local file,
-            // no AES file encryption/generated credentials: a real username/password pair
-            // against a remote H2 server, same shape as PostgreSQL above.
+            // H2 server mode (TCP)
             try {
                 Class.forName("org.h2.Driver");
             } catch (ClassNotFoundException e) {
@@ -278,7 +252,8 @@ public class AccountDbManager {
                 directory.mkdirs();
             }
 
-            // Encrypted credentials generated/fetched once, at pool construction (not per connection).
+            // Encrypted credentials generated/fetched once, at pool construction (not per
+            // connection).
             DbCredentials credentials = generatePasswordBase(configurationT10, dbName,config);
 
             try {
@@ -299,7 +274,7 @@ public class AccountDbManager {
                         + "paramètre pourrait désactiver.");
             }
         } else {
-            // Handed to the driver as connection properties — how sslmode=verify-full reaches PostgreSQL.
+            // Handed to the driver as connection properties
             config.parameters().forEach(hikariConfig::addDataSourceProperty);
         }
 
@@ -314,8 +289,7 @@ public class AccountDbManager {
 
     /**
      * PostgreSQL reached without checking the server's certificate: said at every start, not
-     * refused. Refusing would stop, on upgrade, installations that run today against a server with
-     * no TLS; a warning at each start is what keeps the exposure from being forgotten.
+     * refused.
      */
     private static void warnIfUnverifiedTls(AccountDbConfig config) {
         if (config.type() != DatabaseType.POSTGRESQL_REMOTE) {
@@ -333,11 +307,7 @@ public class AccountDbManager {
     private record Engine(boolean postgreSql, String description) {
     }
 
-    /**
-     * What a supplied DataSource points at. H2 and PostgreSQL only: T10's migrations and queries are
-     * written for those two, and another engine would fail somewhere in the middle of them — refused
-     * here instead, before anything is written.
-     */
+    /** What a supplied DataSource points at. */
     private static Engine inspect(DataSource supplied) {
         try (Connection connection = supplied.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
@@ -359,20 +329,7 @@ public class AccountDbManager {
     private record History(String table, String baselineVersion) {
     }
 
-    /**
-     * Where Flyway keeps T10's history on a supplied database.
-     * <ul>
-     *   <li><b>t10_schema_history</b> when it already exists, or when T10 has never been here. Not
-     *       Flyway's default table: the application's database may already hold its own migrations
-     *       there, and two version sequences in one table break each other. Baseline 0, so a
-     *       database that already holds the application's tables still gets every T10
-     *       migration.</li>
-     *   <li><b>Flyway's default table</b> when T10's tables are already there — the database T10
-     *       used to reach through a description, now handed over by the application. Its history
-     *       lives in the default table, and moving it would replay every migration onto tables
-     *       that exist. Baseline 1, exactly as for a described database.</li>
-     * </ul>
-     */
+    /** Where Flyway keeps T10's history on a supplied database. */
     private static History historyFor(DataSource supplied) {
         try (Connection connection = supplied.getConnection()) {
             if (tableExists(connection, SUPPLIED_HISTORY_TABLE)) {
@@ -414,15 +371,8 @@ public class AccountDbManager {
     }
 
     /**
-     * Applies Flyway migrations (src/main/resources/db/migration — a single dialect-agnostic
-     * tree, not a per-vendor split) before any connection is handed out. The one genuine
-     * H2/PostgreSQL syntax difference across every migration (auto-increment primary keys:
-     * {@code INT AUTO_INCREMENT} vs {@code BIGSERIAL}) is resolved via the
-     * {@code ${idColumnDefinition}} placeholder rather than duplicating each file per vendor — see
-     * the migration files themselves. baselineOnMigrate: a database with no history is marked at
-     * the baseline instead of refused — "1" for a database that already has the V1 tables from a
-     * pre-Flyway T10 version, "0" for a supplied database that may hold the application's tables but
-     * none of T10's (see historyFor).
+     * Applies Flyway migrations (src/main/resources/db/migration — a single dialect-agnostic tree,
+     * not a per-vendor split) before any connection is handed out.
      */
     private static void migrate(DataSource ds, boolean postgreSql, History history) {
         Flyway.configure()
@@ -436,13 +386,7 @@ public class AccountDbManager {
                 .migrate();
     }
 
-    /**
-     * Closes this instance's connection pool. Call on app shutdown. Terminal: getConnection()
-     * afterward throws IllegalStateException instead of silently building a new pool.
-     * <p>
-     * A DataSource the application supplied is left open: it is the application's pool, and
-     * closing it would pull it out from under everything else using it.
-     */
+    /** Closes this instance's connection pool. */
     public void close() {
         synchronized (dataSourceLock) {
             closed = true;

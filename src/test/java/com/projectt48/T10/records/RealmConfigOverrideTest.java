@@ -10,17 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The admin override, and the one distinction it has to keep: <b>a value the admin never set</b>
- * versus <b>a value the admin deliberately set to the default</b>.
- * <p>
- * Losing that distinction is not cosmetic. The override always wins over the host's static
- * AppConfig (see AppContext#mergeRealmOverride) — so a field that reads as "set to the default"
- * when it is merely absent silently overwrites whatever the host configured in code. That is
- * exactly what happened to sessionTimeout: every installation whose override file predated the
- * field had {@code AppConfig.withSessionTimeout(...)} quietly ignored until an administrator
- * happened to save the realm form.
- * <p>
- * Zero is the "never set" marker, and it must survive construction untouched.
+ * The admin override, and the one distinction it has to keep: a value the admin never set versus a
+ * value the admin deliberately set to the default.
  */
 class RealmConfigOverrideTest {
 
@@ -31,9 +22,7 @@ class RealmConfigOverrideTest {
     @Test
     @DisplayName("An absent session timeout stays absent, it does not become the default")
     void absentTimeoutIsNotTurnedIntoTheDefault() {
-        // A file written before the field existed deserializes to 0. Normalizing that to 30 here
-        // would make it indistinguishable from a deliberate 30 — and the merge would then apply
-        // it over the host's own value.
+        // A file written before the field existed deserializes to 0.
         RealmConfigOverride legacy = with(0);
 
         assertEquals(0, legacy.sessionTimeoutMinutes());
@@ -62,8 +51,7 @@ class RealmConfigOverrideTest {
     @Test
     @DisplayName("A value no option matches is repaired rather than kept")
     void unknownValueFallsBackToTheDefault() {
-        // 7 minutes matches no SessionTimeout constant — a hand-edited file, or a value from a
-        // build where the option set differed. It must not reach the session as-is.
+        // 7 minutes matches no SessionTimeout constant
         assertEquals(SessionTimeout.DEFAULT, with(7).sessionTimeout());
         assertEquals(SessionTimeout.DEFAULT, with(-1).sessionTimeout());
     }

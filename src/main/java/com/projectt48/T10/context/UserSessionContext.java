@@ -4,8 +4,8 @@ import com.projectt48.T10.records.AppConfig;
 import jakarta.servlet.http.HttpSession;
 
 /**
- * LOW-LEVEL ENGINE — migrated to HttpSession (deliberate breaking change, no more
- * VaadinSession param; see SecurityContext / TargetUrlCache).
+ * LOW-LEVEL ENGINE — migrated to HttpSession (deliberate breaking change, no more VaadinSession
+ * param; see SecurityContext / TargetUrlCache).
  */
 public class UserSessionContext {
 
@@ -14,8 +14,7 @@ public class UserSessionContext {
 
     // --- Realm context (set by @AccountRealm or navigation) ---
     // Valid for the current request only: ServletSecurityFilter clears it at the start and end of
-    // each one. Left in place, a pooled thread handed a realm to the next request — possibly
-    // another visitor's.
+    // each one.
 
     public static void setCurrentRealm(String realmId) {
         CURRENT_REALM.set(realmId);
@@ -45,7 +44,8 @@ public class UserSessionContext {
             throw new IllegalStateException("HttpSession nulle.");
         }
 
-        // Reuses the per-realm isolated factory, with the config that actually matches this realmId.
+        // Reuses the per-realm isolated factory, with the config that actually matches this
+        // realmId.
         return SecurityContext.getHttp(session, config, realmId);
     }
 }

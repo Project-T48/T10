@@ -18,9 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The OIDC return point as a plain servlet: every failure lands on the login page with a message
  * that says nothing about which check failed, and nothing leads outside the application.
- * <p>
- * A successful return needs a real provider (code exchange, signed ID token) and is left to runtime
- * checks.
  */
 class OidcCallbackServletTest extends AppContextTestBase {
 

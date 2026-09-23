@@ -13,20 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The admin-editable captcha configuration, stored per realm with its secret key encrypted at
- * rest, and the resolution chain that decides which realm's captcha a given view is gated by.
- * <p>
- * The override taking priority over the host's static AppConfig#withCaptcha is what makes the
- * admin panel's captcha form actually take effect — and it is exactly what
- * AltchaChallengeServlet got wrong originally, signing challenges with the stale static secret
- * while verification used the overridden one.
+ * The admin-editable captcha configuration, stored per realm with its secret key encrypted at rest,
+ * and the resolution chain that decides which realm's captcha a given view is gated by.
  */
 class CaptchaConfigServiceTest extends AppContextTestBase {
 
     @AfterEach
     void clearOverrides() {
-        // The config is per realm, not per test — leaving one behind would gate every later test
-        // (including other classes) behind a captcha.
+        // The config is per realm, not per test
         AppContext.get().resetCaptchaConfig(HOST_REALM);
         AppContext.get().resetCaptchaConfig(TECHNICAL_REALM);
     }
@@ -106,8 +100,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
     @Test
     @DisplayName("A cross-realm view falls back to another realm's captcha")
     void allRealmViewFallsBack() {
-        // Admin screens span every realm, so they have no captcha config of their own — they
-        // borrow one rather than ending up ungated.
+        // Admin screens span every realm, so they have no captcha config of their own
         AppContext.get().setCaptchaConfig(TECHNICAL_REALM, CaptchaProvider.TURNSTILE, "site-emprunte", "secret-emprunte");
 
         AppConfig effective = AppContext.get().resolveCaptchaConfig(

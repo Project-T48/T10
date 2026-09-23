@@ -42,15 +42,8 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 /**
  * Admin/setup form for the generic OIDC connector — picking a well-known provider (or CUSTOM)
  * auto-fills the issuer URL; the actual authorization/token/jwks endpoints are never entered by
- * hand, they're resolved via {@link AppContext#registerOidcProviderByDiscovery} at submit time
- * (a blocking network call to the issuer's /.well-known/openid-configuration).
- * <p>
- * Registration is persisted (see OidcProviderService/confOidcProvider) and idempotent across
- * restarts (AppContext#registerOidcProvider upserts).
- * <p>
- * CAPTCHA protection for this form is enforced at navigation time by AccountSecurityFilter (see
- * AppContext#resolveCaptchaConfig), not here — reaching this form at all already implies the
- * gate for oidcConnectorView's realm context was passed.
+ * hand, they're resolved via {@link AppContext#registerOidcProviderByDiscovery} at submit time (a
+ * blocking network call to the issuer's /.well-known/openid-configuration).
  */
 public class OidcConnector extends Composite<VerticalLayout> {
 
@@ -81,7 +74,6 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         }
 
-
         // A probe that has come back: shown before anything else, since it is the answer to the
         // question that brought the admin here (see Oidc#handleOidcProbe).
         Oidc.consumeProbeResult(session)
@@ -96,7 +88,6 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         formContainer.add(rules.createTitle(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectTitle", session)));
         formContainer.add(oidcWidget);
-
 
         if (oidcConfig == null) {
             Select<OidcWellKnownProvider> providerSelect = new Select<>();
@@ -120,10 +111,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         // Preset providers: issuer is fixed and known, no point letting it be edited/mistyped.
 
-
-        // providerId is an internal identifier (used in the OIDC callback URL) — generated once
-        // at creation via IdUtil and never editable afterwards, so callback URLs stay stable and
-        // collision-free regardless of what the admin later renames displayName to.
+        // providerId is an internal identifier (used in the OIDC callback URL)
         TextField providerIdField = new TextField();
         providerIdField.setId("providerId");
         providerIdField.setValue(oidcConfig != null ? oidcConfig.providerId() : IdUtil.generate(Length.idShort));
@@ -154,19 +142,14 @@ public class OidcConnector extends Composite<VerticalLayout> {
         clientSecretField.setRequired(true);
         formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretHelp", session), clientSecretField, true));
 
-        // Not all conformant OIDC providers emit email_verified — it's optional per spec, and
-        // several self-hosted/test IdPs never send it even for genuinely verified accounts.
-        // Strict (default): a missing/false claim rejects the login. Relaxed: only used once the
-        // admin has explicitly vetted THIS provider — an explicit false is still never overridden
-        // (see ApiSupport#emailTrustedEnough).
+        // Not all conformant OIDC providers emit email_verified
         Checkbox requireEmailVerifiedCheckbox = new Checkbox();
         requireEmailVerifiedCheckbox.setValue(oidcConfig == null || oidcConfig.requireEmailVerified());
         formContainer.add(new ToggleButtonRow(
                 Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedHelp", session),
                 requireEmailVerifiedCheckbox, true));
 
-        // What the provider is asked at each sign-in. Left at DEFAULT, a provider that still has its
-        // own session sends the same account straight back — the admin decides per provider.
+        // What the provider is asked at each sign-in.
         Select<OidcPrompt> promptSelect = new Select<>();
         promptSelect.setItems(OidcPrompt.values());
         promptSelect.setItemLabelGenerator(prompt -> Prefs.translate(this.realmId, I18nName.account.getValue(), prompt.getLabelKey(), session));
@@ -175,12 +158,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptHelp", session),
                 promptSelect, true));
 
-        // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect" — but
-        // says nothing about whether clientId/clientSecret are actually correct, which
-        // previously only surfaced the first time a real user tried to log in. "Test" runs
-        // discovery UP FRONT plus a client-credentials probe against the token endpoint (see
-        // OidcConnectivityTester), gating Connect behind it — same discipline as DbConfig/
-        // CaptchaConfig's test-before-save.
+        // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect"
         Button testButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonTest", session));
         Button connectButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonConnect", session));
         connectButton.setEnabled(false);
@@ -239,13 +217,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         getContent().add(rules);
     }
 
-    /**
-     * Launches a real sign-in that stops before signing anybody in.
-     * <p>
-     * It leaves for the provider like an ordinary login, and comes back here instead of opening a
-     * session — the only way to see what a provider truly sends, since nothing before the return
-     * carries a single claim (see Oidc#buildOidcProbeUrl).
-     */
+    /** Launches a real sign-in that stops before signing anybody in. */
     private Component probeLauncher(Rules rules, VaadinSession session) {
         FormComposant container = new FormComposant();
         container.add(rules.createTitle(translate("T10OidcProbeTitle", session)));

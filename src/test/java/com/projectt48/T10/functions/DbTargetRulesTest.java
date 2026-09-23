@@ -17,10 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * What a database target saved from the panel may carry. From a browser, a JDBC host or driver parameter
- * was a way to load classes, write files, or run SQL at connection time on the server.
- */
+/** What a database target saved from the panel may carry. */
 class DbTargetRulesTest {
 
     private static AccountDbConfig postgres(String host) {

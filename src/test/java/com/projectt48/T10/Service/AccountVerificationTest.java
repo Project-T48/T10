@@ -30,13 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * A realm that validates its registrations, and what a request holds while it waits.
- * <p>
- * Two promises are checked here rather than described: the document carries no password — only the
- * vault's reference to its hash — and the delay the host sets is a maximum, past which the request
- * is deleted and can no longer become an account.
- */
+/** A realm that validates its registrations, and what a request holds while it waits. */
 class AccountVerificationTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

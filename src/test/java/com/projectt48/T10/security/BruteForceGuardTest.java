@@ -16,10 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Like IpRateLimiterTest, every case works under a freshly generated key so the class's
  * process-wide static state can't leak between tests.
- * <p>
- * Note on timing: BruteForceGuard's first backoff step is 2s, so tests assert on the *presence*
- * and growth of the delay (via listActiveLockouts) rather than sleeping through it — a test suite
- * that waits out exponential backoff would take minutes.
  */
 class BruteForceGuardTest {
 
@@ -117,7 +113,7 @@ class BruteForceGuardTest {
         BruteForceGuard.listActiveLockouts();
         BruteForceGuard.listActiveLockouts();
 
-        // The admin panel refreshes this view freely; it must never act as an accidental unlock.
+        // The admin panel refreshes this view freely
         assertThrows(TooManyAttemptsException.class, () -> BruteForceGuard.assertNotBlocked(key),
                 "Consulter la liste ne doit pas lever le verrou");
     }
@@ -141,7 +137,8 @@ class BruteForceGuardTest {
     @Test
     @DisplayName("A realm's view lists that realm's lockouts only")
     void lockoutsAreListedPerRealm() {
-        // The whole list gave an administrator of one realm the addresses under attack on every other realm.
+        // The whole list gave an administrator of one realm the addresses under attack on every
+        // other realm.
         String realmA = "realmA-" + UUID.randomUUID();
         String realmB = "realmB-" + UUID.randomUUID();
         BruteForceGuard.recordFailure("login:" + realmA + ":alice@example.com");

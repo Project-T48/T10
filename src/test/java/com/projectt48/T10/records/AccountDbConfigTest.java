@@ -39,10 +39,8 @@ class AccountDbConfigTest {
     @Test
     @DisplayName("A target stored before parameters existed reads back with none, not null")
     void storedTargetWithoutParametersReadsBackEmpty() {
-        // A file written by an earlier T10 has no parameters element, and a null map would only fail
-        // later, at the first connection.
-        // modelUnify writes each component as <entry key="…">; POSTGRES has no parameters, so the
-        // element is the self-closing form.
+        // A file written by an earlier T10 has no parameters element, and a null map would only
+        // fail later, at the first connection.
         String withoutParameters = toXml(POSTGRES).replaceAll("\\s*<entry key=\"parameters\"\\s*/>", "");
         assertFalse(withoutParameters.contains("parameters"),
                 "Le fichier simulé porte encore des paramètres : " + withoutParameters);
@@ -64,8 +62,7 @@ class AccountDbConfigTest {
     @Test
     @DisplayName("Every wither keeps the parameters it is not about")
     void withersKeepParameters() {
-        // A wither rebuilding the record without them would drop the TLS requirement silently —
-        // and withPassword is what startup applies to every stored target (decryptDbConfigPassword).
+        // A wither rebuilding the record without them would drop the TLS requirement silently
         AccountDbConfig withTls = POSTGRES.withParameter("sslmode", "verify-full");
         Map<String, String> expected = Map.of("sslmode", "verify-full");
 
@@ -96,7 +93,8 @@ class AccountDbConfigTest {
     @Test
     @DisplayName("Printing a configuration never shows its password")
     void toStringMasksThePassword() {
-        // A record prints every component: a configuration reaching a log line took the password with it.
+        // A record prints every component: a configuration reaching a log line took the password
+        // with it.
         String printed = POSTGRES.toString();
 
         assertFalse(printed.contains("secret"), printed);

@@ -16,14 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * What an account asked to have done at its next connection.
- * <p>
- * The point of the mechanism is that the proof is the <b>authentication</b> and not the password:
- * an account created by an identity provider has a password nobody has ever seen, so it could
- * obtain no rescue key, and could set no password either — that costs a key. These tests hold the
- * bookkeeping that lets a reconnection pay instead.
- */
+/** What an account asked to have done at its next connection. */
 class PendingOrdersTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -41,8 +34,7 @@ class PendingOrdersTest extends AppContextTestBase {
     @Test
     @DisplayName("A new account starts with an order for its first keys, and asking twice is one order")
     void aNewAccountIsOwedItsFirstKeys() {
-        // However it was created — form, provider, validated request — its keys come at its first
-        // connection. A provider's arrival used to get none at all.
+        // However it was created
         assertEquals(List.of(PendingOrderType.addKey),
                 orders.waitingFor(HOST_REALM, idUser).stream().map(PendingOrder::type).toList());
 
@@ -71,10 +63,7 @@ class PendingOrdersTest extends AppContextTestBase {
     void anOrderIsNotTransitive() {
         orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
 
-        // Realms do not ask the same thing of the people who sign in to them. If an order could be
-        // collected wherever the identity happens to have an account, the realm with the loosest
-        // sign-in would pay for the strictest one's demand — and the person who asked would never
-        // see it happen.
+        // Realms do not ask the same thing of the people who sign in to them.
         assertTrue(orders.waitingFor(SECOND_HOST_REALM, idUser).isEmpty(),
                 "Se connecter ailleurs ne récolte rien");
         assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size());

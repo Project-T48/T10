@@ -21,14 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * One session, two realms, two accounts: a role is asked of the account logged into each realm, never
- * of whichever account logged in last, never of the realm the session merely happens to be on.
- * <p>
- * The administration panel acted on the session's realm as soon as the account held the panel's role
- * on SOME realm: an administrator of one realm, logged into another as an ordinary account,
- * administered that other realm. The filter guarding anyRealm views asked every realm about the
- * account of the LAST login. Both now go through Roles#authenticatedRealmsWithRole, and so does the
- * rule granting DEV.
+ * One session, two realms, two accounts: a role is asked of the account logged into each realm,
+ * never of whichever account logged in last, never of the realm the session merely happens to be
+ * on.
  */
 class RolesAcrossRealmsTest extends AppContextTestBase {
 
@@ -81,8 +76,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
     void lastLoginLendsNoRoleToOtherRealms() {
         Account ordinary = register(HOST_REALM);
         Account other = register(SECOND_HOST_REALM);
-        // The same identity as `other`, administrator on the host realm — but the session is logged into
-        // the host realm as `ordinary`, not as this account. Linked at its owner's request, from its login.
+        // The same identity as `other`, administrator on the host realm
         logIn(SECOND_HOST_REALM, other);
         joinRealmAsOwner(HOST_REALM, other.email(), "u-" + UUID.randomUUID(), PASSWORD,
                 SECOND_HOST_REALM, session);

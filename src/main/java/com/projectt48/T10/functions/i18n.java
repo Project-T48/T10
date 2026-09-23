@@ -23,23 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class i18n {
 
-    /**
-     * Last-resort locale, used only when a realm declares nothing usable at all. Language-only,
-     * like every locale this class handles — see {@link #normalize}.
-     */
+    /** Last-resort locale, used only when a realm declares nothing usable at all. */
     public static final Locale DEFAULT_LOCALE = Locale.FRENCH;
 
     /**
      * ResourceBundle's default lookup tries {@code base_<requested>}, then
-     * {@code base_<Locale.getDefault()>}, then the no-suffix base. That middle step is the
-     * problem: it makes the language a visitor sees when nothing matches depend on the SERVER's
-     * JVM locale. A French-configured server answered German and Spanish visitors in French, and
-     * moving the same build to an English-configured machine would silently change that — a
-     * behaviour no deployment declared and none could see.
-     * <p>
-     * Returning null from getFallbackLocale removes that step: a miss falls straight through to
-     * the no-suffix bundle, and every "which language do we show" decision is taken explicitly in
-     * {@link #getLocale} instead, against what the realm actually declares.
+     * {@code base_<Locale.getDefault()>}, then the no-suffix base.
      */
     private static final ResourceBundle.Control NO_JVM_FALLBACK = new ResourceBundle.Control() {
         @Override
@@ -64,13 +53,6 @@ public class i18n {
     /**
      * Reduces a locale to its language alone: {@code fr_FR}, {@code fr_CA} and {@code fr} all
      * become {@code fr}.
-     * <p>
-     * The bundles are named by language ({@code account_fr.properties}) because the translations
-     * are not country-specific — there is nothing French-of-France about them. Country-bearing
-     * locales come from three directions that cannot be made to agree otherwise: a browser sends
-     * {@code de-AT}, a realm may declare {@code Locale.GERMANY}, and preferences saved before this
-     * change are stored as {@code de-DE}. Normalizing at every entry point is what lets all three
-     * land on the one bundle that exists.
      *
      * @return the language-only locale, or null if there is no language to keep
      */
@@ -88,10 +70,6 @@ public class i18n {
     /**
      * Whether {@code baseName} really has a file for this language — a genuine match, not the
      * no-suffix bundle answering for everything.
-     * <p>
-     * {@link ResourceBundle#getLocale()} is what makes this reliable inside a packaged jar, where
-     * listing files is not an option. It equals {@link Locale#ROOT} when only the no-suffix
-     * bundle was found, which is precisely the case that must not count as a match.
      */
     private static boolean bundleHasLanguage(String baseName, Locale locale) {
         Locale language = normalize(locale);
@@ -124,7 +102,7 @@ public class i18n {
             try {
                 newBundle = ResourceBundle.getBundle(baseName, locale, i18n.class.getClassLoader(), NO_JVM_FALLBACK);
             } catch (MissingResourceException ignored) {
-                // Neither external file nor embedded resource found; newBundle stays null (handled below).
+                // Neither external file nor embedded resource found
             }
         }
 
@@ -149,9 +127,8 @@ public class i18n {
     }
 
     /**
-     * Attempts to load the bundle from the external source (local file or URL) configured by
-     * the host app via urlOrFileI18N. Returns null instead of throwing when nothing is found, so
-     * internaliseByProp can fall back to embedded translations.
+     * Attempts to load the bundle from the external source (local file or URL) configured by the
+     * host app via urlOrFileI18N.
      */
     private static ResourceBundle loadFromExternalSource(String urlOrFile, String baseName, Locale locale) throws MalformedURLException {
         URL sourceUrl;
@@ -186,10 +163,9 @@ public class i18n {
     }
 
     /**
-     * Cached by urlOrFile (same principle as BUNDLE_CACHE): without it, every call re-scanned
-     * disk (File#listFiles), and getAvailableLocalesForRealm triggers several of these per
-     * resumeAccount render — a hot path in production. Trade-off: a translation file added after
-     * the first scan is only picked up on process restart.
+     * Cached by urlOrFile (same principle as BUNDLE_CACHE): without it, every call re-scanned disk
+     * (File#listFiles), and getAvailableLocalesForRealm triggers several of these per resumeAccount
+     * render — a hot path in production.
      */
     private static final Map<String, List<Locale>> LOCALE_DISCOVERY_CACHE = new ConcurrentHashMap<>();
 
@@ -234,15 +210,7 @@ public class i18n {
         return Locale.forLanguageTag(tag.replace('_', '-'));
     }
 
-    /**
-     * Intersection of two previously independent sources that could silently diverge:
-     * 1. LocaleSupport#getAvailableLocales() — locales the realm declares as allowed;
-     * 2. locales actually backed by real content — T10's internal "account" bundle plus each
-     *    realm translation file (AppConfig#getTranslationFiles()).
-     * A locale is only offered (e.g. in resumeAccount's selector) if BOTH declared AND backed by
-     * a file — otherwise the selector could offer an untranslated language, or hide a translated
-     * but undeclared one.
-     */
+    /** Intersection of two previously independent sources that could silently diverge: 1. */
     public static List<Locale> getAvailableLocalesForRealm(AppConfig config) {
         if (config == null) {
             return List.of(DEFAULT_LOCALE);
@@ -258,9 +226,6 @@ public class i18n {
 
         Map<String, String> translationFiles = config.getTranslationFiles();
 
-        // Normalized before filtering, and de-duplicated after: a realm declaring both
-        // Locale.FRANCE and Locale.CANADA_FRENCH is declaring French once, not twice, and both
-        // used to be rejected outright for not matching a country-suffixed file name.
         List<Locale> accepted = declared.stream()
                 .map(i18n::normalize)
                 .filter(Objects::nonNull)
@@ -314,11 +279,7 @@ public class i18n {
         return Path.of(getAppRoot(), pathEnum.getValue(), nameFile).toAbsolutePath().normalize().toString();
     }
 
-    /**
-     * Resolves (and caches) the {@link LocaleSupport} instance for a realm class. Returns
-     * {@link java.util.Optional#empty()} if the class doesn't support LocaleSupport or
-     * instantiation fails (a warning is logged once).
-     */
+    /** Resolves (and caches) the {@link LocaleSupport} instance for a realm class. */
     public static java.util.Optional<LocaleSupport> getLocaleSupport(Class<?> realmClass) {
         if (realmClass == null || !LocaleSupport.class.isAssignableFrom(realmClass)) {
             return java.util.Optional.empty();
@@ -349,17 +310,15 @@ public class i18n {
         }
 
         // The SAME list the language picker offers (see getAvailableLocalesForRealm), not the
-        // realm's raw declaration. Validating a saved preference against the raw list let a user
-        // keep a language the picker had already rejected for having no translation behind it —
-        // every label then rendered as its own key.
+        // realm's raw declaration.
         List<Locale> available = getAvailableLocalesForRealm(config);
 
-        // Direct service access (not Prefs.getPreferences) is deliberate: locale resolution
-        // runs on every navigation — same rationale as PreferenceByContext.isDarkTheme.
+        // Direct service access (not Prefs.getPreferences) is deliberate: locale resolution runs on
+        // every navigation
         UserSettingRecord userSetting = AppContext.get().getUserSettingService().getUserSetting(idUser);
         if (userSetting != null) {
-            // Normalized on read: preferences saved before bundles moved to language-only names
-            // are stored as "fr-FR"/"en-US" and must keep working without a data migration.
+            // Normalized on read: preferences saved before bundles moved to language-only names are
+            // stored as "fr-FR"/"en-US" and must keep working without a data migration.
             Locale preferred = normalize(userSetting.language());
             if (preferred != null && available.contains(preferred)) {
                 return preferred;
@@ -372,12 +331,6 @@ public class i18n {
     /**
      * The language to serve when the visitor has expressed no usable preference: the realm's own
      * declared default, provided it is one this realm can actually render.
-     * <p>
-     * A realm may perfectly well declare a default it has no translation for — nothing forces
-     * {@code getDefaultLocale()} to appear in {@code getAvailableLocales()}, and nothing forces a
-     * file to exist for it. Falling through to the first available language rather than honouring
-     * that declaration keeps the page readable, which matters more than obeying a declaration
-     * that cannot be met.
      */
     private static Locale realmDefaultLocale(AppConfig config, List<Locale> available) {
         Locale declaredDefault = getLocaleSupport(config.getRealmClass())
@@ -391,10 +344,7 @@ public class i18n {
         return available.isEmpty() ? DEFAULT_LOCALE : available.get(0);
     }
 
-    /**
-     * Legacy shortcut: resolves the locale via UI.getCurrent() (implicit Vaadin context). Kept
-     * as-is for compatibility with existing T10 view calls.
-     */
+    /** Legacy shortcut: resolves the locale via UI.getCurrent() (implicit Vaadin context). */
     public String get(String nameFile, String key) {
         Locale currentLocale = DEFAULT_LOCALE;
         if (UI.getCurrent() != null && UI.getCurrent().getLocale() != null) {
@@ -413,9 +363,9 @@ public class i18n {
             return "";
         }
 
-        // Normalized here too, not only in getLocale: this method is also reached from the
-        // legacy UI.getCurrent() shortcut, where Vaadin hands over whatever the browser sent
-        // (de-AT, fr-CA…) rather than a locale T10 resolved.
+        // Normalized here too, not only in getLocale: this method is also reached from the legacy
+        // UI.getCurrent() shortcut, where Vaadin hands over whatever the browser sent (de-AT,
+        // fr-CA…) rather than a locale T10 resolved.
         Locale resolvedLocale = normalize(locale);
         if (resolvedLocale == null) {
             resolvedLocale = DEFAULT_LOCALE;

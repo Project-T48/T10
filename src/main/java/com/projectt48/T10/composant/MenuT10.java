@@ -17,8 +17,8 @@ import java.util.function.Function;
 public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
 
     private final Map<GroupType, GroupItem> groupMap = new HashMap<>();
-    // Keyed by logical identity (group + name), not the MenuItem record itself: MenuItem
-    // holds Runnables compared by reference, so rebuilt items with new lambdas (e.g.
+    // Keyed by logical identity (group + name), not the MenuItem record itself: MenuItem holds
+    // Runnables compared by reference, so rebuilt items with new lambdas (e.g.
     // RealmSwitcherMenu.buildMenu()) would never be found in a Map<MenuItem, ...>.
     private final Map<String, ItemEntry> itemComponentsMap = new HashMap<>();
 
@@ -33,7 +33,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
     private ListItem footerItem;
     private Button logoutTotalBtn;
     // Translation key -> text, supplied by whoever knows which realm and session to translate for
-    // (see setTranslator). Blank until then — only ever the case for a menu with nothing in it yet.
+    // (see setTranslator).
     private Function<String, String> translator = key -> "";
 
     public MenuT10(Runnable disconnectAll) {
@@ -73,9 +73,6 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
     /**
      * Sets how the menu's texts are translated and applies it to the header and footer at once;
      * groups and rows use it as they are added.
-     * <p>
-     * Not a constructor argument: translating takes a realm, and the menu is built before T10 may
-     * have one to offer (see RealmSwitcherMenu#buildMenu).
      */
     public void setTranslator(Function<String, String> translator) {
         this.translator = translator;
@@ -86,14 +83,8 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
 
     /**
      * Marks the menu as sitting inside the application's own layout rather than floating over the
-     * page: the {@code is-embedded} class, for the stylesheet to style it, and the positioning taken
-     * back into the page flow.
-     * <p>
-     * The positioning is set here rather than left to the stylesheet, which makes {@code .menuT10} a
-     * panel pinned to a corner ({@code position: fixed}). Inside a container with a backdrop-filter or
-     * a transform — vaadinUi's navigation bar has one — fixed is measured from that container, and the
-     * placed menu landed on top of the bar's own links. Set inline, so no rule can bring the floating
-     * back; how the open menu looks stays the stylesheet's (see AccountMenu#create).
+     * page: the {@code is-embedded} class, for the stylesheet to style it, and the positioning
+     * taken back into the page flow.
      */
     public void setEmbedded(boolean embedded) {
         getContent().setClassName("is-embedded", embedded);

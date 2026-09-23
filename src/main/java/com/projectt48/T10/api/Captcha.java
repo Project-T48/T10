@@ -12,28 +12,18 @@ import java.util.Optional;
 
 // =====================================================================
 
-/**
- * The CAPTCHA gate on a realm's anonymous-facing forms.
- * <p>
- * Half of this group is not administration: {@link #resolveConfig} is what a page that renders or
- * verifies a challenge needs at request time, and T10's own captcha view and challenge servlet
- * call it on every anonymous visit.
- */
+/** The CAPTCHA gate on a realm's anonymous-facing forms. */
 public final class Captcha {
     private Captcha() {
         // groupe statique, non instanciable
     }
-
 
     public static Optional<AppConfig> resolveConfig(String realmId) {
         return Realms.getRealmConfig(realmId)
                 .map(config -> AppContext.get().resolveCaptchaConfig(config, false));
     }
 
-
-    /**
-     * Whether a captcha actually stands in front of this realm — provider set and not NONE.
-     */
+    /** Whether a captcha actually stands in front of this realm — provider set and not NONE. */
     public static boolean isEnabled(String realmId) {
         return resolveConfig(realmId)
                 .map(config -> config.getCaptchaProvider() != null
@@ -41,41 +31,33 @@ public final class Captcha {
                 .orElse(false);
     }
 
-
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
         AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey);
     }
-
 
     public static void resetConfig(String realmId) {
         AppContext.get().resetCaptchaConfig(realmId);
     }
 
-
     public static void markPassed(String realmId, HttpSession session) {
         TargetUrlCache.markCaptchaPassed(session, realmId);
     }
-
 
     public static boolean isPassed(String realmId, HttpSession session) {
         return TargetUrlCache.isCaptchaPassed(session, realmId);
     }
 
-
     public static String peekChallengeTargetRealm(HttpSession session) {
         return TargetUrlCache.peekCaptchaChallengeTargetRealm(session);
     }
-
 
     public static String peekChallengeConfigRealm(HttpSession session) {
         return TargetUrlCache.peekCaptchaChallengeConfigRealm(session);
     }
 
-
     public static void clearChallenge(HttpSession session) {
         TargetUrlCache.clearCaptchaChallenge(session);
     }
-
 
     public static void markPassed(String realmId, VaadinSession session) {
         markPassed(realmId, VaadinSessionBridge.toHttpSession(session));

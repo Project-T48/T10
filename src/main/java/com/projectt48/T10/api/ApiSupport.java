@@ -17,14 +17,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-
 final class ApiSupport {
-
 
     private static final ExecutorService CALLBACK_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
 
-    // Global callback registries (no session/realm scoping at registration — realmId is passed
-    // per invocation instead). CopyOnWriteArrayList: registration is rare, invocation frequent.
+    // Global callback registries (no session/realm scoping at registration
     static final List<T10Callbacks.UserRegisteredListener> USER_REGISTERED_LISTENERS = new CopyOnWriteArrayList<>();
     static final List<T10Callbacks.LoginSuccessListener> LOGIN_SUCCESS_LISTENERS = new CopyOnWriteArrayList<>();
     static final List<T10Callbacks.RoleChangedListener> ROLE_CHANGED_LISTENERS = new CopyOnWriteArrayList<>();
@@ -100,9 +97,9 @@ final class ApiSupport {
 
     /**
      * Asks the application and waits, unlike the notifications above: returning without throwing is
-     * its agreement. No listener means nothing to add or erase.
+     * its agreement.
      *
-     * @return false when a listener threw — the order stays for the next connection
+     * @return false when a listener threw
      */
     static boolean hostAgrees(String realmId, String idUser, PendingOrderType type) {
         try {
@@ -161,15 +158,6 @@ final class ApiSupport {
 
     /**
      * Spends one of the rescue keys of the account this session holds on this realm.
-     * <p>
-     * Single use: the key is consumed whether or not what follows succeeds, which is why callers
-     * check what can fail before getting here.
-     * <p>
-     * <b>What this is for.</b> A session proves who opened it, once, and then stays open. Anything
-     * that outlives the session — a credential minted, a name others will see, an access taken away
-     * — is a decision, and a decision asks for something the person has rather than something the
-     * browser kept. Which is also why a new set of keys is handed over only after a reconnection ({@link Orders}):
-     * without that, this whole guard would rest on an open session.
      *
      * @throws IdentityProofRefusedException the key is wrong, already spent, or absent
      */
@@ -219,11 +207,9 @@ final class ApiSupport {
             return isEmailVerified(config, claims);
         }
         // Silence is accepted, a "false" is not: a provider that never mentions verification is not
-        // saying the address is unverified, it is saying it does not report on that. One that does
-        // report, and reports false, has been asked and answered.
+        // saying the address is unverified, it is saying it does not report on that.
         return !saysAnythingAboutVerification(config, claims) || isEmailVerified(config, claims);
     }
-
 
     static Optional<String> resolveOrCreateFederatedAccount(String realmId, String email, Map<String, Object> claims,
                                                             OidcProviderConfig config) {
@@ -288,9 +274,6 @@ final class ApiSupport {
     /**
      * What this session may collect on that realm — what was waiting when it opened, and nothing
      * placed since.
-     * <p>
-     * Reading does not clear it: an order is given up when it has been carried out, and a screen
-     * that reads the list and then fails to show anything must not have spent the reconnection.
      */
     @SuppressWarnings("unchecked")
     static List<PendingOrderType> ordersReady(HttpSession session, String realmId) {
@@ -309,7 +292,9 @@ final class ApiSupport {
         markOrdersReady(session, realmId, left);
     }
 
-    /** The identifier T10 would give an account created from these claims — visible for the probe. */
+    /**
+     * The identifier T10 would give an account created from these claims — visible for the probe.
+     */
     static String usernameFor(OidcProviderConfig config, String email, Map<String, Object> claims) {
         if (email == null) {
             return null;

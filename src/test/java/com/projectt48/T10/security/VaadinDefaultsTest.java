@@ -16,11 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The Vaadin setting T10 fills in when the host left it unset, and leaves alone when it did not.
- * <p>
- * The heartbeat interval shows up in no test of the feature it serves, and matters end to end: it
- * bounds how long a tab whose realm closed keeps showing a private page. closeIdleSessions is checked
- * the other way round — T10 must not set it, or Vaadin's idle clock races the realms' own expiry
- * (see VaadinDefaults).
  */
 class VaadinDefaultsTest {
 
@@ -56,8 +51,7 @@ class VaadinDefaultsTest {
     @Test
     @DisplayName("The property resolves to the name Vaadin actually reads")
     void propertyNameMatchesVaadin() {
-        // AbstractPropertyConfiguration looks up System.getProperty("vaadin." + parameterName). A
-        // wrong name would fail silently: the setting would simply never apply.
+        // AbstractPropertyConfiguration looks up System.getProperty("vaadin." + parameterName).
         assertEquals("vaadin.heartbeatInterval", HEARTBEAT);
     }
 

@@ -14,11 +14,6 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  * confAccountBlobVerif — the account creations waiting for their validation, and the trace of those
  * already settled (see AccountVerifiedService, which owns the rules; this layer only reads and
  * writes rows).
- * <p>
- * Two ways to read a request, and the difference matters: {@code …NoBlob} reads leave blobAccount
- * out and are what screens, the API and the logs get, while {@link #findWithBlob} is called at the
- * points that consume the document — creating the account, showing its detail to the owner of the
- * address, and deleting a request that never became anything.
  */
 public class AccountVerifiedDbManager {
 
@@ -135,9 +130,8 @@ public class AccountVerifiedDbManager {
     }
 
     /**
-     * Requests of one realm still waiting and filed before {@code createdBefore}, documents included
-     * so the caller can take their vault entries with them (see AccountRequestPurge). Only those:
-     * a settled request is kept, however old it is.
+     * Requests of one realm still waiting and filed before {@code createdBefore}, documents
+     * included so the caller can take their vault entries with them (see AccountRequestPurge).
      */
     public List<AccountCheckVerif> findExpiredPending(String realmId, long createdBefore) {
         return queryList(dbManager,
@@ -149,7 +143,6 @@ public class AccountVerifiedDbManager {
     /**
      * Settled requests of one realm that still name vault material, last touched before
      * {@code changedBefore} — an owner who opened a request's detail and never came back to choose.
-     * The row stays; what it still holds in the vaults does not.
      */
     public List<AccountCheckVerif> findAbandonedVaultMaterial(String realmId, long changedBefore) {
         return queryList(dbManager,
@@ -175,24 +168,13 @@ public class AccountVerifiedDbManager {
 
     /**
      * Reads the document and empties the column in one step — a document leaves this table once,
-     * whether it goes on to become an account or into the screen that shows its detail. What is left
-     * behind is a trace, not something a second call could replay.
-     * <p>
-     * Empty if there is no such request, or if its document is already gone.
+     * whether it goes on to become an account or into the screen that shows its detail.
      */
     public Optional<String> selectAndDeleteBlob(String idRequest, String email) {
         return takeBlob(idRequest, email, null);
     }
 
-    /**
-     * The same, settling the request to {@code settledAs} in the <b>same</b> statement.
-     * <p>
-     * One statement and not two, because the two halves must not be separable: a document taken out
-     * while the row still says "waiting" is a request nothing can ever settle — no document to build
-     * the account from, and a status that keeps refusing every order as if one were still possible.
-     * A crash between two statements would leave exactly that, so there is only one (see
-     * AccountVerifiedService#consumeDetails).
-     */
+    /** The same, settling the request to {@code settledAs} in the same statement. */
     public Optional<String> selectAndSettleBlob(String idRequest, String email, StatusAccountInVerify settledAs) {
         return takeBlob(idRequest, email, settledAs);
     }

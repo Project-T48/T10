@@ -20,11 +20,9 @@ public final class Otp {
         return AppContext.get().getUserService().update2FaActivation(realmId, update);
     }
 
-
     public static String generateNewOtpSecret() {
         return AppContext.get().getUserService().generateNew2FaSecret();
     }
-
 
     public static byte[] generateOtpQrCode(String realmId, String username, String secret) {
         return AppContext.get().getUserService().generateQrCodePng(realmId, username, secret);

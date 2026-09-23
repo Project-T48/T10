@@ -16,17 +16,10 @@ import java.util.concurrent.Future;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
-/**
- * Rescue keys. A key's hash lives in the vault (HashVaultDataBase) and is reachable only through its
- * row: every deletion here takes the hash with it.
- */
+/** Rescue keys. */
 public class KeyDataBase {
 
-    /**
-     * Upper bound on concurrent rescue-key comparisons. Bounded by the connection pool rather
-     * than the CPU: {@link PasswordHasher#verify} reads the hash vault, so each task holds a
-     * connection while it runs. Mirrors Service.Key#MAX_PARALLEL_HASHES.
-     */
+    /** Upper bound on concurrent rescue-key comparisons. */
     private static final int MAX_PARALLEL_VERIFICATIONS = 8;
 
     private final AccountDbManager dbManager;
@@ -40,12 +33,7 @@ public class KeyDataBase {
         return querySingle(dbManager, countSQL, rs -> rs.getInt("count"), idUser, idRealm).orElse(0);
     }
 
-    /**
-     * Inserts a new backup key. Uses executeUpdate, not executeUpdateQuiet: the caller
-     * (Service.Key#setKeys) appends the plaintext value to the list returned to the user
-     * without checking a return value, so a silent failure would report success for a key
-     * never persisted. valueKey stores an idHash (see PasswordHasher/HashVaultDataBase).
-     */
+    /** Inserts a new backup key. */
     public void generateKey(String idUser, String idRealm, String valueKey, enumLevel level, enumTypeHash typeHash) {
         String insertSQL = "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)";
         String valueKeyIdHash = PasswordHasher.hash(dbManager, valueKey, level, typeHash);
@@ -56,12 +44,7 @@ public class KeyDataBase {
     private record KeyCandidate(String idKey, String valueKey) {
     }
 
-    /**
-     * Verifies a backup key against those stored for (idUser, idRealm). Keys are hashed, so
-     * comparison can't be done in SQL: candidates are fetched and each verified app-side via the
-     * hash vault (see PasswordHasher/HashVaultDataBase — level/typeHash no longer travel with
-     * the row, they're resolved from the vault by idHash).
-     */
+    /** Verifies a backup key against those stored for (idUser, idRealm). */
     public String verifyKeyByUser(String idUser, String idRealm, String valueKey) {
         String selectSQL = "SELECT idKey, valueKey FROM userKey WHERE idUser = ? AND idRealm = ?";
         List<KeyCandidate> candidates = queryList(dbManager, selectSQL,
@@ -71,30 +54,10 @@ public class KeyDataBase {
         return firstMatch(candidates, valueKey);
     }
 
-    /**
-     * Tries the submitted value against every stored key, several at a time.
-     * <p>
-     * A rescue key is stored hashed, so there is nothing SQL can match on: the only way to find
-     * the right row is to run the hash comparison against each candidate. That is one PBKDF2
-     * derivation per stored key — fifteen of them, in a row, for a user who mistyped, and about
-     * eight on average for one who did not. On a machine where a derivation costs a couple of
-     * seconds, entering a rescue key meant waiting tens of seconds.
-     * <p>
-     * Running the candidates together brings the wall clock down to roughly one derivation: the
-     * work is unchanged, the cores are simply used. Same reasoning, and same bound, as
-     * Service.Key#generateInParallel — {@link PasswordHasher#verify} also reads the hash vault, so
-     * each task holds a connection.
-     * <p>
-     * Every candidate is evaluated even once one matches: cancelling would not stop a derivation
-     * already running (it has no interruption point), and the order of the result is taken from
-     * the candidate list rather than from whichever thread finished first, so the answer does not
-     * depend on scheduling.
-     */
+    /** Tries the submitted value against every stored key, several at a time. */
     private String firstMatch(List<KeyCandidate> candidates, String valueKey) {
         if (candidates.isEmpty()) {
-            // Still one derivation. RescuePartOne gives an unknown address a made-up idUser precisely so
-            // that it behaves like a real account — and the real account then spent a hash where the
-            // made-up one answered at once, which told who had an account.
+            // Still one derivation.
             PasswordHasher.verifyDummy(valueKey);
             return null;
         }
@@ -142,9 +105,8 @@ public class KeyDataBase {
     }
 
     /**
-     * Deletes every key of (idUser, idRealm) — a regeneration, or the account's deletion — and their
-     * hashes. The rows first: a hash deleted before a row that then stayed would turn a key its owner
-     * still holds into one that no longer works.
+     * Deletes every key of (idUser, idRealm) — a regeneration, or the account's deletion — and
+     * their hashes.
      */
     public void deleteAllKey(String idUser, String idRealm) {
         String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?";

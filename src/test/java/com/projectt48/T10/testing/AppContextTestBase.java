@@ -16,20 +16,8 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeAll;
 
 /**
- * Boots a real AppContext once per JVM for the tests that need one (anything reaching
- * the api classes, Service/User or Rgpd, which all resolve their realm through the singleton).
- * <p>
- * Registration is shared rather than repeated per test class on purpose: AppContext is a
- * process-wide singleton with no reset, and resolveDefaultRealm() throws as soon as two distinct
- * realms both claim to be the default. Two test classes each registering their own default realm
- * would break each other depending on execution order — so every class goes through this one
- * definition instead.
- * <p>
- * HOST_REALM (T11) is the application realm: login and self-registration open, and the declared
- * default. TECHNICAL_REALM (T10) stands in for T10's own internal fallback realm — login disabled,
- * flagged technical. SECOND_HOST_REALM (T14) is a second application realm, registered only by the
- * classes that ask for it (registerSecondHostRealm). VERIFYING_REALM (T15) is one more, which
- * validates every registration before it becomes an account (registerVerifyingHostRealm).
+ * Boots a real AppContext once per JVM for the tests that need one (anything reaching the api
+ * classes, Service/User or Rgpd, which all resolve their realm through the singleton).
  */
 public abstract class AppContextTestBase extends DatabaseTestBase {
 
@@ -42,7 +30,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
 
     @BeforeAll
     static void registerSharedRealms() {
-        // @BeforeAll runs once per test class; the flag makes it once per JVM.
+        // @BeforeAll runs once per test class
         synchronized (AppContextTestBase.class) {
             if (realmsRegistered) {
                 return;
@@ -62,10 +50,8 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     }
 
     /**
-     * Registers T14, a second host realm with login and self-registration open — for tests where one
-     * session is logged into two realms, or one identity is linked to both. Not the default realm.
-     * Called from a class's own @BeforeAll, which runs after this base's; the singleton keeps the realm
-     * for the rest of the run either way.
+     * Registers T14, a second host realm with login and self-registration open — for tests where
+     * one session is logged into two realms, or one identity is linked to both.
      */
     protected static void registerSecondHostRealm() {
         synchronized (AppContextTestBase.class) {
@@ -78,8 +64,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
 
     /**
      * Registers T15, a host realm that validates every registration
-     * ({@link AppConfig#withAccountVerification}) — for the tests about requests that wait. Not the
-     * default realm.
+     * ({@link AppConfig#withAccountVerification}) — for the tests about requests that wait.
      */
     protected static void registerVerifyingHostRealm() {
         synchronized (AppContextTestBase.class) {
@@ -92,9 +77,9 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     }
 
     /**
-     * Gives an identity an account on one more realm the way a person does it since account requests
-     * exist: registering there files a request — the address is already known — and the owner
-     * approves it from a realm they are logged into.
+     * Gives an identity an account on one more realm the way a person does it since account
+     * requests exist: registering there files a request — the address is already known — and the
+     * owner approves it from a realm they are logged into.
      *
      * @param session a session logged into {@code fromRealmId} as that identity
      * @return the identity the new account belongs to
@@ -109,8 +94,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
 
     /**
      * A usable rescue key of the account this session holds on this realm — what an order on the
-     * requests screen spends. Regenerating is how a test gets one it knows: the keys handed out at
-     * registration are shown once and not kept anywhere readable.
+     * requests screen spends.
      */
     protected static String rescueKeyOf(String realmId, HttpSession session) {
         String idUser = Accounts.getCurrentUser(realmId, session)

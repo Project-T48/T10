@@ -21,12 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Public entry point of the T10 module: {@link #register()} makes a realm known to T10, and the
- * application runs its own server. Under Quarkus, T10 itself is started by the application's
- * Quarkus, through its CDI startup observer (T10StartupListener).
- * <p>
- * T10 has no way to start a server of its own. It had one, {@code run()}, for its own tests;
- * nothing called it any more, and it put a Quarkus launcher, an isolated classloader and a
- * test-only system property in the jar every application ships.
+ * application runs its own server.
  */
 public class RealmRegister {
 
@@ -48,8 +43,7 @@ public class RealmRegister {
         if (defaultRealmRegistered.compareAndSet(false, true)) {
             RealmRegister defaultInit = new RealmRegister();
             // Internal T10 realm: the one realm that always exists, which resolution falls back to
-            // before the application has declared its default realm — not reachable for login or
-            // self-registration, purely a technical safety net.
+            // before the application has declared its default realm
             AppConfig defaultConfig = new AppConfig(T10.class).withTechnicalRealm();
             defaultInit.realmConfigs.put(defaultConfig.getRealmId(), defaultConfig);
 
@@ -74,9 +68,8 @@ public class RealmRegister {
 
     public RealmRegister commonPref(PrefInitialiseCommon initialiseCommon) {
         PrefInitialiseCommon previous;
-        // Locks on the class, not the instance, to stay consistent with getInitialiseCommon()
-        // which guards the same static field — otherwise concurrent realm registration at
-        // startup could race a default init against an explicit config.
+        // Locks on the class, not the instance, to stay consistent with getInitialiseCommon() which
+        // guards the same static field
         synchronized (RealmRegister.class) {
             previous = RealmRegister.initialiseCommon;
             RealmRegister.initialiseCommon = initialiseCommon;
@@ -116,16 +109,14 @@ public class RealmRegister {
 
     public AppConfig getInitialiseApp() {
         if (initialiseApp == null) {
-            // Same fallback realm as ensureDefaultRealmRegistered() above, reached when a
-            // caller invokes register() without .appPref(...).
+            // Same fallback realm as ensureDefaultRealmRegistered() above, reached when a caller
+            // invokes register() without .appPref(...).
             initialiseApp = new AppConfig(T10.class).withTechnicalRealm();
         }
         return initialiseApp;
     }
 
-    /**
-     * Internal dedup for the PENDING list — avoids adding the same RealmDefinition twice.
-     */
+    /** Internal dedup for the PENDING list — avoids adding the same RealmDefinition twice. */
     private synchronized void registerRealmConfigInternal() {
         AppConfig config = getInitialiseApp();
         String realmId = config.getRealmId();
@@ -145,10 +136,7 @@ public class RealmRegister {
 
     // ===== Registration =====
 
-    /**
-     * Registers the realm. The only way in: the application runs its own server, and T10 never
-     * starts one.
-     */
+    /** Registers the realm. */
     public void register() {
         registerRealmConfigInternal();
         AppLifecycleObserver.persistRealmConfigs(PENDING);

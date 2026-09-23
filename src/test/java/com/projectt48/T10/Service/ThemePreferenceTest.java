@@ -16,11 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The difference between "chose light" and "never chose" — which decides whether the realm's own
  * {@code AppConfig.withDarkTheme()} is ever reachable.
- * <p>
- * {@code darkTheme} on the settings record is a primitive, so the record cannot express the
- * second state: a row set carrying only a language came back as a theme choice and outranked the
- * realm's value for that person, on every realm they visit. The theme is therefore read by its
- * own key.
  */
 class ThemePreferenceTest extends DatabaseTestBase {
 
@@ -40,8 +35,7 @@ class ThemePreferenceTest extends DatabaseTestBase {
         assertTrue(settings.getThemePreference(idUser).isEmpty(),
                 "Une ligne de langue ne doit pas valoir choix de thème");
 
-        // The record still answers — and answers something nobody chose. That is exactly why the
-        // resolution reads the key instead.
+        // The record still answers
         assertNotNull(settings.getUserSetting(idUser),
                 "L'enregistrement existe bien : c'est sa réponse sur le thème qui est inventée");
     }
@@ -68,7 +62,7 @@ class ThemePreferenceTest extends DatabaseTestBase {
     @DisplayName("Saving both preferences together records a real theme choice")
     void updatingBothRecordsAChoice() {
         // Prefs.updatePreferences writes the pair, so anyone who has used the preferences screen
-        // does have an explicit theme — the realm's value stops applying to them, by design.
+        // does have an explicit theme
         settings.updateUserSettings(idUser, new UserSettingRecord(idUser, null, true));
 
         assertEquals(Optional.of(true), settings.getThemePreference(idUser));

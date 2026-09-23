@@ -18,14 +18,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Automatically creates an admin account on a realm's very first startup (no user registered
- * yet, cf. User.isFirstRun). Called after all realms are registered in AppContext (see
- * AppLifecycleObserver.initialize()).
- * <p>
- * Credentials are printed to the console on that first startup AND persisted in plaintext JSON
- * (CommonDir.adminAccountConf / &lt;realmId&gt;.json) — a deliberate choice, see the security
- * warning on InfoAdminUser. This file contains a plaintext password and rescue keys; it must be
- * protected at the filesystem level.
+ * Automatically creates an admin account on a realm's very first startup (no user registered yet,
+ * cf.
  */
 public final class AdminAccountBootstrap {
 
@@ -34,8 +28,6 @@ public final class AdminAccountBootstrap {
     // Programmatic switch, deliberately NOT exposed in the admin panel and NOT readable from a
     // system property: a host that provisions its own administrators turns the bootstrap account
     // off from its own startup code, and nothing reachable from a browser can turn it back on.
-    // Surfacing it in the panel would mean an attacker who reached the panel could re-enable an
-    // account whose password sits in plaintext in the admin config file.
     private static volatile boolean bootstrapAdminEnabled = true;
 
     private AdminAccountBootstrap() {
@@ -49,11 +41,6 @@ public final class AdminAccountBootstrap {
     /**
      * Enables or disables T10's auto-created administrator account, host-side only (see
      * Admin#setBootstrapAdminEnabled, the intended entry point).
-     * <p>
-     * Covers both halves, so the setting holds whatever state the database is already in: no
-     * bootstrap account is created on realms that don't have one yet, and any that already exists
-     * is refused at login (see {@link #isBootstrapAdmin}). Call it before register()/run() to
-     * prevent the account from ever existing; calling it later neutralizes the existing one.
      */
     public static void setEnabled(boolean enabled) {
         bootstrapAdminEnabled = enabled;
@@ -62,10 +49,6 @@ public final class AdminAccountBootstrap {
     /**
      * The address this realm's bootstrap admin uses: the host-configured one
      * (AppConfig#withAdminEmail) when present, otherwise a per-realm derived default.
-     * <p>
-     * The derived form is realm-dependent by construction, so leaving it to the default gives
-     * every realm a distinct global identity — which is precisely why a host wanting ONE
-     * administrator across several realms must configure the same address on each of them.
      */
     public static String bootstrapAdminEmail(String realmId) {
         if (AppContext.isInitialized()) {
@@ -81,11 +64,7 @@ public final class AdminAccountBootstrap {
         return "admin-" + realmId.toLowerCase(Locale.ROOT) + "@t10.local";
     }
 
-    /**
-     * Whether idUser is this realm's auto-created administrator. Used by the login paths to
-     * enforce the switch on an account that already exists — matching on the derived email rather
-     * than a flag, so it stays correct for accounts created before the switch existed.
-     */
+    /** Whether idUser is this realm's auto-created administrator. */
     public static boolean isBootstrapAdmin(String realmId, String idUser) {
         if (realmId == null || idUser == null || !AppContext.isInitialized()) {
             return false;
@@ -95,8 +74,8 @@ public final class AdminAccountBootstrap {
     }
 
     /**
-     * Iterates all realms currently registered in AppContext and creates an admin account for
-     * each one that has no users yet.
+     * Iterates all realms currently registered in AppContext and creates an admin account for each
+     * one that has no users yet.
      */
     public static void ensureAdminAccounts() {
         if (!AppContext.isInitialized()) {
@@ -108,20 +87,7 @@ public final class AdminAccountBootstrap {
         }
     }
 
-    /**
-     * Gives the bootstrap administrator the {@link Role#DEV} role, on every start.
-     * <p>
-     * On every start, not only at creation, because the role arrived after the account did: an
-     * installation upgrading to this version has a primary account that predates DEV, and without
-     * this nobody could reach the developer panel — the one panel that holds the database target.
-     * <p>
-     * That it re-applies also means the role cannot be taken away from the browser: an
-     * administrator who removes it gets it back at the next start. That is deliberate. This account
-     * is the one the person installing the application receives, and an installation with no
-     * developer access is an installation nobody can repair. A host that wants none disables the
-     * bootstrap account entirely ({@link #setEnabled(boolean)}), which is a decision taken in code,
-     * where this kind of decision belongs.
-     */
+    /** Gives the bootstrap administrator the {@link Role#DEV} role, on every start. */
     static void ensureDevRole(AppConfig realmConfig) {
         String realmId = realmConfig.getRealmId();
         if (realmConfig.isTechnicalRealm() || !bootstrapAdminEnabled) {
@@ -129,11 +95,7 @@ public final class AdminAccountBootstrap {
         }
         Accounts.idUserForRescue(realmId, bootstrapAdminEmail(realmId))
                 .map(RecordIdUser::idUser)
-                // The address alone proves nothing. It is predictable — admin-<realm>@t10.local, or the one
-                // configured — and once the bootstrap account is gone, anybody may register it on a realm
-                // open to sign-ups, to be handed developer access (database target included) at the next
-                // start. The bootstrap account is created ADMIN: an account holding the address without
-                // that role is somebody else's.
+                // The address alone proves nothing.
                 .filter(idUser -> Roles.hasRole(realmId, idUser, Role.ADMIN))
                 .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
                 .ifPresent(idUser -> {
@@ -147,11 +109,7 @@ public final class AdminAccountBootstrap {
     private static void ensureAdminAccount(AppConfig realmConfig) {
         String realmId = realmConfig.getRealmId();
 
-        // A technical realm (T10's internal fallback — see AppConfig#isTechnicalRealm) exists
-        // only to anchor @AccountRealm resolution: it has login disabled and is hidden from the
-        // admin panel, so an admin account there was unusable by construction — credentials
-        // generated, printed to console and persisted in plaintext JSON for an account nobody
-        // could ever log into.
+        // A technical realm (T10's internal fallback
         if (realmConfig.isTechnicalRealm()) {
             return;
         }
@@ -167,8 +125,7 @@ public final class AdminAccountBootstrap {
         }
 
         String adminEmail = bootstrapAdminEmail(realmId);
-        // 20 characters, or this realm's minimum if it asks for more — one generator, obeying the
-        // realm's own rule (see Password#generate).
+        // 20 characters, or this realm's minimum if it asks for more
         String initialPassword = Password.generate(realmId, 20);
 
         String idUser;
@@ -190,13 +147,7 @@ public final class AdminAccountBootstrap {
         printInitialCredentials(realmId, adminEmail, initialPassword);
     }
 
-    /**
-     * Persists the bootstrap admin account info in plaintext JSON (atomic write via utilSave).
-     * SECURITY WARNING: unlike the rest of the module (hashed passwords, hashed rescue keys,
-     * TOTP secret encrypted via GlobalEncryptCipher, DB password encrypted via SecretCipher),
-     * this file holds the password AND rescue keys in plaintext. A deliberate choice — must be
-     * protected via filesystem permissions.
-     */
+    /** Persists the bootstrap admin account info in plaintext JSON (atomic write via utilSave). */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword, List<String> rescueKeys) {
         InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword, rescueKeys);

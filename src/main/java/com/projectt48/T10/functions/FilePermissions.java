@@ -19,17 +19,6 @@ import java.util.Set;
 /**
  * Restricts a file or directory to the account that owns it, so that nothing T10 writes under its
  * data directory is readable by other accounts on the machine.
- * <p>
- * T10 writes several things that are secrets in the plain: the bootstrap administrator's password
- * and rescue keys (see AdminAccountBootstrap), database credentials, and — briefly, during an
- * admin export — a full database dump. The default umask/ACL on both platforms makes those
- * world-readable, which is a filesystem question the operator was previously left to answer alone.
- * <p>
- * Best-effort by design: a filesystem that supports neither POSIX modes nor ACLs (a FAT volume, an
- * exotic network mount) makes this impossible, and refusing to write the file would be a worse
- * outcome than writing it with default permissions. Failures are logged once per path and the
- * write proceeds — this hardens the default, it does not replace the operator's own protection of
- * the data directory.
  */
 public final class FilePermissions {
 
@@ -46,9 +35,9 @@ public final class FilePermissions {
                     PosixFilePermission.OWNER_EXECUTE);
 
     /**
-     * Removes every non-owner permission from {@code path}. No-op when the path does not exist.
+     * Removes every non-owner permission from {@code path}.
      *
-     * @param path file or directory to restrict; null is ignored
+     * @param path file or directory to restrict
      */
     public static void restrictToOwner(Path path) {
         if (path == null || !Files.exists(path)) {
@@ -60,8 +49,7 @@ public final class FilePermissions {
             }
             applyAcl(path);
         } catch (IOException | UnsupportedOperationException | SecurityException e) {
-            // Never fatal: see the class javadoc. Losing the hardening is bad, losing the write
-            // (the admin's own configuration, an audit line) would be worse.
+            // Never fatal: see the class javadoc.
             LogAPI.warn("FilePermissions", "[T10] Permissions restrictives non appliquées sur " + path
                     + " : " + e.getMessage() + ". Protégez le répertoire de données au niveau du système.");
         }
@@ -78,10 +66,7 @@ public final class FilePermissions {
     }
 
     /**
-     * Windows path: replaces the inherited ACL with a single entry granting the owner full
-     * control. Replacing rather than editing is deliberate — the entries worth removing here
-     * (BUILTIN\Users, and whatever the parent directory hands down) are precisely the inherited
-     * ones, so filtering them out one by one would leave the next inherited group behind.
+     * Windows path: replaces the inherited ACL with a single entry granting the owner full control.
      */
     private static void applyAcl(Path path) throws IOException {
         AclFileAttributeView acl = Files.getFileAttributeView(path, AclFileAttributeView.class);

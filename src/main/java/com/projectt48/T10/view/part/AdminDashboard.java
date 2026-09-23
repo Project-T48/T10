@@ -90,12 +90,7 @@ public class AdminDashboard extends Composite<VerticalLayout> {
         getContent().add(formContainer);
     }
 
-    /**
-     * "Active", or the disabled marker followed by the operator's own reason. This is the one
-     * screen the reason belongs on: reaching it already requires an authenticated administrator,
-     * and an admin looking at an installation that refuses every login needs to know it was a
-     * deliberate act and what it is waiting on — not deduce it from a log file.
-     */
+    /** "Active", or the disabled marker followed by the operator's own reason. */
     private static String systemStatus(String realmId, VaadinSession session) {
         if (!KillSwitch.isEngaged()) {
             return Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemActive", session);

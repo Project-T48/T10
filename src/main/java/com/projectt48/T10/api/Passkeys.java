@@ -24,7 +24,6 @@ public final class Passkeys {
         // groupe statique, non instanciable
     }
 
-
     public static WebAuthnRegistrationChallenge startPasskeyRegistration(
             String realmId, String idUser, String username, String displayName,
             String rpId, String rpName, HttpSession session) {
@@ -53,14 +52,12 @@ public final class Passkeys {
         return AppContext.get().getWebAuthnService().hasCredentials(realmId);
     }
 
-
     public static WebAuthnAuthenticationChallenge startPasskeyLogin(String realmId, String rpId, HttpSession session) {
         WebAuthnAuthenticationChallenge challenge = AppContext.get().getWebAuthnService()
                 .startAuthentication(rpId, null);
         session.setAttribute(ApiSupport.webAuthnChallengeKey(realmId, "auth"), challenge.challenge());
         return challenge;
     }
-
 
     public static AuthResult loginWithPasskey(String realmId, String origin, String rpId,
                                               String authenticationResponseJSON, HttpSession session) {
@@ -98,28 +95,18 @@ public final class Passkeys {
         return success;
     }
 
-
     public static List<WebAuthnCredentialInfo> listPasskeys(String realmId, String idUser) {
         return AppContext.get().getWebAuthnService().listCredentials(realmId, idUser).stream()
                 .map(c -> new WebAuthnCredentialInfo(c.credentialIdBase64(), c.label()))
                 .toList();
     }
 
-
     public static void deletePasskey(String realmId, String idUser, String credentialIdBase64) {
         AppContext.get().getWebAuthnService().deleteCredential(realmId, idUser, credentialIdBase64);
     }
 
     /**
-     * Registers a passkey on the account this session holds — <b>one rescue key</b>.
-     * <p>
-     * This is the call a screen makes. A passkey is a way in, added for good: it survives the
-     * session that registered it, it needs no password, and its owner has no reason to look at the
-     * list again. Somebody sitting at an open session could add their own and come back whenever
-     * they liked — the only step of a takeover that leaves no trace the owner would notice.
-     * <p>
-     * The key is spent before the ceremony is finished, not after: what follows can fail for reasons
-     * that belong to the browser, and a key spent on a decision is spent on the decision.
+     * Registers a passkey on the account this session holds — one rescue key.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
      */
@@ -139,12 +126,7 @@ public final class Passkeys {
                 VaadinSessionBridge.toHttpSession(session));
     }
 
-    /**
-     * Deletes a passkey of the account this session holds — <b>one rescue key</b>.
-     * <p>
-     * The other direction, and it needs asking for too: removing the passkeys of somebody who signs
-     * in with nothing else locks them out of their own account.
-     */
+    /** Deletes a passkey of the account this session holds — one rescue key. */
     public static void deletePasskey(String realmId, String credentialIdBase64, String rescueKey,
                                      HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression de passkey");

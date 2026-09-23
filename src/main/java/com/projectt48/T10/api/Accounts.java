@@ -32,13 +32,10 @@ public final class Accounts {
         // groupe statique, non instanciable
     }
 
-
     // ===== User account =====
 
     /**
-     * FAMILY 1: "not logged in" is a frequent, legitimate case (public page, anonymous
-     * visitor). Public view of the user authenticated on this realm for this session, empty
-     * if not authenticated.
+     * FAMILY 1: "not logged in" is a frequent, legitimate case (public page, anonymous visitor).
      */
     public static Optional<PublicUserInfo> getCurrentUser(String realmId, HttpSession session) {
         String idUser = ApiSupport.securityContext(realmId, session).getUserId();
@@ -48,19 +45,9 @@ public final class Accounts {
         return Optional.of(ApiSupport.buildPublicUserInfo(realmId, idUser));
     }
 
-
     /**
      * Whether this account has answered everything its realm asks of it — the question a host must
      * be able to put to T10 rather than assume the answer to.
-     * <p>
-     * <b>An account can exist and not be usable.</b> It comes into being before the realm's own
-     * registration steps are walked (see RegistrationStepsSupport), and until they are, T10 refuses
-     * it every private page and every servlet of that realm. A host that keeps its own tables, or
-     * decides anything on its side from "there is an account", has to ask this before deciding —
-     * otherwise it grants on its own what T10 is refusing on its side.
-     * <p>
-     * True for a realm that declares no step: there is nothing to owe. See
-     * {@link #pendingRegistrationStep(String, String)} to name what is missing.
      */
     public static boolean isRegistrationComplete(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
@@ -79,8 +66,8 @@ public final class Accounts {
     }
 
     /**
-     * The step this account still owes, if any — so a host can name it in its own screens instead of
-     * only knowing that something is missing. Empty when nothing is owed.
+     * The step this account still owes, if any — so a host can name it in its own screens instead
+     * of only knowing that something is missing.
      */
     public static Optional<RegistrationStep> pendingRegistrationStep(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
@@ -96,7 +83,6 @@ public final class Accounts {
     public static String getPasswordRequirements(String realmId, HttpSession session) {
         return Password.requirementsMessage(realmId, session);
     }
-
 
     public static String getPasswordRequirements(String realmId, VaadinSession session) {
         return Password.requirementsMessage(realmId, VaadinSessionBridge.toHttpSession(session));
@@ -134,7 +120,6 @@ public final class Accounts {
         PasswordPolicyOverrideStore.remove(realmId);
     }
 
-
     public static Optional<PasswordPolicyOverride> getPasswordPolicyOverride(String realmId) {
         return PasswordPolicyOverrideStore.load(realmId).filter(override -> !override.isEmpty());
     }
@@ -150,16 +135,7 @@ public final class Accounts {
         return registerAccount(realmId, email, username, rawPassword, null);
     }
 
-    /**
-     * Writes the document a registration becomes, and stops there — no account yet.
-     * <p>
-     * For a screen that composes a registration over several steps and must be able to take it back:
-     * what exists between {@code fileRegistration} and {@link #commitRegistration} is one row and the
-     * vault entries it names, and {@link #discardRegistration} removes both. Nothing an account owns
-     * is written in between, so going back has nothing to unpick.
-     * <p>
-     * Everything else calls {@link #registerAccount}, which is this followed by the commit.
-     */
+    /** Writes the document a registration becomes, and stops there — no account yet. */
     public static Optional<AccountRequest> fileRegistration(String realmId, String email, String username,
                                                             String rawPassword, String verifiedTwoFactorSecret) {
         if (refusedByKillSwitch(realmId)) {
@@ -180,9 +156,6 @@ public final class Accounts {
     /**
      * Makes the filed document real: the account exists when this answers {@code verified}, and the
      * request stays waiting when the realm asks somebody to confirm it.
-     * <p>
-     * The decision is the service's, not the caller's — see {@code AccountVerifiedService#commit}.
-     * A screen that guessed it would be giving a second opinion on a rule it does not own.
      */
     public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email) {
         if (refusedByKillSwitch(realmId)) {
@@ -198,10 +171,6 @@ public final class Accounts {
 
     /**
      * Throws away a document nobody committed — what going back in a multi-step registration means.
-     * <p>
-     * Takes the vault entries with it: the password hash, and the second-factor secret if one was
-     * set up. Only a document still waiting can be discarded, which is the same rule that protects a
-     * settled request from being erased (see {@code AccountVerifiedService#delete}).
      */
     public static void discardRegistration(String idRequest, String email) {
         AppContext.get().getUserVerifiedService().delete(idRequest, email);
@@ -210,45 +179,18 @@ public final class Accounts {
     /**
      * Makes the document real and, when an account came out of it, opens its session and orders its
      * first set of rescue keys.
-     * <p>
-     * The three in this order, and the order matters: the keys are <b>ordered before the session
-     * opens</b>, so the session that opens sees the order waiting and the screen can hand them over
-     * on the spot. Reversed, the keys would wait for a connection that has already happened.
-     * <p>
-     * They are ordered rather than minted because minting means showing, and whatever shows them has
-     * to be looking at somebody. An order waits for a connection instead — which is how the four
-     * ways an account is born all end up with keys the same way, including the one that never had
-     * any: an arrival through an identity provider, which no screen accompanies.
-     * <p>
-     * Only this shape opens a session: the account is the one <i>this call</i> just made real, and
-     * there is no version taking an idUser somebody names.
      */
     public static Optional<AccountRequest> commitRegistrationAndOpenSession(String realmId, String idRequest,
                                                                             String email, VaadinSession session) {
         Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
-        // The first keys were ordered by the creation itself, so the session that opens collects them.
+        // The first keys were ordered by the creation itself, so the session that opens collects
+        // them.
         settled.filter(AccountRequest::isCreated)
                 .ifPresent(created -> Auth.openSessionAfterRegistration(realmId, created.idUser(), session));
         return settled;
     }
 
-    /**
-     * The same, and <b>opens the session</b> when an account came out of it.
-     * <p>
-     * Only this shape may: the session is opened for the identity <i>this very call</i> just
-     * created, from credentials the caller supplied in this request. There is no version taking an
-     * idUser, because a method that opens a session for an identity somebody names is an
-     * authentication bypass with a polite signature.
-     * <p>
-     * Nothing is taken on trust — see {@link Auth#openSessionAfterRegistration}.
-     * <p>
-     * <b>Only a {@code verified} outcome opens anything</b>, which {@link AccountRequest#isCreated()}
-     * is: an account exists and this call made it. A registration that filed a request instead —
-     * {@code noVerified}, waiting for the owner of the address or for the realm to confirm it, or
-     * {@code rejected} — opens nothing and must not, and the two stages stay separate as they were:
-     * the registration answers, and somebody else decides later. There is no session to open because
-     * there is no account, and chaining anything onto it would be pretending otherwise.
-     */
+    /** The same, and opens the session when an account came out of it. */
     public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
                                                                          String rawPassword, String verifiedTwoFactorSecret,
                                                                          HttpSession session) {
@@ -276,30 +218,14 @@ public final class Accounts {
     }
 
     /**
-     * Files a registration on this realm — and creates the account right away when nothing has to be
-     * validated first (see AccountVerifiedService, which decides between the two).
-     * <p>
-     * What comes back says which of the two happened: {@link AccountRequest#isCreated()} carries the
-     * identity of an account that exists, {@link AccountRequest#isPending()} a request waiting for
-     * somebody to validate it — the address is already known on another realm, so its owner is
-     * asked, or the realm confirms every registration itself
-     * ({@code AppConfig#withAccountVerification}).
-     * <p>
-     * An address registers <b>once</b> per realm: a second call answers with the request already
-     * there ({@link AccountRequest#alreadyFiled()}), whether it is waiting or was refused, and files
-     * nothing. It may register again once that request has been deleted — see
-     * {@link com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount}.
-     * <p>
-     * Rescue keys belong to an account, so a caller generates them once one exists
-     * ({@link RescueKeys#regenerateRescueKeys}) — on this call for an account created here, on the
-     * validation for a request that waited.
+     * Files a registration on this realm — and creates the account right away when nothing has to
+     * be validated first (see AccountVerifiedService, which decides between the two).
      *
      * @return empty if the installation is switched off (KillSwitch) or the realm takes no sign-ups
-     * @throws CaptchaRequiredException      this realm puts a captcha in front of its forms and this
-     *                                       request has not solved it
-     * @throws IllegalArgumentException      a username already taken on this realm, a password the
-     *                                       realm refuses, or an address that already has an account
-     *                                       there
+     * @throws CaptchaRequiredException this realm puts a captcha in front of its forms and this
+     * request has not solved it
+     * @throws IllegalArgumentException a username already taken on this realm, a password the realm
+     * refuses, or an address that already has an account there
      */
     public static Optional<AccountRequest> registerAccount(String realmId, String email, String username, String rawPassword, String verifiedTwoFactorSecret) {
         if (refusedByKillSwitch(realmId)) {
@@ -321,10 +247,6 @@ public final class Accounts {
 
     /**
      * The account of somebody arriving through an identity provider (see Oidc#handleOidcCallback).
-     * <p>
-     * Created on the spot, not filed as a request: the provider is what the realm trusts to say who
-     * this is, and there would be nobody to validate a request. The address joins an identity it
-     * already belongs to — what the provider asserted is that address.
      */
     static Optional<String> registerFederatedAccount(String realmId, String email, String username, String rawPassword) {
         if (refusedByKillSwitch(realmId)) {
@@ -340,7 +262,6 @@ public final class Accounts {
         }
     }
 
-
     private static boolean refusedByKillSwitch(String realmId) {
         if (!KillSwitch.isEngaged()) {
             return false;
@@ -354,29 +275,17 @@ public final class Accounts {
     /**
      * Turns a waiting request into the account it describes, and returns the identity that account
      * belongs to.
-     * <p>
-     * For the host's own code: T10 sends nothing and confirms nothing — the host confirms the
-     * address its own way (a message it sends, a check of its own) and calls this with the request's
-     * id. A screen that offers this to somebody must have established who they are first: an
-     * administrator goes through {@link Admin#validateAccountRequest}, the owner of the address
-     * through {@link #approveAccountRequest}.
-     * <p>
-     * The account exists when this returns, with the username and the password the registration was
-     * filed with — so this is where its rescue keys are generated and handed over
-     * ({@link RescueKeys#regenerateRescueKeys}).
      *
      * @return empty if the installation is switched off (KillSwitch)
      * @throws IllegalArgumentException no such request, one already handled, one past the delay its
-     *                                  realm allows, a username taken while it waited, or a realm
-     *                                  that stopped taking sign-ups
+     * realm allows, a username taken while it waited, or a realm that stopped taking sign-ups
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
         // The account is created on the realm the request names, which is not always the one the
-        // caller passed — read it before the document is consumed, or the callback would describe
-        // the new account on a realm it is not on (no username, no roles, no useful answer).
+        // caller passed
         String targetRealm = AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
                 .map(AccountCheckVerif::realmId)
                 .orElse(realmId);
@@ -385,11 +294,7 @@ public final class Accounts {
         return Optional.of(idUser);
     }
 
-    /**
-     * Refuses a waiting request. It never becomes an account, and what it put in the vaults goes
-     * with it; the row itself stays until its delay has passed, so whoever registered is told their
-     * request was refused rather than finding no trace of it.
-     */
+    /** Refuses a waiting request. */
     public static void rejectAccountRequest(String idRequest, String email) {
         AppContext.get().getUserVerifiedService().reject(idRequest, email);
     }
@@ -408,12 +313,8 @@ public final class Accounts {
     }
 
     /**
-     * The requests waiting on the address of the account this session is logged into — the ones only
-     * its owner can settle.
-     * <p>
-     * This is what replaced joining an identity by typing its address: somebody registering on
-     * another realm with an address that is already yours files a request, and it appears here,
-     * where you approve or refuse it.
+     * The requests waiting on the address of the account this session is logged into — the ones
+     * only its owner can settle.
      *
      * @throws IllegalArgumentException the session is not logged into this realm
      */
@@ -437,17 +338,9 @@ public final class Accounts {
 
     /**
      * Reads the detail of a request filed on your address — and refuses it in the same move.
-     * <p>
-     * The refusal is written before you are asked anything, and the document leaves the table: what
-     * comes back is the only copy left, and it lives in your screen. Close the window, lose the
-     * session, restart the server, and the request stays refused. Nothing to undo, nothing relying on
-     * anyone paying attention.
-     * <p>
-     * Hand that copy back to {@link #approveConsumedAccountRequest} to create the account after all,
-     * or to {@link #dismissConsumedAccountRequest} to say you are done with it.
      *
-     * @throws IllegalArgumentException the session is not logged into this realm, or there is no such
-     *                                  waiting request on your address
+     * @throws IllegalArgumentException the session is not logged into this realm, or there is no
+     * such waiting request on your address
      */
     public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, String rescueKey,
                                                                HttpSession session) {
@@ -458,14 +351,11 @@ public final class Accounts {
     }
 
     /**
-     * Creates the account a request asked for, from its detail you have just read — the one move that
-     * undoes the refusal {@link #consumeAccountRequestDetails} wrote.
-     * <p>
-     * No rescue key: reading that detail was the order, and the order was paid. Charging again here
-     * would make one request cost two keys.
+     * Creates the account a request asked for, from its detail you have just read — the one move
+     * that undoes the refusal {@link #consumeAccountRequestDetails} wrote.
      *
-     * @throws IllegalArgumentException the account can no longer be created (its identifier was taken
-     *                                  while the request waited)
+     * @throws IllegalArgumentException the account can no longer be created (its identifier was
+     * taken while the request waited)
      */
     public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
                                                                   HttpSession session) {
@@ -484,9 +374,9 @@ public final class Accounts {
     }
 
     /**
-     * Says the copy handed out by {@link #consumeAccountRequestDetails} is done with: the request was
-     * already refused, and what it still held in the vaults is deleted now rather than by the sweep.
-     * No rescue key: reading that detail was the order, and the order was paid.
+     * Says the copy handed out by {@link #consumeAccountRequestDetails} is done with: the request
+     * was already refused, and what it still held in the vaults is deleted now rather than by the
+     * sweep.
      */
     public static void dismissConsumedAccountRequest(ConsumedRequest consumed) {
         if (consumed != null) {
@@ -495,14 +385,9 @@ public final class Accounts {
     }
 
     /**
-     * Approves a request filed on your address without reading its detail first — the same outcome as
-     * reading it and approving, in one call, for a caller that has shown enough of it to decide
+     * Approves a request filed on your address without reading its detail first — the same outcome
+     * as reading it and approving, in one call, for a caller that has shown enough of it to decide
      * (the identifier it asks for, the realm, when it was filed).
-     * <p>
-     * One rescue key per request: every order on the requests screen spends one, whichever it is.
-     * Settling what somebody else filed on your address is a decision, and this library asks a
-     * single-use key for a decision, as it does for exporting or erasing your data. Running out is
-     * not a corner — regenerating a set asks only for the session that is already open.
      */
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
@@ -519,10 +404,7 @@ public final class Accounts {
         return Optional.of(idUser);
     }
 
-    /**
-     * Refuses a request filed on your address, for good. One rescue key, as by every order: settling
-     * what somebody filed on your address is a decision either way.
-     */
+    /** Refuses a request filed on your address, for good. */
     public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
@@ -530,15 +412,7 @@ public final class Accounts {
         AppContext.get().getUserVerifiedService().reject(idRequest, email);
     }
 
-    /**
-     * Takes back a refusal you wrote, so that address may register on that realm again.
-     * <p>
-     * A refusal has no end date — waiting never lifts it, because filing against somebody's address
-     * would otherwise cost nothing but patience while each refusal costs them a rescue key. This is
-     * the one way out, and it is yours. One rescue key, as by every order.
-     * <p>
-     * The refused request is <b>kept</b>, marked reopened: what was filed there stays readable.
-     */
+    /** Takes back a refusal you wrote, so that address may register on that realm again. */
     public static void reopenRefusedRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRefusedRequest(email, idRequest);
@@ -550,9 +424,6 @@ public final class Accounts {
      * Gives your identity an account on the realm a request you have just read named, with an
      * identifier and a password of your own choosing — what the detail screen offers next to the
      * refusal it wrote.
-     * <p>
-     * No rescue key: reading that detail was the order, and the order was paid. The copy of the
-     * request is what says so, and it only exists in the screen that asked for it.
      */
     public static Optional<String> createAccountForConsumedRequest(ConsumedRequest consumed, String username,
                                                                    String password, String realmId,
@@ -568,15 +439,10 @@ public final class Accounts {
      * Gives your identity an account on another realm, with an identifier and a password you choose
      * — what the screen offers next to a request you refused, and what somebody uses to hold an
      * account on one more realm without waiting for anybody.
-     * <p>
-     * One rescue key is spent, as by every order — see {@link #approveAccountRequest}. The new
-     * account gets the role USER and no second factor unless one is passed; its own rescue keys are
-     * generated by the caller, as at any creation.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
-     * @throws IllegalArgumentException      the realm takes no sign-ups, the identifier is taken, the
-     *                                       password is refused, or this identity already has an
-     *                                       account there
+     * @throws IllegalArgumentException the realm takes no sign-ups, the identifier is taken, the
+     * password is refused, or this identity already has an account there
      */
     public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
                                                         String twoFactorSecret, String realmId, String rescueKey,
@@ -629,13 +495,9 @@ public final class Accounts {
 
     /**
      * Changes the identifier this account is known by on this realm — one rescue key.
-     * <p>
-     * It is the name other people see and the one its owner types to log in: changing it from a
-     * session left open is a way of taking an account over quietly, and of impersonating somebody
-     * on a realm where names are how people recognise each other.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
-     * @throws IllegalArgumentException      the session is not logged into this realm
+     * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static boolean updateUsername(String realmId, String newUsername, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Changement de nom");
@@ -678,7 +540,6 @@ public final class Accounts {
                 request.createdAt(), AppContext.get().getUserVerifiedService().blockedUntil(request), true);
     }
 
-
     public static boolean existsByUsername(String realmId, String username) {
         return AppContext.get().getUserService().existsByUsername(realmId, username);
     }
@@ -692,7 +553,6 @@ public final class Accounts {
         BruteForceGuard.assertNotBlocked(guardKey);
         BruteForceGuard.recordFailure(guardKey);
     }
-
 
     public static boolean updatePassword(String realmId, String idUser, String newPassword, String confirmPassword) {
         UserUpdateAccount update = new UserUpdateAccount();

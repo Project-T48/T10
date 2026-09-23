@@ -65,10 +65,7 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
 
-/**
- * Login and initial registration view.
- * Handles dynamic navigation between auth steps, 2FA, and account rescue.
- */
+/** Login and initial registration view. */
 @Route("login")
 @AccountRealm(bindsRealm = false)
 public class loginView extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
@@ -91,9 +88,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     private UserRegister pendingRegistration;
     /** The identity the account got, from the moment it exists — the keys step reads it. */
     private String createdIdUser;
-    /** The request filed when no account came out of it — the summary says so instead of a dead end. */
+    /**
+     * The request filed when no account came out of it — the summary says so instead of a dead end.
+     */
     private AccountRequest filedRequest;
-    /** The document written so far, while the panel composes — replaced on every pass, never edited. */
+    /**
+     * The document written so far, while the panel composes — replaced on every pass, never edited.
+     */
     private String filedIdRequest;
     private String filedEmail;
     private TabLayout entryTabs;
@@ -105,16 +106,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         getContent().removeAll();
     }
 
-
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
         VaadinSession session = event.getUI().getSession();
         this.realmConfig = Realms.getCurrentRealmConfig(session);
 
-        // Captured here, not at click time, because this is the one point GUARANTEED to run on
-        // a real top-level HTTP request — the login button's click is a Vaadin RPC round-trip,
-        // which may not reliably carry a client-set header depending on push/WebSocket transport
-        // (see formLogin/handleOtpSubmit, which prefer a fresh read but fall back to this).
+        // Captured here, not at click time, because this is the one point GUARANTEED to run on a
+        // real top-level HTTP request
         this.stashedDeviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
 
         this.darkTheme = isDarkTheme(VaadinSessionBridge.toHttpSession(session));
@@ -139,18 +137,13 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, this.realmConfig.getRealmId());
         if (context.getStatus() == SecurityContext.AuthStatus.AUTHENTICATED) {
             // Signed in and still owing what the realm asks: the summary and the steps are where
-            // they belong, not the landing page. Since a registration opens its own session, this is
-            // also what a reload in the middle of one lands on — the road picked up rather than lost.
+            // they belong, not the landing page.
             if (!AppContext.get().getRegistrationSteps().isUsable(this.realmConfig.getRealmId(), context.getUserId())) {
                 Forward.to(event, "completeAccount");
                 return;
             }
             // Not "/": that is a path, not a route, and a host with no index route has nothing
-            // registered under it — an already-authenticated visitor opening the login page was
-            // thrown at Vaadin's "route not found" page, which lists the application's routes and
-            // looks exactly like the application breaking. defaultLandingPath() answers with a
-            // route that exists, and falls back to T10's own always-public page when the host has
-            // no index or its index is private.
+            // registered under it
             Forward.to(event, Realms.defaultLandingPath());
         }
     }
@@ -177,7 +170,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             showLoginStep();
         }
 
-
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, this.ruleCenter));
 
     }
@@ -188,10 +180,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * Escape hatch out of the login flow: the host's own index route ("") if it declared one and
-     * it doesn't itself require anything the visitor may not have yet, otherwise "homeAccount" —
-     * same resolution TargetUrlCache#defaultLandingPath already uses for the post-login landing
-     * spot, so the two never disagree about where "back to the app" means.
+     * Escape hatch out of the login flow: the host's own index route ("") if it declared one and it
+     * doesn't itself require anything the visitor may not have yet, otherwise "homeAccount" — same
+     * resolution TargetUrlCache#defaultLandingPath already uses for the post-login landing spot, so
+     * the two never disagree about where "back to the app" means.
      */
     private ButtonRow backToIndexRow() {
         Button backButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LoginBackToIndex", VaadinSession.getCurrent()));
@@ -200,13 +192,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * Leaves the login flow for the landing page with a page load, not a navigation inside this tab.
-     * <p>
-     * A navigation kept what the login page had set up — its realm's theme, the destination recorded
-     * for after the login — and the landing page came up under the right address with the login
-     * page's context. Loading it anew builds that context from the landing page itself. The recorded
-     * destination is dropped as well: the visitor gave up on logging in, and a later login should not
-     * take them back to the page they walked away from.
+     * Leaves the login flow for the landing page with a page load, not a navigation inside this
+     * tab.
      */
     private void leaveForLandingPage() {
         Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
@@ -215,17 +202,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
     }
 
-    /**
-     * The two ways in, as two tabs: sign in, or create an account.
-     * <p>
-     * They used to be two screens linked by a button each — "Créer un compte" on one, "Se connecter
-     * à un compte existant" on the other. Which meant the second way in was always one click and one
-     * screen away, and which of the two you were on had to be read from the title. A tab says both
-     * exist and which one is open, in the place where the choice is made.
-     * <p>
-     * A realm that takes no sign-ups shows one tab, and a realm whose login is disabled shows the
-     * other: the tab strip states what the realm allows instead of hiding a button.
-     */
+    /** The two ways in, as two tabs: sign in, or create an account. */
     public void showLoginStep() {
         this.dynamicFormArea.removeAll();
         this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountConnectTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
@@ -235,11 +212,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         FontAwesomeIcon createIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
         this.entryTabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
         this.createAccountTabIndex = -1;
-        // Built when first opened, and KEPT. A tab is a place one looks at and comes back from —
-        // going to check the other one and returning to an emptied form is losing work by moving
-        // the eyes. Worse on the creation side: a tab rebuilt after the account exists would drop
-        // the rescue keys being shown, which are shown once. What starts an attempt over is this
-        // method running again, not a glance at the neighbouring tab.
+        // Built when first opened, and KEPT.
         if (this.realmConfig.isLoginAllowed()) {
             this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, true, this::loginTab);
         }
@@ -252,8 +225,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /**
      * The login form's own "create an account" link, now that the two are tabs: it opens the other
-     * tab rather than replacing the screen. The link stays because it sits where somebody realises
-     * they have no account — inside the form they just failed to fill.
+     * tab rather than replacing the screen.
      */
     private void openCreateAccountTab() {
         if (this.entryTabs != null && this.createAccountTabIndex >= 0) {
@@ -263,9 +235,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /** Signing in: the form, and whatever identity providers the realm registered. */
     private Component loginTab() {
-        // Snapshot taken before any login attempt: used to reject a login for a DIFFERENT
-        // account already authenticated on this realm. Auth.login()/verifyOtp() don't
-        // enforce this themselves, so the guard lives here (see rejectIfDifferentAccount).
+        // Auth.login()/verifyOtp() don't enforce this themselves, so the guard lives here (see
+        // rejectIfDifferentAccount).
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()), this.realmConfig, this.realmConfig.getRealmId());
         this.previousUserIdBeforeLogin = context.getStatus() == SecurityContext.AuthStatus.ANONYMOUS ? null : context.getUserId();
 
@@ -289,7 +260,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 VaadinSession.getCurrent());
     }
 
-
     private void handleLoginResult(AuthResult result) {
         switch (result) {
             case AuthResult.Success s -> {
@@ -302,30 +272,29 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 showOtpStep(new RecordIdUser(a.idUser()));
             }
             case AuthResult.Locked ignored -> {
-                // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+                // Already reported by formLogin (dedicated snackbar)
             }
             case AuthResult.InvalidCredentials ignored -> {
-                // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+                // Already reported by formLogin (dedicated snackbar)
             }
             case AuthResult.LoginDisabled ignored -> {
-                // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+                // Already reported by formLogin (dedicated snackbar)
             }
             case AuthResult.Blocked ignored -> {
-                // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+                // Already reported by formLogin (dedicated snackbar)
             }
             case AuthResult.SystemDisabled ignored -> {
-                // Already reported by formLogin (dedicated snackbar) — nothing to do here.
+                // Already reported by formLogin (dedicated snackbar)
             }
             case AuthResult.CaptchaRequired ignored -> {
-                // Already handled by formLogin (the page reloads through the captcha) — nothing to do here.
+                // Already handled by formLogin (the page reloads through the captcha)
             }
         }
     }
 
     /**
-     * See showLoginStep(): rejects (and undoes via Auth.logout()) a successful or
-     * awaiting-OTP login attempt for an idUser different from the one already authenticated
-     * on this realm.
+     * See showLoginStep(): rejects (and undoes via Auth.logout()) a successful or awaiting-OTP
+     * login attempt for an idUser different from the one already authenticated on this realm.
      */
     private boolean rejectIfDifferentAccount(String newIdUser) {
         if (this.previousUserIdBeforeLogin != null && !this.previousUserIdBeforeLogin.equals(newIdUser)) {
@@ -425,33 +394,18 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserConnect", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
 
         // Split, never passed whole to navigate(String): the destination keeps its query string,
-        // which that overload would read as part of the route's name. See
-        // Realms#consumeReturnLocation.
+        // which that overload would read as part of the route's name.
         Location target = new Location(Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent()));
         UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
     }
 
     /**
-     * The registration step: the form itself is {@link AccountCreateForm}, which the requests screen
-     * asks for too — one form, one set of rules, one place where a field changes.
-     * <p>
-     * What stays here is what belongs to this page: the title, the way back to the login step, and
-     * what is done with a filled-in registration — the second-factor popup when one was asked for,
-     * the account and its rescue keys otherwise.
+     * The registration step: the form itself is {@link AccountCreateForm}, which the requests
+     * screen asks for too — one form, one set of rules, one place where a field changes.
      */
     /**
      * Creating an account, as the sequence it actually is: the account, its second factor if one is
      * wanted, then its rescue keys.
-     * <p>
-     * It used to be a form followed by two popups stacked on each other, and a popup is a poor place
-     * for a step you cannot go back to or skip — the visitor could not see how many were left, and
-     * the rescue keys, the one thing worth keeping, arrived in a window that closes. A panel shows
-     * the road and where one stands on it.
-     * <p>
-     * <b>The steps are not all always walked.</b> Without a second factor, the middle one is skipped
-     * — {@code setStepEnabled} says so rather than the panel pretending it was done. And once the
-     * account exists, going back is refused: the form behind has already been acted on, and
-     * answering it twice would file a second registration.
      */
     private Component createAccountTab() {
         // Runs once per tab strip, the strip being rebuilt by showLoginStep: that is what starts a
@@ -471,40 +425,22 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
 
         // Three steps, three answers on caching, because they do not hold the same thing.
-        //
-        // The form is KEPT: it holds what was typed, and rebuilding it under somebody would empty it.
-        //
-        // The second factor is REBUILT: it is not a form, it is a view of what the first step just
-        // said. Frozen at its first build, it would offer a QR code for the username of an attempt
-        // since corrected — and the account would be created under the old one. Nothing it shows is
-        // committed until the code is accepted, so producing a fresh secret costs nothing.
-        //
-        // The keys are KEPT: building that step MINTS a set of rescue keys, and a second build would
-        // mint a second, silently retiring the set already read and written down.
         FontAwesomeIcon statusIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "clipboard-check");
 
         DynamicPanel panel = new DynamicPanel(breadcrumb);
         panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
         panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
-        // Three steps, not four: the keys have left the registration. They are handed over at the
-        // first connection like every other set (Orders), which is also how an account arriving
-        // through a provider finally gets one. The summary is where that happens, because the
-        // summary is where the account comes into being.
+        // Three steps, not four: the keys have left the registration.
         panel.addView(translate("T10StepStatus"), statusIcon, false, () -> statusStep(panel));
 
-        // Only what has been reached may be opened. The breadcrumb's own steps are clickable, and
-        // this guard is what answers them — the flow itself moves by forceNavigate, which does not
-        // ask. It used to allow anything until the account existed, which let a visitor open step 2
-        // or 3 before filling the form: both answer with an empty view when there is nothing to show
-        // yet, and the one that is kept then stayed empty for good.
+        // Only what has been reached may be opened.
         panel.setNavigationGuard((from, to) -> switch (to) {
-            // The form, until the account exists. Before that, coming back is free: what is written
-            // is a document, and returning here throws it away (see fileTheDocument).
+            // The form, until the account exists.
             case 0 -> this.createdIdUser == null;
             // The second factor, once the form has said it wants one and before the account exists.
             case 1 -> this.createdIdUser == null && this.pendingRegistration != null
                     && this.pendingRegistration.isUseOtp();
-            // The summary, once there is a document to make real — or something to report about it.
+            // The summary, once there is a document to make real
             case 2 -> this.filedIdRequest != null || this.createdIdUser != null || this.filedRequest != null;
             default -> false;
         });
@@ -513,14 +449,10 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /** Step 1 — what the account will be. */
     private Component accountFormStep(DynamicPanel panel) {
-        // withOtpStep: the toggle is offered, and starts on — a second factor is the default here,
-        // and the form hands back what was chosen (UserRegister#isUseOtp).
+        // withOtpStep: the toggle is offered, and starts on
         return new AccountCreateForm(this.realmConfig, null, true, user -> {
             this.pendingRegistration = user;
-            // The form writes a DOCUMENT, not an account — and rewrites it if this is a second pass.
-            // Nothing in confUser exists until the summary, so coming back here really does undo
-            // what was done: the previous document goes, with the vault entries it named, including
-            // a second-factor secret set up and then thought better of.
+            // The form writes a DOCUMENT, not an account
             if (!fileTheDocument(user, null)) {
                 return;
             }
@@ -539,16 +471,14 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         wantsOtp -> panel.setStepEnabled(1, wantsOtp));
     }
 
-    /** Step 2 — the second factor, when one was asked for. The account is created here. */
+    /** Step 2 — the second factor, when one was asked for. */
     private Component otpStep(DynamicPanel panel) {
         UserRegister user = this.pendingRegistration;
         if (user == null) {
             return new Div();
         }
         return new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
-            // The secret is known only now, and the document was written without it. Rewriting the
-            // document is how it gets in — the same move as coming back to the form, which is why
-            // there is only one of them.
+            // The secret is known only now, and the document was written without it.
             if (fileTheDocument(user, secret)) {
                 panel.forceNavigate(2);
             }
@@ -558,16 +488,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
     /**
      * Writes the document this registration has become so far, replacing whatever was written
      * before — the one move that changes what is filed.
-     * <p>
-     * Replacing and not editing, because a document is sealed: its password hash and its
-     * second-factor secret live in the vaults, and the row names them. Throwing the old one away
-     * takes them with it ({@code Accounts.discardRegistration}), which is exactly what "cancel the
-     * second factor I was setting up" has to mean.
-     * <p>
-     * Nothing here creates an account, so nothing here has to be undone — that is the whole point
-     * of the split, and the reason going back is now free.
      *
-     * @return whether the document was written; a refusal has already been shown
+     * @return whether the document was written
      */
     private boolean fileTheDocument(UserRegister user, String verifiedSecret) {
         discardTheDocument();
@@ -591,14 +513,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
     }
 
-    /**
-     * Makes the filed document real — once, and only from the summary.
-     * <p>
-     * What comes out is either an account, and then the session opens with the credentials just
-     * given and a set of rescue keys is ordered for it, or a request still waiting because somebody
-     * has to say yes first. Both are reported by the step that called this; neither is decided here
-     * (see {@code Accounts.commitRegistration}).
-     */
+    /** Makes the filed document real — once, and only from the summary. */
     private void makeItReal() {
         if (this.filedIdRequest == null || this.createdIdUser != null || this.filedRequest != null) {
             return;
@@ -634,33 +549,17 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.filedEmail = null;
     }
 
-    /**
-     * Step 4 — where the registration stands, and what is left of it.
-     * <p>
-     * It is the end of T10's own road and the beginning of the host's: the account exists (or does
-     * not, and it says why), the keys have been read, and what remains is whatever the realm
-     * declares for itself ({@link com.projectt48.T10.interfaces.RegistrationStepsSupport}). Two ways
-     * on from here, and both are honest about what they do.
-     * <p>
-     * <b>Why this step had to exist.</b> Leaving used to happen at the keys, which meant an
-     * interrupted registration had nowhere to come back to: the account was written, the session was
-     * not opened by it, and the panel's state lived only in this view. Somebody who closed the tab
-     * lost keys they could not ask for again. A summary is a place to return to.
-     */
+    /** Step 4 — where the registration stands, and what is left of it. */
     private Component statusStep(DynamicPanel panel) {
         Div step = new Div();
         step.setWidthFull();
         Rules rules = new Rules();
 
-        // THE COMMIT. Everything before this wrote a document; this is where an account is written,
-        // or where the document is left waiting for whoever has to say yes. Reaching this step is
-        // the gesture that engages — which is why it is named, and why going back was free until
-        // now.
+        // THE COMMIT.
         makeItReal();
 
         if (this.filedRequest != null) {
-            // No account: a request is waiting for somebody, or was refused. Same words as the
-            // screen this replaces, in the panel rather than in place of it.
+            // No account: a request is waiting for somebody, or was refused.
             step.add(rules.createRuleLabelLeft(translate(
                     this.filedRequest.isRejected() ? "T10AccountRequestRefused" : "T10AccountRequestPending")));
             if (this.filedRequest.isRejected()) {
@@ -677,8 +576,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusAccountReady")));
 
         // The keys, here rather than in a step of their own: they are handed over at the first
-        // connection, and the session that just opened is it. Shown once, in the panel, where they
-        // can be read, copied and downloaded.
+        // connection, and the session that just opened is it.
         List<String> keys = Orders.collectKeys(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
         if (!keys.isEmpty()) {
             step.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, null));
@@ -688,8 +586,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 .declaredBy(this.realmConfig.getRealmId());
         if (owed.isEmpty()) {
             // Nothing beyond T10: the registration is over, and the only thing left is to sign in.
-            // Signed in already, so the way out is the application, not the sign-in form. A session
-            // that could not be opened falls back to it, and says nothing that is not true.
             boolean signedIn = Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
             step.add(rules.createRuleLabelLeft(translate(
                     signedIn ? "T10StepStatusSignedIn" : "T10StepStatusNothingOwed")));
@@ -700,12 +596,11 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             return step;
         }
 
-        // The application asks for more, and says so here rather than three pages later on a private
-        // page nobody warned about. Whose forms these are is stated, as it is on completeAccountView.
+        // The application asks for more, and says so here rather than three pages later on a
+        // private page nobody warned about.
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
-        // How many, because "a little more" is not a quantity and somebody deciding whether to carry
-        // on now or come back later is entitled to know what they are agreeing to. It costs a count
-        // of a list already in hand.
+        // How many, because "a little more" is not a quantity and somebody deciding whether to
+        // carry on now or come back later is entitled to know what they are agreeing to.
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwedCount") + " " + owed.size()));
         step.add(rules.createRuleLabelLeft(translate("T10RegistrationStepHostOwned")));
 
@@ -717,15 +612,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         return step;
     }
 
-    /**
-     * On to the realm's own steps — the same screen somebody reaches by coming back tomorrow.
-     * <p>
-     * There is a session by now: the registration opened it with what was just given, so continuing
-     * and resuming are one road rather than two. If it could not be opened — the service switched
-     * off, a realm that allows no login, an identity blocked — the account exists all the same, and
-     * the honest answer is to say so and send them to the sign-in rather than to a page that would
-     * bounce them straight back.
-     */
+    /** On to the realm's own steps — the same screen somebody reaches by coming back tomorrow. */
     private void goToHostSteps() {
         if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
             new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
@@ -737,7 +624,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /**
      * What a registration answered, turned into "there is an account now" or into the screen that
-     * says why there is not. Records the identity so the keys step can read it.
+     * says why there is not.
      */
     private boolean accountCameOutOfIt(Optional<AccountRequest> request) {
         if (request.isEmpty()) {
@@ -746,9 +633,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
         if (!request.get().isCreated()) {
             // Filed, not created: the address is somebody's on another realm, or this realm
-            // confirms its registrations. Rescue keys belong to an account, so they come with the
-            // validation, not here — the summary says so, in the panel, instead of replacing the
-            // screen with a dead end.
+            // confirms its registrations.
             this.filedRequest = request.get();
             return false;
         }
@@ -756,18 +641,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         return true;
     }
 
-    /**
-     * Back to the login step, once the account exists and its rescue keys have been shown.
-     * <p>
-     * <b>This page no longer runs the realm's extra step, and that is the fix.</b> It used to build
-     * it here and nowhere else, so the three other ways an account comes into being — a provider, a
-     * validated request, an account taken on one more realm — produced accounts that never saw it.
-     * A step now belongs to the realm ({@link com.projectt48.T10.interfaces.RegistrationStepsSupport}),
-     * and whoever logs in owing one is sent to finish it by the filter that guards every private
-     * page (completeAccountView). One road instead of four, which is what stops the next hole.
-     * <p>
-     * Runs once per attempt: the rescue-key popup reports both onCloseByButton and onClose.
-     */
+    /** Back to the login step, once the account exists and its rescue keys have been shown. */
     private void afterAccountCreated() {
         if (this.postRegistrationHandled) {
             return;
@@ -775,8 +649,6 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.postRegistrationHandled = true;
         showLoginStep();
     }
-
-
 
     @Override
     public String getPageTitle() {

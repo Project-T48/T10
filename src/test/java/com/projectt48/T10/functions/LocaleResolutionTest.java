@@ -16,18 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Locale resolution — the part that was quietly wrong.
- * <p>
- * Before the rework, bundles were named by country (account_fr_FR) while realms and browsers
- * routinely speak in languages (fr, de-AT). ResourceBundle's default lookup papered over the
- * mismatch by falling back to <b>the server's own JVM locale</b>, so a French-configured machine
- * answered German, Italian and Spanish visitors in French — and the same build on an
- * English-configured machine would have behaved differently, with nothing in the code to show it.
- * <p>
- * These tests pin the two properties that failure violated: resolution must depend only on what
- * is asked and what exists, and a language whose translation is complete must never disappear.
- */
+/** Locale resolution — the part that was quietly wrong. */
 class LocaleResolutionTest {
 
     /** The four languages T10 ships. */
@@ -71,7 +60,7 @@ class LocaleResolutionTest {
     @DisplayName("Each shipped language renders its own words, not another's")
     void shippedLanguagesRenderDistinctText() {
         // The regression this catches is silent by nature: every label still renders, just in the
-        // wrong language. Comparing the four against each other is what makes it visible.
+        // wrong language.
         String fr = save("fr");
         String en = save("en");
         String de = save("de");
@@ -87,9 +76,7 @@ class LocaleResolutionTest {
     @Test
     @DisplayName("An unshipped language falls through to the no-suffix bundle, never to the JVM's locale")
     void unshippedLanguageDoesNotFollowTheServerLocale() {
-        // Spanish ships with no bundle. What matters is not WHICH text comes back but that the
-        // lookup stopped at the no-suffix file instead of consulting Locale.getDefault() — which
-        // is what made the answer depend on how the server happened to be configured.
+        // Spanish ships with no bundle.
         ResourceBundle bundle = ResourceBundle.getBundle("account", Locale.of("es"),
                 i18n.class.getClassLoader(), noJvmFallback());
 
@@ -127,7 +114,7 @@ class LocaleResolutionTest {
     @DisplayName("T10's own default locale carries no country")
     void defaultLocaleIsLanguageOnly() {
         // A country-bearing default would silently fail every equals() against the normalized
-        // locales this class produces everywhere else — the original defect in miniature.
+        // locales this class produces everywhere else
         assertEquals(i18n.DEFAULT_LOCALE, i18n.normalize(i18n.DEFAULT_LOCALE));
         assertTrue(i18n.DEFAULT_LOCALE.getCountry().isEmpty());
         assertTrue(SHIPPED.contains(i18n.DEFAULT_LOCALE.getLanguage()),

@@ -20,13 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * AppConfig is immutable: every {@code withX()} rebuilds the whole object through one private
- * constructor, so adding a field means threading it through ~10 call sites by hand. Forgetting one
- * silently resets that field to its default the next time an unrelated {@code withX()} is called —
- * a realm quietly losing its captcha secret, or the technical-realm marker that keeps T10's
- * internal realm out of the admin panel and away from the admin bootstrap.
- * <p>
- * {@link #everyWitherPreservesEveryOtherField()} is the guard: it applies each wither in turn to a
- * fully-populated config and asserts nothing else moved.
+ * constructor, so adding a field means threading it through ~10 call sites by hand.
  */
 class AppConfigTest {
 
@@ -65,8 +59,8 @@ class AppConfigTest {
                 new Case("withAppName", c -> c.withAppName("Autre Nom"), "appName"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
                 new Case("withCaptcha", c -> c.withCaptcha(CaptchaProvider.ALTCHA, "s2", "k2"), "captcha"),
-                // withTechnicalRealm is deliberately absent: it is the one wither that changes
-                // more than its own field, by design — see technicalRealmCarriesItsOwnRestrictions.
+                // withTechnicalRealm is deliberately absent: it is the one wither that changes more
+                // than its own field, by design
 
                 new Case("withAdminEmail", c -> c.withAdminEmail("autre@example.com"), "adminEmail"),
                 new Case("withSessionTimeout", c -> c.withSessionTimeout(SessionTimeout.SIXTY_MINUTES), "sessionTimeout"),
@@ -113,13 +107,12 @@ class AppConfigTest {
                 assertEquals(base.getAdminEmail(), result.getAdminEmail(), where + "adminEmail");
             }
             if (!testCase.mutates().equals("sessionTimeout")) {
-                // Losing it would silently hand a realm the default thirty minutes — the kind of
-                // regression that only shows up as sessions outliving the policy the admin set.
+                // Losing it would silently hand a realm the default thirty minutes
                 assertEquals(base.getSessionTimeout(), result.getSessionTimeout(), where + "sessionTimeout");
             }
             if (!testCase.mutates().equals("deleteOldConfig")) {
-                // Losing it hands the realm straight back to its stored configuration, which is
-                // the exact complaint this directive answers: the wither appears to do nothing.
+                // Losing it hands the realm straight back to its stored configuration, which is the
+                // exact complaint this directive answers: the wither appears to do nothing.
                 assertEquals(base.isDeleteOldConfig(), result.isDeleteOldConfig(), where + "deleteOldConfig");
             }
         }
@@ -128,9 +121,7 @@ class AppConfigTest {
     @Test
     @DisplayName("A technical realm carries its own three restrictions, whatever the caller asks")
     void technicalRealmCarriesItsOwnRestrictions() {
-        // The marker means "this realm owns no accounts". Leaving the three consequences to the
-        // caller allowed the contradiction: a realm marked technical with login still open accepts
-        // credentials and has no administrator.
+        // The marker means "this realm owns no accounts".
         AppConfig technical = new AppConfig(T11.class)
                 .withSelfRegistrationEnabled()
                 .withLoginEnabled()
@@ -145,8 +136,7 @@ class AppConfigTest {
     @Test
     @DisplayName("Nothing applied afterwards can reopen what the marker closed")
     void restrictionsSurviveLaterWithers() {
-        // The order of the withers must not decide, and neither must a persisted admin override —
-        // mergeRealmOverride rebuilds a config through these very withers.
+        // The order of the withers must not decide, and neither must a persisted admin override
         AppConfig technical = new AppConfig(T11.class).withTechnicalRealm()
                 .withLoginEnabled()
                 .withSelfRegistrationEnabled()
@@ -163,8 +153,8 @@ class AppConfigTest {
     @Test
     @DisplayName("The default-realm placeholder cannot be declared as a realm")
     void defaultRealmPlaceholderIsRefused() {
-        // Given an AppConfig of its own, "the default realm" would become one more realm, and a page
-        // naming none could resolve to that empty shell.
+        // Given an AppConfig of its own, "the default realm" would become one more realm, and a
+        // page naming none could resolve to that empty shell.
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> new AppConfig(DefaultRealm.class));
 
@@ -174,9 +164,7 @@ class AppConfigTest {
     @Test
     @DisplayName("The admin address is normalized, so one address means one identity")
     void adminEmailIsNormalized() {
-        // confUser keys the global identity on a normalized email. If AppConfig kept the raw
-        // casing, "Admin@Example.com" on one realm and "admin@example.com" on another would look
-        // like two different administrators — the exact split this field exists to avoid.
+        // confUser keys the global identity on a normalized email.
         AppConfig config = new AppConfig(T11.class).withAppName("App").withAdminEmail("  Admin@Example.COM  ");
 
         assertEquals("admin@example.com", config.getAdminEmail());

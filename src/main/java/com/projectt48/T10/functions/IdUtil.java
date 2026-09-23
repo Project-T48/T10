@@ -10,15 +10,13 @@ public class IdUtil {
     private static final String NUMERIC = "0123456789";
     private static final String HEXADECIMAL = "0123456789abcdef";
 
-    // Readable characters (excludes O, 0, I, l, 1 — visually similar)
+    // Readable characters (excludes O, 0, I, l, 1
     private static final String READABLE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
     // Single reusable SecureRandom for security-sensitive generation (avoids predictability issues)
     private static final SecureRandom secureRnd = new SecureRandom();
 
-    /**
-     * Original generator: classic alphanumeric with a dash every 5 characters.
-     */
+    /** Original generator: classic alphanumeric with a dash every 5 characters. */
     public static String generate(Length length) {
         int nb = 5;
         StringBuilder salt = new StringBuilder();
@@ -33,9 +31,7 @@ public class IdUtil {
         return salt.toString();
     }
 
-    /**
-     * Generates a digits-only ID (e.g. OTP codes, short validation tokens).
-     */
+    /** Generates a digits-only ID (e.g. OTP codes, short validation tokens). */
     public static String generateNumeric(Length length) {
         StringBuilder salt = new StringBuilder();
         while (salt.length() < length.getValue()) {
@@ -44,10 +40,7 @@ public class IdUtil {
         return salt.toString();
     }
 
-    /**
-     * Generates a hexadecimal ID (0-9, a-f). Useful for system identifiers or simulating hash
-     * fragments.
-     */
+    /** Generates a hexadecimal ID (0-9, a-f). */
     public static String generateHex(Length length) {
         StringBuilder salt = new StringBuilder();
         while (salt.length() < length.getValue()) {
@@ -56,10 +49,7 @@ public class IdUtil {
         return salt.toString();
     }
 
-    /**
-     * Generates a cryptographically secure token with no visually confusable characters. Ideal
-     * for userRescueKey: users won't confuse 'O' and '0'.
-     */
+    /** Generates a cryptographically secure token with no visually confusable characters. */
     public static String generateSecureRescueKey(Length length) {
         StringBuilder salt = new StringBuilder();
         while (salt.length() < length.getValue()) {

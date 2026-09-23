@@ -38,16 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Passkey ceremonies. The finish steps run against a software authenticator built here — an EC key
- * pair, a "none" attestation, ES256 signatures — the only way to check, without a browser, that a
- * registered passkey is stored in a form that can be read back and used to log in.
- * <p>
- * The challenge encoding matters more than it looks — the options JSON is hand-built with Gson
- * precisely because webauthn4j's own serializer emits standard Base64 where the WebAuthn spec
- * requires Base64URL, which browsers reject. A regression there would break every passkey login
- * with no server-side error to show for it.
- */
+/** Passkey ceremonies. */
 class WebAuthnServiceTest extends DatabaseTestBase {
 
     private static final Gson GSON = new Gson();
@@ -64,7 +55,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
     }
 
     private static boolean isBase64Url(String value) {
-        // Base64URL uses -/_ and no padding; standard Base64 uses +// and pads with '='.
+        // Base64URL uses -/_ and no padding
         return value != null && !value.contains("+") && !value.contains("/") && !value.contains("=");
     }
 
@@ -312,8 +303,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A passkey stored in the former, unreadable form is refused rather than throwing")
     void formerlyStoredPasskeyIsRefused() throws GeneralSecurityException {
-        // The shape Jackson used to write for CredentialRecordImpl: an object where the stored form
-        // now holds a Base64 string. Reading it back threw, and the exception reached the login screen.
+        // Reading it back threw, and the exception reached the login screen.
         SoftwarePasskey passkey = SoftwarePasskey.create();
         new WebAuthnCredentialDataBase(dbManager).save(idUser, REALM,
                 Base64.getEncoder().encodeToString(passkey.credentialId()), "ancienne",
@@ -335,9 +325,9 @@ class WebAuthnServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("The user handle is scoped to the realm, and does not carry the account id")
     void userHandleIsScopedToTheRealm() {
-        // An authenticator keeps one discoverable passkey per relying party and user handle, and every
-        // realm shares the host name: with the account id as handle, a second realm's passkey replaced
-        // the first one's on the device.
+        // An authenticator keeps one discoverable passkey per relying party and user handle, and
+        // every realm shares the host name: with the account id as handle, a second realm's passkey
+        // replaced the first one's on the device.
         String onFirstRealm = GSON.fromJson(service.startRegistration(REALM, idUser, "alice", "Alice", RP_ID, "App", List.of())
                 .optionsJSON(), JsonObject.class).getAsJsonObject("user").get("id").getAsString();
         String onSecondRealm = GSON.fromJson(service.startRegistration("autre-" + REALM, idUser, "alice", "Alice", RP_ID, "App", List.of())

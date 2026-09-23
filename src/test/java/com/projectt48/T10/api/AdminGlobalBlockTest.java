@@ -18,11 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Who may block an account from a screen: on a realm, an administrator of that realm; on every realm, an
- * administrator of every realm the account is linked to.
- * <p>
- * An administrator of a single realm used to offer, and set, a global block — cutting an account off from
- * realms that administrator had no say over.
+ * Who may block an account from a screen: on a realm, an administrator of that realm; on every
+ * realm, an administrator of every realm the account is linked to.
  */
 class AdminGlobalBlockTest extends AppContextTestBase {
 

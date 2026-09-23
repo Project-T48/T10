@@ -6,12 +6,7 @@ import java.util.List;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
-/**
- * Admin-issued user block store. idRealm is nullable — NULL means a global block across every
- * realm; a non-null value scopes the block to that one realm. At most one row exists per
- * (idUser, idRealm) scope (setBlock replaces, delete-then-insert, same discipline as
- * DeviceTokenDataBase's rotation).
- */
+/** Admin-issued user block store. */
 public class UserBlockDataBase {
 
     private final AccountDbManager dbManager;
@@ -25,9 +20,7 @@ public class UserBlockDataBase {
 
     /**
      * Every row that could apply to (idUser, idRealm) — global (idRealm IS NULL) or this realm —
-     * and still active (permanent, or not yet expired). Ordered so a global row sorts first when
-     * both a global and a realm-specific row exist, per this session's explicit priority rule:
-     * the caller (UserBlockService) takes the first entry as the effective block.
+     * and still active (permanent, or not yet expired).
      */
     public List<BlockRow> findActive(String idUser, String idRealm, long nowEpochMs) {
         String sql = "SELECT id, idRealm, idUserOrderBlock, timestampStart, timestampEnd FROM userBlock "
@@ -38,8 +31,8 @@ public class UserBlockDataBase {
     }
 
     /**
-     * Replaces any existing row for the EXACT same (idUser, idRealmOrNull) scope — re-blocking
-     * the same scope updates rather than accumulating duplicate rows.
+     * Replaces any existing row for the EXACT same (idUser, idRealmOrNull) scope — re-blocking the
+     * same scope updates rather than accumulating duplicate rows.
      */
     public void setBlock(String idUser, String idRealmOrNull, String idUserOrderBlock, long timestampStart, long timestampEnd) {
         clearBlock(idUser, idRealmOrNull);
@@ -48,10 +41,7 @@ public class UserBlockDataBase {
                 idUser, idRealmOrNull, idUserOrderBlock, timestampStart, timestampEnd);
     }
 
-    /**
-     * Lifts the block of this exact scope. Throws when the database fails: an administrator told an
-     * account was unblocked while the row stayed would be wrong the other way round.
-     */
+    /** Lifts the block of this exact scope. */
     public void clearBlock(String idUser, String idRealmOrNull) {
         String sql = idRealmOrNull == null
                 ? "DELETE FROM userBlock WHERE idUser = ? AND idRealm IS NULL"
@@ -63,10 +53,7 @@ public class UserBlockDataBase {
         }
     }
 
-    /**
-     * For deleting an account on one realm — see Rgpd#deleteRealm. Only that realm's blocks: a global
-     * block belongs to the identity, and stays while the identity does.
-     */
+    /** For deleting an account on one realm — see Rgpd#deleteRealm. */
     public void deleteForRealm(String idUser, String idRealm) {
         String sql = "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
         executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages du realm " + idRealm

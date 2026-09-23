@@ -18,16 +18,13 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class Key {
 
-    /**
-     * Upper bound on concurrent rescue-key hashes. Sized against the connection pool (ten by
-     * default, see AccountDbConfig#DEFAULT_POOL_MAXIMUM_SIZE) rather than the CPU alone: each task
-     * holds one connection while it inserts its row, so a wider burst would starve the pool.
-     */
+    /** Upper bound on concurrent rescue-key hashes. */
     private static final int MAX_PARALLEL_HASHES = 8;
 
     /**
-     * One regeneration at a time per account (see setKeys) — striped like BruteForceGuard's locks, but
-     * apart from them, so that hashing a new set never holds up an unrelated login sharing a stripe.
+     * One regeneration at a time per account (see setKeys) — striped like BruteForceGuard's locks,
+     * but apart from them, so that hashing a new set never holds up an unrelated login sharing a
+     * stripe.
      */
     private static final int REGENERATION_STRIPES = 64;
     private static final ReentrantLock[] REGENERATION_LOCKS = new ReentrantLock[REGENERATION_STRIPES];
@@ -47,10 +44,6 @@ public class Key {
     /**
      * Tops idUser's rescue keys on this realm up to the full set — after deleting them all when
      * removeAllKey — and returns the new ones in clear, this once.
-     * <p>
-     * Serialised per account: two regenerations of one account at once would each count the keys
-     * missing and add them. This was a synchronized method, and the service is a singleton — fifteen
-     * hashes held the one lock every rescue-key check of every account was waiting on.
      */
     public ArrayList<String> setKeys(String idUser, String idRealm, boolean removeAllKey) {
         ArrayList<String> keys = new ArrayList<>();
@@ -74,25 +67,10 @@ public class Key {
         return keys;
     }
 
-    /**
-     * Hashes and stores {@code missing} fresh rescue keys, several at a time.
-     * <p>
-     * Each key costs one PBKDF2 derivation at {@code enumLevel.high} — around a second. Fifteen of
-     * them in a row is what made registering a realm take fifteen to twenty seconds, the admin
-     * bootstrap being one password hash plus this whole set.
-     * <p>
-     * <b>Platform threads, not virtual ones.</b> Virtual threads pay off when work blocks on I/O
-     * and the carrier can be handed to somebody else; PBKDF2 blocks on nothing, it burns a core
-     * from start to finish. Sixteen derivations on sixteen virtual threads take exactly as long as
-     * sixteen in a row. What actually shortens the wall clock is using the cores there are, which
-     * is what a pool sized to {@code availableProcessors} does.
-     * <p>
-     * Capped at {@link #MAX_PARALLEL_HASHES} so the burst cannot exhaust the connection pool
-     * (ten connections by default): each task takes one to insert its row.
-     */
+    /** Hashes and stores {@code missing} fresh rescue keys, several at a time. */
     private List<String> generateInParallel(String idUser, String idRealm, int missing) {
-        // Key material is generated up front: it is cheap, and it keeps the parallel section to
-        // the one thing that is actually slow.
+        // Key material is generated up front: it is cheap, and it keeps the parallel section to the
+        // one thing that is actually slow.
         List<String> values = new ArrayList<>(missing);
         for (int i = 0; i < missing; i++) {
             values.add(IdUtil.generateSecureRescueKey(getEnumLength()));
@@ -142,14 +120,7 @@ public class Key {
         return Length.idMedium;
     }
 
-    /**
-     * Whether valueKey is one of idUser's rescue keys on this realm — consumed when removeKey.
-     * <p>
-     * Serialised per account through its guard lock, like a password or an OTP code
-     * (User#authenticate): the guard's check-then-record must not interleave for one account. This was
-     * a synchronized method instead, which made it one lock for every rescue-key check in the JVM —
-     * each one a round of PBKDF2 derivations.
-     */
+    /** Whether valueKey is one of idUser's rescue keys on this realm — consumed when removeKey. */
     public boolean verifyRescueKey(String idUser, String idRealm, String valueKey, boolean removeKey) {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty() || valueKey == null || valueKey.isEmpty())
             return false;

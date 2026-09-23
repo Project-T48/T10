@@ -25,12 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The rules ServletSecurityFilter applies to a session before every request.
- * <p>
- * The kill switch reads its JVM flag once, at class initialisation, and cannot be engaged from a
- * test: closeEveryRealm, which it triggers, is exercised directly.
- */
+/** The rules ServletSecurityFilter applies to a session before every request. */
 class SessionRulesTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -81,8 +76,7 @@ class SessionRulesTest extends AppContextTestBase {
         assertEquals(Set.of(), SessionRules.closeBlockedRealms(session));
 
         // The cached "not blocked" must not stand for its minute: the block moved the change count
-        // the cache is tied to. Found on the runtime walkthrough, where a blocked visitor kept
-        // working until the minute ran out.
+        // the cache is tied to.
         Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
@@ -135,8 +129,7 @@ class SessionRulesTest extends AppContextTestBase {
         String idUser = loginOnHost(session);
         assertEquals(Set.of(), SessionRules.closeBlockedRealms(session));
 
-        // Deleted from another session — by its owner, or an erasure; this session knew nothing of it, and
-        // its cached answer was not a minute old.
+        // Deleted from another session
         com.projectt48.T10.Service.Rgpd.deleteRealm(HOST_REALM, idUser);
 
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
@@ -187,8 +180,8 @@ class SessionRulesTest extends AppContextTestBase {
         try {
             SessionRules.enforce(session, System.currentTimeMillis());
 
-            // Sized before the block was applied, the container would still hold sixty minutes
-            // for a realm that is already closed.
+            // Sized before the block was applied, the container would still hold sixty minutes for
+            // a realm that is already closed.
             assertEquals(List.of(TECHNICAL_REALM), Auth.getAuthenticatedRealms(session));
             assertEquals(5 * 60, session.getMaxInactiveInterval());
         } finally {

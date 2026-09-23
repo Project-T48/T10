@@ -11,8 +11,8 @@ import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.server.VaadinSession;
 
 /**
- * Hides a component if the user isn't authenticated on the given realm, or lacks the required
- * role (per-realm RBAC, see com.projectt48.T10.Service.RoleService).
+ * Hides a component if the user isn't authenticated on the given realm, or lacks the required role
+ * (per-realm RBAC, see com.projectt48.T10.Service.RoleService).
  */
 public class SecurityAttachListener implements ComponentEventListener<AttachEvent> {
 
@@ -50,9 +50,7 @@ public class SecurityAttachListener implements ComponentEventListener<AttachEven
         }
     }
 
-    /**
-     * Static helper to easily attach the guard to a sub-component.
-     */
+    /** Static helper to easily attach the guard to a sub-component. */
     public static void protect(Component component, AppConfig appConfig, String realmId, Role requiredRole) {
         component.addAttachListener(new SecurityAttachListener(appConfig, realmId, requiredRole));
     }

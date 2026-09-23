@@ -13,9 +13,8 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Resolving a realm's captcha — asked by every navigation and every password login, and answered from
- * the database — does not queue behind the context's monitor. It was a synchronized method: every
- * navigation of the application waited in single file, for as long as the database took.
+ * Resolving a realm's captcha — asked by every navigation and every password login, and answered
+ * from the database — does not queue behind the context's monitor.
  */
 class CaptchaResolutionTest extends AppContextTestBase {
 

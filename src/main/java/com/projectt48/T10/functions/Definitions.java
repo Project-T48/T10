@@ -5,11 +5,7 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Single point of instantiation and caching for RealmDefinitions. Also guarantees a realmId is
- * never used by two different classes — a collision here would be much harder to diagnose than
- * a startup exception.
- */
+/** Single point of instantiation and caching for RealmDefinitions. */
 public final class Definitions {
 
     private static final Map<Class<? extends FullRealmDefinition>, FullRealmDefinition> INSTANCES = new ConcurrentHashMap<>();
@@ -44,9 +40,8 @@ public final class Definitions {
         Class<? extends FullRealmDefinition> existing = IDS.putIfAbsent(id, realmClass);
         if (existing != null && existing != realmClass) {
             if (existing.getName().equals(realmClass.getName())) {
-                // Same class, different Class object: reloaded by another classloader (e.g.
-                // Quarkus dev-mode live-reload while T10 lives in a non-reloaded classloader).
-                // Not a real collision — adopt the new reference so later calls match.
+                // Same class, different Class object: reloaded by another classloader (e.g. Quarkus
+                // dev-mode live-reload while T10 lives in a non-reloaded classloader).
                 IDS.put(id, realmClass);
             } else {
                 throw new IllegalStateException(

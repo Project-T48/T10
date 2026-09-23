@@ -1,9 +1,6 @@
 package com.projectt48.T10.enums;
 
-/**
- * The sections of the account menu. Each carries the translation key of its title rather than the
- * title itself: the menu speaks the visitor's language like every other T10 screen.
- */
+/** The sections of the account menu. */
 public enum GroupType {
     ACTIFS("T10MenuGroupActive"),
     DISPO("T10MenuGroupAvailable"),

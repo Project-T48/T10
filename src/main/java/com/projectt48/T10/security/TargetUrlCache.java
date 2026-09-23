@@ -30,22 +30,16 @@ public final class TargetUrlCache {
     private static final String ATTR_BLOCKED_PREFIX = "ACCOUNT_BLOCKED_";
     private static final String ATTR_OIDC_CALLBACK_FAILURE = "T10_OIDC_CALLBACK_FAILURE";
     private static final String ATTR_PENDING_ACCOUNT_REQUESTS = "T10_PENDING_ACCOUNT_REQUESTS";
-    // Admin-block check cache (see SessionRules) — re-checked against the DB at most once per
-    // this interval per (session, realm), instead of on every single request, unless a block was
-    // set or lifted in this JVM since (UserBlockService#changeCount): the delay remains only for a
-    // change made by another node on the same database.
+    // Admin-block check cache (see SessionRules)
     private static final String ATTR_BLOCK_CHECKED_AT_PREFIX = "BLOCK_CHECKED_AT_";
     private static final String ATTR_BLOCK_STATUS_PREFIX = "BLOCK_STATUS_";
     private static final String ATTR_BLOCK_GENERATION_PREFIX = "BLOCK_GENERATION_";
     private static final long BLOCK_CHECK_INTERVAL_MS = 60_000;
     // Stores the Class object directly rather than a String
     private static final String ATTR_REQUESTED_REALM_CLASS = "T10_REQUESTED_REALM_CLASS";
-    // Captcha gate (see AccountSecurityFilter / CaptchaChallengeView) — one passed-flag per
-    // (session, realm context), matching AppContext#resolveCaptchaConfig's semantics: switching
-    // realm context always requires a fresh solve, even if two realms happen to share the same
-    // resolved captcha config.
+    // Captcha gate (see AccountSecurityFilter / CaptchaChallengeView)
     private static final String ATTR_CAPTCHA_PASSED_PREFIX = "CAPTCHA_PASSED_";
-    // Single in-flight challenge at a time per session — no per-realm prefix needed.
+    // Single in-flight challenge at a time per session
     private static final String ATTR_CAPTCHA_CHALLENGE_TARGET_REALM = "T10_CAPTCHA_CHALLENGE_TARGET_REALM";
     private static final String ATTR_CAPTCHA_CHALLENGE_CONFIG_REALM = "T10_CAPTCHA_CHALLENGE_CONFIG_REALM";
 
@@ -53,9 +47,7 @@ public final class TargetUrlCache {
     }
 
     // =========================================================
-    //  COMMON CONFIG (VAADIN CONTEXT) — application-scoped, not a user session.
-    //  Null outside Vaadin: callers fall back to AccountModuleInitializer#getInitialiseCommon.
-    // =========================================================
+    // COMMON CONFIG (VAADIN CONTEXT)
 
     public static boolean setInitialiseCommon(@Nullable VaadinContext context, PrefInitialiseCommon config) {
         if (config == null) return false;
@@ -89,14 +81,12 @@ public final class TargetUrlCache {
     }
 
     // =========================================================
-    //  NAVIGATION & USER SESSION HANDLING
-    //  Low-level: HttpSession only, deliberately no Vaadin types (VaadinSession, Location) in the
-    //  signatures — callers convert to String before calling.
-    // =========================================================
+    // NAVIGATION & USER SESSION HANDLING Low-level: HttpSession only, deliberately no Vaadin types
+    // (VaadinSession, Location) in the signatures
 
     /**
-     * @param location a route path with its query string, as {@code Location#getPathWithQueryParameters}
-     *                 gives it — the path alone loses what the page was asked to show
+     * @param location a route path with its query string, as
+     * {@code Location#getPathWithQueryParameters} gives it
      */
     public static void saveLocation(HttpSession session, String realmId, String location) {
         if (session == null || location == null) return;
@@ -105,16 +95,7 @@ public final class TargetUrlCache {
 
     /**
      * The destination recorded for this realm, cleared as it is read, or {@code defaultFallback}
-     * when there is none — <b>or when what was recorded no longer leads anywhere</b>.
-     * <p>
-     * That last case is not theoretical: the value is a path stored in a session that outlives
-     * redeployments and route changes, and it is consumed at the one moment the visitor must not be
-     * left stranded — right after they successfully logged in. A path that resolves to nothing
-     * sends them to the "route not found" page instead of into the application, which reads as
-     * "the login did nothing".
-     * <p>
-     * What comes back is what was recorded, query string included: navigate with it through
-     * {@code new Location(...)}, never {@code UI.navigate(String)} — see Realms#consumeReturnLocation.
+     * when there is none — or when what was recorded no longer leads anywhere.
      */
     public static String consumeLocation(HttpSession session, String realmId, String defaultFallback) {
         if (session == null) return defaultFallback;
@@ -128,12 +109,7 @@ public final class TargetUrlCache {
         }
         return switch (checkRoute(target, session)) {
             case EXISTS -> target;
-            // Nothing could be asked — no Vaadin context, and no route registry reachable from this
-            // servlet context either. That is not a reason to throw the destination away: it was a
-            // live address seconds earlier, recorded from a request the filter had just served. The
-            // check exists to catch a path left over from a redeployment, not to punish the callers
-            // that run outside a Vaadin request (the OIDC return is one, and it is the one caller
-            // that ALWAYS has a destination worth keeping).
+            // Nothing could be asked
             case UNKNOWN -> target;
             case MISSING -> {
                 LogAPI.config("TargetUrlCache", "[T10] Destination enregistrée [" + target + "] introuvable "
@@ -147,18 +123,8 @@ public final class TargetUrlCache {
     private enum RouteCheck { EXISTS, MISSING, UNKNOWN }
 
     /**
-     * Whether this path leads to a registered route — the question every redirect T10 performs on
-     * a visitor's behalf should be able to answer before performing it.
-     * <p>
-     * Goes through {@code getRoute} for the same reason {@link #defaultLandingPath()} does, and
-     * answers false rather than throwing when there is no Vaadin context to ask (a host calling
-     * this off a request thread): "I cannot tell" and "it does not exist" lead to the same safe
-     * fallback here.
-     * <p>
-     * Only the path is resolved: {@code settings?code=setting} is the route {@code settings}.
-     * Handed whole to {@code getRoute}, the query string would read as part of the route's name:
-     * nothing would match, and a destination carrying one would quietly fall back to the default
-     * page.
+     * Whether this path leads to a registered route — the question every redirect T10 performs on a
+     * visitor's behalf should be able to answer before performing it.
      */
     public static boolean resolvesToRoute(String location) {
         return checkRoute(location, null) == RouteCheck.EXISTS;
@@ -167,15 +133,9 @@ public final class TargetUrlCache {
     /**
      * The same question, answering {@link RouteCheck#UNKNOWN} when it cannot be asked instead of
      * folding that into "no".
-     * <p>
-     * The two are not the same thing, and the difference decides what a caller does: a path that
-     * does not exist must be replaced, a path nobody could check must be kept. Conflated, every
-     * OIDC return — a plain servlet, with no Vaadin session on its thread — read its recorded
-     * destination as missing and sent the visitor to the default landing page instead.
      *
-     * @param session the session being served, whose servlet context still leads to the application's
-     *                route registry when no Vaadin request is in progress; {@code null} to ask only
-     *                the Vaadin context
+     * @param session the session being served, whose servlet context still leads to the
+     * application's route registry when no Vaadin request is in progress
      */
     private static RouteCheck checkRoute(String location, @Nullable HttpSession session) {
         if (location == null) {
@@ -202,12 +162,8 @@ public final class TargetUrlCache {
 
     /**
      * Where to ask about routes: the session registry during a Vaadin request, and otherwise the
-     * application registry reached through the servlet context the session belongs to — which is how
-     * a servlet (the OIDC return) can ask at all.
-     * <p>
-     * The application registry is the one that actually holds the host's {@code @Route} views; the
-     * session registry delegates to it. Empty when neither is reachable: a call off any request, or
-     * a session that is not a servlet one.
+     * application registry reached through the servlet context the session belongs to — which is
+     * how a servlet (the OIDC return) can ask at all.
      */
     private static Optional<RouteConfiguration> routeConfiguration(@Nullable HttpSession session) {
         try {
@@ -227,19 +183,6 @@ public final class TargetUrlCache {
     /**
      * Default landing route: the host's own root route ("") if it declared one AND that route is
      * reachable without further authentication, otherwise "homeAccount".
-     * <p>
-     * The PRIVATE check matters most for the callers that are NOT a fresh, successful login (see
-     * AccountSecurityFilter's role-check fallback and the login view's "back to index" button): a
-     * visitor sent here is not guaranteed to satisfy what the index route itself requires. Sending
-     * them there anyway would just move the failure one hop later. "homeAccount" (T10's own view)
-     * is always PUBLIC, so it can never fail this same check.
-     * <p>
-     * Resolution goes through {@code getRoute}, deliberately NOT {@code isPathAvailable}: a host's
-     * {@code @Route} views are registered in the APPLICATION registry, and while
-     * SessionRouteRegistry delegates {@code getNavigationTarget} to that parent registry,
-     * {@code isPathAvailable} short-circuits on {@code AbstractRouteRegistry} and reads only the
-     * session-local configuration. It therefore answered false for a root route that plainly
-     * existed, and every caller silently landed on "homeAccount".
      */
     public static String defaultLandingPath() {
         return defaultLandingPath(null);
@@ -247,8 +190,7 @@ public final class TargetUrlCache {
 
     /**
      * The same, for a caller that is not inside a Vaadin request but knows whose session it is
-     * serving — the OIDC return. Without it, a host with a perfectly good public index route saw
-     * every such visitor land on "homeAccount" instead, for want of anywhere to ask.
+     * serving — the OIDC return.
      */
     public static String defaultLandingPath(@Nullable HttpSession session) {
         Optional<RouteConfiguration> routes = routeConfiguration(session);
@@ -295,8 +237,8 @@ public final class TargetUrlCache {
 
     /**
      * Same one-shot pattern as consumeSessionExpiredFlag, but for a mid-session forced logout
-     * caused by an admin block (see SessionRules) — a distinct message so the user
-     * understands why, instead of a generic "session expired."
+     * caused by an admin block (see SessionRules) — a distinct message so the user understands why,
+     * instead of a generic "session expired."
      */
     public static boolean consumeAccountBlockedFlag(HttpSession session, String realmId) {
         if (session == null) return false;
@@ -321,9 +263,6 @@ public final class TargetUrlCache {
      * How many registrations are waiting on this account's address (see AccountVerifiedService),
      * counted once at the login that opened this session — the one place where reading it costs a
      * query nobody pays twice.
-     * <p>
-     * Not per realm: the requests are the identity's, wherever they were filed, and one message
-     * saying "2 demandes attendent" beats one per realm the session is logged into.
      */
     public static void markPendingAccountRequests(HttpSession session, int count) {
         if (session == null) {
@@ -338,10 +277,7 @@ public final class TargetUrlCache {
         }
     }
 
-    /**
-     * Reads and clears that count — shown once, on the first T10 page opened after the login. Zero
-     * when there is nothing waiting, or when it has already been shown.
-     */
+    /** Reads and clears that count — shown once, on the first T10 page opened after the login. */
     public static int consumePendingAccountRequests(HttpSession session) {
         if (session == null) {
             return 0;
@@ -353,8 +289,7 @@ public final class TargetUrlCache {
 
     /**
      * Records why an OIDC return failed, for the login page OidcCallbackServlet redirects to: the
-     * translation key of the message to show. One-shot, like markSessionExpired — and not per realm,
-     * since the return that failed may not even have named one.
+     * translation key of the message to show.
      */
     public static void markOidcCallbackFailure(HttpSession session, String messageKey) {
         if (session != null && messageKey != null) {
@@ -401,8 +336,7 @@ public final class TargetUrlCache {
 
     /**
      * Whether realmId's captcha gate has already been solved this session (see
-     * AccountSecurityFilter). Never cleared except by session expiry — solving once is valid
-     * for the rest of the session in that realm's context.
+     * AccountSecurityFilter).
      */
     public static boolean isCaptchaPassed(HttpSession session, String realmId) {
         if (session == null || realmId == null) return false;
@@ -419,8 +353,8 @@ public final class TargetUrlCache {
      * Records the in-flight captcha challenge: targetRealmId is the realm context being gated
      * (whose passed-flag gets set on success — see markCaptchaPassed), configRealmId is which
      * realm's captcha settings to actually render/verify against (see
-     * AppContext#resolveCaptchaConfig — can differ from targetRealmId for allRealm=true views
-     * that borrowed another realm's config via the fallback chain).
+     * AppContext#resolveCaptchaConfig — can differ from targetRealmId for allRealm=true views that
+     * borrowed another realm's config via the fallback chain).
      */
     public static void saveCaptchaChallenge(HttpSession session, String targetRealmId, String configRealmId) {
         if (session == null) return;
@@ -443,9 +377,7 @@ public final class TargetUrlCache {
         }
     }
 
-    /**
-     * Stores the Class object directly in the session (avoids Class.forName on every read).
-     */
+    /** Stores the Class object directly in the session (avoids Class.forName on every read). */
     public static void saveRequestedRealmClass(HttpSession session, Class<? extends FullRealmDefinition> realmClass) {
         if (session != null && realmClass != null) {
             session.setAttribute(ATTR_REQUESTED_REALM_CLASS, realmClass);
@@ -455,10 +387,6 @@ public final class TargetUrlCache {
     /**
      * The realm this session was last sent to, read from the session alone — steps 1 and 3 of
      * {@link #displayRequestRealmConfig}, without its thread-local step.
-     * <p>
-     * For callers outside a navigation, such as the HTTP filter: UserSessionContext's thread-local
-     * is set by the navigation guard and never cleared, so on a pooled thread it holds whatever
-     * realm a previous request — possibly another visitor's — left there.
      */
     public static AppConfig requestedRealmConfig(HttpSession session) {
         AppContext context = AppContext.get();
@@ -474,16 +402,7 @@ public final class TargetUrlCache {
         return context.getConfigByRealmClass(DefaultRealm.class);
     }
 
-    /**
-     * Resolves the Realm config to apply via a deterministic fallback cascade.
-     * <p>
-     * T10's internal realm is never the answer while the application has a default realm: it owns
-     * no accounts and refuses every login, so a session left on it could sign in nowhere. It can
-     * still be recorded while no default realm exists yet (see
-     * AppContext#resolveAnnotationDefaultRealmClass) — and honouring that record once one does
-     * would keep the session there. Treating T10.class as the default-realm placeholder used to
-     * hide this; now that it means the internal realm, the cascade skips it explicitly.
-     */
+    /** Resolves the Realm config to apply via a deterministic fallback cascade. */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
         AppContext context = AppContext.get();
 
@@ -509,16 +428,16 @@ public final class TargetUrlCache {
             }
         }
 
-        // 3. ultimate fallback: the default realm — or, before one exists, the internal realm
+        // 3. ultimate fallback: the default realm
         return context.getConfigByRealmClass(DefaultRealm.class);
     }
 
     // =========================================================
-    //  PRIVATE UTILITY METHODS
-    // =========================================================
+    // PRIVATE UTILITY METHODS =========================================================
 
     /**
-     * Extracts and validates the Realm class stored in session (backward-compatible String / Class).
+     * Extracts and validates the Realm class stored in session (backward-compatible String /
+     * Class).
      */
     @SuppressWarnings("unchecked")
     private static Class<? extends FullRealmDefinition> resolveRealmClass(Object rawAttr) {

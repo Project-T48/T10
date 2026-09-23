@@ -14,8 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Covers the header-based device-recognition tokens, in particular the single-use rotation: each
- * successful login issues a fresh token and invalidates the presented one. A rotation that failed
- * to invalidate the old value would turn a one-shot bearer token into a permanent one.
+ * successful login issues a fresh token and invalidates the presented one.
  */
 class DeviceTokenServiceTest extends DatabaseTestBase {
 
@@ -132,8 +131,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("Past the cap, the oldest devices are forgotten")
     void oldestDevicesAreForgottenPastTheCap() {
-        // Without a cap, every login of a client not keeping its token added a row — and every later
-        // recognition scanned them all, one hash comparison each.
+        // Without a cap, every login of a client not keeping its token added a row
         DeviceTokenService capped = new DeviceTokenService(dbManager, 2);
         String first = capped.verifyAndRotate(idUser, REALM, null);
         String second = capped.verifyAndRotate(idUser, REALM, null);

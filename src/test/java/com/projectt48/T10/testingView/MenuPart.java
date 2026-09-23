@@ -22,9 +22,7 @@ public class MenuPart {
         return menuPrism;
     }
 
-    /**
-     * Construit la liste des éléments de navigation du menu Prism.
-     */
+    /** Construit la liste des éléments de navigation du menu Prism. */
     private List<NavMenuItem> buildMenu() {
         List<NavMenuItem> items = new ArrayList<>();
         Set<Role> processedRoles = new HashSet<>();

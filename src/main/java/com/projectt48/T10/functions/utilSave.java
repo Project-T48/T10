@@ -24,7 +24,6 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import static com.projectt48.T10.functions.i18n.getPath;
 
-
 public class utilSave {
 
    private static final int LOCK_STRIPES = 64;
@@ -50,9 +49,7 @@ public class utilSave {
         return Paths.get(getPath(key, name + ".log")).toAbsolutePath().normalize();
     }
 
-    /**
-     * Returns the striped lock for this path.
-     */
+    /** Returns the striped lock for this path. */
     private static ReentrantReadWriteLock getFileLock(Path path) {
         int index = Math.floorMod(path.hashCode(), LOCK_STRIPES);
         return fileLocks[index];
@@ -110,9 +107,7 @@ public class utilSave {
         }
     }
 
-    /**
-     * XML counterpart of readObjectFromModel — see writeObjectFormatXML.
-     */
+    /** XML counterpart of readObjectFromModel — see writeObjectFormatXML. */
     public static Object readObjectFromModelXML(CommonDir key, String name, Class<?> type) {
         Path filePath = getFilePathXML(key, name);
         Lock readLock = getFileLock(filePath).readLock();
@@ -131,9 +126,7 @@ public class utilSave {
         return null;
     }
 
-    /**
-     * Deletes a file previously written via writeObjectFormatXML, if present.
-     */
+    /** Deletes a file previously written via writeObjectFormatXML, if present. */
     public static void deleteXML(CommonDir key, String name) {
         Path filePath = getFilePathXML(key, name);
         Lock writeLock = getFileLock(filePath).writeLock();
@@ -149,9 +142,7 @@ public class utilSave {
 
     /**
      * Appends one line to an ever-growing local log file (create if absent) — used for the admin
-     * audit trail (see AdminAuditLogger). Deliberately not a DB table: an admin action that
-     * itself breaks DB connectivity (e.g. a bad DB target save) must still be traceable
-     * afterward, which storing the trail IN that same database couldn't guarantee.
+     * audit trail (see AdminAuditLogger).
      */
     public static void appendLine(CommonDir key, String name, String line) {
         Path filePath = getFilePathLog(key, name);
@@ -164,11 +155,8 @@ public class utilSave {
             Files.writeString(filePath, line + System.lineSeparator(),
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             if (isNew) {
-                // Only on creation: re-applying an ACL for every audit line would be a syscall
-                // per entry. A log file created before this hardening existed therefore keeps its
-                // old permissions — harmless, because the directory above it is restricted on
-                // every call and denies traversal to anyone but the owner. The atomic writers
-                // don't have this asymmetry: they rebuild their file on each save.
+                // Only on creation: re-applying an ACL for every audit line would be a syscall per
+                // entry.
                 FilePermissions.restrictToOwner(filePath);
             }
         } catch (IOException e) {
@@ -179,8 +167,8 @@ public class utilSave {
     }
 
     /**
-     * Reads every line of a log file written via appendLine — empty list if the file doesn't
-     * exist yet.
+     * Reads every line of a log file written via appendLine — empty list if the file doesn't exist
+     * yet.
      */
     public static java.util.List<String> readLines(CommonDir key, String name) {
         Path filePath = getFilePathLog(key, name);

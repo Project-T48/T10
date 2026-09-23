@@ -26,9 +26,7 @@ import java.util.Properties;
 
 import static com.projectt48.T10.enums.RouteAccess.PUBLIC;
 
-/**
- * Main T10 account/system view.
- */
+/** Main T10 account/system view. */
 @Route("homeAccount")
 @AccountRealm(access = PUBLIC, bindsRealm = false)
 public class homeView extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
@@ -80,8 +78,7 @@ public class homeView extends Composite<VerticalLayout> implements BeforeEnterOb
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);
         T48Theme.apply(this.darkTheme);
 
-        // Counted at the login and said once, on whichever T10 page is opened first (see Auth) —
-        // this one is often it, being where a visitor lands with no host index route.
+        // Counted at the login and said once, on whichever T10 page is opened first (see Auth)
         int waiting = Auth.consumePendingAccountRequestsNotice(this.vaadinSession);
         if (waiting > 0) {
             new SnackBar(Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(),

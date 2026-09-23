@@ -2,8 +2,7 @@ package com.projectt48.T10.enums;
 
 /**
  * Issuer URL presets for the generic OIDC connector (see Service/OidcService#discoverProvider) —
- * picking one of these skips typing the issuer by hand. CUSTOM (issuerUrl null) means the caller
- * supplies their own issuer URL, for any OIDC-compliant provider not listed here.
+ * picking one of these skips typing the issuer by hand.
  */
 public enum OidcWellKnownProvider {
     GOOGLE("https://accounts.google.com", "Google"),

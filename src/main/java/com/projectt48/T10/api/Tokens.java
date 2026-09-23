@@ -23,24 +23,8 @@ import java.util.Set;
 // =====================================================================
 
 /**
- * Opaque API tokens: a credential a machine can carry, where a password plus a second factor
- * cannot go.
- * <p>
- * A token reads {@code t10_<publicId>_<secret>}. It carries no information and is not signed —
- * there is nothing to decode and nothing to verify inside it. Its only property is that it is
- * unguessable, and its validity is established by finding it in the register, never by inspecting
- * it.
- *
- * <h2>What it can do</h2>
- * A token holds a subset of its owner's roles, chosen at creation and re-checked against the
- * account's CURRENT roles on every use. It can therefore only ever do less than the person who
- * issued it, and taking a role away from someone disarms the tokens they already handed out —
- * without anyone having to remember they exist.
- *
- * <h2>What it does not replace</h2>
- * A token is a possession factor on its own, which is why it fits a machine client that cannot
- * complete an OTP challenge. It is not a way around 2FA for a person: a human signing in still
- * goes through {@link Auth#login} and their second factor.
+ * Opaque API tokens: a credential a machine can carry, where a password plus a second factor cannot
+ * go.
  */
 public final class Tokens {
     private Tokens() {
@@ -48,7 +32,6 @@ public final class Tokens {
     }
 
     public static final long DEFAULT_LIFETIME_DAYS = ApiTokenService.DEFAULT_LIFETIME_DAYS;
-
 
     public static ApiTokenIssued issue(String realmId, String idUser, String label,
                                        Set<Role> roles, Duration lifetime) {
@@ -63,12 +46,10 @@ public final class Tokens {
         return AppContext.get().getApiTokenService().issue(realmId, idUser, label, roles, expiresAt);
     }
 
-
     public static Optional<ApiTokenInfo> verify(String presentedToken) {
         ApiTokenCheck check = check(presentedToken);
         return check.status() == ApiTokenCheck.Status.VALID ? Optional.of(check.info()) : Optional.empty();
     }
-
 
     public static ApiTokenCheck check(String presentedToken) {
         if (KillSwitch.isEngaged()) {
@@ -94,17 +75,11 @@ public final class Tokens {
     }
 
     /**
-     * Issues a token for the account this session holds — <b>one rescue key</b>.
-     * <p>
-     * This is the call a screen makes. A token is a durable credential: it outlives the session that
-     * minted it, it carries the account's roles, and nothing about it expires with the browser. A
-     * session left open must not be able to walk away with one, which is exactly what it could do
-     * while {@link #issue(String, String, String, Set, Duration)} — no session, no key — was what
-     * the screen called.
+     * Issues a token for the account this session holds — one rescue key.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
-     * @throws IllegalArgumentException      the session is not logged into this realm, or a role was
-     *                                       asked for that the account does not hold
+     * @throws IllegalArgumentException the session is not logged into this realm, or a role was
+     * asked for that the account does not hold
      */
     public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
                                        String rescueKey, HttpSession session) {
@@ -113,7 +88,9 @@ public final class Tokens {
         return issue(realmId, idUser, label, roles, lifetime);
     }
 
-    /** VaadinSession overload of {@link #issue(String, String, Set, Duration, String, HttpSession)}. */
+    /**
+     * VaadinSession overload of {@link #issue(String, String, Set, Duration, String, HttpSession)}.
+     */
     public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
                                        String rescueKey, VaadinSession session) {
         return issue(realmId, label, roles, lifetime, rescueKey, VaadinSessionBridge.toHttpSession(session));
@@ -123,13 +100,7 @@ public final class Tokens {
         return AppContext.get().getApiTokenService().revoke(realmId, idUser, publicId);
     }
 
-    /**
-     * Revokes one token of the account this session holds — <b>one rescue key</b>.
-     * <p>
-     * Taking an access away is a decision too: the integrations somebody runs on their own tokens
-     * stop working, and they stop without warning. It is not the dangerous direction, which is why
-     * it asks for the same thing as the rest rather than for more.
-     */
+    /** Revokes one token of the account this session holds — one rescue key. */
     public static boolean revoke(String realmId, String publicId, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de jeton");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de jeton");
@@ -141,7 +112,7 @@ public final class Tokens {
         return revoke(realmId, publicId, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
-    /** Revokes every token of the account this session holds — <b>one rescue key</b>, once. */
+    /** Revokes every token of the account this session holds — one rescue key, once. */
     public static int revokeAll(String realmId, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de tous les jetons");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de tous les jetons");
@@ -152,7 +123,6 @@ public final class Tokens {
     public static int revokeAll(String realmId, String rescueKey, VaadinSession session) {
         return revokeAll(realmId, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
-
 
     public static int revokeAll(String realmId, String idUser) {
         return AppContext.get().getApiTokenService().revokeAll(realmId, idUser);

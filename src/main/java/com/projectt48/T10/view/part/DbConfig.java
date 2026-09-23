@@ -38,27 +38,7 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 /**
  * Admin/diagnostic form: changes WHERE T10 stores its database — a local H2 file directory, a
  * remote H2 server (TCP), or a remote PostgreSQL server — see DbTargetConfigStore/
- * AppLifecycleObserver#effectiveDbTarget. Covers all three DatabaseType values equally; H2_LOCAL is
- * not a special case relative to the two remote types.
- * <p>
- * Connectivity is always verified FIRST: "Save" stays disabled until "Test connection" has
- * succeeded for the values currently in the fields; editing any field afterward re-disables Save,
- * forcing a fresh test — a bad target here would break the application's next startup entirely,
- * with no live rollback. The connection parameters are part of that test (see
- * DbConnectivityTester).
- * <p>
- * The password in use is never sent to the browser: the field starts empty, and leaving it empty
- * keeps that password.
- * <p>
- * When the application supplies its own DataSource (PrefInitialiseCommon#of), the screen shows it
- * and offers nothing to change: that choice belongs to the application's code, and a target saved
- * here would be ignored at the next start.
- * <p>
- * Saving here does NOT reconfigure the running application — AppContext's dbManager is fixed at
- * startup and immutable (see its field javadoc). The new target takes effect on the NEXT restart.
- * <p>
- * Not tied to any single realm (this is host-wide DB config, not per-realm) — labels are
- * translated via the default realm's bundle (see AppContext#getDefaultRealmId).
+ * AppLifecycleObserver#effectiveDbTarget.
  */
 public class DbConfig extends Composite<VerticalLayout> {
 
@@ -95,7 +75,6 @@ public class DbConfig extends Composite<VerticalLayout> {
         typeSelect.setItems(DatabaseType.values());
         typeSelect.setValue(current.type());
         formContainer.add(new SelectRow<>(translate("T10DataBaseTypeLabel"), translate("T10DataBaseTypeHelp"), typeSelect, true));
-
 
         // --- H2_REMOTE / POSTGRESQL_REMOTE fields (shared) ---
         TextField hostField = new TextField();
@@ -135,7 +114,8 @@ public class DbConfig extends Composite<VerticalLayout> {
         poolMaximum.setValue(clamp(current.poolMaximumSize(), 1, POOL_SIZE_MAX));
         AnonymousRow poolMaximumRow = new AnonymousRow(translate("T10DataBasePoolMaximumLabel"), poolMaximum, true);
 
-        // From 0: the default keeps 2 connections open, which a slider starting at 5 could not show.
+        // From 0: the default keeps 2 connections open, which a slider starting at 5 could not
+        // show.
         IntegerSlider poolMinimumIdle = new IntegerSlider(0, POOL_SIZE_MAX);
         poolMinimumIdle.setId("poolMinimumIdle");
         poolMinimumIdle.setWidthFull();
@@ -148,8 +128,6 @@ public class DbConfig extends Composite<VerticalLayout> {
         poolTimeout.setValue(clamp(current.poolConnectionTimeoutMs(), POOL_TIMEOUT_MIN_MS, POOL_TIMEOUT_MAX_MS));
         AnonymousRow poolTimeoutRow = new AnonymousRow(translate("T10DataBasePoolTimeoutLabel"), poolTimeout, true);
 
-        // Shown for the type in use, not only after the select is touched: a PostgreSQL target used to
-        // open with its host and port hidden.
         setVisible(current.type() != DatabaseType.H2_LOCAL, hostRow, portRow, userRow, passwordRow, parametersRow);
 
         formContainer.add(hostRow);
@@ -175,8 +153,7 @@ public class DbConfig extends Composite<VerticalLayout> {
             saveButton.setEnabled(false);
         });
 
-        // Any field edit invalidates the last successful test — force a fresh one before Save
-        // is usable again.
+        // Any field edit invalidates the last successful test
         Runnable invalidateTest = () -> saveButton.setEnabled(false);
         hostField.addValueChangeListener(e -> invalidateTest.run());
         portField.addValueChangeListener(e -> invalidateTest.run());
@@ -202,7 +179,7 @@ public class DbConfig extends Composite<VerticalLayout> {
                 case H2_REMOTE ->
                         testRemoteFields(hostField, portField, userField, password, parameters, DbConnectivityTester::testH2Remote);
                 case H2_LOCAL ->
-                    // Blank = T10's own default location, already guaranteed usable — nothing to test.
+                    // Blank = T10's own default location, already guaranteed usable
                         new DbConnectivityTester.Result(true, translate("T10DataBaseUsingDefault"));
             };
 
@@ -229,8 +206,7 @@ public class DbConfig extends Composite<VerticalLayout> {
                     portField.getValue() != null ? portField.getValue().intValue() : 0,
                     userField.getValue(),
                     effectivePassword(passwordField, current),
-                    // Minimum idle first, then maximum: the order update() takes them in. They were
-                    // passed the other way round, so every save swapped the two.
+                    // Minimum idle first, then maximum: the order update() takes them in.
                     poolMinimumIdle.getValue(),
                     poolMaximum.getValue(),
                     poolTimeout.getValue())
@@ -264,9 +240,8 @@ public class DbConfig extends Composite<VerticalLayout> {
     }
 
     /**
-     * What is wrong with a remote target before anything connects to it, in the visitor's language — or
-     * null. The rules DbConnectivityTester and DbTargetConfigStore apply (DbTargetRules), checked here
-     * first so the refusal comes out translated.
+     * What is wrong with a remote target before anything connects to it, in the visitor's language
+     * — or null.
      */
     private String targetProblem(DatabaseType type, String host, Map<String, String> parameters) {
         if (type == null || type == DatabaseType.H2_LOCAL) {
@@ -288,12 +263,10 @@ public class DbConfig extends Composite<VerticalLayout> {
         if (portField.getValue() == null) {
             return new DbConnectivityTester.Result(false, translate("T10DataBasePortNumber"));
         }
-        // NumberField holds a Double. Going through String.valueOf gave "5432.0", which
-        // Integer.parseInt always refused — so the test could never pass for a remote database.
+        // NumberField holds a Double.
         int port = portField.getValue().intValue();
         // T10 always connects to its own fixed database name (CommonDir.T10user) regardless of
-        // what's configured here — testing against anything else wouldn't reflect what will
-        // actually be used once this config is applied.
+        // what's configured here
         return tester.test(hostField.getValue(), port, CommonDir.dataBaseConfName.getValue(), userField.getValue(), password, parameters);
     }
 
@@ -304,11 +277,7 @@ public class DbConfig extends Composite<VerticalLayout> {
         return passwordField.isEmpty() ? current.password() : passwordField.getValue();
     }
 
-    /**
-     * One {@code key=value} per line, blank lines ignored. Null once the admin has been told what is
-     * wrong: a line without a key, or a key that would carry a password — refused by AccountDbConfig
-     * too, checked here first so the refusal comes out translated.
-     */
+    /** One {@code key=value} per line, blank lines ignored. */
     private Map<String, String> parseParameters(String text) {
         Map<String, String> parameters = new LinkedHashMap<>();
         for (String rawLine : (text == null ? "" : text).split("\\R")) {

@@ -21,25 +21,13 @@ public class PreferenceByContext {
 
         // Direct service access (not Prefs.getPreferences) is deliberate: called on every
         // navigation/render, and the facade would redundantly rebuild username+roles for data
-        // already sufficient here — documented exception, not an oversight.
-        //
-        // Asks for the theme KEY, not for the settings record: the record answers "light" for
-        // someone who only ever saved a language, which is indistinguishable from a real choice
-        // and made the realm's own withDarkTheme() unreachable for that user, on every realm.
-        // Only an actual choice outranks the realm — see docs/06-LANGUE-ET-THEME.md.
+        // already sufficient here
         return AppContext.get().getUserSettingService().getThemePreference(idUser)
                 .orElseGet(() -> AppContext.get().getConfig(secContext.getRealmId()).isDarkTheme());
     }
 
-    /**
-     * Delegates entirely to {@link i18n#getLocale(HttpSession)}, the only implementation kept —
-     * this method used to duplicate the same LocaleSupport resolution logic, uncached and with a
-     * different fallback (Locale.getDefault() instead of i18n.DEFAULT_LOCALE), causing
-     * inconsistencies.
-     */
     public static Locale getLocale(@NonNull HttpSession session) {
         return i18n.getLocale(session);
     }
-
 
 }

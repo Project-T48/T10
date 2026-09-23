@@ -11,14 +11,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Which account the "disable two-factor authentication" form may act on.
- * <p>
- * Opened from account settings, it switched off the second factor of whichever account the typed email
- * and password designated: from any account of the realm, knowing another account's password was enough
- * to remove that account's second factor — without its code, which is the one thing the second factor
- * exists to require.
- */
+/** Which account the "disable two-factor authentication" form may act on. */
 class OtpDisablePartOneTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -55,7 +48,8 @@ class OtpDisablePartOneTest extends AppContextTestBase {
     @Test
     @DisplayName("From the login page, the email and password designate their account")
     void loginPageDesignatesByCredentials() {
-        // The recovery path, where nobody is logged in: the form then always asks for a rescue key too.
+        // The recovery path, where nobody is logged in: the form then always asks for a rescue key
+        // too.
         Account account = register();
 
         assertEquals(Optional.of(account.idUser()),

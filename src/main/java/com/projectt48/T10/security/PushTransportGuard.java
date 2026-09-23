@@ -12,27 +12,7 @@ import com.vaadin.flow.server.VaadinResponse;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.shared.ui.Transport;
 
-/**
- * Keeps the browser's messages on HTTP, where ServletSecurityFilter sees them.
- * <p>
- * With {@link Transport#WEBSOCKET}, Vaadin's browser client sends its messages through the push
- * websocket rather than as HTTP requests: no servlet filter ever sees them, so neither the session
- * rules nor the open-tab check would apply to them. {@link Transport#WEBSOCKET_XHR} — Vaadin's
- * default — and {@link Transport#LONG_POLLING} keep them on HTTP. The two websocket modes open the
- * same connection; only the client knows which one it uses, so the filter cannot tell them apart.
- * <p>
- * Refused in two places, because the transport can be set in two ways:
- * <ul>
- *   <li><b>Declared</b> with {@code @Push(transport = WEBSOCKET)} on the AppShell: refused
- *       outright ({@link #refuseDeclaredWebsocket}) — an explicit refusal rather than a silent
- *       switch, so the host's configuration is never changed behind its back.</li>
- *   <li><b>Set in code</b>, tab by tab and at any moment
- *       ({@code ui.getPushConfiguration().setTransport}): invisible at startup, so every request of
- *       such a tab closes it, with an error in the log. The tab stops working; an open connection
- *       cannot be switched cleanly.</li>
- * </ul>
- * The one security hook left on the Vaadin side, and it decides nothing: it only closes.
- */
+/** Keeps the browser's messages on HTTP, where ServletSecurityFilter sees them. */
 final class PushTransportGuard implements VaadinRequestInterceptor {
 
     /**
@@ -65,9 +45,8 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
         LogAPI.error("PushTransportGuard", "[T10] Onglet " + tabId + " fermé : le code de l'application a"
                 + " passé son push en Transport.WEBSOCKET, ce qui ferait passer ses messages hors du filtre de"
                 + " sécurité HTTP. Utilisez WEBSOCKET_XHR (défaut de Vaadin) ou LONG_POLLING.");
-        // Vaadin's own way of dropping a tab (VaadinService#removeClosedUIs): removeUI expects that tab
-        // to be current, which accessSynchronously arranges. Vaadin then answers that the tab no longer
-        // exists, and whatever the request carried is not executed.
+        // Vaadin's own way of dropping a tab (VaadinService#removeClosedUIs): removeUI expects that
+        // tab to be current, which accessSynchronously arranges.
         ui.accessSynchronously(() -> session.removeUI(ui));
     }
 

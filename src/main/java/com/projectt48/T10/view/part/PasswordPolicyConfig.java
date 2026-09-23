@@ -30,17 +30,7 @@ import java.util.Optional;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 
-/**
- * The password rule, as an administrator may change it: <b>tightening only</b>.
- * <p>
- * Every control here starts from what the realm's code declares and can only go up. A requirement
- * the code already imposes shows as locked rather than merely ignored — a toggle that appears
- * editable and silently does nothing is worse than one that explains why it cannot move.
- * <p>
- * Two settings of {@code PasswordPolicySupport} are deliberately absent: the special-character set
- * and the hash algorithm, for which "stricter" has no meaning (see PasswordPolicyOverride). They
- * are shown, not offered.
- */
+/** The password rule, as an administrator may change it: tightening only. */
 public class PasswordPolicyConfig extends Composite<VerticalLayout> {
 
     /** Closed set rather than a free field, same reasoning as SessionTimeout's choices. */
@@ -102,7 +92,7 @@ public class PasswordPolicyConfig extends Composite<VerticalLayout> {
                 translate(realmId, "T10PasswordPolicyHashLevel", session),
                 translate(realmId, "T10PasswordPolicyHashLevelHelper", session), hashLevelSelect, true));
 
-        // Shown, not offered — see this class's javadoc.
+        // Shown, not offered
         String specials = effective.passwordSpecialCharacters();
         formContainer.add(rules.createRuleLabelGuidelineGrey(translate(realmId, "T10PasswordPolicyCodeOnly", session)
                 .replace("{0}", specials == null || specials.isEmpty() ? "—" : specials)

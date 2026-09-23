@@ -11,11 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The captcha gate's fail-open/fail-closed boundary. Getting this backwards in either direction is
- * costly: a realm that never configured a captcha must never start rejecting submissions, while a
- * realm that did configure one must never silently stop enforcing it.
- */
+/** The captcha gate's fail-open/fail-closed boundary. */
 class CaptchaVerifierFactoryTest {
 
     private static AppConfig realm() {
@@ -28,8 +24,8 @@ class CaptchaVerifierFactoryTest {
         CaptchaVerifier verifier = CaptchaVerifier.forConfig(realm());
 
         assertInstanceOf(DisabledCaptchaVerifier.class, verifier);
-        // Anything at all must pass, including nothing at all: forms on a captcha-free realm
-        // submit no token whatsoever.
+        // Anything at all must pass, including nothing at all: forms on a captcha-free realm submit
+        // no token whatsoever.
         assertTrue(verifier.verify(null, null));
         assertTrue(verifier.verify("", null));
         assertTrue(verifier.verify("n-importe-quoi", "203.0.113.1"));
@@ -62,8 +58,7 @@ class CaptchaVerifierFactoryTest {
     @DisplayName("A configured provider missing its secret rejects instead of passing")
     void configuredProviderWithoutSecretRejects() {
         // The dangerous middle state: the realm declares a captcha, so submissions are gated, but
-        // the secret never made it into the config. Failing closed is the only safe reading —
-        // treating it as "no captcha" would silently drop the protection the realm asked for.
+        // the secret never made it into the config.
         CaptchaVerifier turnstile = CaptchaVerifier.forConfig(
                 realm().withCaptcha(CaptchaProvider.TURNSTILE, "site", null));
         CaptchaVerifier altcha = CaptchaVerifier.forConfig(
@@ -79,8 +74,7 @@ class CaptchaVerifierFactoryTest {
         CaptchaVerifier turnstile = CaptchaVerifier.forConfig(
                 realm().withCaptcha(CaptchaProvider.TURNSTILE, "site", "secret"));
 
-        // No network round-trip should be attempted for an obviously absent token — these return
-        // on the guard clause, which is also why this test needs no connectivity.
+        // No network round-trip should be attempted for an obviously absent token
         assertFalse(turnstile.verify(null, null));
         assertFalse(turnstile.verify("", null));
         assertFalse(turnstile.verify("   ", null));

@@ -19,14 +19,9 @@ import com.vaadin.flow.server.VaadinSession;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 
 /**
- * Read-only (plus a per-key manual unlock) view into the two in-memory protections that
- * previously had no admin-facing window at all: BruteForceGuard's per-account lockouts and
- * IpRateLimiter's per-IP rate windows. Answers "why can't this user log in right now?" without
- * needing a debugger or log-diving.
- * <p>
- * IpRateLimiter's rows can only ever show an HMAC digest, never the IP itself — that's the
- * feature's whole point (see IpRateLimiter's class javadoc). This view can show that some
- * anonymous source is close to being throttled, never which one.
+ * Read-only (plus a per-key manual unlock) view into the two in-memory protections that previously
+ * had no admin-facing window at all: BruteForceGuard's per-account lockouts and IpRateLimiter's
+ * per-IP rate windows.
  */
 public class SecurityMonitor extends Composite<VerticalLayout> {
 
@@ -88,11 +83,7 @@ public class SecurityMonitor extends Composite<VerticalLayout> {
         return button;
     }
 
-    /**
-     * This realm's lockouts and rate windows only. The keys carry their realm (BruteForceGuard#realmOf),
-     * and the whole lists gave an administrator of one realm the addresses under attack on every other
-     * realm — with the button to unlock them.
-     */
+    /** This realm's lockouts and rate windows only. */
     private void refresh() {
         lockoutGrid.setItems(BruteForceGuard.listActiveLockouts(realmId));
         rateLimitGrid.setItems(IpRateLimiter.listActiveWindows(realmId));

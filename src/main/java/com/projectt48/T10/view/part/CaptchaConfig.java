@@ -29,12 +29,7 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 
 /**
  * Admin/setup form for a realm's CAPTCHA gate (see AppContext#setCaptchaConfig/resetCaptchaConfig,
- * CaptchaConfigService). Pre-filled with the current EFFECTIVE values (resolveCaptchaConfig(config,
- * false) — i.e. the admin override if one already exists, else the host's static
- * AppConfig#withCaptcha() value), same persisted/idempotent pattern as formOidcConnector /
- * formRealmConfig. Not the resolver's allRealm=true fallback chain (that's only for anonymous
- * views picking a config to render/verify against) — this form always edits the ONE realm it was
- * given.
+ * CaptchaConfigService).
  */
 public class CaptchaConfig extends Composite<VerticalLayout> {
 
@@ -73,9 +68,7 @@ public class CaptchaConfig extends Composite<VerticalLayout> {
         formContainer.add(container);
 
         // Turnstile is the only provider with an external service whose config can silently be
-        // wrong (a bad/mismatched secretKey) — gate Save behind a real Cloudflare check for it,
-        // same discipline as DbConfig's "test before save". Altcha needs no such gate: T10 itself
-        // issues and verifies its own challenges, there's no external config to get wrong.
+        // wrong (a bad/mismatched secretKey)
         Button testButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonTest", session));
         Button saveButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
 
@@ -87,9 +80,7 @@ public class CaptchaConfig extends Composite<VerticalLayout> {
         };
         refreshGate.run();
         providerSelect.addValueChangeListener(event -> refreshGate.run());
-        // A key typed in calls for a new test only where there is one to pass (Turnstile). Disabling
-        // Save for every provider left Altcha's disabled once its keys were typed, until the provider
-        // was chosen a second time.
+        // A key typed in calls for a new test only where there is one to pass (Turnstile).
         siteKeyField.addValueChangeListener(event -> refreshGate.run());
         secretKeyField.addValueChangeListener(event -> refreshGate.run());
 

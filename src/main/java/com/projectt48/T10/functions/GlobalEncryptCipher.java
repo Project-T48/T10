@@ -26,9 +26,6 @@ public final class GlobalEncryptCipher {
     /**
      * Encrypts a plaintext value with the given level/algo (stored alongside the blob's own
      * self-describing copy — see callers, e.g. UserDataBase — for SQL-queryable auditing).
-     * Returns {@code null} if the input is {@code null}. The symmetric key is extracted and
-     * stored in the dedicated vault (dbManager required); the returned blob never contains the
-     * key needed to decrypt itself.
      */
     public static String encrypt(AccountDbManager dbManager, String plainValue, enumLevel level, enumAlgoSymmetric algo) {
         if (plainValue == null) {
@@ -59,8 +56,7 @@ public final class GlobalEncryptCipher {
 
         new EncryptKeyVaultDataBase(dbManager).storeKey(idTransaction, key);
 
-        // Clear the key from the model BEFORE serializing the blob that gets stored — this is
-        // what enforces the physical separation.
+        // Clear the key from the model BEFORE serializing the blob that gets stored
         output.getSymmetricEncrypt().setKeySymmetricEncrypt("");
         return ModelUnify.exportModel(ParameterExport.builder(output)
                 .format(ExportFormat.JSON)
@@ -69,12 +65,10 @@ public final class GlobalEncryptCipher {
     }
 
     /**
-     * Decrypts a value produced by {@link #encrypt(AccountDbManager, String)}. Returns
-     * {@code null} if the input is {@code null}.
+     * Decrypts a value produced by {@link #encrypt(AccountDbManager, String)}.
      *
-     * @throws IllegalStateException if the blob is unreadable, the associated key is missing
-     *                                from the vault, or GlobalEncrypt rejects the decryption
-     *                                (globalEncryptException — invalid auth tag, tampered data).
+     * @throws IllegalStateException if the blob is unreadable, the associated key is missing from
+     * the vault, or GlobalEncrypt rejects the decryption (globalEncryptException
      */
     public static String decrypt(AccountDbManager dbManager, String storedValue) {
         if (storedValue == null) {
@@ -106,10 +100,7 @@ public final class GlobalEncryptCipher {
 
     /**
      * Deletes the vault entry backing a stored blob (see EncryptKeyVaultDataBase — the physical
-     * key/ciphertext separation this class enforces). Callers deleting a row that contains a
-     * GlobalEncryptCipher blob (e.g. confUserRealm.twoFactorSecret) MUST call this BEFORE
-     * deleting that row: the idTransactionCallEncrypt needed to find the vault entry lives only
-     * in the blob itself, not in the vault. No-op if storedValue is null or unreadable.
+     * key/ciphertext separation this class enforces).
      */
     public static void deleteVaultEntry(AccountDbManager dbManager, String storedValue) {
         String idTransaction = vaultRefOf(storedValue);
@@ -121,9 +112,8 @@ public final class GlobalEncryptCipher {
 
     /**
      * The vault entry a blob answers to, for a caller that has to remember it elsewhere — a blob
-     * about to leave the row that held it (see AccountVerifiedService: a document read into a screen
-     * takes its only copy with it, and nothing in the table would name its key any more).
-     * {@code null} for a null or unreadable blob.
+     * about to leave the row that held it (see AccountVerifiedService: a document read into a
+     * screen takes its only copy with it, and nothing in the table would name its key any more).
      */
     public static String vaultRefOf(String storedValue) {
         if (storedValue == null) {
@@ -133,7 +123,7 @@ public final class GlobalEncryptCipher {
         return (output == null) ? null : output.getIdTransactionCallEncrypt();
     }
 
-    /** Deletes a vault entry by the reference {@link #vaultRefOf} gave. No-op on null. */
+    /** Deletes a vault entry by the reference {@link #vaultRefOf} gave. */
     public static void deleteVaultKey(AccountDbManager dbManager, String idTransaction) {
         if (idTransaction == null) {
             return;

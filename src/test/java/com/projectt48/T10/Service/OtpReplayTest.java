@@ -16,10 +16,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * A TOTP code completes one login. It stays valid for its whole 30-second step, and the same code —
- * read over a shoulder, or captured on its way — used to complete a second login within that step.
- */
+/** A TOTP code completes one login. */
 class OtpReplayTest extends AppContextTestBase {
 
     @Test

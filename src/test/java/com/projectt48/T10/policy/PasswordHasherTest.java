@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Covers the hashing rewrite done for globalEncryptCore 3.0 (hashOutput replacing the old
  * self-describing hash string, parameterVerifyHash removed): the split-vault storage, the
- * round-trip through modelUnify's JSON serialization of the polymorphic parameterHashAlgo, and
- * the periodic rehash cadence — all of it new, unexercised code paths.
+ * round-trip through modelUnify's JSON serialization of the polymorphic parameterHashAlgo, and the
+ * periodic rehash cadence — all of it new, unexercised code paths.
  */
 class PasswordHasherTest extends DatabaseTestBase {
 
@@ -69,9 +69,7 @@ class PasswordHasherTest extends DatabaseTestBase {
     @Test
     @DisplayName("Algorithm parameters survive the JSON round-trip")
     void algorithmParametersSurviveSerialization() {
-        // parameterHashAlgo is a sealed interface stored as one JSON document via modelUnify —
-        // its reconstruction depends on the converter globalEncryptCore registers. If that
-        // registration ever fails to trigger, verification breaks for every stored hash at once.
+        // parameterHashAlgo is a sealed interface stored as one JSON document via modelUnify
         String idHash = PasswordHasher.hash(dbManager, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
@@ -124,8 +122,7 @@ class PasswordHasherTest extends DatabaseTestBase {
         assertEquals(idHash, after.idHash(), "Le rehash doit conserver l'idHash (référence immuable)");
         assertNotEquals(derivationBefore, after.hashData(), "Le rehash doit bien recalculer la dérivation");
 
-        // And the secret still verifies afterwards — a rehash that broke verification would lock
-        // the user out on their very next login.
+        // And the secret still verifies afterwards
         assertTrue(PasswordHasher.verify(dbManager, secret, idHash),
                 "Le secret doit rester vérifiable après un rehash");
     }
@@ -166,8 +163,7 @@ class PasswordHasherTest extends DatabaseTestBase {
     @DisplayName("The timing-normalization dummy runs without touching the vault")
     void dummyVerificationDoesNotTouchTheVault() {
         // Used when the email itself is unknown, so that a lookup miss costs the same as a wrong
-        // password. It must never need a DB round-trip, or it would reintroduce the very timing
-        // difference it exists to erase.
+        // password.
         PasswordHasher.verifyDummy("n-importe-quoi");
         PasswordHasher.verifyDummy("");
     }

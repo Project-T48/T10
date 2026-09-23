@@ -15,13 +15,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 
 /**
  * Persistent OIDC provider registry, one row per (realmId, providerId) — replaces AppContext's
- * former in-memory-only Map<String, OidcProviderConfig>. clientSecret is encrypted at rest via
- * GlobalEncryptCipher, same treatment as confUserRealm.twoFactorSecret (see UserDataBase):
- * level/algo are chosen per call and stored alongside the ciphertext for SQL-queryable auditing.
- * <p>
- * add/update/remove are literal single-purpose operations (no upsert) — a caller needing
- * idempotent registration across restarts (see AppContext#registerOidcProvider) must check
- * get() first and choose add() or update() itself.
+ * former in-memory-only Map<String, OidcProviderConfig>.
  */
 public class OidcProviderDataBase {
 
@@ -45,9 +39,7 @@ public class OidcProviderDataBase {
 
     /**
      * level/algo (see GlobalEncryptCipher) are stored alongside the ciphertext for SQL-queryable
-     * auditing, same as add(). ATTENTION storeKey: this re-encrypts clientSecret unconditionally,
-     * creating a fresh vault entry each call — the previous vault entry (if any) is orphaned, not
-     * deleted, matching UserDataBase#updateTwoFactorSecret's existing behavior for consistency.
+     * auditing, same as add().
      */
     public void update(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confOidcProvider SET displayName = ?, clientId = ?, clientSecret = ?, clientSecretLevel = ?, "
@@ -62,10 +54,10 @@ public class OidcProviderDataBase {
     }
 
     /**
-     * ATTENTION storeKey: the raw encrypted clientSecret blob is read and its vault entry
-     * deleted via GlobalEncryptCipher.deleteVaultEntry() BEFORE the row itself is deleted —
-     * same ordering requirement as UserDataBase#deleteRealmLink and for the same reason
-     * (idTransactionCallEncrypt lives only inside the blob, not in the vault).
+     * ATTENTION storeKey: the raw encrypted clientSecret blob is read and its vault entry deleted
+     * via GlobalEncryptCipher.deleteVaultEntry() BEFORE the row itself is deleted — same ordering
+     * requirement as UserDataBase#deleteRealmLink and for the same reason (idTransactionCallEncrypt
+     * lives only inside the blob, not in the vault).
      */
     public void remove(String realmId, String providerId) {
         String selectSecretSql = "SELECT clientSecret FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
@@ -102,7 +94,9 @@ public class OidcProviderDataBase {
                 rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt")));
     }
 
-    /** DEFAULT is stored as NULL — what every provider registered before the column existed holds. */
+    /**
+     * DEFAULT is stored as NULL — what every provider registered before the column existed holds.
+     */
     private static String storedPrompt(OidcProviderConfig config) {
         return config.prompt() == OidcPrompt.DEFAULT ? null : config.prompt().name();
     }

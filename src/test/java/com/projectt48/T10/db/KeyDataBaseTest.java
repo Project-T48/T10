@@ -13,8 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Rescue keys are hashed, so they can't be compared in SQL: verifyKeyByUser fetches candidates and
- * checks each one app-side through the hash vault. This covers that loop after the globalEncrypt
- * 3.0 rewrite (level/typeHash no longer travel on the row — they're resolved from the vault).
+ * checks each one app-side through the hash vault.
  */
 class KeyDataBaseTest extends DatabaseTestBase {
 
@@ -51,8 +50,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
     @Test
     @DisplayName("The right key is found among several candidates")
     void correctKeyIsFoundAmongSeveral() {
-        // The realistic case: a user holds a batch of rescue keys and presents one of them. The
-        // app-side loop must try every candidate, not just the first row returned.
+        // The realistic case: a user holds a batch of rescue keys and presents one of them.
         for (int i = 1; i <= 5; i++) {
             keyDataBase.generateKey(idUser, REALM, "CLE-" + i,
                     PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);

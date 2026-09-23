@@ -17,19 +17,6 @@ import java.util.function.Consumer;
 /**
  * Reloads straight away the open tabs a realm closure has left without the right to stay open — the
  * ones Vaadin can reach, that is: tabs with push.
- * <p>
- * ServletSecurityFilter already refuses such a tab at its next request, and the heartbeat bounds how
- * long that takes (VaadinDefaults). This removes the wait where it can. When a realm of a session
- * closes — logout, idle expiry, admin block, kill switch — every tab of that browser session whose
- * requirement no longer holds (OpenTabs) is told to reload through its push connection, and the
- * navigation guard takes it to the login page. A tab without push cannot be reached from the
- * server: it keeps waiting for its next request.
- * <p>
- * Nothing here decides access; the filter has already. This is the view catching up.
- * <p>
- * Runs on a virtual thread and through VaadinSession#access, which never waits for the session
- * lock: the logout that triggers it may hold the HTTP session's monitor or run inside a Vaadin
- * request, and must not be slowed down by pushing to other tabs.
  */
 final class StaleTabReloader implements Consumer<HttpSession> {
 
@@ -81,7 +68,7 @@ final class StaleTabReloader implements Consumer<HttpSession> {
                 continue;
             }
             ui.getPage().reload();
-            // AUTOMATIC push sends it when the lock is released; MANUAL has to be asked.
+            // AUTOMATIC push sends it when the lock is released
             if (mode == PushMode.MANUAL) {
                 ui.push();
             }

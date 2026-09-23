@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The rule, and the generator that has to satisfy it — tested against policies directly rather
- * than through a realm, so each rule is exercised alone.
+ * The rule, and the generator that has to satisfy it — tested against policies directly rather than
+ * through a realm, so each rule is exercised alone.
  */
 class PasswordTest {
 
@@ -52,8 +52,8 @@ class PasswordTest {
     @DisplayName("The minimum length is enforced exactly at the boundary")
     void lengthBoundaryIsExact() {
         // An off-by-one here silently weakens every password created afterwards.
-        String oneShort = "Abcdefghijk1@";       // 13
-        String exactly = "Abcdefghijkl1@";       // 14
+        String oneShort = "Abcdefghijk1@";
+        String exactly = "Abcdefghijkl1@";
 
         assertFalse(Password.matches(DEFAULT, oneShort), oneShort.length() + " caractères doit être refusé");
         assertTrue(Password.matches(DEFAULT, exactly), exactly.length() + " caractères doit être accepté");
@@ -102,8 +102,7 @@ class PasswordTest {
     @Test
     @DisplayName("A special-character set is never read as a regular expression")
     void specialCharactersAreNotARegex() {
-        // "a-z]" inside a character class would either explode or match every letter. Membership
-        // is tested by lookup, so it means exactly those four characters.
+        // "a-z]" inside a character class would either explode or match every letter.
         PasswordPolicySupport hostile = new PasswordPolicySupport() {
             @Override
             public String passwordSpecialCharacters() {
@@ -114,7 +113,7 @@ class PasswordTest {
         // No 'a' and no 'z' anywhere in these, so only the intended character decides.
         assertTrue(Password.matches(hostile, "MotDePosse2024]"), "']' appartient à l'ensemble");
         assertTrue(Password.matches(hostile, "MotDePosse2024-"), "'-' aussi");
-        // Contains o, s, e — every one of which a "a-z" RANGE would have accepted.
+        // Contains o, s, e
         assertFalse(Password.matches(hostile, "MotDePosse2024#"),
                 "'#' n'y est pas, et 'a-z' ne doit pas être lu comme un intervalle");
     }
@@ -122,8 +121,7 @@ class PasswordTest {
     @Test
     @DisplayName("The floor holds even if a policy declares less")
     void absoluteMinimumIsNeverGoneUnder() {
-        // A registered realm declaring this refuses to start (RealmConfigValidator); this covers
-        // the policy that never went through registration.
+        // A registered realm declaring this refuses to start (RealmConfigValidator)
         PasswordPolicySupport tooShort = new PasswordPolicySupport() {
             @Override
             public int passwordMinLength() {
@@ -138,8 +136,8 @@ class PasswordTest {
     @Test
     @DisplayName("What the generator produces, the rule accepts — including a custom rule")
     void generatedPasswordsSatisfyTheirOwnPolicy() {
-        // The failure this prevents: a realm tightens its rule, and the very first admin account
-        // of every new realm can no longer be created because the generator did not follow.
+        // The failure this prevents: a realm tightens its rule, and the very first admin account of
+        // every new realm can no longer be created because the generator did not follow.
         PasswordPolicySupport custom = new PasswordPolicySupport() {
             @Override
             public int passwordMinLength() {

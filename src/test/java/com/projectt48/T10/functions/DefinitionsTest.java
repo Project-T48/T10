@@ -17,10 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * realmId defaults to the class's simple name (RealmDefinition#getRealmId), which makes a
- * collision genuinely easy to hit: two realm classes with the same simple name in different
- * packages silently share one realmId, and therefore one set of accounts, session keys and role
- * assignments. Definitions turns that into a startup exception instead — this pins that guard.
+ * realmId defaults to the class's simple name (RealmDefinition#getRealmId), which makes a collision
+ * genuinely easy to hit: two realm classes with the same simple name in different packages silently
+ * share one realmId, and therefore one set of accounts, session keys and role assignments.
  */
 class DefinitionsTest {
 

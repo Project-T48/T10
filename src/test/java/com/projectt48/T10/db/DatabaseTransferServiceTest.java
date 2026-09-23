@@ -27,15 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Covers the admin backup/migration exports, and the import that reads the data export back. Run against
- * the real H2 test database with real rows in it — the escaping, the table ordering and what the import
- * refuses are the whole point, and a mocked ResultSet would only confirm the test's own assumptions about
- * JDBC.
- * <p>
- * Rows are namespaced by RUN_ID for the usual reason (see UserDataBaseSearchTest): the H2 file
- * survives between `mvn test` runs.
- */
+/** Covers the admin backup/migration exports, and the import that reads the data export back. */
 class DatabaseTransferServiceTest extends DatabaseTestBase {
 
     private static final String RUN_ID = UUID.randomUUID().toString().substring(0, 8);
@@ -84,7 +76,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         assertTrue(Files.isRegularFile(target), "Le script H2 doit exister");
         String script = Files.readString(target, StandardCharsets.UTF_8);
-        // SCRIPT emits DDL as well as data — that is what makes it restorable on its own.
+        // SCRIPT emits DDL as well as data
         assertTrue(script.contains("CREATE"), "Le dump H2 doit contenir le schéma");
         assertTrue(script.contains("INSERT INTO"), "Le dump H2 doit contenir les données");
     }
@@ -115,7 +107,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         transferService.exportPostgresData(target);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
-        // 'o''1234abcd@example.com' — PostgreSQL's only escaping under standard_conforming_strings.
+        // 'o''1234abcd@example.com'
         assertTrue(script.contains("'o''" + RUN_ID + "@example.com'"),
                 "L'apostrophe doit être doublée dans le littéral SQL");
         assertFalse(script.contains("\\'"),
@@ -206,8 +198,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("After the rows, each id sequence is moved past the ids imported")
     void postgresExportMovesSequencesPastTheImportedIds() throws IOException {
-        // The rows keep their ids while the target's sequences start at 1: every insert after the migration
-        // collided with a row already there.
+        // The rows keep their ids while the target's sequences start at 1: every insert after the
+        // migration collided with a row already there.
         Path target = tempDir.resolve("export-sequences.sql");
 
         transferService.exportPostgresData(target);

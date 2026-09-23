@@ -17,20 +17,14 @@ import static com.projectt48.T10.enums.RouteAccess.PUBLIC;
 @AccountRealm(access = PUBLIC)
 public class logoutServlet extends HttpServlet {
 
-
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         HttpSession session = req.getSession(false);
 
-        // CSRF mitigation: a GET request is trivially triggerable from a third-party site
-        // (e.g. <img src="/logout">). Only invalidate if the Referer header matches this
-        // app's origin. No Referer (direct nav, privacy-respecting client) is let through —
-        // worst case is a forced logout, not a data leak.
+        // CSRF mitigation: a GET request is trivially triggerable from a third-party site (e.g.
+        // <img src="/logout">).
         if (session != null && isSameOriginRequest(req)) {
-            // Every authenticated realm, not one hardcoded name. The session is invalidated
-            // immediately below either way, but logging out of a single realm called
-            // "DEFAULT_REALM" left the per-realm bookkeeping of every other realm untouched — and
-            // that name is a literal, not necessarily a realm this installation actually has.
+            // Every authenticated realm, not one hardcoded name.
             Auth.logoutAll(session);
 
             session.invalidate();

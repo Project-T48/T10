@@ -12,17 +12,6 @@ import java.util.Set;
 /**
  * Installs the servlet-side guard, fills in the Vaadin settings T10 relies on (VaadinDefaults), and
  * hands the ServletContext to the rest of T10.
- * <p>
- * A ServletContainerInitializer rather than {@code @WebFilter}: annotation scanning can be turned
- * off wholesale by a host's {@code metadata-complete} or absolute-ordering, and for an ordinary
- * component that means "the feature is missing" — for a security filter it means every protected
- * endpoint silently answers unguarded, with nothing anywhere saying so. Discovery through
- * {@code META-INF/services} is the mechanism a library can rely on, and it hands over the
- * ServletContext at the one moment it is needed.
- * <p>
- * The filter is mapped on {@code /*} with REQUEST only. Not FORWARD/INCLUDE: those are the
- * application dispatching to itself, already past the guard, and re-running it there would refuse
- * a forward made by an authorised servlet.
  */
 public class T10ServletInitializer implements ServletContainerInitializer {
 
@@ -62,9 +51,7 @@ public class T10ServletInitializer implements ServletContainerInitializer {
 
     /**
      * The ServletContext of the running application, or null outside a servlet container (unit
-     * tests, or an embedding where this initializer never ran). Used by AppLifecycleObserver to
-     * run the startup scan once realms are registered — see ServletRealmScanner for why the scan
-     * cannot simply live in a ServletContextListener.
+     * tests, or an embedding where this initializer never ran).
      */
     public static ServletContext getServletContext() {
         return servletContext;

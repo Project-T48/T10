@@ -9,12 +9,7 @@ import java.util.Optional;
 
 import static com.projectt48.T10.enums.RouteAccess.PRIVATE;
 
-/**
- * The administration panel: what touches a realm's users and settings.
- * <p>
- * Its counterpart, {@link DevCenter}, holds what touches the installation itself. The pages of each
- * are declared once, on AdminPageDisplay.
- */
+/** The administration panel: what touches a realm's users and settings. */
 @Route("adminCenter")
 @AccountRealm(access = PRIVATE, bindsRealm = false, anyRealm = true, requiredRoleForNoPublicAccess = Role.ADMIN)
 public class AdminCenter extends AdminPanelBase {

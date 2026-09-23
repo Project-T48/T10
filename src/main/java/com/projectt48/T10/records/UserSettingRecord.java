@@ -17,9 +17,7 @@ public record UserSettingRecord(
     public static final String KEY_THEME = "themeMode";
     private static final long serialVersionUID = 1L;
 
-    /**
-     * Compact constructor with null-safety guards.
-     */
+    /** Compact constructor with null-safety guards. */
     public UserSettingRecord {
         if (language == null) {
             language = Locale.FRENCH;
@@ -27,11 +25,8 @@ public record UserSettingRecord(
     }
 
     /**
-     * Static factory for the app's default instance, e.g. UserSettingRecord.defaultSetting().language().
-     *
-     * idUser is populated with a generated id (via IdUtil, idMedium format) rather than null:
-     * persisting this instance directly (without calling withIdUser() first) used to fail
-     * confusingly — either a NOT NULL constraint violation or a silently empty query.
+     * Static factory for the app's default instance, e.g.
+     * UserSettingRecord.defaultSetting().language().
      */
     public static UserSettingRecord defaultSetting() {
         return new UserSettingRecord(

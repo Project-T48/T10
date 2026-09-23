@@ -14,11 +14,9 @@ import java.util.Optional;
 import static com.projectt48.T10.db.JdbcSupport.*;
 
 /**
- * Persistent, admin-editable CAPTCHA override, one row per realmId — lets an admin change a
- * realm's captcha provider/keys at runtime without redeploying the host's static
- * AppConfig#withCaptcha() value (see AppContext#resolveCaptchaConfig, which merges this on top
- * when present). captchaSecretKey is encrypted at rest via GlobalEncryptCipher, same treatment
- * as confUserRealm.twoFactorSecret / confOidcProvider.clientSecret.
+ * Persistent, admin-editable CAPTCHA override, one row per realmId — lets an admin change a realm's
+ * captcha provider/keys at runtime without redeploying the host's static AppConfig#withCaptcha()
+ * value (see AppContext#resolveCaptchaConfig, which merges this on top when present).
  */
 public class CaptchaConfigDataBase {
 
@@ -39,9 +37,7 @@ public class CaptchaConfigDataBase {
 
     /**
      * level/algo (see GlobalEncryptCipher) are stored alongside the ciphertext for SQL-queryable
-     * auditing, same as add(). ATTENTION storeKey: this re-encrypts unconditionally, orphaning
-     * the previous vault entry (if any) — same accepted behavior as OidcProviderDataBase#update /
-     * UserDataBase#updateTwoFactorSecret.
+     * auditing, same as add().
      */
     public void update(CaptchaConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confCaptchaConfig SET captchaProvider = ?, captchaSiteKey = ?, captchaSecretKey = ?, "

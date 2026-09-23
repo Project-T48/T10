@@ -22,13 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The full login orchestration, exercised through the same public entry point the Vaadin views
- * call — every layer real (database, hashing, rate limiter, brute-force guard, device tokens,
- * blocks), only the servlet session faked.
- * <p>
- * This is where the pieces tested separately elsewhere have to agree with each other: a block must
- * win over correct credentials, a device token must rotate only on success, and a failed password
- * must not consume the device token a later successful login depends on.
+ * The full login orchestration, exercised through the same public entry point the Vaadin views call
+ * — every layer real (database, hashing, rate limiter, brute-force guard, device tokens, blocks),
+ * only the servlet session faked.
  */
 class T10ApiLoginTest extends AppContextTestBase {
 
@@ -41,8 +37,8 @@ class T10ApiLoginTest extends AppContextTestBase {
     @BeforeEach
     void createAccount() {
         session = new FakeHttpSession();
-        // A fresh account per test: BruteForceGuard keys on the email, so a failed-login test
-        // would otherwise throttle the next test's legitimate login.
+        // A fresh account per test: BruteForceGuard keys on the email, so a failed-login test would
+        // otherwise throttle the next test's legitimate login.
         email = "login-" + UUID.randomUUID() + "@example.com";
         idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
@@ -106,8 +102,8 @@ class T10ApiLoginTest extends AppContextTestBase {
     @Test
     @DisplayName("A login without the header is issued no device token")
     void loginWithoutTheHeaderIsIssuedNoDeviceToken() {
-        // A browser page or an HTTP Basic call: it could not keep a token, and issuing one at each of its
-        // logins cost a hash and a stored row every time, for ever.
+        // A browser page or an HTTP Basic call: it could not keep a token, and issuing one at each
+        // of its logins cost a hash and a stored row every time, for ever.
         AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, login(PASSWORD));
 
         assertEquals(null, success.deviceToken(), "Sans l'en-tête, aucun jeton ne doit être émis");
@@ -133,8 +129,8 @@ class T10ApiLoginTest extends AppContextTestBase {
 
         Auth.login(HOST_REALM, email, "MauvaisMotDePasse1!", null, token, new FakeHttpSession());
 
-        // Otherwise one wrong keystroke would de-recognize a legitimate device and silently
-        // tighten its rate limit from then on.
+        // Otherwise one wrong keystroke would de-recognize a legitimate device and silently tighten
+        // its rate limit from then on.
         assertTrue(AppContext.get().getDeviceTokenService().isRecognized(idUser, HOST_REALM, token),
                 "Un mot de passe erroné ne doit pas invalider le jeton de l'appareil");
     }
@@ -167,7 +163,8 @@ class T10ApiLoginTest extends AppContextTestBase {
     void blockIsToldBeforeThePassword() {
         AppContext.get().getUserBlockService().setBlock(idUser, HOST_REALM, "admin-1", 3_600_000L);
 
-        // Told only after a right password, "blocked" confirmed that password to whoever was trying them.
+        // Told only after a right password, "blocked" confirmed that password to whoever was trying
+        // them.
         assertInstanceOf(AuthResult.Blocked.class, login("MauvaisMotDePasse1!"));
         assertFalse(Auth.isAuthenticated(HOST_REALM, session));
     }

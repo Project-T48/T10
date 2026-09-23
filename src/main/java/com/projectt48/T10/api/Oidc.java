@@ -27,19 +27,14 @@ public final class Oidc {
         // groupe statique, non instanciable
     }
 
-
     public static List<OidcProviderConfig> listOidcProviders(String realmId) {
         return AppContext.get().getOidcProviders(realmId);
     }
 
-
-    /**
-     * One registered provider by id, empty if this realm has no such provider.
-     */
+    /** One registered provider by id, empty if this realm has no such provider. */
     public static Optional<OidcProviderConfig> getOidcProvider(String realmId, String providerId) {
         return AppContext.get().getOidcProvider(realmId, providerId);
     }
-
 
     public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
                                                           String clientId, String clientSecret, List<String> scopes,
@@ -47,7 +42,6 @@ public final class Oidc {
         return AppContext.get().getOidcService()
                 .discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified);
     }
-
 
     public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
                                                           String clientId, String clientSecret, List<String> scopes,
@@ -57,15 +51,12 @@ public final class Oidc {
                         prompt);
     }
 
-
-
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified) {
         AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
                 clientId, clientSecret, scopes, requireEmailVerified);
     }
-
 
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
@@ -75,11 +66,9 @@ public final class Oidc {
                 clientId, clientSecret, scopes, requireEmailVerified, prompt);
     }
 
-
     public static void unregisterOidcProvider(String realmId, String providerId) {
         AppContext.get().unregisterOidcProvider(realmId, providerId);
     }
-
 
     public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
@@ -90,17 +79,8 @@ public final class Oidc {
     }
 
     /**
-     * The same address, for an attempt that will <b>not</b> sign anybody in: the exchange runs for
-     * real, and what the provider answered is handed to the screen instead of a session.
-     * <p>
-     * It is the only way to see what a provider actually sends. Discovery validates its addresses,
-     * the connectivity test validates the client credentials, and neither can say what ends up in a
-     * token — that needs an authorization a person solves in a browser. Which is why this is a real
-     * round-trip and not a simulation: a simulated provider would only ever confirm what T10 already
-     * assumes.
-     * <p>
-     * Reserved to an administrator of the realm: the result shows somebody's address and name as the
-     * provider sent them.
+     * The same address, for an attempt that will not sign anybody in: the exchange runs for real,
+     * and what the provider answered is handed to the screen instead of a session.
      *
      * @throws IllegalArgumentException the session is not ADMIN on this realm
      */
@@ -118,7 +98,9 @@ public final class Oidc {
         return authRequest.url();
     }
 
-    /** VaadinSession overload of {@link #buildOidcProbeUrl(String, String, String, HttpSession)}. */
+    /**
+     * VaadinSession overload of {@link #buildOidcProbeUrl(String, String, String, HttpSession)}.
+     */
     public static String buildOidcProbeUrl(String realmId, String providerId, String redirectUri, VaadinSession session) {
         return buildOidcProbeUrl(realmId, providerId, redirectUri, VaadinSessionBridge.toHttpSession(session));
     }
@@ -130,11 +112,7 @@ public final class Oidc {
 
     /**
      * Runs the return of a probe: the code is exchanged, the token verified, UserInfo consulted the
-     * same way a real sign-in would — and then nothing else happens. No session, no account.
-     * <p>
-     * The result is left in the session for the screen that asked
-     * ({@link #consumeProbeResult(HttpSession)}), because the return lands on a servlet with no way
-     * to show anything itself.
+     * same way a real sign-in would — and then nothing else happens.
      */
     public static OidcProbeResult handleOidcProbe(String realmId, String providerId, String code, String state,
                                                   HttpSession session) {
@@ -229,8 +207,6 @@ public final class Oidc {
         return text;
     }
 
-
-
     public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "handleOidcCallback");
@@ -250,7 +226,6 @@ public final class Oidc {
             OidcService.TokenResponse tokens = oidcService.exchangeCodeForTokens(config, code, authRequest.redirectUri(), authRequest.codeVerifier());
             Map<String, Object> claims = oidcService.verifyIdToken(config, tokens.idToken(), authRequest.nonce());
 
-
             if ((ApiSupport.emailOf(config, claims) == null || !ApiSupport.isEmailVerified(config, claims))
                     && config.userinfoEndpoint() != null && !config.userinfoEndpoint().isBlank()
                     && tokens.accessToken() != null) {
@@ -262,9 +237,7 @@ public final class Oidc {
 
             String email = ApiSupport.emailOf(config, claims);
             if (email == null || email.isBlank() || !ApiSupport.emailTrustedEnough(config, claims)) {
-                // Names both sides: what T10 looked for, and what the provider actually sent. The
-                // usual cause of this refusal is not a rejected sign-in but a provider naming its
-                // address something else — see OidcProviderConfig#withClaimNames.
+                // Names both sides: what T10 looked for, and what the provider actually sent.
                 LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
                         + " : aucune adresse utilisable. Noms cherchés " + config.emailClaims()
                         + ", vérification cherchée sous " + config.emailVerifiedClaims()
@@ -297,11 +270,7 @@ public final class Oidc {
             SecurityContext secContext = ApiSupport.securityContext(realmId, session);
             RecordIdUser account = new RecordIdUser(idUser.get());
 
-            // The provider says which address this is; it does not hold this account's second
-            // factor. An account that has one is asked for it here exactly as a password login
-            // would be — otherwise a provider a realm trusts for its addresses (or anyone able to
-            // have one assert an address) walked past the 2FA of an account it never protected.
-            // An account created by this very callback has none, so a first arrival is unaffected.
+            // The provider says which address this is
             if (AppContext.get().getUserService().isUseOtp(realmId, idUser.get())) {
                 secContext.setAwaiting2Fa(account, session);
                 return new AuthResult.AwaitingOtp(idUser.get());
@@ -311,8 +280,7 @@ public final class Oidc {
             AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
             // As at the end of a password login: arriving through a provider is still arriving, and
-            // the requests waiting on this address are waiting all the same. The account WITH a
-            // second factor goes through verifyOtp, which counts them there.
+            // the requests waiting on this address are waiting all the same.
             Auth.notePendingAccountRequests(realmId, idUser.get(), session);
             return success;
 

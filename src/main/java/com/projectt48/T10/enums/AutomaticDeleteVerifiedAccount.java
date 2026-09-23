@@ -5,22 +5,6 @@ import java.util.concurrent.TimeUnit;
 /**
  * The longest an account request may be kept in confAccountBlobVerif — the delay the host sets per
  * realm (AppConfig#withAccountRequestMaxKeep).
- * <p>
- * Not a retention hint and not a best effort: once this delay has passed since the request was
- * filed, the row must be gone. The sweep deletes it with its vault entries (AccountRequestPurge),
- * and until the sweep next runs, a request past its delay is refused everywhere it can be read —
- * nothing becomes an account on an expired request just because the deletion has not happened yet.
- * The delay applies whatever the request's state: one waiting, one validated, one refused.
- * <p>
- * A closed set on purpose, like {@link SessionTimeout}: the delay decides how long a document
- * describing an account-to-be sits in the database, so it is a choice among named answers, not a
- * number somebody types.
- * <p>
- * {@link #DEFAULT} is one day — long enough for somebody to act on a confirmation they were sent,
- * short enough that nothing lingers.
- * <p>
- * labelKey is a translation key (see Prefs#translate), not a display string — same
- * convention as {@link SessionTimeout}.
  */
 public enum AutomaticDeleteVerifiedAccount {
     FIFTEEN_MINUTES(15, TimeUnit.MINUTES, "T10AutoDeleteFifteenMinutes"),
@@ -72,11 +56,8 @@ public enum AutomaticDeleteVerifiedAccount {
     }
 
     /**
-     * Resolves a persisted millisecond duration back to its matching constant,
-     * falling back to {@link #DEFAULT} for anything unrecognized.
-     * <p>
-     * The fallback ensures backward compatibility for realm configurations created
-     * prior to this setting where the persisted field might be missing or set to 0.
+     * Resolves a persisted millisecond duration back to its matching constant, falling back to
+     * {@link #DEFAULT} for anything unrecognized.
      */
     public static AutomaticDeleteVerifiedAccount fromMillis(long millis) {
         for (AutomaticDeleteVerifiedAccount retention : values()) {
@@ -88,8 +69,8 @@ public enum AutomaticDeleteVerifiedAccount {
     }
 
     /**
-     * Resolves a persisted minute count back to its matching constant,
-     * falling back to {@link #DEFAULT} if non-matching.
+     * Resolves a persisted minute count back to its matching constant, falling back to
+     * {@link #DEFAULT} if non-matching.
      */
     public static AutomaticDeleteVerifiedAccount fromMinutes(long minutes) {
         for (AutomaticDeleteVerifiedAccount retention : values()) {

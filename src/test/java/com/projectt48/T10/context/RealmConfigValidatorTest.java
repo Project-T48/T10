@@ -20,13 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
-/**
- * The realm configuration checks, and the line between refusing to start and merely saying so.
- * <p>
- * What is exercised here is mostly {@code problemsFor} rather than {@code validateRealms}: a
- * deliberately broken realm must never be pushed into AppContext, which is a process-wide
- * singleton with no reset — registering one would leave every later test class judging it too.
- */
+/** The realm configuration checks, and the line between refusing to start and merely saying so. */
 class RealmConfigValidatorTest extends AppContextTestBase {
 
     private static final String UNREGISTERED_REALM = "T12";
@@ -59,8 +53,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @DisplayName("A host module's technical realm is a legitimate configuration")
     void hostTechnicalRealmIsAccepted() {
         // Regression: this was refused, and it took down an application whose console realm is
-        // exactly this shape (libertyDbConnect-ui) — no accounts, login disabled, existing only to
-        // give screens an identity and carry their translations, reached through anyRealm = true.
+        // exactly this shape (libertyDbConnect-ui)
         assertTrue(problems(new AppConfig(T12.class)
                 .withTechnicalRealm()
                 .withLoginDisabled()
@@ -79,7 +72,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @Test
     @DisplayName("A technical realm cannot become the default one, so there is nothing to refuse")
     void technicalRealmIsNeverDefault() {
-        // No check needed: AppConfig makes the state unrepresentable — see AppConfigTest.
+        // No check needed: AppConfig makes the state unrepresentable
         AppConfig config = new AppConfig(T12.class).withTechnicalRealm().withDefaultRealm();
 
         assertFalse(config.isDefaultRealm());
@@ -106,7 +99,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         assertEquals(1, turnstile.size(), "Attendu un seul problème : " + turnstile);
         assertTrue(turnstile.get(0).contains("site"), turnstile.get(0));
 
-        // Altcha's challenge is served by T10 itself — an empty site key there means nothing.
+        // Altcha's challenge is served by T10 itself
         assertTrue(problems(new AppConfig(T12.class)
                 .withCaptcha(CaptchaProvider.ALTCHA, null, "cle-secrete")).isEmpty());
     }
@@ -114,8 +107,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @Test
     @DisplayName("A password rule under the absolute floor is refused")
     void passwordMinLengthFloorIsEnforced() {
-        // The realm's rule is its own — except this. Refused rather than clamped, so a host cannot
-        // believe a policy is in force that T10 quietly replaced.
+        // The realm's rule is its own
         List<String> found = problems(new AppConfig(T13.class));
 
         assertEquals(1, found.size(), "Attendu un seul problème : " + found);
@@ -143,9 +135,9 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @Test
     @DisplayName("withDeleteOldConfig() drops the stored configuration instead of inheriting it")
     void deleteOldConfigLetsTheCodeWinAgain() {
-        // The trap it answers: an override is seeded at a realm's first registration and wins
-        // over the code from then on, so a realm that gave up withDefaultRealm() stayed default
-        // and a rename never took.
+        // The trap it answers: an override is seeded at a realm's first registration and wins over
+        // the code from then on, so a realm that gave up withDefaultRealm() stayed default and a
+        // rename never took.
         RealmConfigOverrideStore.save(new RealmConfigOverride(
                 UNREGISTERED_REALM, "Ancien nom", true, false, true, true, 15));
 

@@ -14,7 +14,6 @@ import java.util.function.Consumer;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
 
-
 public class Otp extends Composite<VerticalLayout> {
 
     public Otp(

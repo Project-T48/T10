@@ -8,17 +8,7 @@ import java.util.Enumeration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * In-memory HttpSession for tests. SecurityContext, the api classes and Service/User all take an
- * HttpSession and refuse a null one by design (no implicit "current session" resolution since the
- * move off VaadinSession) — without this there is no way to exercise any of them outside a
- * servlet container.
- * <p>
- * Deliberately a real map, not a mock: SecurityContext stores itself in the session under a
- * realm-derived key and re-reads it later, so attribute semantics have to actually work for the
- * per-realm isolation to be meaningfully tested. Synchronization matters too — every mutation in
- * SecurityContext runs under {@code synchronized (session)}.
- */
+/** In-memory HttpSession for tests. */
 public class FakeHttpSession implements HttpSession {
 
     private final Map<String, Object> attributes = new ConcurrentHashMap<>();

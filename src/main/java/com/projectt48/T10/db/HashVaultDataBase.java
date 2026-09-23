@@ -12,13 +12,7 @@ import java.util.Optional;
 import static com.projectt48.T10.db.JdbcSupport.*;
 
 /**
- * Vault for GlobalEncrypt password/secret hashes (hashOutput), split across two tables so a leak
- * of either one alone is insufficient: confHashValueVault holds only (idHash, hashData) — the
- * actual derived bytes — confHashParameterVault holds everything else needed to reproduce the
- * derivation (salt, level, typeHash, algorithm-specific params — see HashParameters, serialized
- * as JSON via ModelUnify, same discipline as GlobalEncryptCipher's blob) plus a
- * verification counter used to periodically rehash (see PasswordHasher#verify). Callers
- * (UserDataBase, KeyDataBase, DeviceTokenDataBase) never see a hashOutput or these tables
+ * Callers (UserDataBase, KeyDataBase, DeviceTokenDataBase) never see a hashOutput or these tables
  * directly, only the opaque idHash.
  */
 public class HashVaultDataBase {
@@ -31,7 +25,7 @@ public class HashVaultDataBase {
 
     /**
      * Initial storage — idHash is expected to be freshly generated (see
-     * globalEncrypt#generateHashDataModel). Use update() to overwrite an existing entry in place.
+     * globalEncrypt#generateHashDataModel).
      */
     public void store(hashOutput output) {
         executeUpdate(dbManager, "INSERT INTO confHashValueVault (idHash, hashData) VALUES (?, ?)",
@@ -61,7 +55,6 @@ public class HashVaultDataBase {
     /**
      * Overwrites an existing entry's hash/params in place — same idHash, fresh hashData/salt/
      * params (see globalEncrypt#rehashData, always called with the existing idHash preserved).
-     * Used for periodic rehashing (see PasswordHasher#verify), never for initial storage.
      */
     public void update(hashOutput output) {
         executeUpdate(dbManager, "UPDATE confHashValueVault SET hashData = ? WHERE idHash = ?",
@@ -83,12 +76,9 @@ public class HashVaultDataBase {
     }
 
     /**
-     * Increments and returns the new verification count for idHash — used to trigger a periodic
-     * rehash every N successful verifications (see PasswordHasher). Read-then-write, not atomic:
-     * under concurrent verifications of the SAME idHash the count could be off by one, which only
-     * shifts the rehash trigger by a verification or two — not a correctness concern for this
-     * bookkeeping. Kept as a plain column rather than folded into parametersJson so an increment
-     * never requires deserializing/reserializing the whole JSON blob.
+     * Read-then-write, not atomic: under concurrent verifications of the SAME idHash the count
+     * could be off by one, which only shifts the rehash trigger by a verification or two — not a
+     * correctness concern for this bookkeeping.
      */
     public long incrementVerifyCount(String idHash) {
         long current = querySingle(dbManager, "SELECT verifyCount FROM confHashParameterVault WHERE idHash = ?",
@@ -102,8 +92,8 @@ public class HashVaultDataBase {
 
     /**
      * Resets the verification counter to 0 — called after a periodic rehash (see
-     * PasswordHasher#verify) so verifyCount always reads as "verifications since the last
-     * rehash," not a lifetime total.
+     * PasswordHasher#verify) so verifyCount always reads as "verifications since the last rehash,"
+     * not a lifetime total.
      */
     public void resetVerifyCount(String idHash) {
         executeUpdateQuiet(dbManager, "UPDATE confHashParameterVault SET verifyCount = 0 WHERE idHash = ?",
@@ -111,10 +101,7 @@ public class HashVaultDataBase {
                 idHash);
     }
 
-    /**
-     * Deletes a hash. Callers hold the only reference to it — the idHash in their own row — so they
-     * call this once that row is gone: nothing else could ever find the hash again.
-     */
+    /** Deletes a hash. */
     public void delete(String idHash) {
         if (idHash == null || idHash.isBlank()) {
             return;

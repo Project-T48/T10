@@ -6,20 +6,7 @@ import com.vaadin.flow.function.SerializableConsumer;
 import java.io.Serializable;
 import java.util.function.Consumer;
 
-/**
- * JS ↔ server bridge for WebAuthn ceremonies (navigator.credentials.create()/get()). Written as
- * self-contained vanilla JavaScript (no separate frontend module, no bundler dependency) rather
- * than relying on PublicKeyCredential.parseCreationOptionsFromJSON()/credential.toJSON() (too
- * recent a browser API, unsupported e.g. on Safari &lt; 18.4): base64url ↔ ArrayBuffer conversion
- * is done by hand here, compatible with any browser supporting WebAuthn level 1/2.
- * <p>
- * Each script ALWAYS returns a JSON string — either the WebAuthn response expected by
- * WebAuthnService#finishRegistration/finishAuthentication (same field names as
- * PublicKeyCredential.toJSON(), required by webauthn4j#parseRegistrationResponseJSON/
- * parseAuthenticationResponseJSON), or {"error": "..."} on browser-side failure (user
- * cancellation, timeout, no authenticator...) — never an unhandled JS exception surfacing
- * server-side.
- */
+/** JS ↔ server bridge for WebAuthn ceremonies (navigator.credentials.create()/get()). */
 public final class WebAuthnBridge {
 
     private WebAuthnBridge() {
@@ -111,8 +98,7 @@ public final class WebAuthnBridge {
     /**
      * Runs navigator.credentials.create() with the given JSON options (see
      * WebAuthnService#startRegistration) and passes the result (WebAuthn JSON response, or
-     * {"error": "..."}) to onResult. Non-blocking: callback runs when the JS promise resolves,
-     * on the usual Vaadin processing thread (see Page#executeJs).
+     * {"error": "..."}) to onResult.
      */
     public static void create(Page page, String optionsJSON, Consumer<String> onResult) {
         page.executeJs(CREATE_SCRIPT, optionsJSON).then(String.class, castConsumer(onResult));

@@ -16,7 +16,7 @@ import java.time.Duration;
 
 /**
  * Cloudflare Turnstile server-side verification — POSTs the client-solved token to Cloudflare's
- * siteverify endpoint. See https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+ * siteverify endpoint.
  */
 public final class TurnstileVerifier implements CaptchaVerifier {
 

@@ -11,17 +11,14 @@ import java.util.List;
 
 /**
  * Proof by reconnection: an order is placed while connected and carried out at the next connection
- * to the same realm. See {@link RescueKeys} for the other proof, a one-time key spent now.
- * <p>
- * Only orders already waiting when the session opened are collectable, so a live session alone can
- * obtain nothing. An order is not transitive: only the realm it was placed on carries it out.
+ * to the same realm.
  */
 public final class Orders {
 
     private Orders() {
     }
 
-    /** Asks for rescue keys. {@code reset} replaces the whole set, otherwise it is topped up. */
+    /** Asks for rescue keys. */
     public static void askForKeys(String realmId, boolean reset, HttpSession session) {
         place(realmId, reset ? PendingOrderType.resetKey : PendingOrderType.addKey, session);
     }
@@ -47,7 +44,9 @@ public final class Orders {
         askForErasure(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
-    /** Erasure of the whole identity, anchored on {@code realmId}: only that realm carries it out. */
+    /**
+     * Erasure of the whole identity, anchored on {@code realmId}: only that realm carries it out.
+     */
     public static void askForIdentityErasure(String realmId, HttpSession session) {
         place(realmId, PendingOrderType.eraseIdentity, session);
     }
@@ -70,10 +69,7 @@ public final class Orders {
                 .anyMatch(type -> !type.needsTheHost());
     }
 
-    /**
-     * Carries out the key orders this session may collect and returns the keys, in clear, once.
-     * The caller must show them: nothing will offer them again.
-     */
+    /** Carries out the key orders this session may collect and returns the keys, in clear, once. */
     public static List<String> collectKeys(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Remise des clés de secours");
         List<String> handed = new ArrayList<>();

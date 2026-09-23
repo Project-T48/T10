@@ -35,15 +35,6 @@ import java.util.Optional;
 /**
  * The shell both administration panels share — tabs, realm selector, theme, title — with each
  * subclass supplying only WHICH pages it shows.
- * <p>
- * Two panels rather than one with hidden tabs: the separation is a route, so an account without the
- * role never reaches the screens at all (AccountSecurityFilter refuses the navigation), instead of
- * being served a view that decides what to draw. See {@link Role#DEV} for what that separation does
- * and does not buy.
- * <p>
- * <b>The realm a panel acts on is one where the account holds the panel's role.</b> The navigation
- * guard admits the panel on that role held on ANY realm the session is logged into — it cannot know
- * which realm the panel will act on. The panel does, and checks it: see beforeEnter and managedRealms.
  */
 public abstract class AdminPanelBase extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
 
@@ -52,12 +43,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     protected VaadinSession vaadinSession;
 
     private TabLayout tabLayout;
-    /**
-     * The pages actually displayed, in tab order. Held rather than recomputed from
-     * {@code values()}: the tab index is an index into THIS list, and reading the enum's own
-     * ordinal instead would rebuild the wrong page as soon as the two panels stopped listing every
-     * page.
-     */
+    /** The pages actually displayed, in tab order. */
     private List<AdminPageDisplay> pages = List.of();
 
     protected AdminPanelBase() {
@@ -97,7 +83,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
             tabLayout.addTab(
                     Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(), pageDisplay.getValue(), this.vaadinSession),
                     null,
-                    () -> buildPageContent(pageDisplay)   // Supplier — rappelé à chaque clic sur l'onglet
+                    () -> buildPageContent(pageDisplay)   // Supplier
             );
         }
 
@@ -106,8 +92,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     }
 
     /**
-     * The link to the other panel, shown only to an account that actually holds the other role —
-     * a button leading to a route that would refuse the navigation is worse than no button.
+     * The link to the other panel, shown only to an account that actually holds the other role — a
+     * button leading to a route that would refuse the navigation is worse than no button.
      */
     private Optional<Button> counterpartButton() {
         Optional<Class<? extends Component>> target = counterpartView();
@@ -122,14 +108,13 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     }
 
     /**
-     * Construit le contenu d'un onglet : le sélecteur de realm (listRealm)
-     * s'affiche pour toutes les pages SAUF dbConf, comme dans la version d'origine.
+     * Construit le contenu d'un onglet : le sélecteur de realm (listRealm) s'affiche pour toutes
+     * les pages SAUF dbConf, comme dans la version d'origine.
      */
     private Component buildPageContent(AdminPageDisplay pageDisplay) {
         Rules rule = new Rules();
-        // Asked again at each tab: a role withdrawn on this realm since the panel opened must not leave
-        // its screens acting on it. The reload goes back through beforeEnter, which takes a realm the
-        // account still manages, or leaves the panel.
+        // Asked again at each tab: a role withdrawn on this realm since the panel opened must not
+        // leave its screens acting on it.
         if (!managesRealm(this.config.getRealmId())) {
             UI.getCurrent().getPage().reload();
             return rule;
@@ -175,11 +160,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
         return rule;
     }
 
-    /**
-     * The realms this session may switch to: those this panel may act on (see managedRealms). A realm
-     * the session is logged into without holding the panel's role there is not offered — offering it
-     * was offering its administration.
-     */
+    /** The realms this session may switch to: those this panel may act on (see managedRealms). */
     private void listRealm(Rules rule) {
         List<AppConfig> realmList = managedRealms();
         if (!realmList.isEmpty()) {
@@ -202,8 +183,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
 
     /**
      * The realms this panel may act on: logged into, and holding this panel's role THERE, with the
-     * account logged into that realm (Roles#authenticatedRealmsWithRole). A realmId the registry no
-     * longer knows (removed since login) simply drops out rather than failing the whole list.
+     * account logged into that realm (Roles#authenticatedRealmsWithRole).
      */
     private List<AppConfig> managedRealms() {
         return Roles.authenticatedRealmsWithRole(this.vaadinSession, panelRole()).stream()
@@ -222,23 +202,17 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
             return;
         }
         this.config = newConfig;
-        // Makes the picked realm survive a reload of this same route: @AccountRealm(bindsRealm
-        // = false) means AccountSecurityFilter does not record the switch on its own — deliberately,
-        // since anyRealm = true must not force any one realm binding by itself. See
-        // Realms#setRequestedRealm.
+        // Makes the picked realm survive a reload of this same route: @AccountRealm(bindsRealm =
+        // false) means AccountSecurityFilter does not record the switch on its own
         Realms.setRequestedRealm(newConfig.getRealmId(), this.vaadinSession);
 
-        // Re-read AFTER the line above, never before: the theme of a visitor who has not chosen
-        // one is the new realm's own (AppConfig.withDarkTheme), and it is that call that makes the
-        // new realm the one the session resolves to. Without this, switching realms rebuilt every
-        // tab in the previous realm's theme until the next navigation. resumeAccount's own
-        // switchRealm already did this — this screen was the one that forgot.
+        // Re-read AFTER the line above, never before: the theme of a visitor who has not chosen one
+        // is the new realm's own (AppConfig.withDarkTheme), and it is that call that makes the new
+        // realm the one the session resolves to.
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);
         T48Theme.apply(this.darkTheme);
 
-        // Chaque onglet reconstruit son contenu tout seul via son Supplier au
-        // prochain clic — sauf celui affiché maintenant, qui ne sera pas
-        // re-sélectionné : on le force à jour immédiatement.
+        // Chaque onglet reconstruit son contenu tout seul via son Supplier au prochain clic
         int activeIndex = tabLayout.getActiveIndex();
         if (activeIndex >= 0 && activeIndex < this.pages.size()) {
             tabLayout.setTabContent(activeIndex, buildPageContent(this.pages.get(activeIndex)));
@@ -250,10 +224,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
         this.vaadinSession = event.getUI().getSession();
         this.config = Realms.getCurrentRealmConfig(this.vaadinSession);
 
-        // The realm the session was last on is a suggestion, not a permission. Taken as it came, an
-        // administrator of Beta who was merely logged into Alpha administered Alpha — its users, roles,
-        // blocks, captcha and identity providers. The panel acts on a realm where the account holds its
-        // role, and falls back on the first one when the session's realm is not one of them.
+        // The realm the session was last on is a suggestion, not a permission.
         List<AppConfig> managed = managedRealms();
         if (managed.isEmpty()) {
             Forward.to(event, Realms.defaultLandingPath());

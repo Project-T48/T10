@@ -13,21 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * The HTTP request the current thread is serving, for code that only has the session.
- * <p>
- * It exists for one thing: renewing the session id when a session gains rights. That takes the
- * request (HttpServletRequest#changeSessionId), while the one place every login path goes through —
- * SecurityContext#login — only ever receives the session. ServletSecurityFilter holds the request
- * here for the time of each request, so the renewal happens on every path: password, OTP, passkey,
- * OIDC, HTTP Basic, and a host's own views calling Auth.login().
- * <p>
- * <b>Why changeSessionId.</b> It keeps the session object and all its attributes — the Vaadin
- * session, T10's realm contexts, the container's timeout — and moves only the id; the response
- * carries the new cookie. VaadinService#reinitializeSession, which T10's views used before,
- * invalidated the session and copied its attributes into a new one, and could only run inside a
- * Vaadin request.
- */
+/** The HTTP request the current thread is serving, for code that only has the session. */
 public final class CurrentHttpRequest {
 
     private static final ThreadLocal<HttpServletRequest> CURRENT = new ThreadLocal<>();
@@ -36,7 +22,9 @@ public final class CurrentHttpRequest {
     /** Request attribute: set by ServletSecurityFilter only, never readable from the client. */
     private static final String ATTR_CAPTCHA_EXEMPT = CurrentHttpRequest.class.getName() + ".captchaExempt";
 
-    /** Request attribute: the work {@link #afterResponse} queued, run by {@link #completeResponse}. */
+    /**
+     * Request attribute: the work {@link #afterResponse} queued, run by {@link #completeResponse}.
+     */
     private static final String ATTR_AFTER_RESPONSE = CurrentHttpRequest.class.getName() + ".afterResponse";
 
     private CurrentHttpRequest() {
@@ -48,7 +36,10 @@ public final class CurrentHttpRequest {
         return CURRENT.get();
     }
 
-    /** Records that the request is addressed to a servlet declaring {@code @AccountRealm(captchaExempt = true)}. */
+    /**
+     * Records that the request is addressed to a servlet declaring
+     * {@code @AccountRealm(captchaExempt = true)}.
+     */
     static void markCaptchaExempt(HttpServletRequest request) {
         request.setAttribute(ATTR_CAPTCHA_EXEMPT, Boolean.TRUE);
     }
@@ -82,8 +73,7 @@ public final class CurrentHttpRequest {
     public static boolean renewSessionId(HttpSession session) {
         HttpServletRequest request = CURRENT.get();
         if (request == null) {
-            // A login outside any request T10's filter saw: a background thread, or a test. Said once
-            // rather than on every login — but said, since the protection does not apply there.
+            // A login outside any request T10's filter saw: a background thread, or a test.
             if (WARNED_OUTSIDE_REQUEST.compareAndSet(false, true)) {
                 LogAPI.warn("CurrentHttpRequest", "[T10] Identifiant de session non renouvelé : connexion hors"
                         + " d'une requête HTTP passée par le filtre T10 (thread d'arrière-plan ?). La protection"
@@ -94,7 +84,8 @@ public final class CurrentHttpRequest {
         try {
             HttpSession requestSession = request.getSession(false);
             if (session == null || requestSession == null || !requestSession.getId().equals(session.getId())) {
-                // A login recorded into another session than this request's: not this request's to renew.
+                // A login recorded into another session than this request's: not this request's to
+                // renew.
                 return false;
             }
             request.changeSessionId();
@@ -108,13 +99,6 @@ public final class CurrentHttpRequest {
     /**
      * Runs {@code task} once the current request's response has been sent — or now, outside any
      * request T10's filter saw.
-     * <p>
-     * For work that makes the browser send requests of its own right after a login, such as telling
-     * its other tabs to reload. The login renewed the session id and the new cookie travels on this
-     * response, but Vaadin pushes to the other tabs when it releases the session lock, before it
-     * writes the response. A tab reloading at that moment sends the old id, which names no session
-     * any more: the container opens an empty one, its cookie replaces the renewed one, and the
-     * visitor loses every realm at once.
      */
     public static void afterResponse(Runnable task) {
         HttpServletRequest request = CURRENT.get();
@@ -131,11 +115,7 @@ public final class CurrentHttpRequest {
         queued.add(task);
     }
 
-    /**
-     * Sends the response, then runs what {@link #afterResponse} queued during the request. Called by
-     * ServletSecurityFilter once the request is done; a request gone asynchronous runs it when it
-     * completes.
-     */
+    /** Sends the response, then runs what {@link #afterResponse} queued during the request. */
     static void completeResponse(HttpServletRequest request, HttpServletResponse response) {
         @SuppressWarnings("unchecked")
         List<Runnable> queued = (List<Runnable>) request.getAttribute(ATTR_AFTER_RESPONSE);

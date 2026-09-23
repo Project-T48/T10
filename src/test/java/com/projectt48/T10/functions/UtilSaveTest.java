@@ -22,9 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The local-file persistence layer used for everything that must survive the database being
- * repointed elsewhere: realm overrides, the DB target itself, and the admin audit trail. Writes
- * land under target/t10-test-data via the T10_DATA_DIR surefire variable (see DatabaseTestBase's
- * note) — no AccountDbManager needed here, this layer is pure file IO.
+ * repointed elsewhere: realm overrides, the DB target itself, and the admin audit trail.
  */
 class UtilSaveTest {
 
@@ -95,8 +93,8 @@ class UtilSaveTest {
     @Test
     @DisplayName("appendLine accumulates lines in order")
     void appendLineAccumulatesInOrder() {
-        // The audit trail is append-only by design: it must survive the DB being unreachable, so
-        // it never goes through the database at all.
+        // The audit trail is append-only by design: it must survive the DB being unreachable, so it
+        // never goes through the database at all.
         utilSave.appendLine(CommonDir.adminAuditLog, name, "premiere");
         utilSave.appendLine(CommonDir.adminAuditLog, name, "deuxieme");
         utilSave.appendLine(CommonDir.adminAuditLog, name, "troisieme");
@@ -116,7 +114,7 @@ class UtilSaveTest {
     @Test
     @DisplayName("Appended lines preserve accented characters")
     void appendedLinesPreserveAccents() {
-        // Audit details are French free text; a wrong charset would corrupt the trail silently.
+        // Audit details are French free text
         utilSave.appendLine(CommonDir.adminAuditLog, name, "réalm modifié — clé générée à 15h");
 
         assertEquals("réalm modifié — clé générée à 15h",
@@ -135,8 +133,6 @@ class UtilSaveTest {
     @Test
     @DisplayName("Credentials that are there but cannot be read are never generated over")
     void unreadableCredentialsAreNotGeneratedOver() throws IOException {
-        // A read failure used to look like "no file": new credentials were written over the old ones,
-        // and the database encrypted with them could never be opened again.
         String damaged = "ceci n'est pas un fichier d'identifiants";
         Path file = Path.of(i18n.getPath(CommonDir.configurationT10, "credential-" + name + ".xml"));
         Files.createDirectories(file.getParent());

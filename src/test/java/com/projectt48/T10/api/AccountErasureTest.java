@@ -20,12 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Everything an account owns goes with it — not only its rows, but what the rows point at: the hashes in
- * the hash vault (password, rescue keys, API token secrets), the key of its second factor, its blocks on
- * the realm. Rows used to be deleted and the vault entries left behind for good.
- * <p>
- * Read straight from the tables: the vaults are reachable only through the rows being deleted, so no
- * service can say what it left there.
+ * Everything an account owns goes with it — not only its rows, but what the rows point at: the
+ * hashes in the hash vault (password, rescue keys, API token secrets), the key of its second
+ * factor, its blocks on the realm.
  */
 class AccountErasureTest extends AppContextTestBase {
 

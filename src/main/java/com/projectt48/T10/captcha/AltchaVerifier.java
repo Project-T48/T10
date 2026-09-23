@@ -26,29 +26,7 @@ import java.util.regex.Pattern;
 
 /**
  * Altcha (self-hosted proof-of-work CAPTCHA, https://altcha.org) for the version 3 widget
- * (CaptchaWidget): this server issues the challenge and checks the answer. Unlike Turnstile there is no
- * external verification endpoint — the realm's captchaSecretKey is the HMAC secret.
- * <p>
- * <b>Protocol</b> — the one altcha 3's own library implements (altcha/lib: createChallenge,
- * verifySolution) in its probabilistic mode, reimplemented here without that dependency.
- * AltchaVerifierTest pins it to a payload the library itself produced.
- * <ul>
- *   <li>Challenge: {@code {"parameters":{…},"signature":hex}}. The parameters are algorithm
- *       (PBKDF2/SHA-256), cost (iterations), expiresAt (epoch seconds), keyLength, keyPrefix, and a
- *       random nonce and salt in hex. The signature is HMAC-SHA256 of the parameters as canonical JSON
- *       (keys sorted, no spaces).</li>
- *   <li>The widget tries counters until PBKDF2-HMAC-SHA256(nonce ‖ counter as a big-endian uint32, salt,
- *       cost, keyLength) starts with keyPrefix.</li>
- *   <li>Payload: base64 of
- *       {@code {"challenge":{"parameters","signature"},"solution":{"counter","derivedKey","time"}}}.</li>
- * </ul>
- * <b>Stricter than the library on one point.</b> Its verifySolution derives the key for the counter
- * submitted and compares it with the key submitted, but never checks that the key starts with keyPrefix:
- * counter 0 and its key — one derivation, no search — pass. This class checks the prefix, which is the
- * work itself.
- * <p>
- * <b>A challenge is answered once, before it expires.</b> Without both, a payload solved once — by
- * hand, or by a person paid to — opened the gate in every new session a script cared to start.
+ * (CaptchaWidget): this server issues the challenge and checks the answer.
  */
 public final class AltchaVerifier implements CaptchaVerifier {
 
@@ -59,11 +37,7 @@ public final class AltchaVerifier implements CaptchaVerifier {
     /** The one algorithm this server issues, and so the one it accepts. */
     static final String ALGORITHM = "PBKDF2/SHA-256";
 
-    /**
-     * PBKDF2 iterations per attempt — the value altcha's documentation uses. With a one-byte
-     * {@link #KEY_PREFIX}, a browser makes 256 attempts on average: a second or two, where a script
-     * answering challenges by the thousand pays for every one of them.
-     */
+    /** PBKDF2 iterations per attempt — the value altcha's documentation uses. */
     static final int DEFAULT_COST = 5_000;
 
     /** What the derived key must start with: one zero byte — the library's own default. */
@@ -72,9 +46,7 @@ public final class AltchaVerifier implements CaptchaVerifier {
     private static final int KEY_LENGTH = 32;
     private static final int RANDOM_BYTES = 16;
 
-    // What a payload may ask this server to derive. The parameters are signed, so only a challenge
-    // this server issued gets as far as the derivation; the bounds make a leaked or mistyped secret
-    // cost a refusal, never a derivation of any size.
+    // What a payload may ask this server to derive.
     private static final int MAX_COST = 1_000_000;
     private static final int MAX_KEY_LENGTH = 64;
     private static final long MAX_COUNTER = 0xFFFF_FFFFL;
@@ -84,17 +56,12 @@ public final class AltchaVerifier implements CaptchaVerifier {
     private static final Set<String> PARAMETER_NAMES =
             Set.of("algorithm", "cost", "expiresAt", "keyLength", "keyPrefix", "nonce", "salt");
 
-    /**
-     * How long an issued challenge may be answered. The browser solves it in a second or two; the
-     * rest is for a visitor who reads the page before clicking.
-     */
+    /** How long an issued challenge may be answered. */
     static final Duration CHALLENGE_LIFETIME = Duration.ofMinutes(10);
 
     /**
-     * Challenges already answered — by signature, unique to each — with their expiry, kept until then:
-     * the map holds at most the challenges answered within one lifetime. In memory, like
-     * BruteForceGuard: a restart forgets them, and a challenge issued before it could then be answered
-     * once more within its lifetime.
+     * Challenges already answered — by signature, unique to each — with their expiry, kept until
+     * then: the map holds at most the challenges answered within one lifetime.
      */
     private static final Map<String, Long> ANSWERED = new ConcurrentHashMap<>();
 
@@ -111,10 +78,7 @@ public final class AltchaVerifier implements CaptchaVerifier {
         this.cost = cost;
     }
 
-    /**
-     * A new signed challenge for the widget, as JSON. Carries what to search for, never the answer:
-     * the widget finds a counter itself.
-     */
+    /** A new signed challenge for the widget, as JSON. */
     public String generateChallenge() throws GeneralSecurityException {
         return generateChallenge(Instant.now().plus(CHALLENGE_LIFETIME));
     }
@@ -147,15 +111,14 @@ public final class AltchaVerifier implements CaptchaVerifier {
                 return false;
             }
 
-            // Expiry first, as the library checks it: it travels in the signed parameters, so nobody
-            // pushes it back without a signature this server never made.
+            // Expiry first, as the library checks it: it travels in the signed parameters, so
+            // nobody pushes it back without a signature this server never made.
             long now = Instant.now().getEpochSecond();
             if (now > parameters.expiresAt()) {
                 return false;
             }
 
-            // Authenticity: a challenge this server issued. Without it, a client solves parameters of
-            // its own choosing — as easy as it likes — without ever having been issued anything.
+            // Authenticity: a challenge this server issued.
             if (!constantTimeEquals(hmacSha256Hex(parameters.canonicalJson(), secretKey), signature)) {
                 return false;
             }
@@ -171,13 +134,12 @@ public final class AltchaVerifier implements CaptchaVerifier {
                 return false;
             }
 
-            // Once. Checked last, so only a genuine, unexpired answer ever takes a place in the map.
+            // Once.
             ANSWERED.values().removeIf(expiry -> expiry < now);
             return ANSWERED.putIfAbsent(signature, parameters.expiresAt()) == null;
 
         } catch (IllegalArgumentException | JsonParseException e) {
-            // Malformed token — not worth logging loudly. Base64 and hex decoding throw
-            // IllegalArgumentException, the JSON parser JsonParseException; neither covers the other.
+            // Malformed token
             return false;
         } catch (GeneralSecurityException e) {
             LogAPI.warn("AltchaVerifier", "[T10] Échec technique de vérification Altcha : " + e);
@@ -186,13 +148,16 @@ public final class AltchaVerifier implements CaptchaVerifier {
     }
 
     /**
-     * The parameters of a challenge — exactly those this server issues, nothing more: a key it never
-     * signs could only be there to change what the signature covers.
+     * The parameters of a challenge — exactly those this server issues, nothing more: a key it
+     * never signs could only be there to change what the signature covers.
      */
     private record Parameters(String algorithm, int cost, long expiresAt, int keyLength, String keyPrefix,
                               String nonce, String salt) {
 
-        /** The parameters of a payload, or null when they are not a challenge this server could have issued. */
+        /**
+         * The parameters of a payload, or null when they are not a challenge this server could have
+         * issued.
+         */
         static Parameters read(JsonObject json) {
             if (json == null || !PARAMETER_NAMES.equals(json.keySet())) {
                 return null;
@@ -220,10 +185,7 @@ public final class AltchaVerifier implements CaptchaVerifier {
                     keyPrefix, nonce, salt);
         }
 
-        /**
-         * As the library signs them — JSON.stringify of the keys sorted. Every value is the one known
-         * algorithm name, an integer or lowercase hex: nothing needs escaping.
-         */
+        /** As the library signs them — JSON.stringify of the keys sorted. */
         String canonicalJson() {
             return "{\"algorithm\":\"" + algorithm + "\",\"cost\":" + cost + ",\"expiresAt\":" + expiresAt
                     + ",\"keyLength\":" + keyLength + ",\"keyPrefix\":\"" + keyPrefix + "\",\"nonce\":\"" + nonce
@@ -231,16 +193,16 @@ public final class AltchaVerifier implements CaptchaVerifier {
         }
     }
 
-    /** The PBKDF2 password for one attempt: the nonce's bytes, then the counter as a big-endian uint32. */
+    /**
+     * The PBKDF2 password for one attempt: the nonce's bytes, then the counter as a big-endian
+     * uint32.
+     */
     static byte[] password(String nonceHex, long counter) {
         byte[] nonce = HEX.parseHex(nonceHex);
         return ByteBuffer.allocate(nonce.length + Integer.BYTES).put(nonce).putInt((int) counter).array();
     }
 
-    /**
-     * PBKDF2-HMAC-SHA256 on raw bytes (RFC 8018). The JDK's own PBKDF2 takes the password as characters
-     * and encodes them in UTF-8, which cannot carry arbitrary bytes — a counter, here.
-     */
+    /** PBKDF2-HMAC-SHA256 on raw bytes (RFC 8018). */
     static byte[] pbkdf2Sha256(byte[] password, byte[] salt, int iterations, int keyLength)
             throws GeneralSecurityException {
         Mac mac = Mac.getInstance(HMAC_SHA256);
@@ -278,7 +240,9 @@ public final class AltchaVerifier implements CaptchaVerifier {
                 ? value.getAsString() : null;
     }
 
-    /** A non-negative integer, as written in the JSON — null for anything else, a decimal included. */
+    /**
+     * A non-negative integer, as written in the JSON — null for anything else, a decimal included.
+     */
     private static String integer(JsonObject json, String key) {
         if (json != null && json.get(key) instanceof JsonPrimitive value && value.isNumber()) {
             String text = value.getAsString();

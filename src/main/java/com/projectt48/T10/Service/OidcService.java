@@ -32,14 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Server-side OIDC/OAuth2 identity federation (Authorization Code + PKCE), via
- * java.net.http.HttpClient — no extra third-party dependency. Mirrors WebAuthnService's split
- * into a "build" step (prepares the redirect to the provider, kept in session) and a
- * "callback" step (exchanges the code, verifies the ID token).
- * <p>
- * ID token signature verification is RS256-only (see verifyIdToken) — the default for nearly
- * all mainstream OIDC providers (Google, Microsoft, Okta, Auth0...). A provider signing with
- * ES256/EdDSA is explicitly rejected rather than silently mis-verified: an accepted v1
- * limitation, not a security shortcut.
+ * java.net.http.HttpClient — no extra third-party dependency.
  */
 public class OidcService {
 
@@ -105,15 +98,13 @@ public class OidcService {
 
     /**
      * Builds a full OidcProviderConfig by fetching {@code issuerUrl}'s
-     * {@code /.well-known/openid-configuration} document — the generic connector this class
-     * exists to support: a host supplies only the issuer, clientId/clientSecret and scopes;
+     * {@code /.well-known/openid-configuration} document — the generic connector this class exists
+     * to support: a host supplies only the issuer, clientId/clientSecret and scopes;
      * authorization_endpoint/token_endpoint/jwks_uri are resolved automatically, never typed by
-     * hand. Per the OIDC Discovery spec, the document's own "issuer" field MUST equal
-     * issuerUrl exactly — a mismatch means either a misconfigured provider or the discovery
-     * document was served from the wrong place, and is rejected rather than trusted.
+     * hand.
      *
      * @throws OidcVerificationException if the discovery document can't be fetched/parsed, is
-     *                                   missing a required endpoint, or its issuer doesn't match issuerUrl
+     * missing a required endpoint, or its issuer doesn't match issuerUrl
      */
     public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
                                                String clientId, String clientSecret, List<String> scopes,
@@ -122,7 +113,10 @@ public class OidcService {
                 requireEmailVerified, OidcPrompt.DEFAULT);
     }
 
-    /** Same as the overload without prompt, with what the provider is asked at each sign-in (OidcPrompt). */
+    /**
+     * Same as the overload without prompt, with what the provider is asked at each sign-in
+     * (OidcPrompt).
+     */
     public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
                                                String clientId, String clientSecret, List<String> scopes,
                                                boolean requireEmailVerified, OidcPrompt prompt) {
@@ -198,8 +192,8 @@ public class OidcService {
                 + "&nonce=" + urlEncode(nonce)
                 + "&code_challenge=" + urlEncode(codeChallenge)
                 + "&code_challenge_method=S256";
-        // Only when the provider's settings ask for it: without it, a provider still holding its own
-        // session sends the same account straight back, as single sign-on intends (OidcPrompt).
+        // Only when the provider's settings ask for it: without it, a provider still holding its
+        // own session sends the same account straight back, as single sign-on intends (OidcPrompt).
         String prompt = config.prompt().getParameter();
         if (prompt != null) {
             url += "&prompt=" + urlEncode(prompt);
@@ -209,9 +203,8 @@ public class OidcService {
     }
 
     /**
-     * @throws OidcVerificationException if the exchange fails (network, non-200 response,
-     *                                   missing id_token) — not categorized further since Oidc#handleOidcCallback converts this to
-     *                                   AuthResult.InvalidCredentials anyway.
+     * @throws OidcVerificationException if the exchange fails (network, non-200 response, missing
+     * id_token)
      */
     public TokenResponse exchangeCodeForTokens(OidcProviderConfig config, String code, String redirectUri, String codeVerifier) {
         String form = "grant_type=authorization_code"
@@ -260,8 +253,8 @@ public class OidcService {
     }
 
     /**
-     * Verifies signature (RS256 only, see class javadoc), issuer, audience, nonce and
-     * expiration, then returns all claims (email, sub, name, etc. — caller picks what it needs).
+     * Verifies signature (RS256 only, see class javadoc), issuer, audience, nonce and expiration,
+     * then returns all claims (email, sub, name, etc. — caller picks what it needs).
      *
      * @throws OidcVerificationException if any check fails
      */
@@ -289,14 +282,9 @@ public class OidcService {
     }
 
     /**
-     * Fallback for providers that don't put email/email_verified in the ID token itself (common
-     * for Keycloak-style providers unless explicitly configured otherwise) — fetches the
-     * standard OIDC UserInfo endpoint with the access token and returns its claims.
-     * <p>
-     * Verifies "sub" matches expectedSub before returning anything: an access token is opaque to
-     * us, so this is the only way to confirm the UserInfo response actually describes the same
-     * subject as the already-verified ID token, not a different one from a misrouted or reused
-     * token.
+     * Fallback for providers that don't put email/email_verified in the ID token itself (common for
+     * Keycloak-style providers unless explicitly configured otherwise) — fetches the standard OIDC
+     * UserInfo endpoint with the access token and returns its claims.
      *
      * @throws OidcVerificationException if the endpoint call fails or its "sub" doesn't match
      */
@@ -376,8 +364,8 @@ public class OidcService {
             throw new OidcVerificationException("[T10] Nonce ID token invalide (rejeu possible ?) pour le fournisseur " + config.providerId());
         }
 
-        // Required, as OIDC Core makes it: a token without an expiry never stops being valid, and was
-        // accepted as such.
+        // Required, as OIDC Core makes it: a token without an expiry never stops being valid, and
+        // was accepted as such.
         if (!payload.has("exp")) {
             throw new OidcVerificationException("[T10] ID token OIDC sans date d'expiration (exp) pour le fournisseur " + config.providerId());
         }
@@ -412,10 +400,7 @@ public class OidcService {
         Map<String, Object> claims = new HashMap<>();
         for (String key : payload.keySet()) {
             JsonElement value = payload.get(key);
-            // JsonNull isn't a JsonPrimitive — value.toString() on it yields the 4-char string
-            // "null", not an absent/Java-null entry, which previously let a literal "null" claim
-            // (e.g. a provider sending "email": null instead of omitting the field) pass the
-            // callers' blank/null checks as if it were real data.
+            // JsonNull isn't a JsonPrimitive
             if (value.isJsonNull()) {
                 continue;
             }
@@ -435,10 +420,9 @@ public class OidcService {
 
     private RSAPublicKey resolveSigningKey(OidcProviderConfig config, String kid) {
         JsonArray keys = getJwks(config, false);
-        // A key id the cached set does not hold is what a provider rotating its keys looks like: the set
-        // is fetched again at once, rather than every login signed with the new key being refused until
-        // the cache expires — up to ten minutes. At most once per jwksForcedRefreshInterval, so tokens
-        // naming unknown key ids cannot turn each login into a request to the provider.
+        // A key id the cached set does not hold is what a provider rotating its keys looks like:
+        // the set is fetched again at once, rather than every login signed with the new key being
+        // refused until the cache expires
         if (kid != null && !containsKeyId(keys, kid)) {
             keys = getJwks(config, true);
         }
@@ -467,8 +451,8 @@ public class OidcService {
     /**
      * The provider's key set — from the cache while it is fresh.
      *
-     * @param unknownKeyId asked because a token names a key id the cached set lacks: the cache then only
-     *                     stands if it was fetched less than jwksForcedRefreshInterval ago
+     * @param unknownKeyId asked because a token names a key id the cached set lacks: the cache then
+     * only stands if it was fetched less than jwksForcedRefreshInterval ago
      */
     private JsonArray getJwks(OidcProviderConfig config, boolean unknownKeyId) {
         CachedJwks cached = jwksCache.get(config.jwksUri());
@@ -528,10 +512,9 @@ public class OidcService {
     }
 
     /**
-     * Redirect URL for the provider, plus state/nonce/codeVerifier/redirectUri to keep in
-     * session (same idea as SecurityContext#setAwaiting2Fa) until exchangeCodeForTokens()/
-     * verifyIdToken() for this same attempt. redirectUri must be resent identically to
-     * exchangeCodeForTokens (OAuth2 requirement), hence kept here rather than only in the URL.
+     * Redirect URL for the provider, plus state/nonce/codeVerifier/redirectUri to keep in session
+     * (same idea as SecurityContext#setAwaiting2Fa) until exchangeCodeForTokens()/ verifyIdToken()
+     * for this same attempt.
      */
     public record AuthorizationRequest(String url, String state, String nonce, String codeVerifier, String redirectUri)
             implements java.io.Serializable {

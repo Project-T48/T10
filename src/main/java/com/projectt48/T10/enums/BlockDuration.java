@@ -2,12 +2,7 @@ package com.projectt48.T10.enums;
 
 /**
  * Options for the admin "block this user" duration picker (see view/part/UserAdminDetail and
- * Service/UserBlockService#setBlock). millis feeds setBlock() directly: -1 is the permanent-block
- * sentinel, 0 means "unblock" (caller must route that case to UserBlockService#clearBlock instead
- * of setBlock — see UserAdminDetail's save handler).
- * <p>
- * labelKey is a translation key (see Prefs#translate), not a display string — this enum
- * has no display language of its own, unlike OidcWellKnownProvider's proper-noun provider names.
+ * Service/UserBlockService#setBlock).
  */
 public enum BlockDuration {
     UNBLOCK(0L, "T10BlockDurationUnblock"),

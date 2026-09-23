@@ -9,10 +9,7 @@ import com.projectt48.logFacility.LogAPI;
 
 import java.util.List;
 
-/**
- * Bookkeeping of the orders carried out at an account's next connection (see api.Orders).
- * A row is deleted once its order is done, never marked done.
- */
+/** Bookkeeping of the orders carried out at an account's next connection (see api.Orders). */
 public class PendingOrders {
 
     private final PendingOrderDataBase repository;
@@ -41,10 +38,7 @@ public class PendingOrders {
                 .toList();
     }
 
-    /**
-     * Carries out a key order and returns the keys in clear, once. The orders that need the host are
-     * carried out by api.Rgpd, which asks the application first.
-     */
+    /** Carries out a key order and returns the keys in clear, once. */
     public List<String> carryOut(String realmId, String idUser, PendingOrderType type) {
         if (realmId == null || idUser == null || type == null || type.needsTheHost()) {
             return List.of();
@@ -59,7 +53,7 @@ public class PendingOrders {
         LogAPI.config("PendingOrders", "[T10] Ordre " + type + " exécuté sur " + realmId + " pour " + idUser + ".");
     }
 
-    /** Called by the sweep. Only the kinds that expire. */
+    /** Called by the sweep. */
     public void deleteExpired() {
         long now = System.currentTimeMillis();
         for (String realmId : repository.findAllRealmIds()) {

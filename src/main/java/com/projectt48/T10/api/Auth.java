@@ -30,18 +30,17 @@ public final class Auth {
         // groupe statique, non instanciable
     }
 
-
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "login");
         }
-        // Before the credentials are looked at, so a robot learns nothing about them (CaptchaGuard).
+        // Before the credentials are looked at, so a robot learns nothing about them
+        // (CaptchaGuard).
         if (CaptchaGuard.isRequired(realmId, session)) {
             return new AuthResult.CaptchaRequired();
         }
         try {
             Optional<RecordIdUser> account = Accounts.idUserForRescue(realmId, email);
-
 
             boolean relaxed = false;
             if (deviceToken != null && !deviceToken.isBlank()) {
@@ -58,7 +57,6 @@ public final class Auth {
                 // Said before anything about the account, as the password check would have said it.
                 return new AuthResult.LoginDisabled();
             }
-
 
             if (account.isPresent()) {
                 Optional<AuthResult.Blocked> blocked = blockedResult(realmId, account.get().idUser());
@@ -110,28 +108,8 @@ public final class Auth {
     /**
      * Opens the session of an account that has just been created, in the same breath as its
      * creation — without asking again for what was just given.
-     * <p>
-     * <b>Nothing is taken on trust here.</b> The visitor chose the password a moment ago in this
-     * same session, and when the realm's registration asked for a second factor they set up the
-     * authenticator and typed a valid code: that code is what created the account. Both factors
-     * have been proved, more recently and more directly than any sign-in would prove them. Asking
-     * for them again is friction with no evidence behind it.
-     * <p>
-     * It goes through {@link SecurityContext#login}, the one funnel every way in ends at — so the
-     * session id is renewed against fixation, the identity is shared with the session's other
-     * realms, and the host's realm-opened listener runs, exactly as for a password login.
-     * <p>
-     * And it is what makes an interrupted registration recoverable: with a session open, the
-     * summary and the realm's own steps are one road, walked now or on coming back.
      *
-     * <b>What is proved is not what is permitted.</b> Having just created the account says who this
-     * is; it does not say the account may open a session. Everything a password login refuses for
-     * reasons other than the credentials is refused here too, and for the same reasons: the service
-     * switched off by its operator, a realm that takes registrations but allows no login, an
-     * identity blocked elsewhere. The account is created either way — it simply does not open.
-     *
-     * @param idUser the identity the registration produced — never an account created for somebody
-     *               else, which is why this is not public API
+     * @param idUser the identity the registration produced
      * @return whether the session was opened
      */
     static boolean openSessionAfterRegistration(String realmId, String idUser, HttpSession session) {
@@ -205,7 +183,6 @@ public final class Auth {
         }
     }
 
-
     private static Optional<AuthResult.Blocked> blockedResult(String realmId, String idUser) {
         Optional<AccountBlock> block = AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId);
         if (block.isPresent()) {
@@ -220,14 +197,10 @@ public final class Auth {
         return Optional.empty();
     }
 
-
     /**
-     * Counts the registrations waiting on this account's address, once, at the login that opened the
-     * session — so the first T10 page says so (see Accounts#consumePendingAccountRequestsNotice).
-     * <p>
-     * Here rather than on every page render: this is one indexed read per login, and the answer is
-     * about the identity, not about the page being opened. A failure to count must never fail a
-     * login that has otherwise succeeded, so a database in trouble simply says nothing.
+     * Counts the registrations waiting on this account's address, once, at the login that opened
+     * the session — so the first T10 page says so (see
+     * Accounts#consumePendingAccountRequestsNotice).
      */
     static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
         try {
@@ -244,15 +217,6 @@ public final class Auth {
     /**
      * Marks in the session which orders this account may collect — the ones that were already
      * waiting when it signed in.
-     * <p>
-     * <b>Read here and nowhere else, and that is the whole mechanism.</b> An order says "at your
-     * next connection", so what makes it collectable is the login, not the fact of being connected.
-     * A screen asking the database directly would carry out an order placed a minute ago in this
-     * same session, and the reconnection — the proof the order is paid with — would never have
-     * happened.
-     * <p>
-     * Only the kinds are kept. Nothing is carried out here: the keys are minted by the screen that
-     * shows them, so nothing secret passes through the session (see Service.PendingOrders).
      */
     private static void noteWaitingOrders(String realmId, String idUser, HttpSession session) {
         try {
@@ -276,16 +240,13 @@ public final class Auth {
         return AppContext.get().getDeviceTokenService().verifyAndRotate(idUser, realmId, presentedToken);
     }
 
-
     public static void logout(String realmId, HttpSession session) {
         ApiSupport.securityContext(realmId, session).logout(session);
     }
 
-
     public static boolean isAuthenticated(String realmId, HttpSession session) {
         return ApiSupport.securityContext(realmId, session).isAuthenticated();
     }
-
 
     public static List<String> getAuthenticatedRealms(HttpSession session) {
         return SecurityContext.getListRealm(session, true).stream()
@@ -293,37 +254,25 @@ public final class Auth {
                 .toList();
     }
 
-
     public static void logoutAll(HttpSession session) {
         SecurityContext.logoutAll(session);
     }
-
-
 
     public static boolean consumeSessionExpired(String realmId, HttpSession session) {
         return TargetUrlCache.consumeSessionExpiredFlag(session, realmId);
     }
 
-
-
     public static boolean consumeAccountBlocked(String realmId, HttpSession session) {
         return TargetUrlCache.consumeAccountBlockedFlag(session, realmId);
     }
 
-
     /**
      * How many registrations are waiting on the address of the account that just logged in, once —
      * zero afterwards, and zero when there is nothing waiting.
-     * <p>
-     * Counted at the login (one read), shown by whichever page reads this first: T10 shows it on its
-     * own pages, and a host that would rather say it on its landing page reads it here instead.
-     * Not a screen of its own and not a popup: a session logged into ten realms would mean ten
-     * interruptions, and an interruption that repeats is one people learn to click away.
      */
     public static int consumePendingAccountRequestsNotice(HttpSession session) {
         return TargetUrlCache.consumePendingAccountRequests(session);
     }
-
 
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, VaadinSession session) {
         return login(realmId, email, rawPassword, clientIp, deviceToken, VaadinSessionBridge.toHttpSession(session));

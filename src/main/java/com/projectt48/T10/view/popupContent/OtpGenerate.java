@@ -96,11 +96,7 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         getContent().add(ruleCenter);
     }
 
-    /**
-     * Takes this step out of its popup, header title included. The popup goes on with what follows —
-     * the rescue keys after an account creation — which brings its own title: removing only the
-     * content left both titles stacked in the header.
-     */
+    /** Takes this step out of its popup, header title included. */
     public void removeFromPopup() {
         if (this.popup == null) {
             return;

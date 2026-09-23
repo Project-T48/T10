@@ -10,22 +10,14 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * What a database target saved from the panel may contain — for the DEV role, which saves it, not for
- * the application's own code, which configures what it likes (PrefInitialiseCommon).
- * <p>
- * <b>The host</b> is a host name or an IP address, nothing else. It is placed in a JDBC URL
- * ({@code jdbc:postgresql://host:port/db}), where a slash, a question mark or a semicolon starts a
- * path, driver options or H2 settings — one of which, INIT, runs SQL at connection time.
- * <p>
- * <b>The driver parameters</b> come from a fixed list. PostgreSQL's driver loads classes named in its
- * properties (socketFactory, sslfactory, sslhostnameverifier, sslpasswordcallback,
- * authenticationPluginClassName) and writes files (loggerFile): from a browser, that is code run and
- * files written on the server. The list keeps what a real deployment needs — TLS, timeouts,
- * identification. H2's server properties are its settings, INIT among them: none is allowed.
+ * What a database target saved from the panel may contain — for the DEV role, which saves it, not
+ * for the application's own code, which configures what it likes (PrefInitialiseCommon).
  */
 public final class DbTargetRules {
 
-    /** PostgreSQL driver properties a panel-saved target may carry: TLS, timeouts, identification. */
+    /**
+     * PostgreSQL driver properties a panel-saved target may carry: TLS, timeouts, identification.
+     */
     public static final Set<String> POSTGRES_PARAMETERS = Set.of(
             "sslmode", "sslrootcert", "sslcert", "sslkey", "channelBinding", "gssEncMode",
             "connectTimeout", "socketTimeout", "loginTimeout", "cancelSignalTimeout", "tcpKeepAlive",
@@ -42,7 +34,9 @@ public final class DbTargetRules {
         // utility class
     }
 
-    /** Whether this is a host name, an IPv4 address or a bracketed IPv6 address — and nothing more. */
+    /**
+     * Whether this is a host name, an IPv4 address or a bracketed IPv6 address — and nothing more.
+     */
     public static boolean isValidHost(@Nullable String host) {
         return host != null && (HOST_NAME.matcher(host).matches() || IPV6_LITERAL.matcher(host).matches());
     }
@@ -61,7 +55,9 @@ public final class DbTargetRules {
         };
     }
 
-    /** The parameters, among these, this type of target may not carry — empty when all are allowed. */
+    /**
+     * The parameters, among these, this type of target may not carry — empty when all are allowed.
+     */
     public static Set<String> refusedParameters(DatabaseType type, @Nullable Map<String, String> parameters) {
         Set<String> refused = new LinkedHashSet<>();
         if (parameters != null && type != DatabaseType.H2_LOCAL) {
@@ -75,8 +71,8 @@ public final class DbTargetRules {
     }
 
     /**
-     * @throws IllegalArgumentException naming what is refused, when a remote target has an invalid host or
-     *                                  port, or a parameter outside the list
+     * @throws IllegalArgumentException naming what is refused, when a remote target has an invalid
+     * host or port, or a parameter outside the list
      */
     public static void requireAllowed(AccountDbConfig config) {
         if (config == null || config.type() == null || config.type() == DatabaseType.H2_LOCAL) {

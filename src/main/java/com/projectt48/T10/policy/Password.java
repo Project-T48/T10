@@ -16,16 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * The password rule, resolved per realm, and the generator that obeys it.
- * <p>
- * Both live here for one reason: a rule and a generator that drift apart produce an account whose
- * own password its own realm rejects. There is one description of the policy
- * ({@link PasswordPolicySupport}, declared by the realm), one thing that judges against it, and one
- * thing that produces values satisfying it.
- *
- * @see PasswordPolicySupport for what a realm may change and what it may not
- */
+/** The password rule, resolved per realm, and the generator that obeys it. */
 public final class Password {
 
     /** T10's rule, for every realm that overrides nothing — and the fallback when none is known. */
@@ -34,7 +25,7 @@ public final class Password {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    // Ambiguity is a support ticket: no I/l/1, no O/0. Someone reads these off a screen.
+    // Ambiguity is a support ticket: no I/l/1, no O/0.
     private static final String GENERATOR_UPPERCASE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final String GENERATOR_LOWERCASE = "abcdefghijkmnopqrstuvwxyz";
     private static final String GENERATOR_DIGITS = "23456789";
@@ -46,9 +37,6 @@ public final class Password {
     /**
      * The rule actually in force on this realm: what its code declares, hardened by whatever an
      * administrator added from the panel (see {@link EffectivePasswordPolicy}).
-     * <p>
-     * This is what every check and every generator uses. {@link #declaredPolicyOf(String)} is the
-     * code's own rule, and exists for the one screen that has to show both.
      */
     public static PasswordPolicySupport policyOf(String realmId) {
         PasswordPolicySupport declared = declaredPolicyOf(realmId);
@@ -61,9 +49,6 @@ public final class Password {
     /**
      * The policy this realm declared IN CODE, T10's own when the realm is unknown or nothing is
      * registered yet — ignoring anything an administrator added.
-     * <p>
-     * Falls back rather than failing: a rule lookup must never be the reason a registration errors
-     * out, and the fallback is the strict default, not an absent rule.
      */
     public static PasswordPolicySupport declaredPolicyOf(String realmId) {
         if (!AppContext.isInitialized()) {
@@ -83,14 +68,7 @@ public final class Password {
         return matches(policyOf(realmId), password);
     }
 
-    /**
-     * Whether this password satisfies this policy.
-     * <p>
-     * Character classes are tested by membership, never by a regular expression built from the
-     * policy: {@link PasswordPolicySupport#passwordSpecialCharacters()} is a host-supplied string,
-     * and a value like {@code "a-z]"} inside a character class would either explode or, worse,
-     * quietly match something else entirely.
-     */
+    /** Whether this password satisfies this policy. */
     public static boolean matches(PasswordPolicySupport policy, String password) {
         if (policy == null || password == null) {
             return false;
@@ -113,14 +91,9 @@ public final class Password {
 
     /**
      * A password satisfying realmId's rule, at least {@code length} characters long.
-     * <p>
-     * Each required class is placed explicitly and the result shuffled, rather than drawn at random
-     * and hoped for: a rule requiring a class the draw happened to miss would fail on some starts
-     * and not others, which is the worst kind of bug to meet during an admin bootstrap.
      *
      * @param length requested length, raised to the realm's minimum when shorter
-     * @throws IllegalStateException if the realm's own rule rejects what its own policy produced —
-     *         loud on purpose, since the alternative is an account nobody can log into
+     * @throws IllegalStateException if the realm's own rule rejects what its own policy produced
      */
     public static String generate(String realmId, int length) {
         return generate(policyOf(realmId), length, realmId);
@@ -200,12 +173,7 @@ public final class Password {
                 + join(parts, translate(bundle, "T10PasswordRuleAnd", locale)) + ".";
     }
 
-    /**
-     * The minimum actually applied. Clamped rather than trusted, for the one path a startup check
-     * cannot reach: a policy read from a realm that never went through registration. A registered
-     * realm declaring less than the floor does not start at all (RealmConfigValidator), which is
-     * where that mistake belongs — visible, not silently corrected.
-     */
+    /** The minimum actually applied. */
     public static int effectiveMinLength(PasswordPolicySupport policy) {
         return Math.max(policy.passwordMinLength(), PasswordPolicySupport.ABSOLUTE_MIN_LENGTH);
     }

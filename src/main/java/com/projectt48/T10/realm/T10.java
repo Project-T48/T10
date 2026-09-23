@@ -6,9 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Fallback / generic realm.
- */
+/** Fallback / generic realm. */
 public final class T10 implements FullRealmDefinition {
 
     @Override

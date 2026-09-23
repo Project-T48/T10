@@ -10,19 +10,7 @@ import java.util.Set;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
-/**
- * Store for opaque API tokens.
- * <p>
- * Unlike KeyDataBase and DeviceTokenDataBase, this one is NOT a hash-then-scan store: the token
- * carries its own publicId, so a lookup is a single indexed query. Those two scan because what the
- * caller presents is only a secret, with nothing to point at a row; an API token is verified on
- * every request, which makes that shape untenable here.
- * <p>
- * Roles are stored as a comma-separated list rather than a join table on purpose: the set is tiny,
- * closed (see {@link Role}) and always read whole, so a table would buy nothing and cost a join on
- * the request path. An unrecognised name in the column is dropped on read — a role removed from the
- * enum must not stop a token from loading.
- */
+/** Store for opaque API tokens. */
 public class ApiTokenDataBase {
 
     private final AccountDbManager dbManager;
@@ -31,10 +19,7 @@ public class ApiTokenDataBase {
         this.dbManager = dbManager;
     }
 
-    /**
-     * The stored secret hash for a publicId, or empty if no such token. Separate from
-     * {@link #findByPublicId} so verification reads the hash without building the whole record.
-     */
+    /** The stored secret hash for a publicId, or empty if no such token. */
     public Optional<String> findSecretHash(String publicId) {
         return querySingle(dbManager, "SELECT secretHash FROM userApiToken WHERE publicId = ?",
                 rs -> rs.getString("secretHash"), publicId);
@@ -46,8 +31,7 @@ public class ApiTokenDataBase {
 
     /**
      * Every token ever issued for this (idUser, realmId), newest first — revoked and expired ones
-     * included. Their history is part of what an owner needs to see: "this token was revoked last
-     * month" answers a question that hiding it does not.
+     * included.
      */
     public List<ApiTokenInfo> listForUser(String idUser, String realmId) {
         return queryList(dbManager, selectColumns() + " WHERE idUser = ? AND idRealm = ? ORDER BY createdAt DESC",
@@ -64,19 +48,13 @@ public class ApiTokenDataBase {
                 nullIfAbsent(info.lastUsedAt()), nullIfAbsent(info.expiresAt()), nullIfAbsent(info.revokedAt()));
     }
 
-    /**
-     * Records a successful use. Quiet on failure: a token that authenticated must not be refused
-     * because a bookkeeping write failed — the request has already been decided by then.
-     */
+    /** Records a successful use. */
     public void touchLastUsed(String publicId, long epochMillis) {
         executeUpdateQuiet(dbManager, "UPDATE userApiToken SET lastUsedAt = ? WHERE publicId = ?",
                 "Erreur lors de la mise à jour de lastUsedAt du jeton : " + publicId, epochMillis, publicId);
     }
 
-    /**
-     * Marks a token revoked. Idempotent by intent — re-revoking simply overwrites the timestamp,
-     * which is harmless and saves the caller a read.
-     */
+    /** Marks a token revoked. */
     public void revoke(String publicId, long epochMillis) {
         executeUpdate(dbManager, "UPDATE userApiToken SET revokedAt = ? WHERE publicId = ?",
                 "Erreur lors de la révocation du jeton : " + publicId, epochMillis, publicId);
@@ -94,23 +72,20 @@ public class ApiTokenDataBase {
 
     /**
      * Erases this account's tokens on one realm — for account deletion, where revoking is not
-     * enough because the rows themselves must go. Their secret hashes go with them.
+     * enough because the rows themselves must go.
      */
     public void deleteAllForUser(String idUser, String realmId) {
         deleteWithHashes(" WHERE idUser = ? AND idRealm = ?", idUser, idUser, realmId);
     }
 
-
-    /**
-     * Erases this account's tokens on every realm, secret hashes included.
-     */
+    /** Erases this account's tokens on every realm, secret hashes included. */
     public void deleteAllForUser(String idUser) {
         deleteWithHashes(" WHERE idUser = ?", idUser, idUser);
     }
 
     /**
-     * The rows, then their hashes: a hash lives in the vault (HashVaultDataBase) and only the row leads
-     * to it. Deleting the rows alone left every token's secret hash behind for good.
+     * The rows, then their hashes: a hash lives in the vault (HashVaultDataBase) and only the row
+     * leads to it.
      */
     private void deleteWithHashes(String where, String idUser, Object... params) {
         List<String> hashes = queryList(dbManager, "SELECT secretHash FROM userApiToken" + where,
@@ -167,8 +142,7 @@ public class ApiTokenDataBase {
             try {
                 roles.add(Role.valueOf(name.trim()));
             } catch (IllegalArgumentException ignored) {
-                // A role that no longer exists in the enum: dropped rather than fatal. The token
-                // then simply grants less, which is the safe direction.
+                // A role that no longer exists in the enum: dropped rather than fatal.
             }
         }
         return roles;

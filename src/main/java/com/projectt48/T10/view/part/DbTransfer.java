@@ -27,19 +27,8 @@ import java.util.function.Consumer;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 
 /**
- * Admin screen for backing up T10's data and migrating it between engines: an H2 dump (schema + data,
- * a backup restored with H2's own tools) and a data export any T10 database imports back.
- * <p>
- * Both exports are generated into a temporary file, streamed to the browser, then deleted — the
- * dump contains every account, encrypted secret and vault key in the installation, so it has no
- * business lingering on the server after the download.
- * <p>
- * What each engine allows: the H2 dump on any H2 (read back from the database itself, see
- * DatabaseTransferService#exportH2Script), the data export and its import on every engine.
- * <p>
- * The import reads a data export and nothing else — no SQL from the file runs
- * (DatabaseTransferService#importData). It is gated behind a confirmation dialog all the same: it
- * writes into the live database.
+ * Admin screen for backing up T10's data and migrating it between engines: an H2 dump (schema +
+ * data, a backup restored with H2's own tools) and a data export any T10 database imports back.
  */
 public class DbTransfer extends Composite<VerticalLayout> {
 
@@ -67,19 +56,18 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 .horizontal(true)
                 .available(isH2, "T10DataBaseTransferH2Only").build());
 
-        // Every engine: the export reads with plain JDBC, and on PostgreSQL it is a data dump in its own
-        // right. It used to be offered on H2 only.
+        // Every engine: the export reads with plain JDBC, and on PostgreSQL it is a data dump in
+        // its own right.
         formContainer.add(ExportRow.builder(buttonBlue, translate("T10DataBaseTransferExportPostgres"),
                         DownloadHandler.fromInputStream(event -> export("t10-export-postgres.sql",
                                 target -> AppContext.get().getDatabaseTransferService().exportPostgresData(target))))
                 .available(true, null).horizontal(true).build());
 
-
         formContainer.add(new Rules().createRuleGuideLine());
 
         // ===== Import =====
-        // Every engine: the file is parsed and replayed as parameterised inserts, where RUNSCRIPT could only
-        // read files on an H2 in this JVM — and ran whatever SQL they held.
+        // Every engine: the file is parsed and replayed as parameterised inserts, where RUNSCRIPT
+        // could only read files on an H2 in this JVM
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferImportTitle")));
         formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseTransferImportWarning")));
         formContainer.add(ImportRow.builder(new String[]{".sql", "application/sql", "text/plain"},
@@ -107,8 +95,8 @@ public class DbTransfer extends Composite<VerticalLayout> {
     }
 
     /**
-     * One export as a download: written into a temporary file, read back, and the file deleted whatever
-     * happens — the dump holds every secret in the installation.
+     * One export as a download: written into a temporary file, read back, and the file deleted
+     * whatever happens — the dump holds every secret in the installation.
      */
     private DownloadResponse export(String fileName, Consumer<Path> exporter) {
         String adminIdUser = AdminAuditLogger.currentAdminIdUser();
@@ -140,7 +128,6 @@ public class DbTransfer extends Composite<VerticalLayout> {
         } catch (IOException ignored) {
         }
     }
-
 
     private String translate(String key) {
         return Prefs.translate(realmId, I18nName.account.getValue(), key, session);

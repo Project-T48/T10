@@ -13,10 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * A database that fails is an error, never an answer. Reads used to come back empty — no block, no role,
- * no account — and during an outage a blocked account read as unblocked.
- */
+/** A database that fails is an error, never an answer. */
 class JdbcSupportTest {
 
     /** A database that answers nothing: every connection fails, as during an outage. */

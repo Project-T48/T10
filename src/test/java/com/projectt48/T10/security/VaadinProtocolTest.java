@@ -26,13 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The Vaadin protocol the HTTP filter relies on.
- * <p>
- * The first test pins it. If it fails, a Vaadin upgrade changed something the filter depends on:
- * re-check how the browser reacts to the refusals (see VaadinProtocol) before updating the values
- * and VERIFIED_VERSION — the server-side tests cannot see the browser.
- */
+/** The Vaadin protocol the HTTP filter relies on. */
 class VaadinProtocolTest {
 
     /** A host's own subclass, as QuarkusVaadinServlet is. */

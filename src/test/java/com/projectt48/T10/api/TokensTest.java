@@ -34,7 +34,8 @@ class TokensTest extends AppContextTestBase {
 
         Admin.blockAccount(HOST_REALM, idUser, "tokens-test", MINUTE);
         try {
-            // Found on the runtime walkthrough: sessions and logins honoured the block, tokens did not.
+            // Found on the runtime walkthrough: sessions and logins honoured the block, tokens did
+            // not.
             assertTrue(Tokens.verify(token).isEmpty(), "Un compte bloqué ne doit plus rien ouvrir avec ses jetons");
         } finally {
             Admin.unblockAccount(HOST_REALM, idUser);

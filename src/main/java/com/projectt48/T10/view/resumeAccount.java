@@ -60,11 +60,7 @@ import java.util.*;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
 
-/**
- * User profile and account security management view.
- * Handles username changes, 2FA, rescue key regeneration, and switching between realms
- * the user is authenticated on.
- */
+/** User profile and account security management view. */
 @Route("resumeAccount")
 @AccountRealm(bindsRealm = false, requiredRoleForNoPublicAccess = Role.USER, anyRealm = true)
 public class resumeAccount extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
@@ -96,8 +92,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 .orElse(null);
         this.darkTheme = Prefs.isDarkTheme(session);
         T48Theme.apply(this.darkTheme);
-        // Counted at the login, said once, wherever the person lands first (see Auth) — the tab
-        // "Mes realms" is where they are settled.
+        // Counted at the login, said once, wherever the person lands first (see Auth)
         int waiting = Auth.consumePendingAccountRequestsNotice(session);
         if (waiting > 0) {
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(),
@@ -111,15 +106,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         );
     }
 
-
     private void switchRealm(AppConfig newConfig) {
         if (newConfig == null) return;
 
         VaadinSession session = VaadinSession.getCurrent();
 
-        // Not authenticated on the new realm: redirect to its login. Recorded first so loginView
-        // (bindsRealm = false, so AccountSecurityFilter will not set it from the annotation)
-        // renders this realm rather than whichever was current before the switch.
+        // Not authenticated on the new realm: redirect to its login.
         if (!Auth.isAuthenticated(newConfig.getRealmId(), session)) {
             Realms.setRequestedRealm(newConfig.getRealmId(), session);
             getUI().ifPresent(ui -> ui.navigate(loginView.class));
@@ -159,7 +151,6 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
         });
 
-
         // BRUT is not a document format, and PROPERTIES (new in modelUnify 3.0.0) flattens nested
         // structures into dotted keys: neither renders a GDPR export faithfully.
         List<ExportFormat> exportFormats = new java.util.ArrayList<>(List.of(ExportFormat.values()));
@@ -171,8 +162,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         selectFormat.setValue(ExportFormat.JSON);
 
         // Everything ticked by default: the complete export stays the path of least effort, and
-        // narrowing is the deliberate act — the useful default for someone reading their own data,
-        // and the safe one when the alternative is unknowingly handing over a partial document.
+        // narrowing is the deliberate act
         CheckboxGroup<RgpdCategory> categoryGroup = new CheckboxGroup<>();
         categoryGroup.setItems(RgpdCategory.values());
         categoryGroup.setItemLabelGenerator(category ->
@@ -184,7 +174,6 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button downloadButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonDownload", VaadinSession.getCurrent()), VaadinIcon.DOWNLOAD.create());
         downloadLink.add(downloadButton);
         downloadLink.setVisible(false);
-        // Registered once, here: it used to be added at every export, one more listener each time.
         downloadButton.addClickListener(v -> {
             downloadLink.removeHref();
             downloadButton.setVisible(false);
@@ -241,10 +230,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         globalPart.add(new ButtonRow(buttonRed, deleteAllData, false));
 
         // Three tabs rather than one long column: this page had grown to hold the identity, the
-        // theme, the data, the keys, the tokens, the passkeys — and now the realms and the requests
-        // filed on this address. A tab's content is built when it is opened (the Supplier form of
-        // addTab), so the realms tab reads the database only if somebody looks at it, and reads it
-        // again each time rather than showing a list settled minutes ago.
+        // theme, the data, the keys, the tokens, the passkeys
         FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user");
         FontAwesomeIcon realmsIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "layer-group");
         FontAwesomeIcon securityIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "shield-halved");
@@ -269,8 +255,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Rules tabRule = new Rules();
 
         // The realms this account is authenticated on (see Auth#getAuthenticatedRealms), resolved
-        // to their config via Realms#getRealmConfig. A realmId the registry no longer knows
-        // (removed since login) simply drops out rather than failing the whole list.
+        // to their config via Realms#getRealmConfig.
         Select<AppConfig> select = new Select<>();
         select.setItems(Auth.getAuthenticatedRealms(VaadinSession.getCurrent()).stream()
                 .map(Realms::getRealmConfig)
@@ -341,9 +326,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         );
 
         // --- 1bis. Language selection ---
-        // Combines locales explicitly declared by the realm (LocaleSupport) with those
-        // discovered from present "account" translation files (i18n.discoverAvailableLocales).
-        // Adding an account_<locale>.properties file updates this list automatically.
+        // Combines locales explicitly declared by the realm (LocaleSupport) with those discovered
+        // from present "account" translation files (i18n.discoverAvailableLocales).
         Select<Locale> localeSelect = new Select<>();
         localeSelect.setItems(i18n.getAvailableLocalesForRealm(this.realmConfig));
         localeSelect.setItemLabelGenerator(locale -> locale.getDisplayLanguage(locale));
@@ -444,8 +428,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 showCollectedKeys(numberOfKey, resetKey, enumLength);
                 return;
             }
-            // Nothing waiting: this is a request, and what pays for it is the next connection —
-            // not the password, which an account arriving through a provider has never chosen.
+            // Nothing waiting: this is a request, and what pays for it is the next connection
             Orders.askForKeys(this.realmConfig.getRealmId(),
                     resetAllKeys.getValue(), VaadinSession.getCurrent());
             new SnackBar(translate("T10KeyOrderPlaced"), SnackBar.Type.SUCCESS).show();
@@ -475,8 +458,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
     }
 
     /**
-     * An erasure is asked in one session and confirmed in the next: the first click places the order,
-     * the same button after a reconnection carries it out (the application first, then T10).
+     * An erasure is asked in one session and confirmed in the next: the first click places the
+     * order, the same button after a reconnection carries it out (the application first, then T10).
      */
     private void erasureButton(Button button, PendingOrderType type) {
         String realmId = this.realmConfig.getRealmId();
@@ -506,17 +489,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         });
     }
 
-    /**
-     * Issue, list and revoke API tokens for this account on this realm.
-     * <p>
-     * The role picker offers only the roles the account actually holds: a token can do less than
-     * its owner, never more, and offering a role that would be silently dropped at verification
-     * would be a lie the screen tells. None is ticked to begin with: a token carries the roles its
-     * owner chose to give it, not all of them by default.
-     * <p>
-     * The lifetime picker preselects {@link Tokens#DEFAULT_LIFETIME_DAYS} — a token with no term is
-     * available, but it has to be chosen rather than obtained by not thinking about it.
-     */
+    /** Issue, list and revoke API tokens for this account on this realm. */
     private void addApiTokenSection() {
         String realmId = this.realmConfig.getRealmId();
         VaadinSession session = VaadinSession.getCurrent();
@@ -616,8 +589,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 );
             }
         }
-        // Offered while at least one token still works. It was guarded by tokens.isEmpty() — right after
-        // the return above for exactly that case — and never showed.
+        // Offered while at least one token still works.
         if (tokens.stream().anyMatch(token -> token.isUsableAt(now))) {
             Button revokeAllButton = new Button(translate("T10ApiTokenRevokeAllButton"));
             revokeAllButton.addClickListener(e -> askKeyThen(key -> {
@@ -635,11 +607,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         }
     }
 
-    /**
-     * One line describing a token: its label, its state, and what it may do. The publicId is shown
-     * because it is the only handle that appears in the logs — it identifies a token without being
-     * able to authenticate anything.
-     */
+    /** One line describing a token: its label, its state, and what it may do. */
     private String describe(ApiTokenInfo token, long now) {
         String state;
         if (token.isRevoked()) {
@@ -661,14 +629,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key, VaadinSession.getCurrent());
     }
 
-    /**
-     * Asks for one rescue key, then runs the action with it.
-     * <p>
-     * The key is checked here without being spent ({@link EnterRescueKeyForOperation}) and handed on
-     * raw: the API call that follows is what spends it, so the guard lives on the server and not in
-     * this screen. A screen that only asked, and then called an API that asks nothing, would be a
-     * lock drawn on the door.
-     */
+    /** Asks for one rescue key, then runs the action with it. */
     private void askKeyThen(java.util.function.Consumer<String> action) {
         Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
         EnterRescueKeyForOperation form = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
@@ -681,13 +642,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         popup.open();
     }
 
-    /**
-     * Hands over the keys an order was placed for, and says so either way.
-     * <p>
-     * A snackbar on both outcomes, because silence after a click reads as a failure: somebody who
-     * asked for keys, logged out, logged back in and clicked is entitled to be told what happened —
-     * including that nothing did.
-     */
+    /** Hands over the keys an order was placed for, and says so either way. */
     private void showCollectedKeys(TextField numberOfKey, Button resetKey, int enumLength) {
         List<String> keys;
         try {
@@ -729,8 +684,8 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         new SnackBar(translate("T10RestoryKeyNoValid"), SnackBar.Type.ERROR).show();
     }
     /**
-     * Adds a new passkey (browser-side WebAuthn ceremony, see WebAuthnBridge) and lists
-     * passkeys already registered for this account on this realm, with deletion support.
+     * Adds a new passkey (browser-side WebAuthn ceremony, see WebAuthnBridge) and lists passkeys
+     * already registered for this account on this realm, with deletion support.
      */
     private void addPasskeySection() {
         String realmId = this.realmConfig.getRealmId();
@@ -821,10 +776,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         return ViewTitle.of(this.realmConfig, "T10PageTitleAccount", VaadinSession.getCurrent());
     }
 
-    /**
-     * The lifetimes the creation form offers. Not a constraint — {@link Tokens#issue} accepts any
-     * term — just the set of answers worth presenting, with the safe one preselected.
-     */
+    /** The lifetimes the creation form offers. */
     private enum TokenLifetime {
         DAYS_30(Duration.ofDays(30), "T10ApiTokenExpiry30"),
         DEFAULT(Duration.ofDays(Tokens.DEFAULT_LIFETIME_DAYS), "T10ApiTokenExpiry90"),

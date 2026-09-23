@@ -7,11 +7,7 @@ import com.projectt48.T10.db.UserBlockDataBase;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Admin-issued user blocking. Checked before the credential on every login path (the password, the
- * second factor, an API token — see Auth and Tokens), and after it where there is no guessable secret
- * (a passkey, an identity provider), always before a session is granted.
- */
+/** Admin-issued user blocking. */
 public class UserBlockService {
 
     private final UserBlockDataBase repository;
@@ -22,10 +18,8 @@ public class UserBlockService {
     }
 
     /**
-     * Moves each time a block is set, lifted or erased through this service, and each time an account
-     * is deleted (accountRemoved). SessionRules keeps its answer for a minute, but reads it again once
-     * this has moved: a block, or a deletion, reaches an open session at its next request. Counts this
-     * JVM's changes only — one written by another node on the same database still waits for the minute.
+     * Moves each time a block is set, lifted or erased through this service, and each time an
+     * account is deleted (accountRemoved).
      */
     public long changeCount() {
         return changes.get();
@@ -42,10 +36,8 @@ public class UserBlockService {
     }
 
     /**
-     * @param idRealmOrNull   null = block on every realm; a realmId = block on that realm only
-     * @param durationMillis  -1 = permanent, otherwise added to "now" for the expiry. Callers
-     *                        must not pass 0 here — 0 in the admin UI means "call clearBlock()"
-     *                        instead of "block for zero milliseconds."
+     * @param idRealmOrNull null = block on every realm
+     * @param durationMillis -1 = permanent, otherwise added to "now" for the expiry.
      */
     public void setBlock(String idUser, String idRealmOrNull, String idUserOrderBlock, long durationMillis) {
         long now = System.currentTimeMillis();
@@ -59,7 +51,9 @@ public class UserBlockService {
         changes.incrementAndGet();
     }
 
-    /** For deleting an account on one realm: that realm's blocks go with it — see Rgpd#deleteRealm. */
+    /**
+     * For deleting an account on one realm: that realm's blocks go with it — see Rgpd#deleteRealm.
+     */
     public void deleteForRealm(String idUser, String idRealm) {
         repository.deleteForRealm(idUser, idRealm);
         changes.incrementAndGet();
@@ -72,8 +66,8 @@ public class UserBlockService {
     }
 
     /**
-     * An account was deleted: open sessions check at their next request that their accounts still exist
-     * (SessionRules), rather than when their cached answer turns a minute old.
+     * An account was deleted: open sessions check at their next request that their accounts still
+     * exist (SessionRules), rather than when their cached answer turns a minute old.
      */
     public void accountRemoved() {
         changes.incrementAndGet();

@@ -32,9 +32,7 @@ import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
 
-/**
- * Displays and exports recovery keys.
- */
+/** Displays and exports recovery keys. */
 public class DisplaySecureKey extends Composite<VerticalLayout> {
 
     private final List<String> keysUser;
@@ -89,8 +87,6 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
             new SnackBar(Prefs.translate(this.idRealm, I18nName.account.getValue(), "T10SnackbarAccountKeyCopy", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
         });
 
-
-
         Div cardParticularDev = new CardContainer().createCardParticularDev();
         cardParticularDev.setText(Prefs.translate(this.idRealm, I18nName.account.getValue(), "T10KeyResetTitle", VaadinSession.getCurrent()));
 
@@ -101,8 +97,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
                     new ButtonRow(buttonGreen, copyButton, true));
         } else {
             // Shown as a step of a panel rather than in a popup (see loginView): the title and the
-            // two buttons have nowhere else to go, and they are not decoration — keys nobody can
-            // copy or download are keys nobody keeps.
+            // two buttons have nowhere else to go, and they are not decoration
             ruleCenter.createRuleCenter(cardParticularDev);
             formContainer.add(new AnchorRow(downloadLink, true));
             formContainer.add(new ButtonRow(buttonGreen, copyButton, true));

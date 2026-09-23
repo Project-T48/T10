@@ -27,10 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * resolves realms through — plus the GDPR deletion cascade, which is a hand-maintained list of
  * per-service calls and therefore the easiest thing in the codebase to leave incomplete when a new
  * user-owned table appears (it was patched twice while device tokens and user blocks were added).
- * <p>
- * AppContext is a process-wide singleton with no reset, so realms registered here persist for the
- * whole JVM. Realm ids come from the class simple name, so this class works with the two existing
- * definitions (T10, T11) rather than inventing more.
  */
 class AppContextRealmTest extends AppContextTestBase {
 
@@ -54,8 +50,7 @@ class AppContextRealmTest extends AppContextTestBase {
     @Test
     @DisplayName("A page that names no realm belongs to the application's default realm")
     void unnamedRealmFollowsTheDefault() {
-        // The annotation's own default, read the way the filters read it — not a hand-written
-        // DefaultRealm.class, which would pass even if the annotation still defaulted elsewhere.
+        // The annotation's own default, read the way the filters read it
         Class<? extends FullRealmDefinition> declared =
                 PageNamingNoRealm.class.getAnnotation(AccountRealm.class).valueRealm();
 
@@ -66,17 +61,13 @@ class AppContextRealmTest extends AppContextTestBase {
     @Test
     @DisplayName("T10's internal realm, asked for by class, is the internal realm")
     void internalRealmIsTakenAtItsWord() {
-        // T10.class used to double as the "no realm named" placeholder, so this lookup answered
-        // with the application's default realm: one class, two realms.
         assertEquals(TECHNICAL_REALM, AppContext.get().getConfigByRealmClass(T10.class).getRealmId());
     }
 
     @Test
     @DisplayName("A session left on the internal realm follows the default realm instead")
     void sessionLeftOnInternalRealmFollowsTheDefault() {
-        // Recorded while no default realm existed yet; honouring it once one does would leave the
-        // visitor on a realm where nobody can sign in. The thread's realm context is cleared so the
-        // answer cannot come from whatever an earlier test left in it.
+        // Recorded while no default realm existed yet
         UserSessionContext.clearCurrentRealm();
         HttpSession session = new FakeHttpSession();
         TargetUrlCache.saveRequestedRealmClass(session, T10.class);
@@ -96,8 +87,7 @@ class AppContextRealmTest extends AppContextTestBase {
     @Test
     @DisplayName("The technical realm cannot be made the default")
     void technicalRealmCannotBecomeDefault() {
-        // As default it would become the fallback target for every unknown realmId — sending
-        // users to a realm where login is disabled and no account can exist.
+        // As default it would become the fallback target for every unknown realmId
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> AppContext.get().setDefaultRealm("T10"));
 
@@ -111,8 +101,7 @@ class AppContextRealmTest extends AppContextTestBase {
     @DisplayName("The technical realm is flagged as such once registered")
     void technicalRealmKeepsItsFlag() {
         // Registration runs the config through mergeRealmOverride, which rebuilds it from a
-        // persisted override — the flag must survive that rebuild, or the ghost realm reappears
-        // in the admin panel and gets an admin account again.
+        // persisted override
         assertTrue(AppContext.get().getConfig("T10").isTechnicalRealm(),
                 "Le marqueur technique doit survivre à l'enregistrement");
         assertFalse(AppContext.get().getConfig(HOST_REALM).isTechnicalRealm());

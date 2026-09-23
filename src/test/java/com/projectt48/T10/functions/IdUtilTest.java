@@ -32,7 +32,7 @@ class IdUtilTest {
     @DisplayName("Rescue keys exclude visually confusable characters")
     void rescueKeysAvoidConfusableCharacters() {
         // Rescue keys are read off a screen and retyped by hand, often under stress (account
-        // recovery). O/0 and I/l/1 confusion would look like a wrong key to the user.
+        // recovery).
         String forbidden = "O0Il1";
 
         for (int i = 0; i < 200; i++) {
@@ -58,8 +58,7 @@ class IdUtilTest {
     @Test
     @DisplayName("Generated values do not repeat in practice")
     void generatedValuesAreDistinct() {
-        // Not a randomness proof — a smoke test that would catch a generator accidentally reduced
-        // to a constant or seeded identically per call (e.g. a `new Random(0)` regression).
+        // Not a randomness proof
         int samples = 500;
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < samples; i++) {
@@ -72,8 +71,7 @@ class IdUtilTest {
     @DisplayName("generate() inserts separators without breaking the requested length")
     void generateKeepsLengthDespiteSeparators() {
         // generate() inserts a dash every 5 chars: the total length must still be exactly the
-        // requested one, separators included — an off-by-one here would break every column sized
-        // against Length (idShort=10 in VARCHAR(100), etc.).
+        // requested one, separators included
         String id = IdUtil.generate(Length.idLong);
         assertEquals(Length.idLong.getValue(), id.length());
         assertTrue(id.contains("-"), "generate() doit insérer des séparateurs sur une longueur suffisante");

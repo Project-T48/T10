@@ -57,10 +57,8 @@ public class RealmConfig extends Composite<VerticalLayout> {
             if (realmConfig.isDefaultRealm()) {
                 return;
             }
-            // Consequential, one-way action (moves the default off whichever realm currently
-            // has it) — confirmed explicitly rather than firing on a single click, unlike the
-            // other toggles in this form. Revert the checkbox's own click-driven toggle until
-            // the admin actually confirms.
+            // Consequential, one-way action (moves the default off whichever realm currently has
+            // it)
             defaultRealmCheckbox.setValue(false);
 
             ConfirmDialog confirmDialog = new ConfirmDialog();
@@ -84,7 +82,6 @@ public class RealmConfig extends Composite<VerticalLayout> {
                 Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDefaultRealmHelp", session),
                 defaultRealmCheckbox, true));
 
-
         Checkbox selfRegistrationCheckbox = new Checkbox();
         selfRegistrationCheckbox.setValue(realmConfig.isSelfRegistrationAllowed());
         formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegHelp", session), selfRegistrationCheckbox, true));
@@ -93,9 +90,7 @@ public class RealmConfig extends Composite<VerticalLayout> {
         loginEnabledCheckbox.setValue(realmConfig.isLoginAllowed());
         formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledHelp", session), loginEnabledCheckbox, true));
 
-        // Closed set of durations rather than a free field — see SessionTimeout for why. Each
-        // realm of a session expires on its own value (RealmIdleExpiry), so changing it here leaves
-        // the visitor's other realms alone.
+        // Closed set of durations rather than a free field
         Select<SessionTimeout> sessionTimeoutSelect = new Select<>();
         sessionTimeoutSelect.setItems(SessionTimeout.values());
         sessionTimeoutSelect.setItemLabelGenerator(t -> Prefs.translate(realmId, I18nName.account.getValue(), t.getLabelKey(), session));

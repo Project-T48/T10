@@ -11,29 +11,6 @@ import java.util.concurrent.CopyOnWriteArraySet;
 /**
  * The one list of servlets exempt from the mandatory {@code @AccountRealm} rule (see
  * ServletRealmScanner), built once and shared by the whole installation.
- * <p>
- * <b>Global on purpose, and pushed rather than polled.</b> Realms contribute their declarations as
- * they register (see AppContext#registerAppConfig); nothing reads back from them afterwards. Three
- * things follow from that, all of them the point:
- * <ul>
- *   <li><b>It is decided once.</b> {@link #isExcluded} runs on every request through
- *       ServletSecurityFilter, and re-deriving the list from every registered realm on each call
- *       meant instantiating definitions and walking their sets in the request path.</li>
- *   <li><b>Exemptions are shared.</b> A servlet is reachable or it is not — there is no coherent
- *       meaning to "reachable when realm A is in play, guarded when realm B is". Whoever declares
- *       an exemption declares it for the installation.</li>
- *   <li><b>It no longer depends on when realms register.</b> Polling asked the realms at scan time
- *       and got whatever happened to be registered by then: under Quarkus, T10 initialises on a
- *       PLATFORM_BEFORE StartupEvent, and a host that had not yet registered produced an empty
- *       list — so the scan refused to start over the very servlets the host had exempted.</li>
- * </ul>
- * <p>
- * One exemption ships by default: {@code com.vaadin.flow.server.VaadinServlet}. It is not a hole.
- * That class lives in the Vaadin jar, so neither T10 nor the host can annotate it — and every route
- * it serves already goes through {@link AccountSecurityFilter}, which enforces the same mandatory
- * annotation on the view. The exemption concerns the annotation only: ServletSecurityFilter still
- * applies the session rules to Vaadin traffic, and refuses any tab whose declared requirement no
- * longer holds (OpenTabs).
  */
 public final class UnguardedServlets {
 
@@ -51,17 +28,7 @@ public final class UnguardedServlets {
         // utility class
     }
 
-    /**
-     * Folds one realm's declarations into the global list. Called as the realm registers, so the
-     * list is complete before the startup scan reads it.
-     * <p>
-     * Idempotent: re-registering a realm (an admin edit re-runs registerAppConfig, and a dev-mode
-     * reload replays every registration) adds nothing new.
-     * <p>
-     * A realm whose declarations throw is skipped with a warning rather than taking startup down.
-     * Skipping is the SAFE direction — the servlets it would have exempted then still have to carry
-     * the annotation, so a broken host method loses exemptions, it does not silently grant them.
-     */
+    /** Folds one realm's declarations into the global list. */
     public static void contribute(FullRealmDefinition definition, String realmId) {
         if (definition == null) {
             return;
@@ -98,15 +65,7 @@ public final class UnguardedServlets {
         }
     }
 
-    /**
-     * Whether this servlet is exempt.
-     * <p>
-     * Class names match through the superclass chain, which is what lets the built-in entry cover
-     * {@code QuarkusVaadinServlet} and any host subclass of VaadinServlet. Packages match only the
-     * class's OWN package, deliberately not its ancestors': a host servlet extending a class from
-     * an exempt package is host code, and exempting it because of what it inherits from would hand
-     * out an exemption nobody asked for.
-     */
+    /** Whether this servlet is exempt. */
     public static boolean isExcluded(Class<?> servletClass) {
         if (servletClass == null) {
             return false;

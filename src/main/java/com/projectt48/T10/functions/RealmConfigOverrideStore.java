@@ -8,14 +8,7 @@ import java.util.Optional;
 /**
  * Persisted, admin-editable override of the non-captcha AppConfig values (appName, darkTheme,
  * allowSelfRegistration, loginDisabled, defaultRealm) — one local XML file per realmId, NOT a DB
- * table. Deliberately independent of AccountDbManager: these values are intrinsic to the realm
- * itself, not tied to a particular database instance — unlike OIDC provider registrations or
- * CAPTCHA site keys (both bound to an external service registered against a specific
- * domain/environment), losing them on a database target change would be a genuine, surprising
- * loss of the admin's own realm configuration, not just "the system falls back to unconfigured."
- * <p>
- * Read by AppContext#mergeRealmOverride at realm registration time — see
- * RealmConfigOverrideService, the only caller.
+ * table.
  */
 public final class RealmConfigOverrideStore {
 

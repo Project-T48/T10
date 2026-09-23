@@ -12,12 +12,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/**
- * A rescue-key check waits on its own account's lock, not on one shared by every account.
- * <p>
- * verifyRescueKey was a synchronized method of a singleton service: each check — a round of hash
- * derivations — held the one monitor every other account's check queued behind.
- */
+/** A rescue-key check waits on its own account's lock, not on one shared by every account. */
 class RescueKeyLockTest extends DatabaseTestBase {
 
     @Test

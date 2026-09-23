@@ -20,25 +20,12 @@ import com.vaadin.flow.router.Route;
 import static com.projectt48.T10.enums.RouteAccess.PUBLIC;
 
 /**
- * Shown to a visitor who arrived while T10 was still starting and whose wait ran out
- * (see {@link StartupGate}).
- * <p>
- * It exists so that the answer to "the server responded oddly during a restart" is a page that
- * says what is happening, rather than an IllegalStateException stack trace — which is what
- * arriving too early used to produce.
- * <p>
- * <b>Rarely seen, by design.</b> AccountSecurityFilter waits on the gate before forwarding here, so
- * an ordinary startup — seconds — simply makes the request pause and then succeed. This page is the
- * fallback for a startup slow enough to exhaust that wait, not the normal path.
- * <p>
- * <b>Deliberately not translated.</b> Resolving a locale needs a realm, and a realm is precisely
- * what is not available yet: any {@code translate()} call from here would fail the same way the
- * page exists to prevent. The text is therefore hardcoded, in the two languages most likely to be
- * understood by whoever is watching a server come up.
+ * Shown to a visitor who arrived while T10 was still starting and whose wait ran out (see
+ * {@link StartupGate}).
  */
 @Route("t10-starting")
-// Static: this view exists precisely because no realm is resolved yet, so there is nothing to
-// name it with beyond the product itself.
+// Static: this view exists precisely because no realm is resolved yet, so there is nothing to name
+// it with beyond the product itself.
 @PageTitle(ViewTitle.FALLBACK)
 @AccountRealm(access = PUBLIC, bindsRealm = false)
 public class StartupView extends Composite<VerticalLayout> implements BeforeEnterObserver {
@@ -51,14 +38,7 @@ public class StartupView extends Composite<VerticalLayout> implements BeforeEnte
         getContent().setMargin(false);
     }
 
-    /**
-     * Leaves as soon as T10 is up, and only builds the waiting screen otherwise.
-     * <p>
-     * This is what ends the reload cycle: each reload re-enters here, and the first one that finds
-     * the gate open leaves for the ordinary landing route instead of scheduling another. It is also
-     * what makes the page safe to open by hand — before, reaching it on a healthy server started a
-     * reload loop nothing could stop, since nothing ever re-checked the state it was waiting on.
-     */
+    /** Leaves as soon as T10 is up, and only builds the waiting screen otherwise. */
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
         if (StartupGate.isReady()) {
@@ -82,9 +62,7 @@ public class StartupView extends Composite<VerticalLayout> implements BeforeEnte
                 "The authentication service is finishing its startup. This page will reload by itself."));
 
         // Indeterminate, like Vaadin's own frontend-build screen: T10 has no idea how far along it
-        // is — migrations, then the admin bootstrap, whose cost depends on the machine. A bar
-        // showing a percentage here would be inventing one, and a progress bar that lies is worse
-        // than none. Indeterminate says the only true thing: work is happening, wait.
+        // is
         ProgressBar progress = new ProgressBar();
         progress.setIndeterminate(true);
         progress.setWidth("18rem");
@@ -92,8 +70,7 @@ public class StartupView extends Composite<VerticalLayout> implements BeforeEnte
 
         getContent().add(new MainContent(rules));
 
-        // Client-side so it keeps working even though the server is still busy. The reload lands
-        // back in beforeEnter, which is where the loop ends once initialisation is done.
+        // Client-side so it keeps working even though the server is still busy.
         UI.getCurrent().getPage().executeJs(
                 "setTimeout(function () { window.location.reload(); }, $0);",
                 RELOAD_AFTER_SECONDS * 1000);

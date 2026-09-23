@@ -10,13 +10,6 @@ import java.util.List;
 /**
  * Append-only local audit trail for admin-panel actions (captcha config, realm config override,
  * default-realm change, DB target change, OIDC provider add/remove — see AdminCenter's forms).
- * One JSON object per line in an ever-growing local file, not a DB table (see
- * utilSave#appendLine) — an admin action that breaks DB connectivity must still be traceable
- * afterward.
- * <p>
- * Deliberately scoped to admin-panel actions only, not general end-user activity (account
- * deletion, 2FA changes, etc.) — a narrower, well-defined surface matching what was just built,
- * not an attempt at a general-purpose application audit log.
  */
 public final class AdminAuditLogger {
 
@@ -31,11 +24,10 @@ public final class AdminAuditLogger {
     }
 
     /**
-     * @param adminIdUser the acting admin's idUser — null if unresolvable (e.g. a host-wide
-     *                     action with no single realm/session context), logged as "unknown"
-     * @param realmId      the realm affected — null for host-wide actions (e.g. DB target change)
-     * @param action       a short stable identifier (e.g. "captcha.save", "realm.setDefault")
-     * @param details      free-form human-readable summary of what changed
+     * @param adminIdUser the acting admin's idUser
+     * @param realmId the realm affected
+     * @param action a short stable identifier (e.g. "captcha.save", "realm.setDefault")
+     * @param details free-form human-readable summary of what changed
      */
     public static void log(String adminIdUser, String realmId, String action, String details) {
         Entry entry = new Entry(
@@ -61,9 +53,7 @@ public final class AdminAuditLogger {
         }
     }
 
-    /**
-     * All recorded entries, oldest first — empty if nothing has been logged yet.
-     */
+    /** All recorded entries, oldest first — empty if nothing has been logged yet. */
     public static List<Entry> readAll() {
         List<Entry> entries = new ArrayList<>();
         for (String line : utilSave.readLines(CommonDir.adminAuditLog, LOG_NAME)) {
@@ -71,9 +61,8 @@ public final class AdminAuditLogger {
                 try {
                     entries.add(GSON.fromJson(line, Entry.class));
                 } catch (RuntimeException ignored) {
-                    // A malformed line (e.g. truncated by a crash mid-write) is skipped rather
-                    // than failing the whole read — the audit trail is best-effort, not a
-                    // transactional record.
+                    // A malformed line (e.g. truncated by a crash mid-write) is skipped rather than
+                    // failing the whole read
                 }
             }
         }
@@ -81,12 +70,9 @@ public final class AdminAuditLogger {
     }
 
     /**
-     * The entries an administrator of realmId may read, oldest first: that realm's own, and — only with
-     * {@code includeInstallationWide} — the actions that concern no single realm (a database target
-     * saved, for instance).
-     * <p>
-     * The trail is one file for the whole installation, and every administrator used to read all of
-     * it: another realm's blocks, role changes and identity providers, and the address of the database.
+     * The entries an administrator of realmId may read, oldest first: that realm's own, and — only
+     * with {@code includeInstallationWide} — the actions that concern no single realm (a database
+     * target saved, for instance).
      */
     public static List<Entry> readForRealm(String realmId, boolean includeInstallationWide) {
         return readAll().stream()

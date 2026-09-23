@@ -34,9 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The realm's captcha, required where the account operations happen rather than only in front of
  * T10's own forms: a login, an account creation, a rescue-key check — for any HTTP request, unless
  * it solved the captcha or the servlet it reached declared {@code captchaExempt}.
- * <p>
- * The navigation guard's side — which realm's captcha the login page shows — needs a running
- * Vaadin service and is left to runtime checks.
  */
 class CaptchaGuardTest extends AppContextTestBase {
 
@@ -60,7 +57,8 @@ class CaptchaGuardTest extends AppContextTestBase {
 
     @AfterEach
     void restore() {
-        // Persisted (confCaptchaConfig): left on, every later login in the test run would need a captcha.
+        // Persisted (confCaptchaConfig): left on, every later login in the test run would need a
+        // captcha.
         AppContext.get().resetCaptchaConfig(HOST_REALM);
         CurrentHttpRequest.set(null);
     }
@@ -139,7 +137,7 @@ class CaptchaGuardTest extends AppContextTestBase {
         CurrentHttpRequest.set(null);
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
         insideARequest();
-        // Logged in: confirming an operation, not recovering an account — the key is just wrong.
+        // Logged in: confirming an operation, not recovering an account
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, "not-a-key", false));
     }
 
@@ -153,8 +151,7 @@ class CaptchaGuardTest extends AppContextTestBase {
                 response.build(), (rq, rs) -> reached[0] = true);
 
         assertFalse(reached[0]);
-        // 403, not 401: a 401 tells the client to send its credentials again, which cannot help — and
-        // saying why leaks nothing, the captcha being checked before the password.
+        // 403, not 401: a 401 tells the client to send its credentials again, which cannot help
         assertEquals(403, response.status());
         assertTrue(response.body().contains("\"captcha_required\""), response.body());
     }

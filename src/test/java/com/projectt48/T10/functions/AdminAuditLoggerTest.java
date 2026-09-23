@@ -10,10 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The admin audit trail. It writes to a single fixed file name, so tests can't get a private log —
- * each one tags its entries with a unique marker and filters readAll() on it instead.
- */
+/** The admin audit trail. */
 class AdminAuditLoggerTest {
 
     private static List<AdminAuditLogger.Entry> entriesTagged(String marker) {
@@ -56,8 +53,7 @@ class AdminAuditLoggerTest {
     @Test
     @DisplayName("An unresolvable admin is recorded as \"unknown\" rather than dropped")
     void nullAdminBecomesUnknown() {
-        // A failed identity lookup must never suppress the audit entry itself — losing the record
-        // of an action is worse than not knowing exactly who performed it.
+        // A failed identity lookup must never suppress the audit entry itself
         String marker = "admin-inconnu-" + UUID.randomUUID();
         AdminAuditLogger.log(null, "realm-A", "db.save", marker);
 
@@ -79,8 +75,7 @@ class AdminAuditLoggerTest {
     @Test
     @DisplayName("Details containing JSON-ish characters survive the round-trip")
     void detailsWithSpecialCharactersSurvive() {
-        // Each entry is one JSON object per line; unescaped quotes or newlines in the details
-        // would corrupt the line and make it silently unreadable on the way back.
+        // Each entry is one JSON object per line
         String marker = "special-" + UUID.randomUUID();
         String details = marker + " roles=[\"USER\",\"ADMIN\"] motif=\"changement d'équipe\"";
         AdminAuditLogger.log("admin-1", "realm-A", "user.roleChange", details);
@@ -91,15 +86,13 @@ class AdminAuditLoggerTest {
     @Test
     @DisplayName("currentAdminIdUser returns null outside a session rather than throwing")
     void currentAdminIdUserIsSafeOutsideASession() {
-        // Called from every admin form; with no Vaadin session in scope it must degrade to null
-        // (logged as "unknown"), never break the action being audited.
+        // Called from every admin form
         assertEquals(null, AdminAuditLogger.currentAdminIdUser());
     }
 
     @Test
     @DisplayName("An administrator reads their realm's entries, and the installation-wide ones only as a developer")
     void readingForARealmKeepsToThatRealm() {
-        // One file for every realm: its screens used to show an administrator what was done on all of them.
         String marker = "portee-" + UUID.randomUUID();
         String realmA = "realm-A-" + marker;
         String realmB = "realm-B-" + marker;

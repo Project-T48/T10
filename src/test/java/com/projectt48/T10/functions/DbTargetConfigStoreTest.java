@@ -14,9 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The database target an administrator saves from the panel: taken at the next start, its password sealed
- * on disk, refused when it carries what the panel may not save, and forgotten by "reset to the host's
- * default" — including once a start has already applied it.
+ * The database target an administrator saves from the panel: taken at the next start, its password
+ * sealed on disk, refused when it carries what the panel may not save, and forgotten by "reset to
+ * the host's default" — including once a start has already applied it.
  */
 class DbTargetConfigStoreTest {
 

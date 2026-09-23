@@ -31,10 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Per-realm idle expiry: each realm of a session ends on its own timeout, counted from its own
  * activity, and the others stay.
- * <p>
- * Driven through the HttpSession, the way the Vaadin interceptor and the servlet filter drive it.
- * The interceptor's Vaadin side — session lock, UI removal, the browser reloading — needs a
- * running Vaadin service and is left to runtime checks.
  */
 class RealmIdleExpiryTest extends AppContextTestBase {
 
@@ -109,7 +105,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
 
         assertEquals(ANONYMOUS, status(session, HOST_REALM));
         assertEquals(AUTHENTICATED, status(session, TECHNICAL_REALM));
-        // The expired realm's login page says why; the other realm has nothing to say.
+        // The expired realm's login page says why
         assertTrue(Auth.consumeSessionExpired(HOST_REALM, session));
         assertFalse(Auth.consumeSessionExpired(TECHNICAL_REALM, session));
     }
@@ -124,8 +120,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
         openTechnicalRealm(session);
         long now = System.currentTimeMillis();
         lastActive(session, HOST_REALM, now, 6);
-        // The visitor kept working — on the other realm. Counted for the whole session, that kept the
-        // stricter realm open however long it had been left alone.
+        // The visitor kept working
         lastActive(session, TECHNICAL_REALM, now, 0);
 
         assertEquals(Set.of(HOST_REALM), RealmIdleExpiry.expireIdleRealms(session, now));
@@ -151,8 +146,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
     void loginRecordsActivity() {
         Realms.setSessionTimeout(HOST_REALM, SessionTimeout.FIVE_MINUTES);
         HttpSession session = new FakeHttpSession();
-        // Activity from long before the login — an identity provider round trip, say. Counting from
-        // there would close the realm the moment it opened.
+        // Activity from long before the login
         session.setAttribute(RealmIdleExpiry.activityAttribute(HOST_REALM), System.currentTimeMillis() - 30 * MINUTE);
 
         long before = System.currentTimeMillis();
@@ -196,7 +190,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
     void activityNeverMovesBackwards() {
         HttpSession session = new FakeHttpSession();
 
-        // Concurrent requests can report out of order; the latest activity is the one that counts.
+        // Concurrent requests can report out of order
         RealmIdleExpiry.recordActivity(session, HOST_REALM, 2_000L);
         RealmIdleExpiry.recordActivity(session, HOST_REALM, 1_000L);
 

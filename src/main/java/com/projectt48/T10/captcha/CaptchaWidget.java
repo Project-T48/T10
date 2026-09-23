@@ -7,30 +7,19 @@ import com.vaadin.flow.component.html.Div;
 
 /**
  * Renders the client-side widget for this realm's configured CaptchaProvider (see
- * AppConfig#withCaptcha) — NONE renders nothing and getToken() then returns null; callers
- * should treat that as "no token to check" and rely on CaptchaVerifier.forConfig(config)
- * resolving to DisabledCaptchaVerifier (always passes) rather than branching on the provider
- * themselves.
- * <p>
- * NEEDS MANUAL BROWSER VERIFICATION: unlike the server-side verify()/generateChallenge() logic,
- * this class's JS interop (script loading, widget rendering, the client-to-server token
- * callback) was written from each provider's documented integration guide, not tested end-to-end
- * in a real page — check both providers actually render and that getToken() populates after a
- * real solve before relying on this in production.
+ * AppConfig#withCaptcha) — NONE renders nothing and getToken() then returns null; callers should
+ * treat that as "no token to check" and rely on CaptchaVerifier.forConfig(config) resolving to
+ * DisabledCaptchaVerifier (always passes) rather than branching on the provider themselves.
  */
 public class CaptchaWidget extends Div {
 
-    /**
-     * Altcha's widget, version 3, at a pinned version. The unversioned address T10 loaded before
-     * followed every release: version 3 moved the file (to dist/main) and changed the protocol, and
-     * that address then served a 404 — the widget stopped loading, with nothing in the server's logs.
-     * <p>
-     * Changing the version means changing the integrity hash with it, and checking AltchaVerifier
-     * against the new library.
-     */
+    /** Altcha's widget, version 3, at a pinned version. */
     static final String ALTCHA_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/altcha@3.2.2/dist/main/altcha.min.js";
 
-    /** Subresource Integrity of {@link #ALTCHA_SCRIPT_URL}: the browser refuses any other content under that address. */
+    /**
+     * Subresource Integrity of {@link #ALTCHA_SCRIPT_URL}: the browser refuses any other content
+     * under that address.
+     */
     static final String ALTCHA_SCRIPT_INTEGRITY = "sha384-jLDlAN4sNEyVuoXL4XWR9bYCXmPdWJF8pbfHbHBAqpWh3En8WFppYuHzwVVFMQO3";
 
     private volatile String token;
@@ -45,16 +34,14 @@ public class CaptchaWidget extends Div {
             case TURNSTILE -> renderTurnstile(config.getCaptchaSiteKey());
             case ALTCHA -> renderAltcha(config.getRealmId());
             case NONE -> {
-                // Nothing to render — realm has no captcha configured.
+                // Nothing to render
             }
         }
     }
 
     /**
-     * The solved challenge token, or null if the visitor hasn't completed the widget yet (or
-     * the realm has no captcha, i.e. nothing was ever rendered). Pass straight to
-     * CaptchaVerifier#verify — never inspect/parse it here, its format is provider-specific and
-     * opaque to callers by design.
+     * The solved challenge token, or null if the visitor hasn't completed the widget yet (or the
+     * realm has no captcha, i.e. nothing was ever rendered).
      */
     public String getToken() {
         return token;

@@ -10,10 +10,6 @@ import static com.projectt48.T10.db.JdbcSupport.queryList;
 
 /**
  * userPendingOrder — what an account asked to have done at its next connection (see the migration).
- * <p>
- * Rows are requests, not records of what happened: carrying an order out deletes it. There is no
- * "done" state, because what has been done is written where it belongs — a fresh set of keys is in
- * userKey, and a row saying so would be a second answer to the same question.
  */
 public class PendingOrderDataBase {
 
@@ -36,11 +32,7 @@ public class PendingOrderDataBase {
                 PendingOrderType.valueOf(rs.getString("orderType")), rs.getLong("createdAt"));
     }
 
-    /**
-     * Places an order. Idempotent: asking twice for the same thing on the same realm is the same
-     * order, and the unique constraint is what says so — the first {@code createdAt} is kept, so
-     * asking again does not renew a delay that has started running.
-     */
+    /** Places an order. */
     public void place(String realmId, String idUser, PendingOrderType type, long createdAt) {
         if (findFor(realmId, idUser).stream().anyMatch(order -> order.type() == type)) {
             return;

@@ -12,9 +12,8 @@ public final class NavigationContextTransfer {
     private NavigationContextTransfer() {}
 
     /**
-     * Stores the target realm in the session context, then navigates — use for manual
-     * navigation (outside the normal @AccountRealm flow) that must carry a specific realm to
-     * the target view.
+     * Stores the target realm in the session context, then navigates — use for manual navigation
+     * (outside the normal @AccountRealm flow) that must carry a specific realm to the target view.
      */
     public static void navigateWithRealmContext(Class<? extends Component> target,
                                                  Class<? extends FullRealmDefinition> realmClass) {

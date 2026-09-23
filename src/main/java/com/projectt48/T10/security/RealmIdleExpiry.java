@@ -14,32 +14,13 @@ import java.util.Set;
 
 /**
  * Ends each realm of a session on its own idle timeout, counting the activity of that realm only.
- * <p>
- * <b>Why per realm.</b> The timeout is a realm setting, and one browser session can be
- * authenticated on several realms at once. The servlet container holds a single expiry for the
- * whole HttpSession, so it cannot honour several values: SessionPolicy hands it the longest, and
- * this class closes the stricter realms before that. A realm expiring leaves the others logged in.
- * <p>
- * <b>What counts as activity, and for which realm.</b> The same as for Vaadin's own idle closing: a
- * message from the browser (click, input, navigation), heartbeats excluded — a tab merely left open
- * must not keep a realm alive. It counts for the realm of the page the tab shows
- * (OpenTabs#activityRealmOf): the page's realm for a page reserved to one, and for a public page of a
- * realm; the realm the session works on for a page spanning realms (Mon compte, the administration
- * panels). A call to a protected servlet counts for the servlet's realm, a login for the realm logged
- * into. ServletSecurityFilter records the messages and the servlet calls
- * (VaadinProtocol#isVisitorActivity), SecurityContext the logins.
- * <p>
- * The activity used to be one value for the whole session: working on Beta kept a stricter Alpha
- * open, however long Alpha had been left alone.
- * <p>
- * <b>When it is checked.</b> At the start of every request, before the request is processed, by
- * ServletSecurityFilter (SessionRules) — Vaadin traffic and servlets alike.
- * Nothing runs between requests, and nothing needs to: an expired realm is closed before anything
- * can use it. What the visitor sees — the login page — comes with their next action in the tab.
  */
 public final class RealmIdleExpiry {
 
-    /** Prefix of each realm's last activity attribute, epoch milliseconds (Long) — see {@link #activityAttribute}. */
+    /**
+     * Prefix of each realm's last activity attribute, epoch milliseconds (Long) — see
+     * {@link #activityAttribute}.
+     */
     private static final String ATTR_LAST_ACTIVITY_PREFIX = "T10_LAST_ACTIVITY|";
 
     private RealmIdleExpiry() {
@@ -51,10 +32,7 @@ public final class RealmIdleExpiry {
         return ATTR_LAST_ACTIVITY_PREFIX + realmId;
     }
 
-    /**
-     * Records activity on this realm at {@code timestamp}. Never moves backwards: concurrent requests
-     * can report out of order, and only the latest activity counts.
-     */
+    /** Records activity on this realm at {@code timestamp}. */
     public static void recordActivity(HttpSession session, String realmId, long timestamp) {
         if (session == null || realmId == null) {
             return;
@@ -71,11 +49,8 @@ public final class RealmIdleExpiry {
     }
 
     /**
-     * Logs out every realm of this session whose own timeout has elapsed since its own last activity,
-     * and flags each one so its login page tells the visitor the session expired.
-     * <p>
-     * A realm still waiting for its second factor is closed too: a password entered and left there
-     * must not stay usable beyond the realm's timeout.
+     * Logs out every realm of this session whose own timeout has elapsed since its own last
+     * activity, and flags each one so its login page tells the visitor the session expired.
      *
      * @return ids of the realms closed, empty when none
      */
@@ -100,8 +75,7 @@ public final class RealmIdleExpiry {
                     String realmId = context.getRealmId();
                     long lastActivity = lastActivity(session, realmId);
                     if (lastActivity == 0L) {
-                        // Nothing recorded for this realm. Every login records activity, so a realm open
-                        // without any predates this rule: start counting now rather than guess.
+                        // Nothing recorded for this realm.
                         session.setAttribute(activityAttribute(realmId), now);
                         continue;
                     }
@@ -126,11 +100,7 @@ public final class RealmIdleExpiry {
         }
     }
 
-    /**
-     * The realms whose timeout has elapsed since their own last activity. Reaching the timeout is
-     * enough — the same boundary as Vaadin's own idle closing. A realm with no activity given is not
-     * judged.
-     */
+    /** The realms whose timeout has elapsed since their own last activity. */
     static Set<String> idleRealms(Map<String, SessionTimeout> timeouts, Map<String, Long> lastActivities, long now) {
         Set<String> idle = new LinkedHashSet<>();
         for (Map.Entry<String, SessionTimeout> entry : timeouts.entrySet()) {

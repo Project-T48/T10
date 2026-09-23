@@ -28,24 +28,15 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 /**
  * The form that describes an account to create: address, identifier, password twice, and whether a
  * second factor is set up on the way.
- * <p>
- * A component rather than a block inside the login page, because the same form is now asked for in
- * two places — a registration, and the screen where somebody gives their own identity an account on
- * one more realm (see accountRequestTable). It validates what it can on its own; what happens with
- * the result is the caller's business.
- * <p>
- * On a realm the visitor already holds an account on, the address is fixed and shown read-only:
- * the identity is settled, only the realm-side credentials are being chosen.
  */
 public class AccountCreateForm extends Composite<VerticalLayout> {
 
     private final AppConfig realmConfig;
 
     /**
-     * @param fixedEmail  the address the account must have, or {@code null} to let it be typed
-     * @param withOtpStep whether to offer setting up a second factor — the caller handles that step
-     *                    when the toggle comes back on
-     * @param onSubmit    called with the filled-in registration once every field passes
+     * @param fixedEmail the address the account must have, or {@code null} to let it be typed
+     * @param withOtpStep whether to offer setting up a second factor
+     * @param onSubmit called with the filled-in registration once every field passes
      */
     public AccountCreateForm(AppConfig realmConfig, String fixedEmail, boolean withOtpStep,
                              Consumer<UserRegister> onSubmit) {
@@ -54,9 +45,7 @@ public class AccountCreateForm extends Composite<VerticalLayout> {
 
     /**
      * @param onOtpChoiceChanged told each time the second-factor toggle moves, so a caller showing
-     *                           the registration as a sequence can say straight away whether that
-     *                           step is walked. Without it, the toggle and the step disagree until
-     *                           the form is submitted, and the visitor reads the disagreement.
+     * the registration as a sequence can say straight away whether that step is walked.
      */
     public AccountCreateForm(AppConfig realmConfig, String fixedEmail, boolean withOtpStep,
                              Consumer<UserRegister> onSubmit, Consumer<Boolean> onOtpChoiceChanged) {

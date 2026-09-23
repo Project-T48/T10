@@ -24,11 +24,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * Automates the translation-drift check: adding a UI string means touching five .properties files,
  * and missing one only shows up at runtime as a "[account: someKey]" placeholder in whichever
- * locale was forgotten. Same for the reverse — a key referenced in Java that exists in no file at
- * all (an "orphan key"), which is invisible until a user happens to open that screen.
- * <p>
- * Both directions were verified by hand several times while the admin panel was being built; this
- * is that check, run by the build instead.
+ * locale was forgotten.
  */
 class TranslationConsistencyTest {
 
@@ -97,8 +93,7 @@ class TranslationConsistencyTest {
         }
 
         if (!problems.isEmpty()) {
-            // An empty value renders as a blank label — worse than a missing key, which at least
-            // renders a visible "[account: key]" marker.
+            // An empty value renders as a blank label
             fail("Clé(s) sans valeur :\n  " + String.join("\n  ", problems));
         }
     }

@@ -7,10 +7,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Where the Altcha widget comes from. Its rendering needs a browser; what is pinned here is the
- * address: loaded unversioned, it followed Altcha 3 onto a path that no longer existed.
- */
+/** Where the Altcha widget comes from. */
 class CaptchaWidgetTest {
 
     @Test

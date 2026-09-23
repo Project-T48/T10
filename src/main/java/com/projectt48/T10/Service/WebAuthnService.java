@@ -36,24 +36,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Server-side WebAuthn (Passkeys / FIDO2) ceremonies, via webauthn4j-core. Mirrors the api façade's
- * login()/verifyOtp() split: a start step (generates a challenge for the browser) and a
- * finish step (verifies the authenticator's signed response).
- * <p>
- * origin and rpId are supplied by the caller, never guessed here — only the web host knows
- * its real browser-facing origin; a mismatch silently fails WebAuthn verification.
- * <p>
- * The challenge is NOT persisted here — the caller (Passkeys) must keep it in session between
- * the start and finish steps, same pattern as SecurityContext#setAwaiting2Fa for OTP.
- * <p>
- * IMPORTANT: the creation/request options sent to the browser (startRegistration/
- * startAuthentication) are built by hand in JSON (Gson), not via webauthn4j's ObjectConverter,
- * because it Base64-STANDARD-encodes byte[] fields while the WebAuthn spec requires Base64URL
- * (see webauthn4j/webauthn4j#692). The reverse direction (parseRegistrationResponseJSON /
- * parseAuthenticationResponseJSON) is a documented first-class library feature and needs no
- * manual construction.
- */
+/** Server-side WebAuthn (Passkeys / FIDO2) ceremonies, via webauthn4j-core. */
 public class WebAuthnService {
 
     private static final long CEREMONY_TIMEOUT_MS = 60_000L;
@@ -69,18 +52,7 @@ public class WebAuthnService {
         this.credentialRepository = new WebAuthnCredentialDataBase(dbManager);
     }
 
-    /**
-     * The WebAuthn user handle of this account on this realm: SHA-256 of {@code realm:idUser}.
-     * <p>
-     * Not the idUser. An authenticator keeps ONE discoverable passkey per relying party and user
-     * handle, and the relying party is the host name — the same for every realm of the application.
-     * With the global idUser as handle, a passkey registered on a second realm replaced the first
-     * realm's on the device, without a word. The handle is also given to any page that asks the
-     * browser for a passkey: a digest scoped to the realm says nothing of the identity behind it.
-     * <p>
-     * Nothing reads it back: a login finds its account by credential id (finishAuthentication), so
-     * passkeys registered under the former handle keep working.
-     */
+    /** The WebAuthn user handle of this account on this realm: SHA-256 of {@code realm:idUser}. */
     static byte[] userHandle(String idRealm, String idUser) {
         try {
             return MessageDigest.getInstance("SHA-256").digest((idRealm + ":" + idUser).getBytes(StandardCharsets.UTF_8));
@@ -116,8 +88,7 @@ public class WebAuthnService {
 
         JsonObject authenticatorSelection = new JsonObject();
         // Discoverable: the login names no account (startAuthentication sends no allowCredentials),
-        // so the browser can only offer a passkey that carries its account itself. Not asked for, a
-        // security key creates a non-discoverable one, and the login then has nothing to offer.
+        // so the browser can only offer a passkey that carries its account itself.
         authenticatorSelection.addProperty("residentKey", "required");
         authenticatorSelection.addProperty("requireResidentKey", true);
         authenticatorSelection.addProperty("userVerification", "preferred");
@@ -127,11 +98,7 @@ public class WebAuthnService {
         return new WebAuthnRegistrationChallenge(gson.toJson(options), challengeBytes);
     }
 
-    /**
-     * Verifies the registration response and persists the new credential. expectedChallenge
-     * MUST be the one returned by startRegistration() for this same attempt, or webauthn4j
-     * verification fails by construction (the signed challenge won't match).
-     */
+    /** Verifies the registration response and persists the new credential. */
     public boolean finishRegistration(String idUser, String idRealm, String label, String origin, String rpId,
                                        byte[] expectedChallenge, String registrationResponseJSON) {
         RegistrationData registrationData;
@@ -141,9 +108,7 @@ public class WebAuthnService {
             // RuntimeException, not just webauthn4j's own DataConversionException (a subclass of
             // it): this JSON comes straight from the browser, so it is untrusted input, and
             // webauthn4j lets a raw Jackson parse failure escape for malformed content instead of
-            // wrapping it. Catching the narrower type let that propagate out of the ceremony
-            // rather than simply failing it — the same class of bug as AltchaVerifier's JSON
-            // handling.
+            // wrapping it.
             LogAPI.warn("WebAuthnService", "[T10] Réponse d'enregistrement WebAuthn illisible : " + e);
             return false;
         }
@@ -187,19 +152,15 @@ public class WebAuthnService {
         return new WebAuthnAuthenticationChallenge(gson.toJson(options), challengeBytes);
     }
 
-    /**
-     * Verifies the assertion and returns the matching idUser if the signature is valid.
-     * Updates the persisted signature counter (anti-cloning: a regressing/stagnant counter is
-     * already detected by webAuthnManager.verify() itself).
-     */
+    /** Verifies the assertion and returns the matching idUser if the signature is valid. */
     public Optional<String> finishAuthentication(String idRealm, String origin, String rpId,
                                                    byte[] expectedChallenge, String authenticationResponseJSON) {
         AuthenticationData authenticationData;
         try {
             authenticationData = webAuthnManager.parseAuthenticationResponseJSON(authenticationResponseJSON);
         } catch (RuntimeException e) {
-            // See finishRegistration: untrusted browser input must fail the ceremony, never
-            // surface a parse exception to the login flow.
+            // See finishRegistration: untrusted browser input must fail the ceremony, never surface
+            // a parse exception to the login flow.
             LogAPI.warn("WebAuthnService", "[T10] Réponse d'authentification WebAuthn illisible : " + e);
             return Optional.empty();
         }
@@ -286,14 +247,8 @@ public class WebAuthnService {
 
     /**
      * CredentialRecord for DB storage only (never sent to the browser — see class javadoc): what a
-     * login needs, as a StoredPasskey written through ModelUnify like the rest of T10's stored models.
-     * The attested credential data (credential id and public key) goes in webauthn4j's own binary form
-     * (AttestedCredentialDataConverter), next to the signature counter and the user-verification and
-     * backup flags.
-     * <p>
-     * The record used to go through Jackson whole. Jackson writes CredentialRecordImpl but cannot read
-     * it back — the class has no creator — so every passkey registered fine and none could ever log
-     * in. Rows written that way are unreadable (fromStorageJson) and have to be registered again.
+     * login needs, as a StoredPasskey written through ModelUnify like the rest of T10's stored
+     * models.
      */
     private String toStorageJson(CredentialRecord record) {
         StoredPasskey stored = new StoredPasskey(
@@ -308,7 +263,10 @@ public class WebAuthnService {
                 .build());
     }
 
-    /** The stored record, or empty for a row this version cannot read — one written the former Jackson way. */
+    /**
+     * The stored record, or empty for a row this version cannot read — one written the former
+     * Jackson way.
+     */
     private Optional<CredentialRecord> fromStorageJson(String json) {
         try {
             StoredPasskey stored = ModelUnify.importData(ParameterImport.builder(json, StoredPasskey.class).build());

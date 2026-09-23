@@ -20,10 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Covers the admin user-management search: the first (and only) LIKE/LIMIT query in the codebase,
  * plus the exclusion of the acting admin from their own list — the guard that stops an admin from
  * blocking or demoting themselves out of the panel.
- * <p>
- * Everything is namespaced by RUN_ID: the H2 file under target/t10-test-data survives between
- * `mvn test` runs (only `mvn clean` wipes it), so fixed emails/realms would collide with the
- * previous run's rows on confUser's unique email constraint.
  */
 class UserDataBaseSearchTest extends DatabaseTestBase {
 
@@ -108,8 +104,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
     @Test
     @DisplayName("The excluded user is filtered out in SQL")
     void excludedUserIsFilteredOut() {
-        // The acting admin excluding themselves — done in the query rather than after the fact so
-        // the LIMIT isn't spent on a row that would be dropped anyway.
+        // The acting admin excluding themselves
         List<UserSearchResult> results = userDataBase.searchUsers(aliceId, REALM, "", 200);
 
         assertFalse(results.stream().anyMatch(u -> u.idUser().equals(aliceId)),

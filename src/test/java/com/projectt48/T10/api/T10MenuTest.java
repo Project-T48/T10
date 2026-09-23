@@ -11,14 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Handing the account menu's placement over to the application.
- * <p>
- * Not exercised here: the menu in a live page — added by T10, attached, rebuilt after a navigation.
- * That needs a running Vaadin UI, which this suite does not have. What these tests hold is what
- * does not need one: the default every existing application relies on without knowing it, the
- * marker a stylesheet will key on, and a menu that has nothing to build staying quiet.
- */
+/** Handing the account menu's placement over to the application. */
 class T10MenuTest {
 
     @AfterEach
@@ -41,9 +34,7 @@ class T10MenuTest {
     @Test
     @DisplayName("Only the menu the application places carries the in-flow style hook")
     void onlyTheApplicationsMenuIsMarkedEmbedded() {
-        // The class is what a stylesheet will key on to stop the menu floating. T10's own menu must
-        // not carry it, or that style would pull the floating menu of every existing application
-        // into the page flow.
+        // The class is what a stylesheet will key on to stop the menu floating.
         assertTrue(menuElement(T10Menu.create()).getClassList().contains("is-embedded"));
         assertFalse(menuElement(new RealmSwitcherMenu()).getClassList().contains("is-embedded"));
     }
@@ -58,7 +49,9 @@ class T10MenuTest {
         assertDoesNotThrow(menu::buildMenu);
     }
 
-    /** The .menuT10 element: RealmSwitcherMenu's root holds MenuT10, whose root carries the class. */
+    /**
+     * The .menuT10 element: RealmSwitcherMenu's root holds MenuT10, whose root carries the class.
+     */
     private static Element menuElement(Component menu) {
         Element menuT10 = menu.getElement().getChild(0);
         assertTrue(menuT10.getClassList().contains("menuT10"), "Structure inattendue : " + menuT10.getOuterHTML());

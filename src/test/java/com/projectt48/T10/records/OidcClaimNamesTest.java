@@ -10,14 +10,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * Which claim carries the address, and who decides.
- * <p>
- * OIDC says {@code email}, and a provider is free to send {@code upn}, {@code mail} or
- * {@code unique_name} instead — many do. T10 read the standard names and nothing else, so such a
- * provider failed at the very last step of a sign-in where everything had in fact worked, with
- * "identifiants incorrects" for an answer. The names are now the host's to declare.
- */
+/** Which claim carries the address, and who decides. */
 class OidcClaimNamesTest {
 
     private static OidcProviderConfig provider() {

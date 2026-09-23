@@ -23,7 +23,6 @@ public final class Prefs {
                 .updateUserSettings(idUser, new UserSettingRecord(idUser, language, darkTheme));
     }
 
-
     public static Optional<UserSettingRecord> getPreferences(String idUser) {
         return Optional.ofNullable(AppContext.get().getUserSettingService().getUserSetting(idUser));
     }
@@ -41,11 +40,9 @@ public final class Prefs {
         return i18n.getInstance().get(effectiveBundle, key, locale);
     }
 
-
     public static boolean isDarkTheme(HttpSession session) {
         return PreferenceByContext.isDarkTheme(session);
     }
-
 
     public static Locale getLocale(HttpSession session) {
         return PreferenceByContext.getLocale(session);

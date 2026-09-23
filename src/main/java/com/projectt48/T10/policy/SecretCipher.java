@@ -13,16 +13,8 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * Reusable AES/GCM symmetric cipher for secrets that must stay decryptable (unlike a user
- * password, which is hashed via {@link PasswordHasher} and never read back).
- *
- * Current uses: the TOTP secret (confUserRealm.twoFactorSecret, needed in clear to compute OTP
- * codes), and the remote DB password when passed through System Properties across isolated
- * ClassLoaders (AppLifecycleObserver).
- *
- * The master key is never hardcoded: it's derived from a secret generated/persisted locally via
- * the same mechanism used for H2 encryption credentials (utilSave / CommonDir.configurationDb),
- * avoiding a separate key-management channel.
+ * Reusable AES/GCM symmetric cipher for secrets that must stay decryptable (unlike a user password,
+ * which is hashed via {@link PasswordHasher} and never read back).
  */
 public final class SecretCipher {
 
@@ -38,9 +30,7 @@ public final class SecretCipher {
         // utility class, no instances
     }
 
-    /**
-     * Encrypts a plaintext value. Returns {@code null} if the input is {@code null}.
-     */
+    /** Encrypts a plaintext value. */
     public static String encrypt(String plainValue) {
         if (plainValue == null) {
             return null;
@@ -59,11 +49,7 @@ public final class SecretCipher {
         }
     }
 
-    /**
-     * Decrypts a value produced by {@link #encrypt(String)}. Returns {@code null} if the input
-     * is {@code null}. If the value doesn't match the expected encrypted format (e.g. legacy
-     * plaintext data), it's returned as-is instead of throwing, for migration safety.
-     */
+    /** Decrypts a value produced by {@link #encrypt(String)}. */
     public static String decrypt(String storedValue) {
         if (storedValue == null) {
             return null;
@@ -87,12 +73,14 @@ public final class SecretCipher {
         }
     }
 
-    /** Marks a value produced by {@link #seal}, so a reader tells it from a value stored in clear. */
+    /**
+     * Marks a value produced by {@link #seal}, so a reader tells it from a value stored in clear.
+     */
     public static final String SEALED_PREFIX = "t10-sealed:";
 
     /**
-     * Encrypts a value for storage, marked as sealed — for a file or a system property a value in clear
-     * must never reach. Null stays null, and a value already sealed is returned as it is.
+     * Encrypts a value for storage, marked as sealed — for a file or a system property a value in
+     * clear must never reach.
      */
     public static String seal(String plainValue) {
         if (plainValue == null || isSealed(plainValue)) {
@@ -109,8 +97,7 @@ public final class SecretCipher {
     /**
      * The value {@link #seal} was given; a value not sealed is returned as it is.
      *
-     * @throws IllegalStateException if the sealed value does not decrypt — T10's key file changed, or the
-     *                               value was altered. Never the ciphertext handed on as if it were the value.
+     * @throws IllegalStateException if the sealed value does not decrypt
      */
     public static String unseal(String value) {
         if (!isSealed(value)) {
@@ -118,7 +105,7 @@ public final class SecretCipher {
         }
         String encrypted = value.substring(SEALED_PREFIX.length());
         String decrypted = decrypt(encrypted);
-        // decrypt() hands back what it could not decrypt; no value is its own ciphertext.
+        // decrypt() hands back what it could not decrypt
         if (decrypted.equals(encrypted)) {
             throw new IllegalStateException("[T10] Valeur scellée indéchiffrable : la clé " + KEY_FILE_NAME
                     + " a changé, ou la valeur a été modifiée.");

@@ -11,13 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Where an administrator's additions to a realm's password rule are kept: one local XML file per
  * realm, beside the realm configuration override and for the same reason (see
  * RealmConfigOverrideStore) — a password rule is intrinsic to the realm, not to whichever database
- * the application currently points at. Pointing at a fresh database must not quietly relax the rule
- * an administrator tightened.
- * <p>
- * <b>Read-through cache.</b> Unlike the realm configuration, which is read once at registration,
- * the password rule is consulted every time a form validates a keystroke. The file is therefore
- * read once per realm and kept, invalidated on write — the only writer being the admin screen, in
- * this JVM.
+ * the application currently points at.
  */
 public final class PasswordPolicyOverrideStore {
 

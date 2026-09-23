@@ -22,13 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
-/**
- * Servlet request and response for filter tests, built on dynamic proxies.
- * <p>
- * The servlet interfaces carry dozens of methods and a filter touches a handful, so a hand-written
- * fake would be mostly empty stubs. A test states only what matters to it; any other call answers
- * the type's neutral value (null, 0, false) rather than failing.
- */
+/** Servlet request and response for filter tests, built on dynamic proxies. */
 public final class FakeHttp {
 
     private static final Object NOT_HANDLED = new Object();
@@ -203,8 +197,7 @@ public final class FakeHttp {
 
         /**
          * Rewrites URLs the way a container does for a browser that sent no session cookie: the
-         * session id goes into the path. Code that must never produce such an address — Vaadin's
-         * router reads it as part of the route's name — is checked against this.
+         * session id goes into the path.
          */
         public Response rewritesUrls() {
             rewritesUrls = true;

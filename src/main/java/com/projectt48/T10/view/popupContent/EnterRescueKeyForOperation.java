@@ -32,9 +32,7 @@ public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
 
     /**
      * @param headerText what the popup's header says in place of the generic title, for a caller
-     *                   whose key buys something precise enough to be worth naming — the subject of
-     *                   a popup belongs in its header, not above its field. {@code null} or blank
-     *                   keeps the generic title.
+     * whose key buys something precise enough to be worth naming
      */
     public EnterRescueKeyForOperation(String idRealm, String idUser, Consumer<String> onProcessComplete, Runnable onCancel, Popup popup, String headerText) {
         this.realmId = idRealm;

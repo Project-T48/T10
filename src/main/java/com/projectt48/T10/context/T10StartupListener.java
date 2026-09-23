@@ -12,18 +12,7 @@ import java.sql.SQLException;
 @ApplicationScoped
 public class T10StartupListener {
 
-    /**
-     * Initialises T10 as early as a startup observer can run.
-     * <p>
-     * {@code PLATFORM_BEFORE} puts this ahead of application observers: nothing that depends on
-     * T10 having realms should be able to run before it does. CDI gives observers no order of
-     * their own, and without a priority this one could be scheduled after whatever starts serving
-     * requests — which showed up as an intermittent IllegalStateException on the first visitor,
-     * on some starts and not others.
-     * <p>
-     * Priority alone is not a guarantee across everything Quarkus and Vaadin start, so it is only
-     * half the fix: {@link StartupGate} makes an early request wait rather than fail.
-     */
+    /** Initialises T10 as early as a startup observer can run. */
     void onStart(@Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE) StartupEvent ev) {
         try {
             LogAPI.info("T10StartupListener", "[T10] Démarrage de Quarkus détecté : Initialisation de l'AppContext interne...");
@@ -35,24 +24,7 @@ public class T10StartupListener {
         }
     }
 
-    /**
-     * Verdict on the realm configuration, at the last moment of startup T10 can name.
-     * <p>
-     * {@code PLATFORM_AFTER} is the mirror image of the priority above: it puts this behind every
-     * application and library observer, so a host registering its realms from its own
-     * StartupEvent observer — {@code LIBRARY_BEFORE} in the reference integration — has finished
-     * by the time the question is asked. That is what makes the global "exactly one default realm"
-     * check answerable at all: asked from inside {@code register()} it would fail on the first of
-     * three realms, since the third is allowed to be the one declaring the default.
-     * <p>
-     * Throwing here fails the Quarkus start, which is the point: a server that comes up on a
-     * configuration T10 already knows is broken only moves the failure onto its first visitor.
-     * <p>
-     * The one thing it will not do is refuse over an absence it cannot interpret — see
-     * {@link RealmConfigValidator#validateAtStartup()}. A host on a container with no StartupEvent
-     * at all is covered by AccountSecurityFilter's first-navigation check, and can ask for a
-     * startup failure itself with {@code Realms.validateConfiguration()}.
-     */
+    /** Verdict on the realm configuration, at the last moment of startup T10 can name. */
     void onStarted(@Observes @Priority(Interceptor.Priority.PLATFORM_AFTER) StartupEvent ev) {
         RealmConfigValidator.validateAtStartup();
     }

@@ -8,15 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The line shown to the owner of an address about the machine that registered with it.
- * <p>
- * Two things are being checked here, and the second matters more than it looks: that the families
- * are read the right way round — every browser's User-Agent claims to be several others — and that
- * the line contains no word in any language. It is written to the database once and read later by
- * somebody whose language nobody knew then, so a sentence in it would be stored in one language for
- * good.
- */
+/** The line shown to the owner of an address about the machine that registered with it. */
 class BrowserContextTest {
 
     private static final String FIREFOX_WINDOWS =

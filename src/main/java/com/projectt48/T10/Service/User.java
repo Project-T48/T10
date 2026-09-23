@@ -53,17 +53,14 @@ public class User {
 
     /**
      * The last TOTP step accepted per realm and account, keyed like the OTP guard — see
-     * acceptStepOnce. Past STEP_MEMORY_PURGE_THRESHOLD entries, those older than the previous step are
-     * dropped: they can no longer refuse anything.
+     * acceptStepOnce.
      */
     private static final Map<String, Long> LAST_ACCEPTED_STEP = new ConcurrentHashMap<>();
     private static final int STEP_MEMORY_PURGE_THRESHOLD = 10_000;
 
     private final UserDataBase userRepository;
 
-    /**
-     * Config is fetched dynamically per call to support Multi-Realm safely.
-     */
+    /** Config is fetched dynamically per call to support Multi-Realm safely. */
     public User(AccountDbManager dbManager) {
         this.userRepository = new UserDataBase(dbManager);
     }
@@ -150,8 +147,7 @@ public class User {
         AppConfig config = getConfig(realmId);
         String guardKey = "otp:" + config.getRealmId() + ":" + normalizeGuardKey(idUser);
 
-        // Serializes check-then-record against concurrent callers for this same key — otherwise
-        // parallel guesses could all pass assertNotBlocked before any of them is recorded.
+        // Serializes check-then-record against concurrent callers for this same key
         try (BruteForceGuard.Guard ignored = BruteForceGuard.acquire(guardKey)) {
             BruteForceGuard.assertNotBlocked(guardKey);
 
@@ -167,12 +163,7 @@ public class User {
         }
     }
 
-    /**
-     * Records the time step a code was accepted in, refusing a step already used. A TOTP code stays
-     * valid for its whole 30-second step: without this, the same code — read over a shoulder, or
-     * captured on its way — completed a second login within that step. RFC 6238 §5.2 asks for exactly
-     * this. Called under the account's guard lock, which serialises it per account.
-     */
+    /** Records the time step a code was accepted in, refusing a step already used. */
     private static boolean acceptStepOnce(String guardKey, Instant at) {
         long step = at.getEpochSecond() / TOTP_PERIOD_SECONDS;
         Long previous = LAST_ACCEPTED_STEP.get(guardKey);
@@ -192,12 +183,7 @@ public class User {
         return validateCode(secret, codeSaisi);
     }
 
-    /**
-     * Email + password authentication on a given realm. Email is the unique global identity
-     * (shared across realms): resolves the global idUser first, then checks the password
-     * against this realm's link. Username has no identifying value — a per-realm display
-     * label only, not globally unique. Protected by BruteForceGuard.
-     */
+    /** Email + password authentication on a given realm. */
     public Optional<RecordUserConnect> authenticate(String realmId, String email, String rawPassword) {
         AppConfig config = getConfig(realmId);
         if (!config.isLoginAllowed()) {
@@ -205,16 +191,12 @@ public class User {
         }
         String guardKey = "login:" + config.getRealmId() + ":" + normalizeGuardKey(email);
 
-        // Serializes check-then-record against concurrent callers for this same key — otherwise
-        // parallel guesses could all pass assertNotBlocked before any of them is recorded.
+        // Serializes check-then-record against concurrent callers for this same key
         try (BruteForceGuard.Guard ignored = BruteForceGuard.acquire(guardKey)) {
             BruteForceGuard.assertNotBlocked(guardKey);
 
             // Always resolve to an idUser (real or sentinel) before calling
-            // findByIdUserRealmAndPassword, rather than short-circuiting on an unknown email —
-            // otherwise a totally unknown email would skip PBKDF2 entirely and return near-
-            // instantly, timing-leaking account existence exactly like the case that method's
-            // own dummy-hash fallback exists to prevent.
+            // findByIdUserRealmAndPassword, rather than short-circuiting on an unknown email
             String resolvedIdUser = userRepository.findIdUserByEmail(email)
                     .orElse(UserDataBase.UNKNOWN_EMAIL_SENTINEL_ID_USER);
             Optional<RecordUserConnect> result = userRepository.findByIdUserRealmAndPassword(config.getRealmId(), resolvedIdUser, rawPassword);
@@ -234,9 +216,8 @@ public class User {
     }
 
     /**
-     * Resolves the idUser for password recovery from the email (unique global identity) and
-     * checks the account is registered on the requested realm. Null if the email is unknown
-     * or not registered here. Username isn't used — it has no identifying value.
+     * Resolves the idUser for password recovery from the email (unique global identity) and checks
+     * the account is registered on the requested realm.
      */
     public RecordIdUser idUserForRescue(String realmId, String email) {
         if (email == null || email.isBlank()) {
@@ -244,8 +225,8 @@ public class User {
         }
         AppConfig config = getConfig(realmId);
 
-        // Anti-enumeration: always run both queries, so response time/count can't reveal
-        // whether the email exists (previously an unknown email skipped the second query).
+        // Anti-enumeration: always run both queries, so response time/count can't reveal whether
+        // the email exists (previously an unknown email skipped the second query).
         Optional<String> foundIdUser = userRepository.findIdUserByEmail(email);
         String idUserToCheck = foundIdUser.orElse("00000000-0000-0000-0000-000000000000");
         boolean registeredOnRealm = userRepository.isRegisteredOnRealm(config.getRealmId(), idUserToCheck);
@@ -271,8 +252,7 @@ public class User {
 
     /**
      * The identity this address belongs to, on any realm — empty for an address nobody has
-     * registered with. Says whether an address is already somebody's, which is what decides who may
-     * validate a request filed on it (see AccountVerifiedService).
+     * registered with.
      */
     public Optional<String> idUserByEmail(String email) {
         if (email == null || email.isBlank()) return Optional.empty();
@@ -297,14 +277,7 @@ public class User {
     }
 
     /**
-     * Deletes idUser's global identity (confUser) — the row every realm link points at by
-     * idUser. Refuses (returns false, deletes nothing) unless idUser has NO remaining realm
-     * link: checked via realmIds(idUser) (the allRealm system — see UserDataBase#
-     * findAllRealmByIdUser) being null or empty. Deleting the global identity while a realm
-     * link still exists would leave that link's idUser resolving to no email anywhere
-     * (findEmailByIdUser/findIdUserByEmail), an invariant relied on throughout (e.g.
-     * authenticate()'s email lookup) — callers must delete every realm first (see
-     * Rgpd#eraseIdentity) before this can succeed.
+     * Deletes idUser's global identity (confUser) — the row every realm link points at by idUser.
      */
     public boolean deleteGlobalIdentity(String idUser) {
         if (idUser == null || idUser.isBlank()) {
@@ -318,9 +291,7 @@ public class User {
         return true;
     }
 
-    /**
-     * Username is no longer a global unique key: this check stays local to the realm.
-     */
+    /** Username is no longer a global unique key: this check stays local to the realm. */
     public boolean existsByUsername(String realmId, String username) {
         if (username == null || username.isBlank()) {
             return false;
@@ -329,9 +300,7 @@ public class User {
         return userRepository.findIdUserByUsername(config.getRealmId(), username) != null;
     }
 
-    /**
-     * Whether the email is already known globally, regardless of realm.
-     */
+    /** Whether the email is already known globally, regardless of realm. */
     public boolean existsByEmail(String email) {
         if (email == null || email.isBlank()) {
             return false;
@@ -340,8 +309,8 @@ public class User {
     }
 
     /**
-     * Whether the email is already linked to this specific realm (prevents double
-     * registration on the same realm while allowing registration on another).
+     * Whether the email is already linked to this specific realm (prevents double registration on
+     * the same realm while allowing registration on another).
      */
     public boolean isEmailAlreadyLinkedToRealm(String realmId, String email) {
         if (email == null || email.isBlank()) {
@@ -354,24 +323,13 @@ public class User {
     }
 
     /**
-     * Registers an account on a realm: a new global identity for a new email, and an address already
-     * known on another realm <b>joins the identity it already has</b>. Username and password stay
-     * per-realm.
-     * <p>
-     * <b>Not the self-registration path.</b> The global identity is an email nobody verified, so
-     * joining one by typing its address would hand whoever typed it the owner's identity. A visitor
-     * filling in the registration form never gets here: {@code Accounts#registerAccount} files a
-     * request, which only the owner of the address settles (see AccountVerifiedService).
-     * <p>
-     * What does get here has already established the address, each in its own way: an administrator
-     * provisioned by the host (Admin#createAdminAccount), a login through an identity provider that
-     * asserted it (ApiSupport#resolveOrCreateFederatedAccount), and an account somebody gives their
-     * own identity on one more realm, already logged into it and one rescue key down
-     * (Accounts#createAccountOnRealm). Host code calling this directly is making the same claim.
+     * Registers an account on a realm: a new global identity for a new email, and an address
+     * already known on another realm joins the identity it already has.
      *
-     * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not an ADMIN
-     * @throws IllegalArgumentException          a username taken on this realm, a password the realm
-     *                                           refuses, or an address that already has an account there
+     * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not
+     * an ADMIN
+     * @throws IllegalArgumentException a username taken on this realm, a password the realm
+     * refuses, or an address that already has an account there
      */
     public String registerNewAccount(String realmId, String email, String username, String rawPassword,
                                      @Nullable String verifiedSecret, @Nullable Role role) {
@@ -417,18 +375,11 @@ public class User {
     /**
      * Creates the account a validated request describes (see AccountVerifiedService — it owns the
      * rules about WHO may validate; this method only builds the account the document names).
-     * <p>
-     * The identity is resolved again here, from the address: an account whose address is already
-     * known joins that identity — which is precisely what validating such a request means, since a
-     * request on a known address is only ever validated by its owner — and an unknown address gets
-     * a new one.
-     * <p>
-     * The password is not re-hashed and the second factor not re-encrypted: the request holds the
-     * hash's vault reference and the ciphertext, never the password itself (see PendingAccount).
      *
-     * @throws SelfRegistrationDisabledException if the realm stopped taking sign-ups since the request
-     * @throws IllegalArgumentException          the account already exists on this realm, or the username
-     *                                           was taken while the request was waiting
+     * @throws SelfRegistrationDisabledException if the realm stopped taking sign-ups since the
+     * request
+     * @throws IllegalArgumentException the account already exists on this realm, or the username
+     * was taken while the request was waiting
      */
     public String createAccountFromRequest(PendingAccount pending) {
         AppConfig config = getConfig(pending.realmId());
@@ -490,8 +441,8 @@ public class User {
     }
 
     /**
-     * Deletes idUser's link to this realm (username/password/2FA) — NOT the global identity,
-     * which may still be linked to other realms (see UserDataBase#deleteRealmLink).
+     * Deletes idUser's link to this realm (username/password/2FA) — NOT the global identity, which
+     * may still be linked to other realms (see UserDataBase#deleteRealmLink).
      */
     public void deleteAccount(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) return;

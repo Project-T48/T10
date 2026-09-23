@@ -33,8 +33,7 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 
 /**
  * Popup content opened per selected user (see UserManagement#openDetail) — roles (CheckboxGroup)
- * and admin block (duration Select + global-scope toggle). Mirrors OidcConnector's role as
- * WidgetOidc's popup content: takes the Popup instance itself so it can close() after save.
+ * and admin block (duration Select + global-scope toggle).
  */
 public class UserAdminDetail extends Composite<VerticalLayout> {
 
@@ -50,9 +49,7 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
 
         // ===== Roles =====
         CheckboxGroup<Role> roleGroup = new CheckboxGroup<>();
-        // DEV is offered only to someone who holds it on this realm — Admin#updateRoles refuses the
-        // change anyway, and preserves the target's DEV either way, so this is what keeps an ordinary
-        // administrator from meeting a checkbox that cannot work.
+        // DEV is offered only to someone who holds it on this realm
         List<Role> offered = Admin.canGrantDevRole(realmId, session)
                 ? List.of(Role.USER, Role.ADMIN, Role.DEV)
                 : List.of(Role.USER, Role.ADMIN);
@@ -91,8 +88,8 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
         durationSelect.setValue(BlockDuration.UNBLOCK);
         formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockDurationLabel", session), durationSelect, true));
 
-        // Offered only to a session holding ADMIN on every realm of the account: a global block reaches
-        // all of them. Admin#blockAccount refuses it otherwise anyway.
+        // Offered only to a session holding ADMIN on every realm of the account: a global block
+        // reaches all of them.
         boolean globalOffered = Admin.canBlockGlobally(user.idUser(), session);
         Checkbox globalCheckbox = new Checkbox();
         if (globalOffered) {
@@ -115,7 +112,8 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
                             "idUser=" + user.idUser() + ", scope=" + (scopeRealm == null ? "global" : scopeRealm) + ", duration=" + selected.name());
                 }
             } catch (IllegalArgumentException refused) {
-                // The session lost a realm's ADMIN since this popup opened, or the account gained a realm.
+                // The session lost a realm's ADMIN since this popup opened, or the account gained a
+                // realm.
                 new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockRefused", session), SnackBar.Type.ERROR).show();
                 return;
             }

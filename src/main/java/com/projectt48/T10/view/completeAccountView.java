@@ -46,19 +46,6 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 /**
  * Where an account finishes what its realm asks of it — the third stage of a registration (see
  * Service.RegistrationSteps).
- * <p>
- * Every other private page of that realm sends the visitor here while a required step is owed, so
- * this is the one page that must not: the filter lets it through by name. It shows the steps one
- * after another, in the order the realm declared them, and each one ends when it says so.
- * <p>
- * <b>There is a way out.</b> A logout button, and it is deliberate: somebody who will not give what
- * is being asked must be able to leave. Without it, refusing a field would mean a page with no exit
- * — the account is unusable either way, but being stuck on a screen is not the same thing as
- * choosing not to finish.
- * <p>
- * A step whose view cannot be built, or does not implement {@link RegistrationStepView}, is the
- * host's mistake and T10 says so rather than silently letting the account through: the realm
- * declared that this was required.
  */
 @Route("completeAccount")
 @AccountRealm(bindsRealm = false, anyRealm = true, requiredRoleForNoPublicAccess = Role.USER)
@@ -98,11 +85,6 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
     /**
      * The realm's steps, as the sequence they are — a panel showing how many there are and where
      * one stands, rather than one form after another with no horizon.
-     * <p>
-     * <b>The caption says whose forms these are.</b> What is shown inside a step is written by the
-     * application, not by T10: its fields, its wording, its rules. Somebody filling it should know
-     * that, so they know who to ask when a field makes no sense — and so that T10 is not blamed for
-     * a question it never wrote, nor credited with one it cannot vouch for.
      */
     private void showNextStep() {
         getContent().removeAll();
@@ -128,8 +110,7 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
                 .build();
         DynamicPanel panel = new DynamicPanel(breadcrumb);
         // Built once and kept: the host's form is the host's, and rebuilding it under somebody
-        // filling it in would empty it. What renews a step is this method running again, which is
-        // what happens when one has just been answered.
+        // filling it in would empty it.
         for (RegistrationStep step : declared) {
             panel.addView(labelOf(step), FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "list-check"),
                     true, () -> build(step, panel));
@@ -168,13 +149,7 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
         return step.view().getSimpleName();
     }
 
-    /**
-     * Builds the step's view and hands it the account.
-     * <p>
-     * The callback marks the step done and moves on — so a step that never calls it is a step never
-     * finished, which for a required one means an account that stays unusable. That is the contract
-     * {@link RegistrationStepView} states, and it is the host's to honour.
-     */
+    /** Builds the step's view and hands it the account. */
     private Component build(RegistrationStep step, DynamicPanel panel) {
         try {
             Component view = step.view().getDeclaredConstructor().newInstance();

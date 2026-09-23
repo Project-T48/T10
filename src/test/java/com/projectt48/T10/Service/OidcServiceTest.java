@@ -40,20 +40,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Regression tests for two bugs found and fixed by hand while wiring up a real IdP — neither had a
  * test guarding it afterwards:
- * <ol>
- *   <li>The discovery issuer check normalized only the configured URL, not the one returned by the
- *       provider, so any IdP advertising its issuer with a trailing slash (oidctest.wsweet.org
- *       does) failed every registration with a mismatch that looked like a misconfiguration.</li>
- *   <li>flattenClaims turned a JSON {@code null} claim into the four-character string "null",
- *       which passed the caller's {@code isBlank()} check — a provider sending
- *       {@code "email": null} would have had an account created under the literal address
- *       "null".</li>
- * </ol>
- * And for the ID token itself, signed here with RSA keys served as a JWKS: a token without an expiry
- * is refused, and a key the provider rotated in is fetched at once — boundedly.
- * <p>
- * All of it needs a live discovery/UserInfo/JWKS endpoint, so this spins up the JDK's own HttpServer on
- * a loopback port rather than mocking the HTTP client — it exercises the real request path.
  */
 class OidcServiceTest {
 
@@ -109,7 +95,6 @@ class OidcServiceTest {
     @Test
     @DisplayName("Discovery succeeds when the provider advertises its issuer with a trailing slash")
     void trailingSlashIssuerIsAccepted() {
-        // The exact shape that used to fail: configured "http://host", advertised "http://host/".
         serveDiscovery(baseUrl + "/");
 
         OidcProviderConfig config = discover();
@@ -365,7 +350,10 @@ class OidcServiceTest {
         return GSON.toJson(document);
     }
 
-    /** An ID token from the discovered provider, signed with these keys — no expiry when expiresAt is null. */
+    /**
+     * An ID token from the discovered provider, signed with these keys — no expiry when expiresAt
+     * is null.
+     */
     private String idToken(KeyPair keys, String kid, Long expiresAt) throws GeneralSecurityException {
         JsonObject header = new JsonObject();
         header.addProperty("alg", "RS256");

@@ -30,37 +30,12 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Backup and migration of T10's own data: an H2 dump for backup, and a data export any T10 database can
- * import — the way to move an installation from H2 to PostgreSQL.
- * <p>
- * The two exports are deliberately different in kind:
- * <ul>
- *   <li><b>H2</b> uses H2's native {@code SCRIPT}, which writes schema and data together — a full backup,
- *       restored with H2's own tools (RunScript), outside T10. Only meaningful while the current database
- *       IS H2.</li>
- *   <li><b>Data</b> (PostgreSQL format) emits INSERT statements only, no DDL — plus, after them, the
- *       statements that move each id sequence past the ids imported. The schema on the target is created
- *       by Flyway the first time T10 connects to it (see AccountDbManager#runMigrations), so translating
- *       H2's DDL into PostgreSQL dialect here would duplicate — and inevitably drift from — the migration
- *       files that already know how to build it.</li>
- * </ul>
- * The migration path this supports: export the data file, point T10 at the PostgreSQL server (Flyway
- * builds the schema on first start), import the file into it — from the panel ({@link #importData}), or
- * with psql.
- * <p>
- * Tables are exported in dependency order (see {@link #EXPORT_ORDER}) so a restore never inserts a
- * row before whatever it references. Flyway's own bookkeeping table is never exported: the target
- * maintains its own migration history, and overwriting it would make Flyway believe migrations ran
- * that never did.
+ * Backup and migration of T10's own data: an H2 dump for backup, and a data export any T10 database
+ * can import — the way to move an installation from H2 to PostgreSQL.
  */
 public class DatabaseTransferService {
 
-    /**
-     * Identity and vault rows first, then everything that points at them. confHashValueVault /
-     * confHashParameterVault before confUserRealm because a user row references a hash by idHash.
-     * Every table of the schema belongs here: one left out is data a migration silently loses — API
-     * tokens were.
-     */
+    /** Identity and vault rows first, then everything that points at them. */
     private static final List<String> EXPORT_ORDER = List.of(
             "confEncryptKeyVault",
             "confHashValueVault",
@@ -83,7 +58,10 @@ public class DatabaseTransferService {
             .map(table -> table.toLowerCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());
 
-    /** The largest file an import reads: far above an installation's data, far below a memory to exhaust. */
+    /**
+     * The largest file an import reads: far above an installation's data, far below a memory to
+     * exhaust.
+     */
     static final long MAX_IMPORT_BYTES = 64L * 1024 * 1024;
 
     private static final Pattern INSERT_STATEMENT = Pattern.compile(
@@ -105,14 +83,8 @@ public class DatabaseTransferService {
 
     /**
      * Native H2 dump (schema + data) at {@code target} — a backup, restored with H2's own tools.
-     * <p>
-     * Written here, statement by statement, from {@code SCRIPT}'s result set — not with
-     * {@code SCRIPT TO}, which writes the file where the DATABASE runs. For an H2 server that is
-     * another machine: the export could not read back what it had just produced, and left a complete
-     * dump of the accounts on that machine's disk.
      *
-     * @throws IllegalStateException if the current database is not H2 — SCRIPT is an H2 command
-     *                               and there is no equivalent to fake here
+     * @throws IllegalStateException if the current database is not H2
      */
     public void exportH2Script(Path target) {
         requireH2("L'export au format H2");
@@ -136,24 +108,12 @@ public class DatabaseTransferService {
     }
 
     /**
-     * Imports a data export produced by {@link #exportPostgresData} into this database — H2 or PostgreSQL.
-     * <p>
-     * <b>No SQL from the file is executed.</b> The file is read as data: each INSERT is parsed — its table
-     * must be one of T10's, its columns ones that table has, its values literals (quoted text, numbers,
-     * TRUE/FALSE, NULL) — and replayed as a parameterised INSERT. Anything else refuses the whole file
-     * before a single row is written: DDL, a function call, RUNSCRIPT, CREATE ALIAS, a table outside T10's.
-     * The export's own BEGIN, COMMIT and sequence statements are recognised and passed over; the id
-     * sequences are moved here, after the rows.
-     * <p>
-     * The import used to be H2's RUNSCRIPT: whoever held the DEV role ran any SQL they liked on the
-     * database — CREATE ALIAS included, which is Java code run on the server.
-     * <p>
-     * <b>All or nothing</b>: one transaction, rolled back at the first refused row — a duplicate key, a
-     * value its column refuses. For a migrated, empty database, as the export's header says.
+     * Imports a data export produced by {@link #exportPostgresData} into this database — H2 or
+     * PostgreSQL.
      *
      * @return the number of rows imported
-     * @throws IllegalStateException if the file is unreadable, too large, not a T10 data export, or a row is
-     *                               refused — nothing is written in any of these cases
+     * @throws IllegalStateException if the file is unreadable, too large, not a T10 data export, or
+     * a row is refused
      */
     public int importData(Path source) {
         List<ImportRow> rows = parseDataExport(readImportFile(source));
@@ -206,7 +166,9 @@ public class DatabaseTransferService {
         return rows.size();
     }
 
-    /** One INSERT of a data export, parsed: an importable table, its columns, their literal values. */
+    /**
+     * One INSERT of a data export, parsed: an importable table, its columns, their literal values.
+     */
     record ImportRow(String table, List<String> columns, List<Literal> values) {
     }
 
@@ -233,8 +195,8 @@ public class DatabaseTransferService {
     }
 
     /**
-     * The rows of a data export, or a refusal naming the first statement that is not one: this is where a
-     * file carrying anything but T10's data is stopped, before the database is touched.
+     * The rows of a data export, or a refusal naming the first statement that is not one: this is
+     * where a file carrying anything but T10's data is stopped, before the database is touched.
      */
     static List<ImportRow> parseDataExport(String content) {
         List<ImportRow> rows = new ArrayList<>();
@@ -285,7 +247,9 @@ public class DatabaseTransferService {
         return new ImportRow(table, List.copyOf(columns), List.copyOf(values));
     }
 
-    /** The values of a VALUES list: quoted text with its quotes doubled, numbers, TRUE, FALSE, NULL. */
+    /**
+     * The values of a VALUES list: quoted text with its quotes doubled, numbers, TRUE, FALSE, NULL.
+     */
     private static List<Literal> literals(String text, String sql) {
         List<Literal> values = new ArrayList<>();
         int length = text.length();
@@ -348,8 +312,8 @@ public class DatabaseTransferService {
     }
 
     /**
-     * The statements of a file, split on the semicolons outside quoted text, its {@code --} comments left
-     * out. Text may span lines: a value is written as it is stored.
+     * The statements of a file, split on the semicolons outside quoted text, its {@code --}
+     * comments left out.
      */
     static List<String> statements(String content) {
         List<String> statements = new ArrayList<>();
@@ -409,7 +373,10 @@ public class DatabaseTransferService {
         return flat.length() <= 120 ? flat : flat.substring(0, 117) + "…";
     }
 
-    /** Column name, lower case, to its JDBC type — from the table itself, so a column the table lacks is refused. */
+    /**
+     * Column name, lower case, to its JDBC type — from the table itself, so a column the table
+     * lacks is refused.
+     */
     private static Map<String, Integer> columnTypes(Connection connection, String table) throws SQLException {
         Map<String, Integer> types = new HashMap<>();
         // The table name is one of IMPORTABLE_TABLES, a constant: never text from the file.
@@ -475,8 +442,8 @@ public class DatabaseTransferService {
     }
 
     /**
-     * Moves each id counter past the ids now in its table — the rows keep the ids they were exported
-     * with, and the next insert must not collide with one of them.
+     * Moves each id counter past the ids now in its table — the rows keep the ids they were
+     * exported with, and the next insert must not collide with one of them.
      */
     private void moveIdSequences(Connection connection, Collection<String> tables) throws SQLException {
         for (String table : tables) {
@@ -506,10 +473,7 @@ public class DatabaseTransferService {
         }
     }
 
-    /**
-     * Whether the database is an H2 running inside this JVM. False for PostgreSQL, for an H2 server
-     * (tcp, ssl), and when the connection cannot say.
-     */
+    /** Whether the database is an H2 running inside this JVM. */
     public boolean isEmbeddedH2() {
         if (dbManager.isPostgreSql()) {
             return false;
@@ -521,7 +485,10 @@ public class DatabaseTransferService {
         }
     }
 
-    /** Whether this JDBC URL reaches an H2 server over the network — true as well when there is none to read. */
+    /**
+     * Whether this JDBC URL reaches an H2 server over the network — true as well when there is none
+     * to read.
+     */
     static boolean isRemoteH2Url(String url) {
         if (url == null) {
             return true;
@@ -530,13 +497,7 @@ public class DatabaseTransferService {
         return lower.startsWith("jdbc:h2:tcp:") || lower.startsWith("jdbc:h2:ssl:");
     }
 
-    /**
-     * Writes every T10 table's rows as PostgreSQL INSERT statements. Data only — see the class
-     * javadoc for why the schema is left to Flyway.
-     * <p>
-     * Works from any source database (plain JDBC reads), so it also serves as a PostgreSQL-to-
-     * PostgreSQL data dump — and {@link #importData} reads it back on either engine.
-     */
+    /** Writes every T10 table's rows as PostgreSQL INSERT statements. */
     public void exportPostgresData(Path target) {
         try (Connection connection = dbManager.getConnection();
              Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
@@ -565,11 +526,10 @@ public class DatabaseTransferService {
      * Writes one table's rows.
      *
      * @return whether the table has an {@code id} column, whose sequence then has to be moved (see
-     *         writeSequenceResets) — false as well for a table this database does not have
+     * writeSequenceResets)
      */
     private boolean exportTable(Connection connection, String table, Writer writer) throws IOException {
-        // Table names come from EXPORT_ORDER, a compile-time constant — never from user input —
-        // so interpolating them is safe here; values below always go through literal escaping.
+        // Table names come from EXPORT_ORDER, a compile-time constant
         try (Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SELECT * FROM " + table)) {
 
@@ -608,21 +568,13 @@ public class DatabaseTransferService {
             return hasId;
         } catch (SQLException e) {
             // A table absent from this installation (an older schema, or one this database never
-            // created) must not abort the whole export — the remaining tables are still worth
-            // exporting, and the gap is visible in the log.
+            // created) must not abort the whole export
             LogAPI.warn("DatabaseTransferService", "[T10] Table ignorée à l'export (" + table + ") : " + e.getMessage());
             return false;
         }
     }
 
-    /**
-     * Moves each id column's sequence past the ids the export carries.
-     * <p>
-     * The rows keep their ids, while the sequences Flyway created on the target start at 1: every
-     * insert into a migrated table then collided with a row already there — a registration, a role, a
-     * token refused — until failures had worn the sequence past the highest id. Written after the rows,
-     * before the commit; {@code false} makes the next value the one given.
-     */
+    /** Moves each id column's sequence past the ids the export carries. */
     private static void writeSequenceResets(List<String> tables, Writer writer) throws IOException {
         if (tables.isEmpty()) {
             return;
@@ -635,12 +587,7 @@ public class DatabaseTransferService {
         }
     }
 
-    /**
-     * Renders one value as a PostgreSQL literal. Strings are single-quoted with quotes doubled —
-     * the only escaping PostgreSQL's standard_conforming_strings mode requires, and the reason
-     * backslashes are left untouched (escaping them too would corrupt every encrypted blob, which
-     * is Base64/JSON text riddled with them).
-     */
+    /** Renders one value as a PostgreSQL literal. */
     private static String literal(ResultSet rs, int index, int sqlType) throws SQLException {
         Object value = rs.getObject(index);
         if (value == null || rs.wasNull()) {

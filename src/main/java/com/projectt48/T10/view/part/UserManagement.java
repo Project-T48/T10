@@ -33,8 +33,7 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 
 /**
  * Admin user-management screen: search box (email/idUser/username) + a bounded, GridTable-paginated
- * result list. Each row's "Manage" action opens UserAdminDetail (roles + block) in a popup, same
- * click-to-popup pattern as WidgetOidc -> OidcConnector.
+ * result list.
  */
 public class UserManagement extends Composite<VerticalLayout> {
 
@@ -126,8 +125,7 @@ public class UserManagement extends Composite<VerticalLayout> {
     }
 
     private void refresh() {
-        // Exclude the acting admin from their own user-management list — prevents accidentally
-        // blocking or demoting yourself out of the panel.
+        // Exclude the acting admin from their own user-management list
         String currentAdminIdUser = AdminAuditLogger.currentAdminIdUser();
         List<UserSearchResult> results = Admin.searchUsers(realmId, currentAdminIdUser, searchField.getValue(), SEARCH_LIMIT);
         if (blockedOnlyCheckbox.getValue()) {

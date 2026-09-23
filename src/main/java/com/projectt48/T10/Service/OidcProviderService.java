@@ -14,7 +14,6 @@ import java.util.Optional;
  * Persistent OIDC provider registry (confOidcProvider), replacing AppContext's former
  * in-memory-only Map<String, OidcProviderConfig> — see AppContext#registerOidcProvider/
  * getOidcProvider/getOidcProviders, now backed by this service instead of a ConcurrentHashMap.
- * clientSecret is encrypted at rest via GlobalEncryptCipher (see OidcProviderDataBase).
  */
 public class OidcProviderService {
 

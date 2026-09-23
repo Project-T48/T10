@@ -11,27 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The redirect decision that let unauthenticated visitors through.
- * <p>
- * {@code redirectToLogin} used to skip the redirect when the view the visitor came FROM was the
- * login page. For an unauthenticated visitor that is the ordinary situation — they are on the
- * login page — so the redirect meant to stop them simply did not happen, and the private view
- * rendered. It ran on every gate: expired session, allRealm, anonymous, awaiting 2FA, and blocked
- * account. The 2FA one was the sharpest: a visitor who had entered a correct password but no code
- * is by definition on the login view, so the second factor could be walked past.
- * <p>
- * It presented as intermittent — "one page in two" — and that is the tell. A decision that depends
- * only on the target cannot vary between two visits to the same page; one that consults where the
- * visitor came from can. These tests exist to keep the decision target-only.
- */
+/** The redirect decision that let unauthenticated visitors through. */
 class LoginRedirectDecisionTest {
 
     @Test
     @DisplayName("A private view always redirects, whatever the visitor was looking at before")
     void privateViewsAlwaysRedirect() {
-        // The signature takes the target and nothing else — there is no longer anywhere to put
-        // the source. That is the fix, and this is what pins it.
+        // The signature takes the target and nothing else
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(homeView.class));
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(AdminCenter.class));
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(StartupView.class));
@@ -59,15 +45,6 @@ class LoginRedirectDecisionTest {
     void denialDecisionTakesOnlyTheTarget() throws NoSuchMethodException {
         // The bug and its first fix were two halves of one confusion: WHETHER to deny and HOW to
         // deny were decided together.
-        //
-        //   - deciding WHETHER from the source let unauthenticated visitors straight through,
-        //     because an unauthenticated visitor is on the login view by definition;
-        //   - deciding HOW without the source left them stuck, because forwarding to the login
-        //     view while it is already displayed completes no navigation: the private view is
-        //     aborted and nothing re-renders.
-        //
-        // The separation is the fix. This method answers only "whether", and its signature is what
-        // enforces that — there is no parameter through which the source could come back in.
         assertEquals(1, AccountSecurityFilter.class
                         .getDeclaredMethod("mustRedirectToLogin", Class.class)
                         .getParameterCount(),

@@ -19,13 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The rule that decides whether splitting the panel in two means anything: <b>only a DEV grants
- * DEV</b>.
- * <p>
- * Without it an administrator promotes themselves in two clicks and walks into the screens holding
- * the database target — the separation would be a label on a menu. The other half matters just as
- * much and is easy to miss: role saving REPLACES the set, so an ordinary administrator saving a
- * developer's roles must not silently demote them.
+ * The rule that decides whether splitting the panel in two means anything: only a DEV grants DEV.
  */
 class DevRoleTest extends AppContextTestBase {
 
@@ -70,8 +64,7 @@ class DevRoleTest extends AppContextTestBase {
     @Test
     @DisplayName("An administrator without DEV cannot take it away either")
     void plainAdminCannotRevokeDev() {
-        // Not by refusing the save — the form does not offer the role, so every save omits it and
-        // a refusal would make the screen unusable. The role is simply preserved.
+        // Not by refusing the save
         Roles.setRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.DEV));
 
         Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.USER), adminSession);
@@ -82,8 +75,8 @@ class DevRoleTest extends AppContextTestBase {
     @Test
     @DisplayName("An ordinary save never demotes a developer account by omission")
     void devSurvivesAnOrdinarySave() {
-        // The half a checkbox-level guard alone would have missed: the form offers USER/ADMIN
-        // only, so DEV is simply absent from what it sends — and saving REPLACES the set.
+        // The half a checkbox-level guard alone would have missed: the form offers USER/ADMIN only,
+        // so DEV is simply absent from what it sends
         Roles.setRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.DEV));
 
         Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.ADMIN), adminSession);

@@ -1,6 +1,5 @@
 package com.projectt48.T10.enums;
 
-
 import java.util.HashMap;
 
 public enum CommonDir {
@@ -29,9 +28,7 @@ public enum CommonDir {
     }
 
     /**
-     * @throws IllegalArgumentException if no {@link CommonDir} matches the value — a bare null
-     * return exposed callers (e.g. chained {@code .getValue()}) to a NullPointerException far
-     * from the real cause (unknown key).
+     * @throws IllegalArgumentException if no {@link CommonDir} matches the value
      */
     public static CommonDir fromValue(String value) {
         CommonDir result = map.get(value);

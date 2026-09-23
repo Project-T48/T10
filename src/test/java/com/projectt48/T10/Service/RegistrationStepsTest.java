@@ -16,14 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The third stage of a registration: what a realm asks beyond the account itself.
- * <p>
- * The rule is "complete, or not usable", and what makes it hold is that the question is answerable
- * without building anything — so a filter, a servlet and a screen all get the same answer. These
- * tests go through the service rather than a realm's own declaration, because what a realm declares
- * is a constant and what this has to protect is the bookkeeping underneath it.
- */
+/** The third stage of a registration: what a realm asks beyond the account itself. */
 class RegistrationStepsTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -63,7 +56,7 @@ class RegistrationStepsTest extends AppContextTestBase {
         assertFalse(AppContext.get().getRegistrationSteps() == null);
         steps.markCompleted(HOST_REALM, idUser, profile);
 
-        // Recorded under the view's class name — what the migration says identifies a step.
+        // Recorded under the view's class name
         assertEquals(ProfileStep.class.getName(), profile.id());
         // Twice is the same fact, not an error: a double click, a page reopened on a step already
         // answered.
@@ -120,9 +113,7 @@ class RegistrationStepsTest extends AppContextTestBase {
     @Test
     @DisplayName("A host can ask, and the answer travels with the account")
     void theApiSaysWhetherAnAccountIsFinished() {
-        // The whole point of the public question: a host must not have to guess. And the answer is
-        // carried BY PublicUserInfo, because that is where a host reads an account — a flag that is
-        // never filled in reads as false, and every account would look unfinished.
+        // The whole point of the public question: a host must not have to guess.
         assertTrue(Accounts.isRegistrationComplete(HOST_REALM, idUser));
         assertTrue(Accounts.getUserInfo(HOST_REALM, idUser).orElseThrow().registrationComplete(),
                 "Le drapeau doit être rempli depuis le service, pas laissé à sa valeur par défaut");

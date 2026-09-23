@@ -23,16 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * The operator kill switch and the version reporting it depends on.
- * <p>
- * The switch resolves {@code -Dt10.disabled} once at class initialization — that is the design,
- * not an oversight: a switch that could be flipped at runtime is a switch an attacker who reached
- * the process could flip back. The consequence for tests is that the engaged state cannot be
- * exercised in this JVM without disabling authentication for every other test class, so what is
- * tested here is the parsing table (pure, and where the actual mistakes live) plus the guarantee
- * that an ordinary run is NOT disabled.
- */
+/** The operator kill switch and the version reporting it depends on. */
 class KillSwitchTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
@@ -64,8 +55,8 @@ class KillSwitchTest extends AppContextTestBase {
     @ValueSource(strings = {"false", "FALSE", "off", "No", "  false  "})
     @DisplayName("Only the explicit negatives count as off")
     void explicitNegativesAreOff(String raw) {
-        // A deployment template carrying -Dt10.disabled=false must behave the way it reads,
-        // rather than disabling the installation because the property is merely present.
+        // A deployment template carrying -Dt10.disabled=false must behave the way it reads, rather
+        // than disabling the installation because the property is merely present.
         assertFalse(KillSwitch.isEngagedValue(raw), raw);
     }
 
@@ -73,8 +64,7 @@ class KillSwitchTest extends AppContextTestBase {
     @ValueSource(strings = {"", "  ", "true", "CVE-2026-1234", "faille OIDC, correctif vendredi", "0"})
     @DisplayName("Anything else engages it, including an empty value")
     void anythingElseEngages(String raw) {
-        // An operator in a hurry writes -Dt10.disabled with no value at all. Treating that as
-        // "off" would be the worst possible reading of their intent.
+        // An operator in a hurry writes -Dt10.disabled with no value at all.
         assertTrue(KillSwitch.isEngagedValue(raw), raw);
     }
 
@@ -87,10 +77,8 @@ class KillSwitchTest extends AppContextTestBase {
     }
 
     /**
-     * The engaged half, which needs the flag on the JVM and therefore cannot run alongside the
-     * rest — it would disable authentication for every other test class. Skipped by default;
-     * run it deliberately with:
-     * <pre>mvn -o test -Dtest=KillSwitchTest -DargLine=-Dt10.disabled=verification</pre>
+     * The engaged half, which needs the flag on the JVM and therefore cannot run alongside the rest
+     * — it would disable authentication for every other test class.
      */
     @Test
     @EnabledIfSystemProperty(named = KillSwitch.PROPERTY, matches = ".*")
@@ -101,8 +89,8 @@ class KillSwitchTest extends AppContextTestBase {
 
         HttpSession session = new FakeHttpSession();
 
-        // Creation is barred, so the installation cannot accumulate accounts through whatever
-        // flaw the switch was engaged for.
+        // Creation is barred, so the installation cannot accumulate accounts through whatever flaw
+        // the switch was engaged for.
         assertTrue(Accounts.registerAccount(HOST_REALM, "refuse-" + UUID.randomUUID() + "@example.com",
                 "u-" + UUID.randomUUID(), PASSWORD).isEmpty());
 

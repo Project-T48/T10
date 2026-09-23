@@ -14,14 +14,10 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.Route;
 
-/**
- * Page d'accueil de l'administration Prism. Volontairement minimale : la navigation
- * vers les autres pages (prism, prismClients, prismDiagnostic) est gérée par le menu global de l'application.
- */
+/** Page d'accueil de l'administration Prism. */
 @Route("prismClients")
 @AccountRealm(access = RouteAccess.PRIVATE, valueRealm = T11.class, requiredRoleForNoPublicAccess = Role.ADMIN)
 public class indexView extends Composite<VerticalLayout> implements BeforeEnterObserver {
-
 
     public indexView() {
         getContent().setPadding(false);

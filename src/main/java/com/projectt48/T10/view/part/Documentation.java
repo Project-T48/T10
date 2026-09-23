@@ -19,19 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-/**
- * T10's own documentation, readable from the admin panel.
- * <p>
- * The point is that the answer is available where the question is asked: an administrator who is
- * about to change a setting, restore a database or work out why an installation refuses every
- * login should not have to go find the repository first. The pages are the very same Markdown
- * files that live in {@code docs/} — packaged into the jar by the build (see {@link DocPage}), so
- * the documentation shipped is always the documentation of the build that is running, never a
- * copy that drifted.
- * <p>
- * Read-only by construction: nothing here writes, and the files are classpath resources, so there
- * is no path an administrator could steer.
- */
+/** T10's own documentation, readable from the admin panel. */
 public class Documentation extends Composite<VerticalLayout> {
 
     private final String realmId;
@@ -60,8 +48,8 @@ public class Documentation extends Composite<VerticalLayout> {
 
         formContainer.add(rules.createRuleGuideLine());
 
-        // Sets the initial content through the listener above, so first render and later changes
-        // go through exactly one code path.
+        // Sets the initial content through the listener above, so first render and later changes go
+        // through exactly one code path.
         pageSelect.setValue(DocPage.MENU);
 
         formContainer.add(content);
@@ -69,11 +57,7 @@ public class Documentation extends Composite<VerticalLayout> {
         getContent().add(rules);
     }
 
-    /**
-     * Reads one page from the classpath. A missing resource yields a readable message rather than
-     * an exception: documentation failing to load must never be what takes the admin panel down,
-     * and the likeliest cause — a build that did not package docs/ — is worth stating plainly.
-     */
+    /** Reads one page from the classpath. */
     private String read(DocPage page) {
         if (page == null) {
             return "";

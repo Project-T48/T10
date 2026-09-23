@@ -15,8 +15,8 @@ import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
 
 /**
- * User roles, scoped per realm: one row per (idUser, idRealm), roles stored as a
- * comma-separated list in listRole. GUEST is never written; it's implicit when no row exists.
+ * User roles, scoped per realm: one row per (idUser, idRealm), roles stored as a comma-separated
+ * list in listRole.
  */
 public class RoleDataBase {
 
@@ -27,9 +27,9 @@ public class RoleDataBase {
     }
 
     /**
-     * Roles assigned to idUser on this realm. Never null: an empty set means GUEST.
+     * Roles assigned to idUser on this realm.
      *
-     * @throws DatabaseAccessException if the database fails — never an empty set standing in for it
+     * @throws DatabaseAccessException if the database fails
      */
     public Set<Role> findRoles(String realmId, String idUser) {
         String sql = "SELECT listRole FROM confUserRole WHERE idRealm = ? AND idUser = ?";
@@ -37,14 +37,7 @@ public class RoleDataBase {
                 .orElse(EnumSet.noneOf(Role.class));
     }
 
-    /**
-     * Upserts the full role list for idUser on this realm. GUEST is filtered out by the
-     * caller (RoleService) before reaching here.
-     *
-     * Concurrency-safe: if UPDATE affects 0 rows we INSERT; if that INSERT then fails on the
-     * unique constraint (another transaction won the race), we retry the UPDATE, which should
-     * now find that transaction's row.
-     */
+    /** Upserts the full role list for idUser on this realm. */
     public void saveRoles(String realmId, String idUser, Set<Role> roles) {
         String serialized = serializeRoles(roles);
         String updateSql = "UPDATE confUserRole SET listRole = ? WHERE idRealm = ? AND idUser = ?";
@@ -65,9 +58,7 @@ public class RoleDataBase {
                         throw JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
-                    // Retry itself failed (not necessarily the race insertFailed assumed) — keep
-                    // the original INSERT failure as the primary cause, attach this one too,
-                    // rather than silently discarding insertFailed's diagnostic info.
+                    // Retry itself failed (not necessarily the race insertFailed assumed)
                     DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;

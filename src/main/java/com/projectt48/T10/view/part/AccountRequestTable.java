@@ -44,24 +44,6 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
 /**
  * What this identity holds, and what somebody has asked for on its address: the accounts on each
  * realm, and the registrations filed with this address elsewhere.
- * <p>
- * The requests are this person's to settle and nobody else's — a registration on an address that is
- * already an identity does not join it, it files a request that appears here (see
- * AccountVerifiedService). Each waiting row offers three orders:
- * <ul>
- *   <li><b>Valider</b> — creates the account as asked, with the identifier and password the
- *       registration was filed with. The identifier is a column, so what is being agreed to is
- *       readable before agreeing to it;</li>
- *   <li><b>Invalider</b> — refuses, for good;</li>
- *   <li><b>Plus d'information</b> — refuses <i>first</i>, then shows the detail in a popup where the
- *       refusal can still be turned into an account. Anything that interrupts leaves the refusal:
- *       see {@link ConsumedRequest}.</li>
- * </ul>
- * One rescue key per order, whichever it is — a refusal included, and the reading of a detail
- * included, which refuses on its own. What happens inside the detail popup afterwards costs nothing:
- * the order was paid when it was given. Emptying somebody's keys by filing requests at them is not a
- * way in, because a fresh set is always one reconnection away
- * ({@link com.projectt48.T10.api.Orders#askForKeys}).
  */
 public class AccountRequestTable extends Composite<VerticalLayout> {
 
@@ -115,11 +97,9 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         rule.add(rule.createRuleLabelLeft(translate("T10AccountRequestsIntro")));
 
         // A width per column, because the default is 150px for every one of them and six columns of
-        // the same width fit none of them: the header "Identifiant demandé" and the value "Firefox ·
-        // Windows · fr-FR" were both cut off by an ellipsis, in a table whose whole job is to let
+        // the same width fit none of them: the header "Identifiant demandé" and the value "Firefox
+        // · Windows · fr-FR" were both cut off by an ellipsis, in a table whose whole job is to let
         // somebody recognise their own registration before deciding on it.
-        // Widths in locals, not inline: a quoted string sitting after a translate(...) argument
-        // reads to TranslationConsistencyTest's scanner as a translation key that does not exist.
         String realmWidth = "150px";
         String statusWidth = "160px";
         String usernameWidth = "150px";
@@ -139,9 +119,9 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     /** Reads the accounts and the requests again — called when an order has changed something. */
     public final void refresh() {
         List<Line> lines = new ArrayList<>();
-        // Every realm this identity holds an account on, not only those THIS session is logged into:
-        // the point of the table is to show what exists next to what is being asked for, and an
-        // account on a realm nobody logged into today exists just as much.
+        // Every realm this identity holds an account on, not only those THIS session is logged
+        // into: the point of the table is to show what exists next to what is being asked for, and
+        // an account on a realm nobody logged into today exists just as much.
         for (String realmId : AppContext.get().getUserService().realmIds(this.idUser)) {
             lines.add(new Line(realmId, realmNameOf(realmId), Accounts.getUsername(realmId, this.idUser), null));
         }
@@ -180,10 +160,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         return line.request().browserContext();
     }
 
-    /**
-     * How long is left before a waiting request is deleted. Blank for everything else: an account
-     * does not expire, and a settled request is kept (see AccountVerifiedService).
-     */
+    /** How long is left before a waiting request is deleted. */
     private String remainingOf(Line line) {
         if (!line.isPending()) {
             return "";
@@ -202,8 +179,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     private Div orderCell(Line line) {
         Div cell = new Div();
         // A refused row has one thing left to decide, and it is the opposite of the other three:
-        // letting that address register here again. Nothing else lifts a refusal — not the sweep,
-        // not the delay, not an administrator.
+        // letting that address register here again.
         if (line.isRequest() && line.request().isRejected()) {
             Button reopen = new Button(translate("T10AccountRequestsOrderReopen"));
             reopen.addClickListener(event -> askKeyThen(key -> reopen(line, key)));
@@ -228,9 +204,8 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     // ===== Orders =====
 
     /**
-     * One rescue key per order, whichever it is — including a refusal, and including the reading of a
-     * detail, which refuses on its own. What happens inside the detail popup afterwards costs
-     * nothing: the order was paid when it was given.
+     * One rescue key per order, whichever it is — including a refusal, and including the reading of
+     * a detail, which refuses on its own.
      */
     private void runOrder(Line line, Order order) {
         if (order == null) {
@@ -297,11 +272,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         accountCreated(line.realmId(), created.get());
     }
 
-    /**
-     * The detail of a request — and its refusal, written before this screen opens. Two views: what
-     * was asked for, then, if the answer is to create the account after all with credentials of this
-     * person's own choosing, the creation form.
-     */
+    /** The detail of a request — and its refusal, written before this screen opens. */
     private void showDetails(Line line, String rescueKey) {
         ConsumedRequest consumed;
         try {
@@ -346,8 +317,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             created.ifPresent(idUser -> accountCreated(consumed.realmId(), idUser));
         });
 
-        // Fictitious by design: the refusal is already written. The button is there so somebody can
-        // say "no" and see it acknowledged, rather than hunt for a way out.
+        // Fictitious by design: the refusal is already written.
         Button refuse = new Button(translate("T10AccountRequestsOrderRefuse"));
         refuse.addClickListener(event -> {
             Accounts.dismissConsumedAccountRequest(consumed);
@@ -385,11 +355,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         popup.open();
     }
 
-    /**
-     * The second view: this person's own account on that realm, with credentials they choose. No key
-     * asked either — the order that opened the detail paid for settling this request, whichever way
-     * it ends.
-     */
+    /** The second view: this person's own account on that realm, with credentials they choose. */
     private Div createOwnAccountView(Popup popup, ConsumedRequest consumed) {
         Div container = new Div();
         Rules rule = new Rules();
@@ -414,14 +380,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         return container;
     }
 
-    /**
-     * Asks for one rescue key, then runs the order. One key per request: what creates an account
-     * spends one, and the screen says how many are left (see the class javadoc).
-     * <p>
-     * The same component as everywhere else a rescue key is typed — one box per character — so that
-     * a key looks the same whichever screen asks for it, and the sentence saying what this one buys
-     * goes in the popup's header rather than above the field.
-     */
+    /** Asks for one rescue key, then runs the order. */
     private void askKeyThen(java.util.function.Consumer<String> order) {
         Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
         popup.add(new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
@@ -470,7 +429,8 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     }
 
     private String email() {
-        // The identity's address: not on PublicUserInfo, which is the realm-side view of an account.
+        // The identity's address: not on PublicUserInfo, which is the realm-side view of an
+        // account.
         return AppContext.get().getUserService().email(this.idUser);
     }
 

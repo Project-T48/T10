@@ -33,17 +33,11 @@ import jakarta.servlet.http.HttpSession;
 
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
 
-
 /**
- * Blocking CAPTCHA gate — AccountSecurityFilter forwards here (before the PUBLIC/login bypass,
- * so login and every other anonymous-facing route are covered too) whenever
+ * Blocking CAPTCHA gate — AccountSecurityFilter forwards here (before the PUBLIC/login bypass, so
+ * login and every other anonymous-facing route are covered too) whenever
  * AppContext#resolveCaptchaConfig resolves a non-NONE provider for the navigation target's realm
  * context and that context hasn't already passed this session (see TargetUrlCache#isCaptchaPassed).
- * <p>
- * Reached only via forward, never a real user bookmark: the filter stashes which realm context is
- * being gated and which realm's captcha settings to render/verify against (see
- * TargetUrlCache#saveCaptchaChallenge) before forwarding. Direct navigation with nothing staged
- * has nothing to gate, so it just proceeds to the default landing page.
  */
 @Route("captcha-challenge")
 @AccountRealm(access = RouteAccess.PUBLIC, bindsRealm = false)
@@ -60,8 +54,7 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
         this.targetRealmId = Captcha.peekChallengeTargetRealm(httpSession);
         String configRealmId = Captcha.peekChallengeConfigRealm(httpSession);
 
-        // No challenge staged (direct/bookmarked navigation here) — nothing to gate or return
-        // to, so just send the visitor somewhere sane instead of showing a dead-end form.
+        // No challenge staged (direct/bookmarked navigation here)
         if (targetRealmId == null || configRealmId == null) {
             Forward.to(event, Realms.defaultLandingPath());
             return;
@@ -69,17 +62,16 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
 
         this.captchaConfig = Captcha.resolveConfig(configRealmId).orElse(null);
 
-        // The realm whose settings the challenge was staged with is no longer registered: nothing can
-        // be rendered, and reading its provider threw. The challenge is dropped without marking anything
-        // solved; the next navigation stages it again from the realms that exist.
+        // The realm whose settings the challenge was staged with is no longer registered: nothing
+        // can be rendered, and reading its provider threw.
         if (this.captchaConfig == null) {
             Captcha.clearChallenge(httpSession);
             Forward.to(event, Realms.defaultLandingPath());
             return;
         }
 
-        // Config changed to NONE between the filter's check and now (e.g. an admin just
-        // disabled it) — nothing left to solve, self-heal instead of showing an empty form.
+        // Config changed to NONE between the filter's check and now (e.g. an admin just disabled
+        // it)
         if (this.captchaConfig.getCaptchaProvider() == CaptchaProvider.NONE) {
             proceed(httpSession);
             return;
@@ -92,7 +84,6 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
         getContent().removeAll();
         getContent().setPadding(false);
         getContent().setMargin(false);
-
 
         CardContainer cardContainer = new CardContainer();
         Rules ruleCenter = new Rules();
@@ -126,8 +117,8 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
     }
 
     /**
-     * Marks this realm context passed for the rest of the session, clears the staged challenge,
-     * and resumes navigation to whatever was originally requested (same fallback as
+     * Marks this realm context passed for the rest of the session, clears the staged challenge, and
+     * resumes navigation to whatever was originally requested (same fallback as
      * loginView#proceedToApplication / OidcCallbackServlet).
      */
     private void proceed(HttpSession httpSession) {

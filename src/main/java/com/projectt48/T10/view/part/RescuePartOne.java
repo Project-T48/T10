@@ -32,7 +32,7 @@ public class RescuePartOne extends Composite<VerticalLayout> {
         getContent().setMargin(false);
         FormComposant formContainer = new FormComposant();
 
-        // Email is the account's unique identity; username has no identifying value.
+        // Email is the account's unique identity
         TextField emailField = new TextField();
         emailField.setId("email");
         emailField.setWidthFull();
@@ -42,9 +42,7 @@ public class RescuePartOne extends Composite<VerticalLayout> {
         Button submitButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RestoryButton", VaadinSession.getCurrent()));
         submitButton.addClickListener(event -> {
             if (!emailField.isEmpty()) {
-                // Anti-enumeration: behavior is identical whether the email is known or
-                // not. Unknown emails get a fake idUser, so the next step's key check always fails
-                // with the same generic message as a wrong code.
+                // Anti-enumeration: behavior is identical whether the email is known or not.
                 RecordIdUser proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
                         .orElseGet(() -> new RecordIdUser(IdUtil.generate(Length.idLong)));
 

@@ -11,21 +11,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * The rules every request applies to its session before anything reads it — whatever the request
- * is addressed to: a Vaadin tab, a protected servlet, a static file.
- * <p>
- * They used to run in the navigation guard, which is to say only when the visitor navigated: a
- * blocked account or an engaged kill switch left an open page working until its holder moved
- * elsewhere. Run by ServletSecurityFilter, they hold on every request instead, and none of them
- * depends on Vaadin.
- * <p>
- * In this order, because each one changes what the next one sees:
- * <ol>
- *   <li>the kill switch closes every realm;</li>
- *   <li>each realm idle past its own timeout is closed (RealmIdleExpiry);</li>
- *   <li>each realm whose account an administrator blocked, or whose account was deleted, is closed;</li>
- *   <li>the container is told how long to keep what is left (SessionPolicy).</li>
- * </ol>
+ * The rules every request applies to its session before anything reads it — whatever the request is
+ * addressed to: a Vaadin tab, a protected servlet, a static file.
  */
 final class SessionRules {
 
@@ -34,8 +21,7 @@ final class SessionRules {
     }
 
     /**
-     * Applies the rules to this session. Does nothing without a session, or before T10 has realms
-     * to judge against — no session can be authenticated before that.
+     * Applies the rules to this session.
      *
      * @param now the request's time, epoch milliseconds
      */
@@ -55,11 +41,7 @@ final class SessionRules {
         }
     }
 
-    /**
-     * The kill switch is engaged. Authentication is already refused to newcomers (the api façade);
-     * this closes the sessions opened before the restart that engaged it, so "this build
-     * authenticates nobody" holds for them too.
-     */
+    /** The kill switch is engaged. */
     static void closeEveryRealm(HttpSession session) {
         for (AppConfig realm : SecurityContext.getListRealm(session, true)) {
             SecurityContext.getHttp(session, realm, realm.getRealmId()).logout(session);
@@ -70,16 +52,8 @@ final class SessionRules {
 
     /**
      * Closes every realm whose account an administrator has blocked, flagged so the login page says
-     * why rather than "session expired" — and every realm whose account no longer exists there: deleted
-     * by its owner from another session, or by an erasure. That one's login page says the session
-     * expired; there is no account left to tell anything to.
-     * <p>
-     * Checked against the database at most once a minute per realm and account
-     * (TargetUrlCache#isBlockCheckStale), so a busy session does not query it on every request — and
-     * again as soon as a block is set or lifted, or an account deleted, in this JVM
-     * (UserBlockService#changeCount). A block therefore reaches an open session at its next request: a
-     * click, or the heartbeat within a minute. Only a change written by another node on the same
-     * database waits for the minute.
+     * why rather than "session expired" — and every realm whose account no longer exists there:
+     * deleted by its owner from another session, or by an erasure.
      *
      * @return ids of the realms closed, empty when none
      */

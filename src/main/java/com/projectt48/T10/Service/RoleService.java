@@ -7,14 +7,7 @@ import com.projectt48.T10.enums.Role;
 import java.util.EnumSet;
 import java.util.Set;
 
-/**
- * User roles, scoped per realm (same idUser can hold different roles on different realms).
- * GUEST is never stored: it's the implicit value returned when no role is recorded for a
- * (idUser, realm) pair, complementing RouteAccess.PUBLIC at the authentication level.
- * <p>
- * Flat, non-hierarchical model: each required role is checked independently (ADMIN does not
- * imply USER unless explicitly assigned too).
- */
+/** User roles, scoped per realm (same idUser can hold different roles on different realms). */
 public class RoleService {
 
     private final RoleDataBase roleRepository;
@@ -23,10 +16,7 @@ public class RoleService {
         this.roleRepository = new RoleDataBase(dbManager);
     }
 
-    /**
-     * Roles assigned to idUser on this realm. Never null; empty set (functionally GUEST) if
-     * idUser is blank or nothing is recorded.
-     */
+    /** Roles assigned to idUser on this realm. */
     public Set<Role> getRoles(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
             return EnumSet.noneOf(Role.class);
@@ -34,11 +24,7 @@ public class RoleService {
         return roleRepository.findRoles(realmId, idUser);
     }
 
-    /**
-     * Whether idUser has the given role on this realm. GUEST is not an assignable role but the
-     * absence of one, so hasRole(..., GUEST) is always true; any other role must be explicitly
-     * assigned.
-     */
+    /** Whether idUser has the given role on this realm. */
     public boolean hasRole(String realmId, String idUser, Role role) {
         if (role == null || role == Role.GUEST) {
             return true;
@@ -46,12 +32,7 @@ public class RoleService {
         return getRoles(realmId, idUser).contains(role);
     }
 
-    /**
-     * Replaces idUser's entire role list on this realm. GUEST is silently filtered out (not
-     * storable, see Role.java). Synchronized with addRole/removeRole (same instance monitor,
-     * matching Service/Key.java's setKeys/verifyRescueKey pattern) — all three do a
-     * read-then-write against the same row and must not interleave.
-     */
+    /** Replaces idUser's entire role list on this realm. */
     public synchronized void setRoles(String realmId, String idUser, Set<Role> roles) {
         if (idUser == null || idUser.isBlank()) {
             throw new IllegalArgumentException("idUser ne peut pas être vide.");
@@ -64,8 +45,8 @@ public class RoleService {
     }
 
     /**
-     * Adds a role to idUser's existing list on this realm (no-op if already present or role
-     * is GUEST/null). Synchronized: see setRoles.
+     * Adds a role to idUser's existing list on this realm (no-op if already present or role is
+     * GUEST/null).
      */
     public synchronized void addRole(String realmId, String idUser, Role role) {
         if (idUser == null || idUser.isBlank() || role == null || role == Role.GUEST) {
@@ -77,10 +58,7 @@ public class RoleService {
         }
     }
 
-    /**
-     * Removes a role from idUser's existing list on this realm (no-op if absent). Synchronized:
-     * see setRoles.
-     */
+    /** Removes a role from idUser's existing list on this realm (no-op if absent). */
     public synchronized void removeRole(String realmId, String idUser, Role role) {
         if (idUser == null || idUser.isBlank() || role == null) {
             return;
@@ -91,9 +69,7 @@ public class RoleService {
         }
     }
 
-    /**
-     * Deletes idUser's role assignment on this realm. Synchronized: see setRoles.
-     */
+    /** Deletes idUser's role assignment on this realm. */
     public synchronized void deleteRoles(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
             return;

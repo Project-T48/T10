@@ -19,15 +19,7 @@ import com.vaadin.flow.server.VaadinSession;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
 import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
 
-/**
- * Shows a freshly issued API token — the one and only time it can be shown.
- * <p>
- * Separate from {@link DisplaySecureKey} despite the similar job: that one speaks about recovery
- * keys, and a screen that tells someone the wrong thing about a credential is worse than one that
- * says nothing. The warning here has to land, because there is no second chance: only the hash is
- * stored, so a token closed without being copied is unrecoverable and has to be revoked and
- * reissued.
- */
+/** Shows a freshly issued API token — the one and only time it can be shown. */
 public class DisplayApiToken extends Composite<VerticalLayout> {
 
     public DisplayApiToken(String realmId, String token, Popup popup) {

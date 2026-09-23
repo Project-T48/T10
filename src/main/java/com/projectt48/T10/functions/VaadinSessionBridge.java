@@ -9,14 +9,6 @@ import jakarta.servlet.http.HttpSession;
  * Explicit bridge between Vaadin code (views, filters, listeners) and the low-level T10 engine,
  * which only accepts jakarta.servlet.http.HttpSession since the move off VaadinSession (see
  * SecurityContext / TargetUrlCache / UserSessionContext, et la façade api).
- * <p>
- * Purpose: Vaadin code keeps working with VaadinSession naturally, but goes through
- * toHttpSession(...) when calling the engine, instead of repeating that cast at every call
- * site — a single place to fix if the extraction mechanism ever changes.
- * <p>
- * Never throws raw ClassCastException/NullPointerException: each failure case (session outside
- * a request context, non-servlet deployment, null wrapper) is detected explicitly and reported
- * with a clear message.
  */
 public final class VaadinSessionBridge {
 
@@ -28,8 +20,8 @@ public final class VaadinSessionBridge {
      * Extracts the underlying HttpSession from a VaadinSession.
      *
      * @throws IllegalStateException if session is null, its WrappedSession is null, this Vaadin
-     *                                deployment isn't servlet-based (WrappedHttpSession
-     *                                expected), or the underlying HttpSession is null.
+     * deployment isn't servlet-based (WrappedHttpSession expected), or the underlying HttpSession
+     * is null.
      */
     public static HttpSession toHttpSession(VaadinSession session) {
         if (session == null) {
@@ -59,12 +51,7 @@ public final class VaadinSessionBridge {
         return httpSession;
     }
 
-    /**
-     * Shortcut for toHttpSession(VaadinSession.getCurrent()) — same guarantees/exceptions. Use
-     * only when no explicit VaadinSession is available in the calling context; prefer
-     * toHttpSession(session) when the session is already in hand, for explicitness and
-     * testability.
-     */
+    /** Shortcut for toHttpSession(VaadinSession.getCurrent()) — same guarantees/exceptions. */
     public static HttpSession currentHttpSession() {
         return toHttpSession(VaadinSession.getCurrent());
     }

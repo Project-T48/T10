@@ -13,8 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * The copy of each realm T10 keeps in the JVM's system properties, for a Quarkus dev-mode reload to
- * rebuild the realms from. System properties are readable by any code in the JVM and published by its
- * management interface: that copy carried the captcha secret in clear.
+ * rebuild the realms from.
  */
 class RealmConfigPersistenceTest {
 

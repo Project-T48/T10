@@ -21,25 +21,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
-/**
- * What each open tab requires: declared by the navigation guard, enforced by the HTTP filter.
- * <p>
- * <b>Why a declaration.</b> After a tab's first load, the view it shows is chosen inside Vaadin's
- * messages; the HTTP filter only sees "a message for tab 3". So the navigation guard, which does
- * see the view, writes down what it required when it let the tab through — its realm logged in,
- * any realm, a role, or nothing — and ServletSecurityFilter checks it again on every request of
- * that tab. A tab whose realm was closed (idle expiry, logout from another tab, admin block) or
- * whose role was withdrawn is refused before Vaadin runs anything.
- * <p>
- * <b>Refused when undeclared.</b> Every tab is declared when Vaadin creates it
- * (AccountSecurityInitializer), before its first navigation — Vaadin creates a tab in one request
- * and navigates it in the next. A tab with no declaration therefore means T10's navigation guard
- * is not running in this application, and the filter refuses it rather than guess.
- * <p>
- * Keyed by servlet name and tab id: tab ids restart at 0 for each Vaadin servlet. The filter reads
- * the servlet from the request's mapping, the guard from the tab's service — the same registration
- * name on both sides.
- */
+/** What each open tab requires: declared by the navigation guard, enforced by the HTTP filter. */
 final class OpenTabs {
 
     private static final String ATTR_TABS = "T10_OPEN_TABS";
@@ -49,8 +31,8 @@ final class OpenTabs {
     static final long ROLE_CHECK_INTERVAL_MS = 60_000L;
 
     /**
-     * What a tab requires to stay usable — and, in {@code pageRealmId}, the realm of the page it shows,
-     * the one activity in the tab counts for (RealmIdleExpiry).
+     * What a tab requires to stay usable — and, in {@code pageRealmId}, the realm of the page it
+     * shows, the one activity in the tab counts for (RealmIdleExpiry).
      */
     record Requirement(@Nullable String realmId, boolean anyRealm, Role role, @Nullable String pageRealmId)
             implements Serializable {
@@ -69,7 +51,9 @@ final class OpenTabs {
             return new Requirement(null, true, orGuest(role), null);
         }
 
-        /** A public page of this realm: requires nothing, and activity on it counts for its realm. */
+        /**
+         * A public page of this realm: requires nothing, and activity on it counts for its realm.
+         */
         static Requirement publicPage(String realmId) {
             return new Requirement(null, false, Role.GUEST, Objects.requireNonNull(realmId, "realmId"));
         }
@@ -97,7 +81,7 @@ final class OpenTabs {
         String servletName = servletNameOf(ui);
         HttpSession session = httpSessionOf(ui.getSession());
         if (servletName == null || session == null) {
-            // The filter will refuse this tab; say why here, where the cause is visible.
+            // The filter will refuse this tab
             LogAPI.warn("OpenTabs", "[T10] Onglet " + ui.getUIId()
                     + " non déclaré : aucun servlet Vaadin ou aucune session HTTP associé.");
             return;
@@ -112,7 +96,8 @@ final class OpenTabs {
             return;
         }
         int tabId = ui.getUIId();
-        // Captures a name and an id only: the listener is serialised with the tab, a session is not.
+        // Captures a name and an id only: the listener is serialised with the tab, a session is
+        // not.
         ui.addDetachListener(detach -> {
             HttpSession session = httpSessionOf(VaadinSession.getCurrent());
             if (session != null) {
@@ -143,10 +128,6 @@ final class OpenTabs {
     /**
      * The realm activity in this tab counts for (RealmIdleExpiry), or null for none: a tab nobody
      * declared, one not navigated yet, an error page.
-     * <p>
-     * A page spanning realms (anyRealm) counts for the realm the session works on: Mon compte and the
-     * administration panels act on it, and switching realms there does not navigate — so it is read at
-     * each request, not recorded at the navigation.
      */
     static @Nullable String activityRealmOf(HttpSession session, String servletName, int tabId) {
         Requirement requirement = requirementOf(session, servletName, tabId);
@@ -163,7 +144,7 @@ final class OpenTabs {
     /**
      * Whether this tab may still be used: declared, and its requirement still holds.
      *
-     * @param now the request's time, epoch milliseconds — dates the role re-check
+     * @param now the request's time, epoch milliseconds
      */
     static boolean isAllowed(HttpSession session, String servletName, int tabId, long now) {
         Requirement requirement = requirementOf(session, servletName, tabId);

@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The account service beneath the Accounts API: registration guards, credential verification, and the
- * cross-realm identity rule — one person, one global identity (keyed on email), with per-realm
+ * The account service beneath the Accounts API: registration guards, credential verification, and
+ * the cross-realm identity rule — one person, one global identity (keyed on email), with per-realm
  * usernames, passwords and roles hanging off it.
  */
 class UserServiceTest extends AppContextTestBase {
@@ -75,7 +75,7 @@ class UserServiceTest extends AppContextTestBase {
     @DisplayName("An admin account bypasses the self-registration lock")
     void adminRegistrationBypassesTheLock() {
         // How AdminAccountBootstrap seeds the first admin of a realm that doesn't accept public
-        // sign-ups — the lock is about the public form, not about provisioning.
+        // sign-ups
         String idUser = userService.registerNewAccount(TECHNICAL_REALM, email, username, PASSWORD, null, Role.ADMIN);
 
         assertFalse(idUser.isBlank());
@@ -118,8 +118,8 @@ class UserServiceTest extends AppContextTestBase {
     @DisplayName("An admin account provisioned by code joins the identity its email already has")
     void provisionedAdminJoinsTheExistingIdentity() {
         String first = register();
-        // Code provisioning an administrator (the host's bootstrap): the global identity (confUser) is
-        // reused, so cross-realm features (shared session identity, GDPR export) see one person.
+        // Code provisioning an administrator (the host's bootstrap): the global identity (confUser)
+        // is reused, so cross-realm features (shared session identity, GDPR export) see one person.
         String second = userService.registerNewAccount(TECHNICAL_REALM, email,
                 "u-" + UUID.randomUUID(), PASSWORD, null, Role.ADMIN);
 
@@ -133,9 +133,8 @@ class UserServiceTest extends AppContextTestBase {
         String first = register();
 
         // No check on who is asking here, on purpose: the callers of this method have each
-        // established the address their own way (a provider asserted it, a rescue key was spent, the
-        // host provisioned it). A visitor filling in the form goes through Accounts#registerAccount,
-        // which files a request only the owner of the address settles — see AccountRequestTest.
+        // established the address their own way (a provider asserted it, a rescue key was spent,
+        // the host provisioned it).
         String second = userService.registerNewAccount(SECOND_HOST_REALM, email,
                 "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER);
 

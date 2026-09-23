@@ -6,7 +6,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 
-
 public class TomcatServer implements Server {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TomcatServer.class);

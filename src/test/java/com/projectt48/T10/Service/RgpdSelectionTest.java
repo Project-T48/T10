@@ -19,18 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Covers narrowing a GDPR export to a subset of categories.
- * <p>
- * The property that matters most is not what a narrowed export contains but what it SAYS about
- * itself: a partial document that does not declare itself partial reads exactly like a complete
- * one, and whoever receives it — an authority, in the case this feature exists for — has no way to
- * tell. So {@code omittedCategories} is asserted as carefully as the data itself.
- * <p>
- * The second property is that null means "not exported", never "none held". Those two are
- * indistinguishable to a reader unless the category lists separate them, which is why every test
- * here checks the field and the declaration together.
- */
+/** Covers narrowing a GDPR export to a subset of categories. */
 class RgpdSelectionTest extends AppContextTestBase {
 
     private String idUser;

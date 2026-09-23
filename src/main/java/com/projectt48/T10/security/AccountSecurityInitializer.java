@@ -26,32 +26,29 @@ public class AccountSecurityInitializer implements VaadinServiceInitListener {
         event.addVaadinRequestInterceptor(new PushTransportGuard());
 
         // A realm closing reloads, through push, the tabs it leaves without the right to stay open.
-        // Tabs without push wait for their next request — a heartbeat at most (StaleTabReloader).
         SecurityContext.onRealmClosed(new StaleTabReloader());
 
-        // The mirror: a realm opening takes the session's other tabs off its login page, through push
-        // (LoginTabReloader).
+        // The mirror: a realm opening takes the session's other tabs off its login page, through
+        // push (LoginTabReloader).
         SecurityContext.onRealmOpened(new LoginTabReloader());
 
         event.getSource().addUIInitListener(uiInitEvent -> {
             UI ui = uiInitEvent.getUI();
 
-            // Asked again for each new tab: the AppShell is not guaranteed to be registered yet when
-            // the service starts, and it always is once a tab is being created.
+            // Asked again for each new tab: the AppShell is not guaranteed to be registered yet
+            // when the service starts, and it always is once a tab is being created.
             PushTransportGuard.refuseDeclaredWebsocket(uiInitEvent.getSource().getContext());
 
-            // 0. Declared from its creation: Vaadin creates a tab in one request and navigates it in
-            // the next (JavaScriptBootstrapHandler), and ServletSecurityFilter refuses any tab nobody
-            // declared (OpenTabs). The declaration goes when the tab does.
+            // 0. Declared from its creation: Vaadin creates a tab in one request and navigates it
+            // in the next (JavaScriptBootstrapHandler), and ServletSecurityFilter refuses any tab
+            // nobody declared (OpenTabs).
             OpenTabs.declare(ui, OpenTabs.Requirement.NONE);
             OpenTabs.forgetOnDetach(ui);
 
             // 1. Register security filter
             ui.addBeforeEnterListener(securityFilter);
 
-            // 2. T10's floating account menu. Added once per UI and kept: it rebuilds itself after
-            // every navigation, and steps aside wherever the application placed its own
-            // (RealmSwitcherMenu#refreshAutomatic) — this listener used to discard and rebuild it.
+            // 2. T10's floating account menu.
             ui.addBeforeEnterListener(beforeEnterEvent -> {
                 if (RealmSwitcherMenu.isAutomaticPlacement()
                         && ui.getChildren().noneMatch(RealmSwitcherMenu.class::isInstance)) {

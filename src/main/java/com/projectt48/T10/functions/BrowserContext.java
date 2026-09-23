@@ -5,19 +5,6 @@ import java.util.Locale;
 /**
  * What the browser declared when a request was filed, in one short readable line — "Firefox ·
  * Windows · fr-FR".
- * <p>
- * Read from the headers the request already carries: no address is looked at, nothing is resolved
- * anywhere, nothing is stored beyond this line. It exists for one purpose: letting the owner of an
- * address recognise their own registration, or fail to.
- * <p>
- * <b>No words in it, in any language.</b> Names and a separator, nothing to translate: the line is
- * written into the database once, at the registration, and read later by somebody whose language
- * nobody knew then — possibly not the language of whoever filed it. A sentence here would be
- * stored in one language for good, which is exactly what the bundles exist to avoid.
- * <p>
- * <b>An indication, never a proof.</b> Every field here is declared by the machine that filed the
- * request and can be set to anything. Nothing in T10 decides anything on it — it is shown to a
- * person, who decides.
  */
 public final class BrowserContext {
 
@@ -61,13 +48,7 @@ public final class BrowserContext {
         return line.length() > MAX_LENGTH ? line.substring(0, MAX_LENGTH) : line.toString();
     }
 
-    /**
-     * The browser family, and only the family. The full User-Agent is a fingerprint and reads as
-     * noise; what helps somebody recognise their own machine is "Firefox", not the build number.
-     * <p>
-     * Order matters: every browser's User-Agent claims to be several others (Edge says Chrome, which
-     * says Safari), so the most specific name is looked for first.
-     */
+    /** The browser family, and only the family. */
     private static String browserOf(String userAgent) {
         if (userAgent == null || userAgent.isBlank()) {
             return null;
@@ -98,8 +79,7 @@ public final class BrowserContext {
 
     /**
      * The first language of Accept-Language, without its quality factor — "fr-FR,fr;q=0.9,en;q=0.8"
-     * gives "fr-FR". Anything that does not look like a language tag is dropped rather than shown:
-     * the header is declared by the client, so it is whatever the client wants.
+     * gives "fr-FR".
      */
     private static String firstLanguage(String acceptLanguage) {
         if (acceptLanguage == null || acceptLanguage.isBlank()) {

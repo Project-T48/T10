@@ -26,13 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Registering with an address that already belongs to somebody: the request waits for its owner, and
- * nothing else makes it an account.
- * <p>
- * A registration used to join an existing identity by its address, which nobody verified: whoever
- * typed a person's address shared that person's identity from then on. It now files a request, which
- * only the owner of the address settles — approving it is also how that owner gives themselves an
- * account on one more realm.
+ * Registering with an address that already belongs to somebody: the request waits for its owner,
+ * and nothing else makes it an account.
  */
 class AccountRequestTest extends AppContextTestBase {
 
@@ -224,13 +219,11 @@ class AccountRequestTest extends AppContextTestBase {
         Orders.askForKeys(HOST_REALM, true, session);
 
         // Not in this session, and that is the entire mechanism: the order was placed after it
-        // opened, so nothing about it has been proved. A screen that could collect here would make
-        // the reconnection a formality, and a session left open would be a way of getting keys.
+        // opened, so nothing about it has been proved.
         assertTrue(Orders.collectKeys(HOST_REALM, session).isEmpty(),
                 "Un ordre déposé dans cette session ne se récolte pas dans cette session");
 
-        // Signing in again is the proof — whatever form it takes, which is what lets an account
-        // arriving through a provider obtain keys at all. It has no password it has ever chosen.
+        // Signing in again is the proof
         HttpSession later = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, later));
 
@@ -332,8 +325,7 @@ class AccountRequestTest extends AppContextTestBase {
     @DisplayName("An administrator settles the requests of their own realm, and of no other")
     void anAdministratorSettlesOnlyTheirOwnRealm() {
         registerVerifyingHostRealm();
-        // An address nobody holds: what waits on it waits for the realm, not for an owner — exactly
-        // the case an administrator is there to settle. On ANOTHER realm than the one they administer.
+        // An address nobody holds: what waits on it waits for the realm, not for an owner
         String unknown = "demande-admin-" + UUID.randomUUID() + "@example.com";
         AccountRequest filed = Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow();
@@ -357,7 +349,8 @@ class AccountRequestTest extends AppContextTestBase {
     @Test
     @DisplayName("Only a verified registration opens a session; a filed request stays two stages")
     void onlyACreatedAccountOpensItsSession() {
-        // Created outright: the credentials were just given, in this session, and the account exists.
+        // Created outright: the credentials were just given, in this session, and the account
+        // exists.
         HttpSession fresh = new FakeHttpSession();
         String plain = "ouverte-" + UUID.randomUUID() + "@example.com";
         assertTrue(Accounts.registerAccountAndOpenSession(HOST_REALM, plain, "u-" + UUID.randomUUID(),
@@ -365,7 +358,6 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(Auth.isAuthenticated(HOST_REALM, fresh));
 
         // Filed, not created: the realm confirms its registrations, so somebody else decides later.
-        // Nothing to open, and the two stages stay separate — which is the whole point of the status.
         registerVerifyingHostRealm();
         HttpSession waiting = new FakeHttpSession();
         String pending = "attente-" + UUID.randomUUID() + "@example.com";
@@ -385,8 +377,6 @@ class AccountRequestTest extends AppContextTestBase {
         Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         // Filing again answers with the refusal already there, and names no date to come back on.
-        // It used to name one — the same delay as a waiting request — which meant that filing
-        // against somebody's address cost nothing but patience, while each refusal cost them a key.
         AccountRequest again = registerOnSecondRealm("u-" + UUID.randomUUID());
         assertTrue(again.isRejected());
         assertTrue(again.alreadyFiled());
@@ -408,7 +398,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertEquals(StatusAccountInVerify.reopened,
                 Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
 
-        // And the address may file again — a new row, beside the old one.
+        // And the address may file again
         AccountRequest fresh = registerOnSecondRealm("u-" + UUID.randomUUID());
         assertTrue(fresh.isPending(), "Le refus levé, une nouvelle demande se dépose");
         assertFalse(fresh.alreadyFiled());
@@ -423,7 +413,7 @@ class AccountRequestTest extends AppContextTestBase {
         Accounts.refuseAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         // On its own, and last: one wrong key arms the progressive delay, so a good one offered
-        // straight after is refused for being too soon (BruteForceGuard) — not for being wrong.
+        // straight after is refused for being too soon (BruteForceGuard)
         assertThrows(IdentityProofRefusedException.class,
                 () -> Accounts.reopenRefusedRequest(HOST_REALM, request.idRequest(), "fausse-cle", session));
         assertEquals(StatusAccountInVerify.rejected,

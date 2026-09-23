@@ -8,33 +8,21 @@ import com.projectt48.T10.records.AppConfig;
 
 /**
  * Server-side verification of a solved CAPTCHA challenge, one implementation per
- * {@link CaptchaProvider}. Implementations are full top-level classes (not nested records like
- * {@link AuthResult}'s variants) because they carry real state/logic (HTTP client, HMAC
- * verification), matching WebAuthnService/OidcService rather than a plain data variant.
+ * {@link CaptchaProvider}.
  */
 public sealed interface CaptchaVerifier permits TurnstileVerifier, AltchaVerifier, DisabledCaptchaVerifier {
 
     /**
      * @param captchaToken the client-solved challenge token submitted with the form (widget-
-     *                      specific format — opaque to the caller, meaningful only to the
-     *                      matching provider's verifier)
-     * @param clientIp      caller-supplied, never inferred (see WebAuthnService/OidcService for
-     *                      the same principle re: origin/rpId) — passed through to the
-     *                      provider's verification call where supported (Turnstile); ignored by
-     *                      providers whose protocol doesn't use it (Altcha)
+     * specific format
+     * @param clientIp caller-supplied, never inferred (see WebAuthnService/OidcService for the same
+     * principle re: origin/rpId)
      * @return true if the challenge was genuinely solved for this site (and, if applicable, not
-     *         already consumed / not expired); false otherwise — never throws for a merely
-     *         invalid/expired/replayed token, only for a hard misconfiguration (see individual
-     *         implementations)
+     * already consumed / not expired)
      */
     boolean verify(String captchaToken, String clientIp);
 
-    /**
-     * Resolves the verifier for this realm's configured provider (see AppConfig#withCaptcha).
-     * NONE (the default — no captchaProvider configured) resolves to DisabledCaptchaVerifier,
-     * which always returns true: a realm that never opted into a captcha must never start
-     * rejecting submissions because this method was called.
-     */
+    /** Resolves the verifier for this realm's configured provider (see AppConfig#withCaptcha). */
     static CaptchaVerifier forConfig(AppConfig config) {
         if (config == null) {
             return new DisabledCaptchaVerifier();

@@ -16,27 +16,9 @@ import java.util.regex.Pattern;
 
 /**
  * Standalone connectivity checks for every DatabaseType T10 supports — host/port/database/user/
- * password for the two remote types (PostgreSQL, H2 TCP server), a filesystem check for H2_LOCAL
- * — independent of AccountDbManager's HikariCP pool (a lightweight, one-shot DriverManager
- * connection with a short login timeout, not meant to be reused for real traffic). Meant for an
- * admin-facing "Test Connection" form, verifying parameters are correct BEFORE the host commits
- * to running on them (see AccountDbConfig#update).
- * <p>
- * The connection parameters are part of what is tested: AccountDbManager hands the same ones to
- * the driver, and a test run without them validates a different connection — one that passes
- * without TLS, then fails at startup with sslmode=verify-full.
- * <p>
- * <b>The same rules as a saved target</b> (DbTargetRules): a test is a connection opened by the
- * server, so a host that is not a host, or a driver parameter outside the list, is refused before any
- * connection is attempted.
- * <p>
- * <b>A failure says what kind it is, not what the other end said.</b> The driver's message used to
- * reach the browser as it was — the banner and error of whatever answered at that address, which made
- * the form a way to probe the server's network. The full message is in the log.
- * <p>
- * Never touches the live AppContext#getDbManager() — that pool is built once at app startup and
- * is immutable afterward (see AppContext field javadoc); a successful test here does not
- * reconfigure the running application.
+ * password for the two remote types (PostgreSQL, H2 TCP server), a filesystem check for H2_LOCAL —
+ * independent of AccountDbManager's HikariCP pool (a lightweight, one-shot DriverManager connection
+ * with a short login timeout, not meant to be reused for real traffic).
  */
 public final class DbConnectivityTester {
 
@@ -50,10 +32,7 @@ public final class DbConnectivityTester {
     public record Result(boolean success, String message) {
     }
 
-    /**
-     * Attempts a real connection to a PostgreSQL server with the given parameters. Never throws
-     * — connection/authentication/timeout failures are reported in the returned Result instead.
-     */
+    /** Attempts a real connection to a PostgreSQL server with the given parameters. */
     public static Result testPostgres(String host, int port, String database, String user, String password,
                                       Map<String, String> parameters) {
         return testRemote("org.postgresql.Driver", "jdbc:postgresql://%s:%d/%s", DbTargetRules.POSTGRES_PARAMETERS,
@@ -61,9 +40,8 @@ public final class DbConnectivityTester {
     }
 
     /**
-     * Attempts a real connection to a remote H2 server (TCP mode, see
-     * AccountDbConfig#h2Remote) with the given parameters. Never throws — connection/
-     * authentication/timeout failures are reported in the returned Result instead.
+     * Attempts a real connection to a remote H2 server (TCP mode, see AccountDbConfig#h2Remote)
+     * with the given parameters.
      */
     public static Result testH2Remote(String host, int port, String database, String user, String password,
                                       Map<String, String> parameters) {
@@ -136,11 +114,7 @@ public final class DbConnectivityTester {
         };
     }
 
-    /**
-     * Verifies a candidate H2 file directory: creatable (or already exists) and writable. No
-     * network involved — H2 is local, there's nothing to "connect" to yet, only a filesystem
-     * location to validate before AccountDbManager is pointed at it.
-     */
+    /** Verifies a candidate H2 file directory: creatable (or already exists) and writable. */
     public static Result testH2Path(String path) {
         if (path == null || path.isBlank()) {
             return new Result(false, "Path is required.");

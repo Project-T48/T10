@@ -1,19 +1,6 @@
 package com.projectt48.T10.enums;
 
-/**
- * The documentation pages served by the admin panel's Documentation screen, in reading order.
- * <p>
- * The files live in {@code docs/} at the root of the repository — their conventional home, where
- * they stay readable as plain Markdown — and are copied into the jar under {@code docs/} by a
- * dedicated resource entry in pom.xml. One copy, two audiences: whoever browses the source, and
- * whoever opens the panel.
- * <p>
- * The order is declared here rather than derived from filenames so that renaming a file never
- * silently reorders the documentation, and so the reading order can differ from the alphabet.
- * <p>
- * labelKey is a translation key (see Prefs#translate), same convention as
- * {@link BlockDuration} and {@link SessionTimeout}.
- */
+/** The documentation pages served by the admin panel's Documentation screen, in reading order. */
 public enum DocPage {
     MENU("00-MENU.md", "T10AdminDocumentationPageMenu"),
     INTEGRATION("01-INTEGRATION.md", "T10AdminDocumentationPageIntegration"),

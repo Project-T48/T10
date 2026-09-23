@@ -25,12 +25,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Read-only viewer for AdminAuditLogger — most-recent-first, capped at MAX_ENTRIES for one page render
- * (the log file itself stays unbounded append-only, this only bounds what one load displays).
- * <p>
- * This realm's entries, and the installation-wide ones for a developer (AdminAuditLogger#readForRealm):
- * the trail is one file for every realm, and an administrator of one realm has no business reading
- * what was done on the others.
+ * Read-only viewer for AdminAuditLogger — most-recent-first, capped at MAX_ENTRIES for one page
+ * render (the log file itself stays unbounded append-only, this only bounds what one load
+ * displays).
  */
 public class AuditLogViewer extends Composite<VerticalLayout> {
 
@@ -71,8 +68,8 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
 
     /**
      * A grid column truncates long values (mainly {@code details}) to keep rows readable — this
-     * button is the escape hatch to read one entry in full, without widening every row for the
-     * rare long one.
+     * button is the escape hatch to read one entry in full, without widening every row for the rare
+     * long one.
      */
     private Button detailButton(AdminAuditLogger.Entry entry) {
         Button button = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogViewDetail", VaadinSession.getCurrent()));

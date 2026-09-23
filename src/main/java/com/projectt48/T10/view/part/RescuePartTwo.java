@@ -58,7 +58,7 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
                     passwordField.setId("password");
                     passwordField.setWidthFull();
                     passwordField.setRequired(true);
-                    // Same rule as the creation form, from the same live policy — see loginView.
+                    // Same rule as the creation form, from the same live policy
                     passwordField.setHelperText(Accounts.getPasswordRequirements(this.realmId, VaadinSession.getCurrent()));
                     otpContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true));
 

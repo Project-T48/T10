@@ -13,19 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * How a realm class survives the trip through a system property — and which classloader is asked
- * to find it again.
- * <p>
- * A realm class belongs to the HOST, not to T10. Resolving it through T10's own loader worked
- * everywhere except the one place it mattered: a Quarkus dev-mode reload builds a fresh
- * application classloader holding the host's classes, T10 sits elsewhere, and the host's own realm
- * came back {@code ClassNotFoundException} — which propagated all the way up to "Failed to start
- * quarkus". The context classloader is the one the container points at the application as it
- * currently exists, which is the question actually being asked.
- * <p>
- * The whitelist is the other half: widening WHICH loader is consulted must not widen WHAT may be
- * loaded, or the adapter becomes an arbitrary-class-loading gadget over data that reaches it from
- * outside the process.
+ * How a realm class survives the trip through a system property — and which classloader is asked to
+ * find it again.
  */
 class ClassTypeAdapterTest {
 
@@ -54,9 +43,7 @@ class ClassTypeAdapterTest {
     @Test
     @DisplayName("Resolution goes through the context classloader when one is set")
     void usesTheContextClassLoader() {
-        // A loader that resolves nothing. If the adapter still finds the class, it ignored the
-        // context loader — which is exactly the bug: T10's own loader answering a question about
-        // the host's classes.
+        // A loader that resolves nothing.
         previous = Thread.currentThread().getContextClassLoader();
         Thread.currentThread().setContextClassLoader(new ClassLoader(null) {
             @Override

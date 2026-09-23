@@ -29,18 +29,10 @@ import java.util.Optional;
 /**
  * The account menu, in two forms: T10's own floating menu, which AccountSecurityInitializer adds to
  * every page, and a menu the application places in its layout (AccountMenu#create — "embedded").
- * <p>
- * Keeps itself current wherever it sits: rebuilt when attached and after every navigation. That
- * used to be the placing code's job — AccountSecurityInitializer discarded the menu and built a new
- * one on each navigation — and a menu living in an application's layout would never have got it.
- * <p>
- * Never two at once: the floating menu steps aside wherever the page carries an embedded one (see
- * refreshAutomatic).
  */
 public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigationObserver {
 
-    // See AccountMenu#setAutomaticPlacement. volatile: written by the application's startup code,
-    // read on request threads.
+    // See AccountMenu#setAutomaticPlacement.
     private static volatile boolean automaticPlacement = true;
 
     private final MenuT10 menuT10;
@@ -62,8 +54,8 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
     }
 
     /**
-     * See AccountMenu#create: placed by the application, kept in the page flow, and never doubled by
-     * T10's floating menu.
+     * See AccountMenu#create: placed by the application, kept in the page flow, and never doubled
+     * by T10's floating menu.
      */
     public void setEmbedded(boolean embedded) {
         this.embedded = embedded;
@@ -75,8 +67,8 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
         super.onAttach(attachEvent);
         UI ui = attachEvent.getUI();
         if (embedded) {
-            // At once, not at the next navigation: an application builds the layout holding its menu
-            // after T10 has already added the floating one to the page.
+            // At once, not at the next navigation: an application builds the layout holding its
+            // menu after T10 has already added the floating one to the page.
             ui.getChildren()
                     .filter(child -> child instanceof RealmSwitcherMenu menu && !menu.embedded)
                     .forEach(child -> child.setVisible(false));
@@ -96,14 +88,8 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
     }
 
     /**
-     * T10's floating menu shows — and is rebuilt — only where it is wanted: automatic placement still
-     * on, and no menu placed by the application anywhere in the page. Hidden, not removed: T10's own
-     * screens (login, account, panels) sit outside the application's layout and carry no placed menu,
-     * so the floating one comes back there.
-     * <p>
-     * Decided after every navigation, not only when T10 adds the menu. An application places its
-     * menu, or turns automatic placement off, from a layout built after T10 had already added this
-     * one to the page — and both menus stayed.
+     * T10's floating menu shows — and is rebuilt — only where it is wanted: automatic placement
+     * still on, and no menu placed by the application anywhere in the page.
      */
     private void refreshAutomatic(UI ui) {
         boolean shown = automaticPlacement && !embeddedMenuAttached(ui);
@@ -122,15 +108,13 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
                 (child instanceof RealmSwitcherMenu menu && menu.embedded) || embeddedMenuAttached(child));
     }
 
-    /**
-     * Rebuilds the list of all registered realms as MenuT10 items.
-     */
+    /** Rebuilds the list of all registered realms as MenuT10 items. */
     public void buildMenu() {
         menuT10.clear();
         VaadinSession session = VaadinSession.getCurrent();
         // Nothing to list yet: no session to read, or attached before T10 finished starting (a page
         // can be served first, see StartupGate), where every call below would reach an
-        // uninitialised AppContext. Left empty; the first navigation after startup fills it.
+        // uninitialised AppContext.
         if (session == null || !StartupGate.isReady()) {
             return;
         }
@@ -147,9 +131,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
         menuT10.setTranslator(key -> Prefs.translate(currentRealmId, I18nName.account.getValue(), key, session));
 
         // One entry per panel, offered from the first realm the session is authenticated on where
-        // the account holds that panel's role — the panel then opens on that realm. The DEV entry is
-        // what gives a DEV account without ADMIN a way in: the admin panel's button to the dev panel
-        // only ever helped someone holding both roles.
+        // the account holds that panel's role
         firstAuthenticatedRealmWithRole(allConfigs, session, Role.ADMIN).ifPresent(realmId -> menuT10.addItem(new MenuItem(
                 GroupType.ADMIN,
                 GroupColor.ORANGE,
@@ -171,9 +153,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
             String realmId = config.getRealmId();
             boolean isAuth = Auth.isAuthenticated(realmId, session);
 
-            // A technical realm (see AppConfig#isTechnicalRealm) is never a destination — it owns
-            // no accounts. Checked explicitly rather than relying on the login/self-registration
-            // combination below to hide it incidentally.
+            // A technical realm (see AppConfig#isTechnicalRealm) is never a destination
             if (config.isTechnicalRealm()) {
                 continue;
             }
@@ -184,14 +164,12 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
                 continue;
             }
 
-
             GroupType groupType = isAuth ? GroupType.ACTIFS : GroupType.DISPO;
             GroupColor groupColor = isAuth ? GroupColor.GREEN : GroupColor.RED;
 
             // Main action = access/login, secondary = logout
             Runnable mainAction;
             Runnable subAction;
-
 
             if (isAuth) {
                 mainAction = () -> {
@@ -220,13 +198,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
         }
     }
 
-    /**
-     * The first realm this session is authenticated on where its account holds the role.
-     * <p>
-     * Only realms where {@code isAuthenticated} holds are asked, and that is what makes
-     * {@code getCurrentUser} safe to read here: it stays present through AWAITING_2FA, so on its
-     * own it would not prove the second factor was ever completed.
-     */
+    /** The first realm this session is authenticated on where its account holds the role. */
     private static Optional<String> firstAuthenticatedRealmWithRole(List<AppConfig> configs, VaadinSession session, Role role) {
         for (AppConfig config : configs) {
             String realmId = config.getRealmId();
@@ -248,15 +220,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
         UI.getCurrent().navigate(panel);
     }
 
-    /**
-     * Logs out of a specific realm.
-     * <p>
-     * Reloading in place is right only while the page still leads somewhere: on a page of the realm
-     * just left — "Mon compte" is the usual one, since that is where the menu was open — the reload
-     * lands on a private route the session no longer holds, and T10 answers with the login form.
-     * Somebody who just chose to leave is then asked to come back in, which reads as the logout
-     * having failed.
-     */
+    /** Logs out of a specific realm. */
     private void handleLogout(String realmId) {
         VaadinSession session = VaadinSession.getCurrent();
         boolean leavingTheCurrentPage = realmId.equals(Realms.getCurrentRealmConfig(session).getRealmId());
@@ -285,9 +249,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
         UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
     }
 
-    /**
-     * Redirects to the login view for the selected realm.
-     */
+    /** Redirects to the login view for the selected realm. */
     private void handleLogin(VaadinSession session, String realmId, String currentPath) {
         Realms.setReturnLocation(realmId, currentPath, session);
         UI.getCurrent().navigate("login");

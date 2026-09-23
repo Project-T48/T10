@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Persistent, admin-editable CAPTCHA override registry (confCaptchaConfig) — lets an admin
- * change a realm's captcha provider/keys at runtime, taking precedence over the realm's static
+ * Persistent, admin-editable CAPTCHA override registry (confCaptchaConfig) — lets an admin change a
+ * realm's captcha provider/keys at runtime, taking precedence over the realm's static
  * AppConfig#withCaptcha() value (see AppContext#resolveCaptchaConfig/setCaptchaConfig).
  */
 public class CaptchaConfigService {
@@ -25,8 +25,7 @@ public class CaptchaConfigService {
     }
 
     /**
-     * Upserts realmId's captcha override — updates the existing row if present, inserts
-     * otherwise.
+     * Upserts realmId's captcha override — updates the existing row if present, inserts otherwise.
      */
     public void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
         setConfig(realmId, provider, siteKey, secretKey, GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);

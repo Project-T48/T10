@@ -17,9 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The persistent OIDC provider registry: one row per (realm, providerId), with the client secret
- * encrypted at rest. Registration has to be idempotent across restarts — the host re-registers its
- * providers on every boot, and a non-upserting implementation would either duplicate rows or throw
- * on the second start.
+ * encrypted at rest.
  */
 class OidcProviderRegistryTest extends AppContextTestBase {
 
@@ -47,7 +45,7 @@ class OidcProviderRegistryTest extends AppContextTestBase {
 
         assertEquals("Mon IdP", stored.displayName());
         assertEquals("client-id", stored.clientId());
-        // Encrypted at rest — a correct round-trip proves the decryption path for this table.
+        // Encrypted at rest
         assertEquals("secret-client", stored.clientSecret());
         assertEquals("https://idp.example.com/userinfo", stored.userinfoEndpoint());
         assertTrue(stored.requireEmailVerified());
@@ -125,8 +123,7 @@ class OidcProviderRegistryTest extends AppContextTestBase {
     @Test
     @DisplayName("A blank display name falls back to the provider id")
     void blankDisplayNameFallsBack() {
-        // The display name is what the login button shows — an empty one would render a blank
-        // button rather than an identifiable provider.
+        // The display name is what the login button shows
         AppContext.get().registerOidcProvider(HOST_REALM, config("  ", "secret", true));
 
         assertEquals(providerId, AppContext.get().getOidcProvider(HOST_REALM, providerId)

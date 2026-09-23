@@ -18,9 +18,7 @@ import java.util.Set;
 
 /**
  * Export and erasure of a person's data, each paid for by a reconnection: ask with {@link Orders},
- * then call these from the next session. The application is asked first and must agree
- * ({@link Events#onDataExportRequested}, {@link Events#onAccountErasureRequested}); if it refuses,
- * nothing is exported or erased and the order waits for the next connection.
+ * then call these from the next session.
  */
 public final class Rgpd {
 
@@ -51,7 +49,7 @@ public final class Rgpd {
         return export(format, realmId, categories, VaadinSessionBridge.toHttpSession(session));
     }
 
-    /** Erases this realm's account. False when not ready or the application refused: nothing erased. */
+    /** Erases this realm's account. */
     public static boolean eraseAccount(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression du compte");
         if (!Orders.isReady(realmId, PendingOrderType.eraseAccount, session)
@@ -71,7 +69,6 @@ public final class Rgpd {
 
     /**
      * Erases every account this session holds for the identity, and the identity if none is left.
-     * Anchored on {@code realmId}; the application is asked for each realm before T10 erases any.
      */
     public static boolean eraseIdentity(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression de l'identité");

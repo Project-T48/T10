@@ -7,11 +7,7 @@ import java.util.List;
 
 /**
  * Static OIDC/OAuth2 identity provider config for a realm, supplied by the host at startup
- * (AppContext#registerOidcProvider), never modified at runtime. A realm may register several
- * providers (distinct providerId, e.g. "google", "microsoft") — providerId is the technical id
- * used in callback URLs, distinct from clientId (the provider-side OAuth2 id).
- * <p>
- * prompt is what the provider is asked at each sign-in (see OidcPrompt); null reads as DEFAULT.
+ * (AppContext#registerOidcProvider), never modified at runtime.
  */
 public record OidcProviderConfig(
         String providerId,
@@ -31,7 +27,7 @@ public record OidcProviderConfig(
         List<String> usernameClaims
 ) implements Serializable {
 
-    /** What OIDC says an address is called. Tried first, and enough for a provider that follows it. */
+    /** What OIDC says an address is called. */
     public static final List<String> DEFAULT_EMAIL_CLAIMS = List.of("email");
 
     /** Same, for whether that address was verified. */
@@ -60,14 +56,6 @@ public record OidcProviderConfig(
     /**
      * Returns a NEW config reading the address, its verified flag and the name under other claim
      * names — other fields unchanged.
-     * <p>
-     * <b>Why this exists.</b> OIDC names an address {@code email}, but a provider is free to send it
-     * as {@code upn}, {@code mail}, {@code unique_name} — and many do. T10 used to read the standard
-     * names and nothing else, so a provider that named things its own way failed at the very last
-     * step, with "identifiants incorrects" for a sign-in where everything had in fact worked.
-     * <p>
-     * Ordered, and tried in order: {@code withClaimNames(List.of("email", "upn", "mail"), …)} takes
-     * the first one present. Null or empty keeps the standard name.
      */
     public OidcProviderConfig withClaimNames(List<String> emailClaims, List<String> emailVerifiedClaims,
                                              List<String> usernameClaims) {
@@ -78,9 +66,7 @@ public record OidcProviderConfig(
 
     public OidcProviderConfig {
         prompt = (prompt == null) ? OidcPrompt.DEFAULT : prompt;
-        // Never empty: the reading code walks these lists and must always have a name to try. A
-        // host that passes nothing gets the standard names, which is what a conforming provider
-        // sends — the lists exist for the others.
+        // Never empty: the reading code walks these lists and must always have a name to try.
         emailClaims = claimNames(emailClaims, DEFAULT_EMAIL_CLAIMS);
         emailVerifiedClaims = claimNames(emailVerifiedClaims, DEFAULT_EMAIL_VERIFIED_CLAIMS);
         usernameClaims = claimNames(usernameClaims, DEFAULT_USERNAME_CLAIMS);
@@ -121,8 +107,7 @@ public record OidcProviderConfig(
         }
         List<String> usable = given.stream().filter(name -> name != null && !name.isBlank()).distinct().toList();
         // Checked AFTER filtering, not before: a list of blanks is not a list of names, and letting
-        // it through would leave the reading code with nothing to look for — every sign-in refused
-        // for want of an address nobody ever asked for.
+        // it through would leave the reading code with nothing to look for
         return usable.isEmpty() ? fallback : usable;
     }
 }

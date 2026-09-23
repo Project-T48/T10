@@ -28,9 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Where T10's database comes from: decided at first use and, when the application supplies it,
  * migrated without trampling the application's own history — and never closed by T10.
- * <p>
- * In-memory H2 throughout. The PostgreSQL side of a supplied database (engine detection, the
- * BIGSERIAL placeholder) and the TLS warning need a server this suite does not have.
  */
 class AccountDbManagerTargetTest {
 
@@ -63,8 +60,7 @@ class AccountDbManagerTargetTest {
     @Test
     @DisplayName("The database is chosen when first used, not when the manager is built")
     void targetIsDecidedAtFirstUse() throws SQLException {
-        // Under Quarkus the manager is built before the application calls commonPref(...). Asking for
-        // the target at construction is what ran T10 on the H2 default whatever was configured.
+        // Under Quarkus the manager is built before the application calls commonPref(...).
         AtomicInteger asked = new AtomicInteger();
         DataSource supplied = freshH2();
         AccountDbManager manager = AccountDbManager.decidedAtFirstUse(() -> {
@@ -107,8 +103,8 @@ class AccountDbManagerTargetTest {
     @Test
     @DisplayName("A database T10 already migrated keeps its history where it is")
     void databaseAlreadyMigratedByT10KeepsItsHistory() throws SQLException {
-        // The database T10 used to reach through a description, now handed over by the application.
-        // Moving its history to the dedicated table would replay every migration onto tables that exist.
+        // Moving its history to the dedicated table would replay every migration onto tables that
+        // exist.
         DataSource supplied = freshH2();
         Flyway.configure()
                 .dataSource(supplied)
@@ -157,9 +153,9 @@ class AccountDbManagerTargetTest {
     }
 
     /**
-     * A DataSource whose connections report this product name and support nothing else — so anything
-     * T10 tried beyond reading the engine (a migration) would fail with something other than the
-     * refusal under test.
+     * A DataSource whose connections report this product name and support nothing else — so
+     * anything T10 tried beyond reading the engine (a migration) would fail with something other
+     * than the refusal under test.
      */
     private static DataSource dataSourceReporting(String product) {
         DatabaseMetaData metaData = proxy(DatabaseMetaData.class, (self, method, args) -> switch (method.getName()) {

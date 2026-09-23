@@ -27,8 +27,8 @@ public enum Length {
     /**
      * Resolves by numeric value (distinct from {@link Enum#valueOf}, whose name this shadows —
      * don't confuse the two).
-     * @throws IllegalArgumentException if no {@link Length} constant matches — a bare null
-     * return exposed callers to a NullPointerException far from the real cause.
+     *
+     * @throws IllegalArgumentException if no {@link Length} constant matches
      */
     public static Length valueOf(int pageType) {
         Length result = map.get(pageType);

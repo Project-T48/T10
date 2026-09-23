@@ -9,8 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Encrypts the database connection password before it travels as a System Property (see
- * AppLifecycleObserver). It is the one secret that cannot use GlobalEncryptCipher: that class
- * stores its keys in a database table, and this value is needed *to open* that database.
+ * AppLifecycleObserver).
  */
 class SecretCipherTest {
 
@@ -32,9 +31,8 @@ class SecretCipherTest {
     @Test
     @DisplayName("Decrypting an already-plaintext value returns it unchanged")
     void plaintextPassesThroughUnchanged() {
-        // Documented contract relied upon by AppLifecycleObserver#decryptDbConfigPassword, which
-        // is called on configs that may or may not have been through encrypt() — a host supplying
-        // its DB password directly must keep working.
+        // Documented contract relied upon by AppLifecycleObserver#decryptDbConfigPassword, which is
+        // called on configs that may or may not have been through encrypt()
         assertEquals("mot-de-passe-en-clair", SecretCipher.decrypt("mot-de-passe-en-clair"));
     }
 

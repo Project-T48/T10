@@ -19,12 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * AltchaVerifier against the Altcha 3 protocol, in both directions: a byte-for-byte mistake would make
- * every legitimate answer fail (safe but broken), a loose check would accept answers nobody worked for.
- * <p>
- * Two witnesses that the Java side speaks the same protocol as the widget: a payload produced by altcha
- * 3.2.2's own library (createChallenge then solveChallenge, run in a browser), and solve() below, which
- * searches counters exactly as the widget's workers do.
+ * AltchaVerifier against the Altcha 3 protocol, in both directions: a byte-for-byte mistake would
+ * make every legitimate answer fail (safe but broken), a loose check would accept answers nobody
+ * worked for.
  */
 class AltchaVerifierTest {
 
@@ -34,17 +31,18 @@ class AltchaVerifierTest {
     private static final int TEST_COST = 10;
 
     /**
-     * Produced by altcha 3.2.2's library — createChallenge({algorithm: 'PBKDF2/SHA-256', cost: 5000,
-     * hmacSignatureSecret: REFERENCE_SECRET, expiresAt: 4102444800}), solveChallenge, then encoded as the
-     * widget encodes its payload. Counter 90; expires in 2100.
+     * Produced by altcha 3.2.2's library —
+     * createChallenge({algorithm: 'PBKDF2/SHA-256', cost: 5000, hmacSignatureSecret: REFERENCE_SECRET, expiresAt: 4102444800}),
+     * solveChallenge, then encoded as the widget encodes its payload.
      */
     private static final String REFERENCE_SECRET = "t10-altcha-reference-secret";
     private static final String REFERENCE_PAYLOAD = "eyJjaGFsbGVuZ2UiOnsicGFyYW1ldGVycyI6eyJhbGdvcml0aG0iOiJQQktERjIvU0hBLTI1NiIsImNvc3QiOjUwMDAsImV4cGlyZXNBdCI6NDEwMjQ0NDgwMCwia2V5TGVuZ3RoIjozMiwia2V5UHJlZml4IjoiMDAiLCJub25jZSI6IjdiMDllMWYxOWJiYTcyM2Y2N2FjNTMwM2UwNDUyNDkxIiwic2FsdCI6Ijg3Mjg4YjAzZjUxMTY0NDYyMTNiODQ5OTYxMzc2ODQ1In0sInNpZ25hdHVyZSI6IjBkNmY4ZmIyMmQ0ZGIxYzBlYjQyYmUzM2UwMGJkZGZiYmE4OGMxOGQxOTZjYWMwMDVmYmQ1MmI4NGU1Y2FmYzYifSwic29sdXRpb24iOnsiY291bnRlciI6OTAsImRlcml2ZWRLZXkiOiIwMGNhMGVhODZmNWNkNTg0YTFkZGNlYjM2ZGM1NjNhYjY2N2YzY2U2ZDFkMWMwMjNiNjU3ZmQ4OGI5NTNiYzg2IiwidGltZSI6MjczLjd9fQ==";
 
     /**
-     * Produced by the altcha 3.2.2 widget itself — loaded from CaptchaWidget's pinned address with its
-     * integrity hash, given a challenge from the library (same secret, expiresAt 4102444800), then asked to
-     * verify(): its web workers searched the counter, and this is the payload its statechange event carried.
+     * Produced by the altcha 3.2.2 widget itself — loaded from CaptchaWidget's pinned address with
+     * its integrity hash, given a challenge from the library (same secret, expiresAt 4102444800),
+     * then asked to verify(): its web workers searched the counter, and this is the payload its
+     * statechange event carried.
      */
     private static final String WIDGET_PAYLOAD = "eyJjaGFsbGVuZ2UiOnsicGFyYW1ldGVycyI6eyJhbGdvcml0aG0iOiJQQktERjIvU0hBLTI1NiIsImNvc3QiOjUwMDAsImV4cGlyZXNBdCI6NDEwMjQ0NDgwMCwia2V5TGVuZ3RoIjozMiwia2V5UHJlZml4IjoiMDAiLCJub25jZSI6IjZiNzllZjczNTdhZWY4ZmI3Y2JiMzU3ZGRlZDdhYzEwIiwic2FsdCI6IjEzODVkNjkyN2Y1MjYwYTFlZmFjNzQyM2RiZDhjODVmIn0sInNpZ25hdHVyZSI6IjQyOWVmNjljMzAwNjQ2MDU4MzgxM2EwZTYzOWU1MjFiNTVlNzlkYTIzMGU1N2QyMjUyZmRiMTY0YTZmMDk0ZmEifSwic29sdXRpb24iOnsiY291bnRlciI6MTM2LCJkZXJpdmVkS2V5IjoiMDA4MjUyNWRjNWI0YmI1NzdjZDBmZGE1ODUwYWYxNmI1Y2E1MjZiN2Q3MzQ5NzYxYTI4Mjk5MjNlZTAzMDNmMCIsInRpbWUiOjQwOH19";
 
@@ -120,8 +118,9 @@ class AltchaVerifierTest {
     @Test
     @DisplayName("A key that does not start with the prefix is refused, though the library accepts it")
     void keyWithoutThePrefixIsRefused() throws Exception {
-        // altcha 3.2.2's verifySolution re-derives the key for the counter given and compares it with the
-        // key given, without looking at the prefix: counter 0 and its key pass, with no search at all.
+        // altcha 3.2.2's verifySolution re-derives the key for the counter given and compares it
+        // with the key given, without looking at the prefix: counter 0 and its key pass, with no
+        // search at all.
         AltchaVerifier verifier = verifier();
         JsonObject challenge = JsonParser.parseString(verifier.generateChallenge()).getAsJsonObject();
         long counter = 0;
@@ -260,8 +259,9 @@ class AltchaVerifierTest {
     // ===== Widget simulation =====
 
     /**
-     * Searches counters from 0 as the widget's workers do, then encodes the answer the way the widget
-     * submits it: base64 of {challenge: {parameters, signature}, solution: {counter, derivedKey, time}}.
+     * Searches counters from 0 as the widget's workers do, then encodes the answer the way the
+     * widget submits it: base64 of
+     * {challenge: {parameters, signature}, solution: {counter, derivedKey, time}}.
      */
     private static String solve(String challengeJson) throws Exception {
         JsonObject challenge = JsonParser.parseString(challengeJson).getAsJsonObject();

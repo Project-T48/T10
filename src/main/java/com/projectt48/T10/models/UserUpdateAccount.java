@@ -1,7 +1,5 @@
 package com.projectt48.T10.models;
 
-
-
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
