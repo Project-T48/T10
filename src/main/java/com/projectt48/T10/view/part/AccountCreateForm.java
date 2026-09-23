@@ -118,10 +118,12 @@ public class AccountCreateForm extends Composite<VerticalLayout> {
                 new SnackBar(translate("T10AccountRequestsUsernameTaken"), SnackBar.Type.ERROR).show();
                 return;
             }
-            if (binder.writeBeanIfValid(user)) {
-                user.setUseOtp(toggleOTP.getValue());
-                onSubmit.accept(user);
+            if (!binder.writeBeanIfValid(user)) {
+                new SnackBar(translate("T10SnackbarFormInvalid"), SnackBar.Type.ERROR).show();
+                return;
             }
+            user.setUseOtp(toggleOTP.getValue());
+            onSubmit.accept(user);
         });
 
         if (withOtpStep) {

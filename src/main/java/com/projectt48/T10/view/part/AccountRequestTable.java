@@ -61,19 +61,12 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     }
 
     /**
-     * One line: an account this identity holds on a realm, or a request filed on its address.
+     * One line of either table: an account this identity holds on a realm, or a request filed on
+     * its address.
      *
-     * @param request the request, or {@code null} for an account that already exists
+     * @param request null in the accounts table, never in the requests table
      */
     public record Line(String realmId, String realmName, String username, AccountRequest request) {
-
-        boolean isRequest() {
-            return request != null;
-        }
-
-        boolean isPending() {
-            return request != null && request.isPending();
-        }
     }
 
     private static final DateTimeFormatter WHEN = DateTimeFormatter
@@ -163,7 +156,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     }
 
     private String contextOf(Line line) {
-        if (!line.isRequest() || line.request().browserContext() == null) {
+        if (line.request().browserContext() == null) {
             return "";
         }
         return line.request().browserContext();
@@ -171,7 +164,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     /** How long is left before a waiting request is deleted. */
     private String remainingOf(Line line) {
-        if (!line.isPending()) {
+        if (!line.request().isPending()) {
             return "";
         }
         long left = line.request().expiresAt() - System.currentTimeMillis();
@@ -189,13 +182,13 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         Div cell = new Div();
         // A refused row has one thing left to decide, and it is the opposite of the other three:
         // letting that address register here again.
-        if (line.isRequest() && line.request().isRejected()) {
+        if (line.request().isRejected()) {
             Button reopen = new Button(translate("T10AccountRequestsOrderReopen"));
             reopen.addClickListener(event -> askKeyThen(key -> reopen(line, key)));
             cell.add(reopen);
             return cell;
         }
-        if (!line.isPending()) {
+        if (!line.request().isPending()) {
             return cell;
         }
         Select<Order> order = new Select<>();
@@ -323,7 +316,12 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
                 return;
             }
             popup.close();
-            created.ifPresent(idUser -> accountCreated(consumed.realmId(), idUser));
+            if (created.isEmpty()) {
+                new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+                refresh();
+                return;
+            }
+            accountCreated(consumed.realmId(), created.get());
         });
 
         // Fictitious by design: the refusal is already written.

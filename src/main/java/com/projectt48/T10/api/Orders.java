@@ -62,8 +62,12 @@ public final class Orders {
      *
      * @return false when refused because an erasure is waiting
      */
+    public static boolean ask(String realmId, PendingOrderType type, HttpSession session) {
+        return place(realmId, type, session);
+    }
+
     public static boolean ask(String realmId, PendingOrderType type, VaadinSession session) {
-        return place(realmId, type, VaadinSessionBridge.toHttpSession(session));
+        return ask(realmId, type, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**

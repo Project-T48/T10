@@ -85,12 +85,17 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
 
                     Button submitButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RestoryButtonEnd", VaadinSession.getCurrent()));
                     submitButton.addClickListener(event -> {
-                        if (binder.writeBeanIfValid(updateAccount)) {
-                            if (Accounts.updatePassword(realmId, idUser.idUser(), updateAccount.getPassword(), updateAccount.getConfirmPassword())) {
-                                if (onProcessComplete != null) {
-                                    onProcessComplete.run();
-                                }
-                            }
+                        if (!binder.writeBeanIfValid(updateAccount)) {
+                            new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10SnackbarFormInvalid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                            return;
+                        }
+                        if (!Accounts.updatePassword(realmId, idUser.idUser(), updateAccount.getPassword(), updateAccount.getConfirmPassword())) {
+                            new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10SnackbarConfEditError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                            return;
+                        }
+                        new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10SnackbarPasswordReset", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+                        if (onProcessComplete != null) {
+                            onProcessComplete.run();
                         }
                     });
                     otpContainer.add(new ButtonRow(buttonBlue, submitButton, false));

@@ -222,8 +222,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button userNameButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ValidateButton", VaadinSession.getCurrent()));
         userNameButton.addClickListener(e -> {
             String newUsername = usernameField.getValue();
-            if (newUsername.isBlank()
-                    || newUsername.equals(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser))) {
+            if (newUsername.isBlank()) {
+                new SnackBar(translate("T10SnackbarFormInvalid"), SnackBar.Type.ERROR).show();
+                return;
+            }
+            if (newUsername.equals(Accounts.getUsername(this.realmConfig.getRealmId(), this.idUser))) {
+                new SnackBar(translate("T10SnackbarNothingChanged"), SnackBar.Type.SUCCESS).show();
                 return;
             }
             // Checked before a key is asked for: a name already taken costs nothing to find out.
@@ -387,8 +391,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                     boolean placed = Orders.ask(realmId, type, VaadinSession.getCurrent());
                     new SnackBar(translate(placed ? "T10OrderPlaced" : "T10OrderRefusedErasurePending"),
                             placed ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
-                } else if (Orders.withdraw(realmId, type, VaadinSession.getCurrent())) {
-                    new SnackBar(translate("T10OrderWithdrawn"), SnackBar.Type.SUCCESS).show();
+                } else {
+                    // False when it no longer waited: carried out or replaced meanwhile, in another
+                    // tab.
+                    boolean withdrawn = Orders.withdraw(realmId, type, VaadinSession.getCurrent());
+                    new SnackBar(translate(withdrawn ? "T10OrderWithdrawn" : "T10SnackbarNothingChanged"),
+                            SnackBar.Type.SUCCESS).show();
                 }
                 refresh.run();
             });
@@ -711,6 +719,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                         keyRefused();
                         return;
                     }
+                    new SnackBar(translate("T10PasskeyRevoked"), SnackBar.Type.SUCCESS).show();
                     selectContent();
                 }));
 

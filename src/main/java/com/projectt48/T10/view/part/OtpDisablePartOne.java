@@ -79,7 +79,9 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         // 4. Confirm button
         Button confirmButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RestoryButtonValidDisableOtp", VaadinSession.getCurrent()));
         confirmButton.addClickListener(event -> {
-            if (binder.isValid()) {
+            if (!binder.validate().isOk()) {
+                new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarFormInvalid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+            } else {
                 try {
                     handleConfirm(formContainer, emailField, passwordField, enableOtpPartTwo, onCancel);
                 } catch (TooManyAttemptsException e) {

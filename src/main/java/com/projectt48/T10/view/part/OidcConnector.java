@@ -233,6 +233,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         probeButton.addClickListener(e -> {
             OidcProviderConfig target = providerSelect.getValue();
             if (target == null) {
+                new SnackBar(translate("T10SnackbarFormInvalid", session), SnackBar.Type.ERROR).show();
                 return;
             }
             String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")

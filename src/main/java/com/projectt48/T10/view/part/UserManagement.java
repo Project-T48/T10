@@ -17,6 +17,7 @@ import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
 import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
 import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -63,7 +64,11 @@ public class UserManagement extends Composite<VerticalLayout> {
         formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedOnlyLabel", session), blockedOnlyCheckbox, true));
 
         Button searchButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSearch", session));
-        searchButton.addClickListener(e -> refresh());
+        searchButton.addClickListener(e -> {
+            if (refresh() == 0) {
+                new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementNoResult", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+            }
+        });
         formContainer.add(new ButtonRow(buttonBlue, searchButton, false));
 
         buildGrid();
@@ -124,7 +129,8 @@ public class UserManagement extends Composite<VerticalLayout> {
         });
     }
 
-    private void refresh() {
+    /** @return how many accounts are listed */
+    private int refresh() {
         // Exclude the acting admin from their own user-management list
         String currentAdminIdUser = AdminAuditLogger.currentAdminIdUser();
         List<UserSearchResult> results = Admin.searchUsers(realmId, currentAdminIdUser, searchField.getValue(), SEARCH_LIMIT);
@@ -134,5 +140,6 @@ public class UserManagement extends Composite<VerticalLayout> {
                     .collect(Collectors.toList());
         }
         grid.setItems(results);
+        return results.size();
     }
 }

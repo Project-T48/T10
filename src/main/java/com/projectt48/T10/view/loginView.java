@@ -585,6 +585,8 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
                 if (Accounts.signInAfterRegistration(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
                     leaveForLandingPage();
                 } else {
+                    // Too late, already used, or a realm that refuses the login: the usual way in.
+                    new SnackBar(translate("T10StepStatusSignInLater"), SnackBar.Type.ERROR).show();
                     afterAccountCreated();
                 }
             });

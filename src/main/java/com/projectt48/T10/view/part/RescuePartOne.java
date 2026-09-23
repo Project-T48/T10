@@ -10,6 +10,7 @@ import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -41,14 +42,16 @@ public class RescuePartOne extends Composite<VerticalLayout> {
 
         Button submitButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RestoryButton", VaadinSession.getCurrent()));
         submitButton.addClickListener(event -> {
-            if (!emailField.isEmpty()) {
-                // Anti-enumeration: behavior is identical whether the email is known or not.
-                RecordIdUser proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
-                        .orElseGet(() -> new RecordIdUser(RandomText.generate(Length.idLong)));
-
-                if (onUserFound != null) {
-                    onUserFound.accept(proceedWith);
-                }
+            if (emailField.isEmpty()) {
+                emailField.setInvalid(true);
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10SnackbarFormInvalid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                return;
+            }
+            // Anti-enumeration: behavior is identical whether the email is known or not.
+            RecordIdUser proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
+                    .orElseGet(() -> new RecordIdUser(RandomText.generate(Length.idLong)));
+            if (onUserFound != null) {
+                onUserFound.accept(proceedWith);
             }
         });
 

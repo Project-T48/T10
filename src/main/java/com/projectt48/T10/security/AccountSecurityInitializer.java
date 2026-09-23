@@ -4,6 +4,7 @@ import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.records.PrefInitialiseCommon;
 import com.projectt48.T10.view.RealmSwitcherMenu;
+import com.projectt48.T10.view.ViewErrorHandler;
 import com.projectt48.T10.view.part.ReadyOrdersPopup;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.ServiceInitEvent;
@@ -32,6 +33,10 @@ public class AccountSecurityInitializer implements VaadinServiceInitListener {
         // The mirror: a realm opening takes the session's other tabs off its login page, through
         // push (LoginTabReloader).
         SecurityContext.onRealmOpened(new LoginTabReloader());
+
+        // Whatever a T10 screen fails to catch still ends in a snackbar (ViewErrorHandler).
+        event.getSource().addSessionInitListener(sessionInit -> sessionInit.getSession()
+                .setErrorHandler(new ViewErrorHandler(sessionInit.getSession().getErrorHandler())));
 
         event.getSource().addUIInitListener(uiInitEvent -> {
             UI ui = uiInitEvent.getUI();

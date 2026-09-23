@@ -76,7 +76,9 @@ public class formLogin extends Composite<VerticalLayout> {
             if (!loginAllowed) {
                 return;
             }
-            if (binder.isValid()) {
+            if (!binder.validate().isOk()) {
+                new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarFormInvalid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+            } else {
                 String clientIp = RequestOrigin.currentClientIp();
                 String deviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
                 if (deviceToken == null) {

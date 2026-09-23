@@ -199,7 +199,9 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
     private void leaveForApplication() {
         new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
         String landing = Realms.defaultLandingPath();
-        UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
+        // Delayed, so the snackbar is read before the page goes.
+        UI.getCurrent().getPage().executeJs("setTimeout(() => window.location.assign($0), 1500)",
+                landing.isEmpty() ? "./" : landing);
     }
 
     private String translate(String key) {

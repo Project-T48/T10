@@ -1,6 +1,7 @@
 package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
+import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Rgpd;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.PendingOrderType;
@@ -104,7 +105,7 @@ public final class OrderActions {
         return exportPart;
     }
 
-    /** Confirms an erasure: the application first, then T10, then back to the landing page. */
+    /** Confirms an erasure: the application first, then T10, then the landing page. */
     public static Component confirmErasure(String realmId, PendingOrderType type) {
         Button confirm = new Button(translate(realmId, "T10DeleteConfirmButton"));
         confirm.addClickListener(e -> {
@@ -115,8 +116,12 @@ public final class OrderActions {
                 new SnackBar(translate(realmId, "T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
                 return;
             }
+            // A full load, not navigate("/"): "/" is a path and may be no route, and the load also
+            // takes down the window this button may sit in (ReadyOrdersPopup).
             new SnackBar(translate(realmId, "T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-            UI.getCurrent().navigate("/");
+            String landing = Realms.defaultLandingPath();
+            UI.getCurrent().getPage().executeJs("setTimeout(() => window.location.assign($0), 1500)",
+                    landing.isEmpty() ? "./" : landing);
         });
         return new ButtonRow(buttonRed, confirm, false);
     }
