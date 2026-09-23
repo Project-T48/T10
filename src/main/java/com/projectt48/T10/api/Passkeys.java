@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.WebAuthnService;
+import com.projectt48.T10.service.WebAuthnService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;

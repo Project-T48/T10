@@ -37,7 +37,7 @@ public final class AdminAuditLogger {
                 action,
                 details
         );
-        utilSave.appendLine(CommonDir.adminAuditLog, LOG_NAME, GSON.toJson(entry));
+        LocalFiles.appendLine(CommonDir.adminAuditLog, LOG_NAME, GSON.toJson(entry));
     }
 
     /**
@@ -56,7 +56,7 @@ public final class AdminAuditLogger {
     /** All recorded entries, oldest first — empty if nothing has been logged yet. */
     public static List<Entry> readAll() {
         List<Entry> entries = new ArrayList<>();
-        for (String line : utilSave.readLines(CommonDir.adminAuditLog, LOG_NAME)) {
+        for (String line : LocalFiles.readLines(CommonDir.adminAuditLog, LOG_NAME)) {
             if (line != null && !line.isBlank()) {
                 try {
                     entries.add(GSON.fromJson(line, Entry.class));

@@ -105,7 +105,7 @@ Contrairement à la langue, le thème n'est pas appliqué par le filtre : chaque
 `T48Theme.apply(...)`. Une vue de l'application hôte qui ne le fait pas garde le thème appliqué par
 la vue précédente — et c'est aussi pourquoi un **sélecteur de realm** doit réappliquer le thème
 lui-même : changer de realm sans changer de route ne repasse par le `beforeEnter` d'aucune vue
-(`AdminCenter` et `resumeAccount` le font après `Realms.setRequestedRealm`, dans cet ordre).
+(`AdminCenter` et `ResumeAccountView` le font après `Realms.setRequestedRealm`, dans cet ordre).
 
 ---
 

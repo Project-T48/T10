@@ -26,7 +26,9 @@ class AccountDbConfigTest {
     private static final AccountDbConfig POSTGRES = AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
             "db.interne", 5432, "t10", "secret", 2, 10, 30_000L);
 
-    /** Same serialization as the admin-saved target on disk (utilSave, via DbTargetConfigStore). */
+    /**
+     * Same serialization as the admin-saved target on disk (LocalFiles, via DbTargetConfigStore).
+     */
     private static String toXml(AccountDbConfig config) {
         return ModelUnify.exportModel(ParameterExport.builder(config)
                 .format(ExportFormat.XML)

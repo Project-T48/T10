@@ -204,7 +204,7 @@ public final class Auth {
     static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
         try {
             String email = AppContext.get().getUserService().email(idUser);
-            int waiting = AppContext.get().getUserVerifiedService().getPendingForEmail(email).size();
+            int waiting = AppContext.get().getAccountVerifiedService().getPendingForEmail(email).size();
             TargetUrlCache.markPendingAccountRequests(session, waiting);
         } catch (RuntimeException failure) {
             LogAPI.config("Auth", "[T10] Demandes de création de compte non comptées pour la session sur "
@@ -219,7 +219,7 @@ public final class Auth {
      */
     private static void noteWaitingOrders(String realmId, String idUser, HttpSession session) {
         try {
-            List<PendingOrderType> ready = AppContext.get().getPendingOrders()
+            List<PendingOrderType> ready = AppContext.get().getPendingOrderService()
                     .waitingFor(realmId, idUser).stream()
                     .map(PendingOrder::type)
                     .toList();

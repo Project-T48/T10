@@ -1,0 +1,666 @@
+package com.projectt48.T10.view;
+
+import com.projectt48.T10.functions.ViewTitle;
+import com.projectt48.T10.service.DeviceTokenService;
+import com.projectt48.T10.api.*;
+import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.Forward;
+import com.projectt48.T10.functions.RandomText;
+import com.projectt48.T10.functions.RequestOrigin;
+import com.projectt48.T10.functions.VaadinSessionBridge;
+import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.interfaces.CaptchaRequiredException;
+import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.models.UserRegister;
+import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.NewAccount;
+import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.RegistrationStep;
+import com.projectt48.T10.view.part.*;
+import com.projectt48.T10.view.part.OtpStep;
+import com.projectt48.T10.view.popupContent.OtpGenerate;
+import com.projectt48.logFacility.LogAPI;
+import com.projectt48.vaadinUi.utils.T48Theme;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
+import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.DynamicPanel;
+import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.StepBreadcrumb;
+import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
+import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
+import com.projectt48.T10.functions.ViewHeaderFooter;
+import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
+import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
+import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.router.HasDynamicTitle;
+import com.vaadin.flow.router.BeforeEnterEvent;
+import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.Location;
+import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.VaadinSession;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.List;
+import java.util.Optional;
+
+import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
+import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+
+/** Login and initial registration view. */
+@Route("login")
+@AccountRealm(bindsRealm = false)
+public class LoginView extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
+
+    /** When an address becomes free again, written in the reader's own locale. */
+    private static final DateTimeFormatter RETRY_WHEN = DateTimeFormatter
+            .ofLocalizedDateTime(FormatStyle.SHORT)
+            .withZone(ZoneId.systemDefault());
+
+    private final VerticalLayout dynamicFormArea = new VerticalLayout();
+    private AppConfig realmConfig;
+    private boolean darkTheme;
+    private CardContainer mainContainer;
+    private Rules ruleCenter;
+    private Div cardParticularDev;
+    private String previousUserIdBeforeLogin;
+    private String stashedDeviceToken;
+    private boolean postRegistrationHandled;
+    /** What the creation form was filled with, while the panel walks its steps. */
+    private UserRegister pendingRegistration;
+    /** The identity the account got, from the moment it exists — the keys step reads it. */
+    private String createdIdUser;
+    /**
+     * The request filed when no account came out of it — the summary says so instead of a dead end.
+     */
+    private AccountRequest filedRequest;
+    /**
+     * The document written so far, while the panel composes — replaced on every pass, never edited.
+     */
+    private String filedIdRequest;
+    private String filedEmail;
+    private TabLayout entryTabs;
+    private int createAccountTabIndex = -1;
+
+    public LoginView() {
+        getContent().setPadding(false);
+        getContent().setMargin(false);
+        getContent().removeAll();
+    }
+
+    @Override
+    public void beforeEnter(BeforeEnterEvent event) {
+        VaadinSession session = event.getUI().getSession();
+        this.realmConfig = Realms.getCurrentRealmConfig(session);
+
+        // Captured here, not at click time, because this is the one point GUARANTEED to run on a
+        // real top-level HTTP request
+        this.stashedDeviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
+
+        this.darkTheme = isDarkTheme(VaadinSessionBridge.toHttpSession(session));
+        T48Theme.apply(this.darkTheme);
+        if (Auth.consumeSessionExpired(this.realmConfig.getRealmId(), session)) {
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SessionExpired", session), SnackBar.Type.ERROR).show();
+        }
+        if (Auth.consumeAccountBlocked(this.realmConfig.getRealmId(), session)) {
+            new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountBlocked", session), SnackBar.Type.ERROR).show();
+        }
+        // An OIDC return that failed comes back here through a redirect (OidcCallbackServlet).
+        Oidc.consumeCallbackFailure(session).ifPresent(messageKey -> new SnackBar(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), messageKey, session),
+                SnackBar.Type.ERROR).show());
+
+        new PlayCircleAnimation(
+                this,
+                PlayCircleAnimation.getAnimationStyleByTheme(this.darkTheme),
+                this::content
+        );
+
+        SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, this.realmConfig.getRealmId());
+        if (context.getStatus() == SecurityContext.AuthStatus.AUTHENTICATED) {
+            // Signed in and still owing what the realm asks: the summary and the steps are where
+            // they belong, not the landing page.
+            if (!AppContext.get().getRegistrationStepService().isUsable(this.realmConfig.getRealmId(), context.getUserId())) {
+                Forward.to(event, "completeAccount");
+                return;
+            }
+            // Not "/": that is a path, not a route, and a host with no index route has nothing
+            // registered under it
+            Forward.to(event, Realms.defaultLandingPath());
+        }
+    }
+
+    private void content() {
+
+        buildCommonHeader();
+        this.cardParticularDev = this.mainContainer.createCardParticularDev();
+        mainContainer.add(backToIndexRow());
+        this.ruleCenter.createRuleCenter(this.mainContainer);
+
+        this.dynamicFormArea.setPadding(false);
+        this.dynamicFormArea.setMargin(false);
+        this.dynamicFormArea.setSizeFull();
+        this.ruleCenter.createRuleCenter(this.dynamicFormArea);
+
+        // A session already past its password step comes back to its second factor rather than to a
+        // form it has answered: a return from an identity provider onto an account that has one
+        // (OidcCallbackServlet redirects here), or simply this page reloaded mid-step.
+        SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()), this.realmConfig, this.realmConfig.getRealmId());
+        if (context.getStatus() == SecurityContext.AuthStatus.AWAITING_2FA && context.getUser() != null) {
+            showOtpStep(context.getUser());
+        } else {
+            showLoginStep();
+        }
+
+        getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, this.ruleCenter));
+
+    }
+
+    private void buildCommonHeader() {
+        this.mainContainer = new CardContainer();
+        this.ruleCenter = new Rules();
+    }
+
+    /**
+     * Escape hatch out of the login flow: the host's own index route ("") if it declared one and it
+     * doesn't itself require anything the visitor may not have yet, otherwise "homeAccount" — same
+     * resolution TargetUrlCache#defaultLandingPath already uses for the post-login landing spot, so
+     * the two never disagree about where "back to the app" means.
+     */
+    private ButtonRow backToIndexRow() {
+        Button backButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LoginBackToIndex", VaadinSession.getCurrent()));
+        backButton.addClickListener(e -> leaveForLandingPage());
+        return new ButtonRow(buttonGrey, backButton, false);
+    }
+
+    /**
+     * Leaves the login flow for the landing page with a page load, not a navigation inside this
+     * tab.
+     */
+    private void leaveForLandingPage() {
+        Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        Landing.go();
+    }
+
+    /** The two ways in, as two tabs: sign in, or create an account. */
+    public void showLoginStep() {
+        this.dynamicFormArea.removeAll();
+        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountConnectTitle", VaadinSession.getCurrent()) + " " + this.realmConfig.getRealmId());
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+
+        FontAwesomeIcon loginIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-to-bracket");
+        FontAwesomeIcon createIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
+        this.entryTabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
+        this.createAccountTabIndex = -1;
+        // Built when first opened, and KEPT.
+        if (this.realmConfig.isLoginAllowed()) {
+            this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, true, this::loginTab);
+        }
+        if (this.realmConfig.isSelfRegistrationAllowed()) {
+            this.createAccountTabIndex = this.entryTabs.getTabCount();
+            this.entryTabs.addTab(translate("T10TabCreateAccount"), createIcon, true, this::createAccountTab);
+        }
+        this.dynamicFormArea.add(this.entryTabs);
+    }
+
+    /**
+     * The login form's own "create an account" link, now that the two are tabs: it opens the other
+     * tab rather than replacing the screen.
+     */
+    private void openCreateAccountTab() {
+        if (this.entryTabs != null && this.createAccountTabIndex >= 0) {
+            this.entryTabs.setActiveIndex(this.createAccountTabIndex);
+        }
+    }
+
+    /** Signing in: the form, and whatever identity providers the realm registered. */
+    private Component loginTab() {
+        // Auth.login()/verifyOtp() don't enforce this themselves, so the guard lives here (see
+        // rejectIfDifferentAccount).
+        SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()), this.realmConfig, this.realmConfig.getRealmId());
+        this.previousUserIdBeforeLogin = context.getStatus() == SecurityContext.AuthStatus.ANONYMOUS ? null : context.getUserId();
+
+        Div tab = new Div();
+        tab.setWidthFull();
+        tab.add(new LoginForm(
+                this.realmConfig,
+                this::handleLoginResult,
+                this::rescueAccountPartOne,
+                this::openCreateAccountTab,
+                this.stashedDeviceToken
+        ));
+        WidgetOidc oidcWidget = new WidgetOidc(this.realmConfig);
+        oidcWidget.connect(true);
+        tab.add(oidcWidget);
+        return tab;
+    }
+
+    private String translate(String key) {
+        return Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), key,
+                VaadinSession.getCurrent());
+    }
+
+    private void handleLoginResult(AuthResult result) {
+        switch (result) {
+            case AuthResult.Success s -> {
+                if (rejectIfDifferentAccount(s.idUser())) return;
+                // The session id is already renewed: Auth.login() does it (SecurityContext).
+                proceedToApplication();
+            }
+            case AuthResult.AwaitingOtp a -> {
+                if (rejectIfDifferentAccount(a.idUser())) return;
+                showOtpStep(new RecordIdUser(a.idUser()));
+            }
+            case AuthResult.Locked ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
+            case AuthResult.InvalidCredentials ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
+            case AuthResult.LoginDisabled ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
+            case AuthResult.Blocked ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
+            case AuthResult.SystemDisabled ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
+            case AuthResult.CaptchaRequired ignored -> {
+                // Already handled by LoginForm (the page reloads through the captcha)
+            }
+        }
+    }
+
+    /**
+     * See showLoginStep(): rejects (and undoes via Auth.logout()) a successful or awaiting-OTP
+     * login attempt for an idUser different from the one already authenticated on this realm.
+     */
+    private boolean rejectIfDifferentAccount(String newIdUser) {
+        if (this.previousUserIdBeforeLogin != null && !this.previousUserIdBeforeLogin.equals(newIdUser)) {
+            Auth.logout(this.realmConfig.getRealmId(), VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()));
+            new SnackBar(
+                    Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ErrorAlreadyConnectedError", VaadinSession.getCurrent())
+                            + " (" + this.previousUserIdBeforeLogin + ")",
+                    SnackBar.Type.ERROR
+            ).show();
+            return true;
+        }
+        return false;
+    }
+
+    private void showOtpStep(RecordIdUser idUser) {
+        this.dynamicFormArea.removeAll();
+        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+        OtpStep otpForm = new OtpStep(
+                code -> handleOtpSubmit(idUser, code),
+                () -> {
+                    this.dynamicFormArea.removeAll();
+                    OtpDisablePartOne rescueForm = new OtpDisablePartOne(
+                            this.realmConfig,
+                            null,
+                            true,
+                            true,
+                            () -> showOtpStep(idUser)
+                            , null);
+                    this.dynamicFormArea.add(rescueForm);
+                },
+                this::showLoginStep
+        );
+        this.dynamicFormArea.add(otpForm);
+    }
+
+    private void handleOtpSubmit(RecordIdUser idUser, String code) {
+        String clientIp = RequestOrigin.currentClientIp();
+        String deviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
+        if (deviceToken == null) {
+            deviceToken = this.stashedDeviceToken;
+        }
+        AuthResult result = Auth.verifyOtp(this.realmConfig.getRealmId(), code, clientIp, deviceToken, VaadinSession.getCurrent());
+        switch (result) {
+            case AuthResult.Success s -> {
+                if (s.deviceToken() != null) {
+                    RequestOrigin.setResponseHeader(DeviceTokenService.HEADER_NAME, s.deviceToken());
+                }
+                // The session id is already renewed: verifyOtp() does it (SecurityContext).
+                proceedToApplication();
+            }
+            case AuthResult.Locked l ->
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarTooManyAttempts", VaadinSession.getCurrent()) + " (" + l.retryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
+            case AuthResult.InvalidCredentials ignored ->
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+            case AuthResult.AwaitingOtp ignored -> {
+                // Never happens: verifyOtp() never returns AwaitingOtp.
+            }
+            case AuthResult.CaptchaRequired ignored -> {
+                // Never happens: verifyOtp() follows the password step, which checked the captcha.
+            }
+            case AuthResult.LoginDisabled ignored ->
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+            case AuthResult.Blocked b ->
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountBlocked", VaadinSession.getCurrent())
+                            + (b.unblockAtEpochMs() == -1 ? "" : " (" + new java.util.Date(b.unblockAtEpochMs()) + ")"), SnackBar.Type.ERROR).show();
+            case AuthResult.SystemDisabled ignored ->
+                    new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarSystemDisabled", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+        }
+    }
+
+    private void rescueAccountPartOne() {
+        this.dynamicFormArea.removeAll();
+        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RestoryTitle", VaadinSession.getCurrent()));
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+        RescuePartOne rescueForm = new RescuePartOne(
+                this.realmConfig,
+                this::rescueAccountPartTwo,
+                this::showLoginStep
+        );
+        this.dynamicFormArea.add(rescueForm);
+    }
+
+    private void rescueAccountPartTwo(RecordIdUser idUser) {
+        this.dynamicFormArea.removeAll();
+        this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RestoryTitle", VaadinSession.getCurrent()));
+        this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
+        RescuePartTwo rescueFormTwo = new RescuePartTwo(
+                this.realmConfig,
+                idUser,
+                this::showLoginStep
+        );
+        this.dynamicFormArea.add(rescueFormTwo);
+    }
+
+    private void proceedToApplication() {
+        new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountUserConnect", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
+
+        // Split, never passed whole to navigate(String): the destination keeps its query string,
+        // which that overload would read as part of the route's name.
+        Location target = new Location(Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent()));
+        UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
+    }
+
+    /**
+     * The registration step: the form itself is {@link AccountCreateForm}, which the requests
+     * screen asks for too — one form, one set of rules, one place where a field changes.
+     */
+    /**
+     * Creating an account, as the sequence it actually is: the account, its second factor if one is
+     * wanted, then its rescue keys.
+     */
+    private Component createAccountTab() {
+        // Runs once per tab strip, the strip being rebuilt by showLoginStep: that is what starts a
+        // fresh attempt, not a tab switch.
+        this.postRegistrationHandled = false;
+        this.createdIdUser = null;
+        this.pendingRegistration = null;
+        this.filedRequest = null;
+
+        StepBreadcrumb breadcrumb = StepBreadcrumb.builder()
+                .progressBar(true)
+                .stepNumbers(true)
+                .build();
+        // Icons in locals, not inline: a quoted icon name sitting inside a translate(...) call
+        // reads to TranslationConsistencyTest's scanner as a translation key that does not exist.
+        FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
+        FontAwesomeIcon otpIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "mobile-screen");
+
+        // Three steps, three answers on caching, because they do not hold the same thing.
+        FontAwesomeIcon statusIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "clipboard-check");
+
+        DynamicPanel panel = new DynamicPanel(breadcrumb);
+        panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
+        panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
+        // Three steps, not four: the keys have left the registration.
+        panel.addView(translate("T10StepStatus"), statusIcon, false, () -> statusStep(panel));
+
+        // Only what has been reached may be opened.
+        panel.setNavigationGuard((from, to) -> switch (to) {
+            // The form, until the account exists.
+            case 0 -> this.createdIdUser == null;
+            // The second factor, once the form has said it wants one and before the account exists.
+            case 1 -> this.createdIdUser == null && this.pendingRegistration != null
+                    && this.pendingRegistration.isUseOtp();
+            // The summary, once there is a document to make real
+            case 2 -> this.filedIdRequest != null || this.createdIdUser != null || this.filedRequest != null;
+            default -> false;
+        });
+        return panel;
+    }
+
+    /** Step 1 — what the account will be. */
+    private Component accountFormStep(DynamicPanel panel) {
+        // withOtpStep: the toggle is offered, and starts on
+        return new AccountCreateForm(this.realmConfig, null, true, user -> {
+            this.pendingRegistration = user;
+            // The form writes a DOCUMENT, not an account
+            if (!fileTheDocument(user, null)) {
+                return;
+            }
+            if (user.isUseOtp()) {
+                panel.setStepEnabled(1, true);
+                panel.forceNavigate(1);
+            } else {
+                // Said, not hidden: the panel shows the step and says it is not walked.
+                panel.setStepEnabled(1, false);
+                panel.forceNavigate(2);
+            }
+        },
+        // The breadcrumb answers the toggle straight away rather than at submit time: a step shown
+        // as walked while the toggle says otherwise is the panel contradicting the form, and the
+        // visitor is the one who has to work out which of the two is telling the truth.
+        wantsOtp -> panel.setStepEnabled(1, wantsOtp));
+    }
+
+    /** Step 2 — the second factor, when one was asked for. */
+    private Component otpStep(DynamicPanel panel) {
+        UserRegister user = this.pendingRegistration;
+        if (user == null) {
+            return new Div();
+        }
+        return new OtpGenerate(this.realmConfig, user.getUsername(), secret -> {
+            // The secret is known only now, and the document was written without it.
+            if (fileTheDocument(user, secret)) {
+                panel.forceNavigate(2);
+            }
+        }, null);
+    }
+
+    /**
+     * Writes the document this registration has become so far, replacing whatever was written
+     * before — the one move that changes what is filed.
+     *
+     * @return whether the document was written
+     */
+    private boolean fileTheDocument(UserRegister user, String verifiedSecret) {
+        discardTheDocument();
+        try {
+            Optional<AccountRequest> filed = Accounts.fileRegistration(this.realmConfig.getRealmId(),
+                    user.getEmail(), user.getUsername(), user.getPassword(), verifiedSecret);
+            if (filed.isEmpty()) {
+                new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+                return false;
+            }
+            this.filedIdRequest = filed.get().idRequest();
+            this.filedEmail = filed.get().email();
+            return true;
+        } catch (IllegalArgumentException refused) {
+            new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            return false;
+        } catch (CaptchaRequiredException e) {
+            // Captcha switched on after this page was shown: the reload goes through it.
+            UI.getCurrent().getPage().reload();
+            return false;
+        }
+    }
+
+    /** Makes the filed document real — once, and only from the summary. */
+    private void makeItReal() {
+        if (this.filedIdRequest == null || this.createdIdUser != null || this.filedRequest != null) {
+            return;
+        }
+        Optional<AccountRequest> settled;
+        try {
+            settled = Accounts.commitRegistration(this.realmConfig.getRealmId(),
+                    this.filedIdRequest, this.filedEmail, VaadinSession.getCurrent());
+        } catch (RuntimeException refused) {
+            new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
+            return;
+        }
+        this.filedIdRequest = null;
+        this.filedEmail = null;
+        if (settled.isEmpty() || !accountCameOutOfIt(settled)) {
+            return;
+        }
+        new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
+    }
+
+    /** Throws away the document written so far, if there is one — going back, or starting over. */
+    private void discardTheDocument() {
+        if (this.filedIdRequest == null) {
+            return;
+        }
+        try {
+            Accounts.discardRegistration(this.filedIdRequest, this.filedEmail);
+        } catch (RuntimeException failure) {
+            // Already gone, or settled meanwhile: nothing to undo, and nothing worth stopping for.
+            LogAPI.config("LoginView", "[T10] Document d'inscription déjà retiré : " + failure.getMessage());
+        }
+        this.filedIdRequest = null;
+        this.filedEmail = null;
+    }
+
+    /** Step 4 — where the registration stands, and what is left of it. */
+    private Component statusStep(DynamicPanel panel) {
+        Div step = new Div();
+        step.setWidthFull();
+        Rules rules = new Rules();
+
+        // THE COMMIT.
+        makeItReal();
+
+        if (this.filedRequest != null) {
+            // No account: a request is waiting for somebody, or was refused.
+            step.add(rules.createRuleLabelLeft(translate(
+                    this.filedRequest.isRejected() ? "T10AccountRequestRefused" : "T10AccountRequestPending")));
+            if (this.filedRequest.isRejected()) {
+                step.add(rules.createRuleLabelLeft(translate("T10AccountRequestRefusedLifting")));
+            } else if (this.filedRequest.expiresAt() > System.currentTimeMillis()) {
+                step.add(rules.createRuleLabelLeft(translate("T10AccountRequestRetryAfter")
+                        + " " + RETRY_WHEN.format(Instant.ofEpochMilli(this.filedRequest.expiresAt()))));
+            }
+            step.add(new FormComposant().add(new ButtonRow(buttonBlue,
+                    new Button(translate("T10ConnectAccountButton"), e -> showLoginStep()), false)));
+            return step;
+        }
+
+        // No session yet, and no keys: signing in now is offered, never done for the person, and
+        // the keys wait for the first connection, whenever that is.
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusAccountReady")));
+
+        List<RegistrationStep> owed = AppContext.get().getRegistrationStepService()
+                .declaredBy(this.realmConfig.getRealmId());
+        if (owed.isEmpty()) {
+            step.add(rules.createRuleLabelLeft(translate("T10StepStatusNothingOwed")));
+            Button later = new Button(translate("T10StepFinish"), e -> afterAccountCreated());
+            Button now = new Button(translate("T10StepStatusSignInNow"), e -> {
+                if (Accounts.signInAfterRegistration(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+                    leaveForLandingPage();
+                } else {
+                    // Too late, already used, or a realm that refuses the login: the usual way in.
+                    new SnackBar(translate("T10StepStatusSignInLater"), SnackBar.Type.ERROR).show();
+                    afterAccountCreated();
+                }
+            });
+            step.add(new FormComposant()
+                    .add(new ButtonRow(buttonGrey, later, false))
+                    .add(new ButtonRow(buttonGreen, now, false)));
+            return step;
+        }
+
+        // The application asks for more, and says so here rather than three pages later on a
+        // private page nobody warned about.
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
+        // How many, because "a little more" is not a quantity and somebody deciding whether to
+        // carry on now or come back later is entitled to know what they are agreeing to.
+        step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwedCount") + " " + owed.size()));
+        step.add(rules.createRuleLabelLeft(translate("T10RegistrationStepHostOwned")));
+
+        Button leave = new Button(translate("T10StepStatusInterrupt"), e -> leaveForLandingPage());
+        Button carryOn = new Button(translate("T10StepStatusCarryOn"), e -> goToHostSteps());
+        step.add(new FormComposant()
+                .add(new ButtonRow(buttonGrey, leave, false))
+                .add(new ButtonRow(buttonGreen, carryOn, false)));
+        return step;
+    }
+
+    /** On to the realm's own steps — the same screen somebody reaches by coming back tomorrow. */
+    private void goToHostSteps() {
+        // Carrying on now is choosing to sign in now.
+        if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent())
+                && !Accounts.signInAfterRegistration(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+            new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
+            showLoginStep();
+            return;
+        }
+        UI.getCurrent().navigate("completeAccount");
+    }
+
+    /**
+     * What a registration answered, turned into "there is an account now" or into the screen that
+     * says why there is not.
+     */
+    private boolean accountCameOutOfIt(Optional<AccountRequest> request) {
+        if (request.isEmpty()) {
+            new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+            return false;
+        }
+        if (!request.get().isCreated()) {
+            // Filed, not created: the address is somebody's on another realm, or this realm
+            // confirms its registrations.
+            this.filedRequest = request.get();
+            return false;
+        }
+        this.createdIdUser = request.get().idUser();
+        return true;
+    }
+
+    /** Back to the login step, once the account exists. */
+    private void afterAccountCreated() {
+        if (this.postRegistrationHandled) {
+            return;
+        }
+        this.postRegistrationHandled = true;
+        showLoginStep();
+    }
+
+    @Override
+    public String getPageTitle() {
+        return ViewTitle.of(this.realmConfig, "T10PageTitleLogin", VaadinSession.getCurrent());
+    }
+
+    /**
+     * The realm whose login page this is, or null before the first navigation to it — for
+     * LoginTabReloader, which takes this page off the screen once that realm has been logged into
+     * from another tab.
+     */
+    public String displayedRealmId() {
+        return this.realmConfig != null ? this.realmConfig.getRealmId() : null;
+    }
+}

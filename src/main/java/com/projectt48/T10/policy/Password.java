@@ -5,7 +5,7 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
-import com.projectt48.T10.functions.i18n;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.records.AppConfig;
@@ -87,7 +87,7 @@ public final class Password {
      */
     public static String requirementsMessage(String realmId, HttpSession session) {
         PasswordPolicySupport policy = policyOf(realmId);
-        Locale locale = i18n.getLocale(session);
+        Locale locale = I18n.getLocale(session);
         String bundle = I18nName.account.getValue();
 
         List<String> parts = new ArrayList<>();
@@ -122,7 +122,7 @@ public final class Password {
     }
 
     private static String translate(String bundle, String key, Locale locale) {
-        return i18n.getInstance().get(bundle, key, locale);
+        return I18n.getInstance().get(bundle, key, locale);
     }
 
     /** "a, b et c" — the conjunction comes from the bundle, since its position is not universal. */

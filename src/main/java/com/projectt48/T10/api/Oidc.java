@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.OidcService;
+import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.OidcPrompt;

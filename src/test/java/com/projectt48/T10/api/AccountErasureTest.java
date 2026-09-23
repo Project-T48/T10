@@ -53,7 +53,7 @@ class AccountErasureTest extends AppContextTestBase {
         long encryptionKeys = count("SELECT COUNT(*) FROM confEncryptKeyVault");
         assertFalse(rescueKeyHashes.isEmpty(), "préparation : clés de secours");
 
-        com.projectt48.T10.Service.RgpdService.deleteRealm(HOST_REALM, idUser);
+        com.projectt48.T10.service.RgpdService.deleteRealm(HOST_REALM, idUser);
 
         assertHashDeleted(passwordHash);
         rescueKeyHashes.forEach(AccountErasureTest::assertHashDeleted);

@@ -59,10 +59,10 @@ flowchart TD
     B -->|oui| C[Résout realm + locale]
     C --> D{Captcha requis et<br/>pas encore passé ?}
     D -->|oui| E[forward → CaptchaChallengeView]
-    D -->|non| F{Route PUBLIC ou loginView ?}
+    D -->|non| F{Route PUBLIC ou LoginView ?}
     F -->|oui| OK1[Affichée<br/>onglet sans exigence]
     F -->|non| G{Session valide ?}
-    G -->|non| H[forward → loginView]
+    G -->|non| H[forward → LoginView]
     G -->|oui| I{anyRealm = true ?}
     I -->|oui| J[Authentifié sur au moins<br/>un realm + rôle ?]
     I -->|non| K[Authentifié sur CE realm + rôle ?]
@@ -97,7 +97,7 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | Comptes, mots de passe, clés, rôles | DB (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
 | `confOidcProvider` (clientId/clientSecret) | DB, `clientSecret` chiffré (coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | DB, `secretKey` chiffré (coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
-| `RealmConfigOverride` (appName, thème, etc.) | Fichier XML local (`utilSave`) | Intrinsèque au realm, doit **survivre** un changement de base cible |
+| `RealmConfigOverride` (appName, thème, etc.) | Fichier XML local (`LocalFiles`) | Intrinsèque au realm, doit **survivre** un changement de base cible |
 | `DbTargetConfigStore` (où se connecter) | Fichier XML local, mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 
@@ -202,7 +202,7 @@ naît à la validation (`AccountVerifiedService`).
 | Classe | Rôle |
 |---|---|
 | `AccountVerifiedService` | ce que déposer, valider, refuser et supprimer veut dire — jamais **qui** en a le droit, ce qui appartient à `api.Accounts`/`api.Admin`, qui voient la session |
-| `AccountVerifiedDbManager` | les lignes ; deux familles de lecture, avec et sans le document (`findWithBlob` n'est appelé qu'aux deux endroits qui en ont besoin) |
+| `AccountVerifiedDataBase` | les lignes ; deux familles de lecture, avec et sans le document (`findWithBlob` n'est appelé qu'aux deux endroits qui en ont besoin) |
 | `PendingAccount` | le document : realm, adresse, identifiant, `idHash` du mot de passe, second facteur chiffré, rôle |
 | `ConsumedRequest` | la copie volatile rendue quand le détail est lu — ce qui rend le refus déjà écrit encore retournable, et seulement tant que l'écran vit |
 | `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; supprime les demandes en attente expirées, et libère le matériel de coffre des demandes réglées jamais reprises. Une base indisponible reporte la passe suivante |
@@ -245,13 +245,13 @@ ordre dans `userPendingOrder`, jamais transitive : seul le realm qui l'a reçu l
 | Élément | Rôle |
 |---|---|
 | `enums.PendingOrderType` | les cinq ordres ; `expires()` (les clés, sur la rétention du realm), `needsTheHost()` (export et effacement), `isErasure()` |
-| `Service.PendingOrders` | les règles : un même ordre une fois (premier `createdAt` gardé), un effacement seul et qui remplace les autres, `resetKey` remplace `addKey` ; `carryOut` revérifie en base avant d'agir |
+| `service.PendingOrderService` | les règles : un même ordre une fois (premier `createdAt` gardé), un effacement seul et qui remplace les autres, `resetKey` remplace `addKey` ; `carryOut` revérifie en base avant d'agir |
 | `api.Orders` | `ask` / `withdraw` / `waiting` ; `isReady` = marqué à la connexion **et** encore en base |
 | `api.Auth` (`noteWaitingOrders`) | à chaque connexion, tous chemins confondus, relève les ordres prêts et arme la fenêtre de présentation |
 | `view.part.ReadyOrdersPopup` | sur la première page d'une connexion qui en a trouvé : clés affichées, export et effacement proposés, une fois |
 | `view.part.OrderActions` | l'export et la confirmation d'effacement, partagés par cette fenêtre et *Mon compte* |
 
-Toute création de compte commande ses premières clés (`User.firstKeysAtFirstConnection`) : aucun
+Toute création de compte commande ses premières clés (`UserService.firstKeysAtFirstConnection`) : aucun
 chemin ne génère de clés hors d'un ordre.
 
 ---
@@ -357,7 +357,7 @@ Points de sécurité à retenir :
   création garde la correspondance par l'adresse, sans passer par une demande (il n'y aurait personne
   pour la valider).
 - Un compte qui a un second facteur le voit demandé : le retour du fournisseur répond `AwaitingOtp`
-  et `loginView` reprend la session à l'étape du code.
+  et `LoginView` reprend la session à l'étape du code.
 - Compte fédéré = mot de passe aléatoire inutilisable ; seule la voie OIDC authentifie.
 
 ---
@@ -402,7 +402,7 @@ ne l'appelle pas si l'écran est global (`dbConf`, `dbTransfer`).
 rotation et purge des fichiers. Tout passe par `LogAPI.info/warn/error(canal, message)`, où le
 canal est le nom de la classe émettrice. `LogAPI.setIdApp("T10")` est posé une fois, au démarrage.
 
-Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `utilSave.appendLine`),
+Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `LocalFiles.appendLine`),
 volontairement hors base et hors logFacility : il doit rester lisible même si l'action journalisée
 a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas garantir.
 

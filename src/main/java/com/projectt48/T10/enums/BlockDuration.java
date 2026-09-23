@@ -2,7 +2,7 @@ package com.projectt48.T10.enums;
 
 /**
  * Options for the admin "block this user" duration picker (see view/part/UserAdminDetail and
- * Service/UserBlockService#setBlock).
+ * UserBlockService#setBlock).
  */
 public enum BlockDuration {
     UNBLOCK(0L, "T10BlockDurationUnblock"),

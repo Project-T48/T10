@@ -88,7 +88,7 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         if (this.popup != null) {
             popup.addHeader(this.header);
         } else {
-            // Shown as a step of a panel rather than in a popup (see loginView): its title belongs
+            // Shown as a step of a panel rather than in a popup (see LoginView): its title belongs
             // to it, since there is no popup header to lend one.
             ruleCenter.createRuleCenter(cardParticularDev);
         }

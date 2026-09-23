@@ -119,12 +119,12 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
     /**
      * Marks this realm context passed for the rest of the session, clears the staged challenge, and
      * resumes navigation to whatever was originally requested (same fallback as
-     * loginView#proceedToApplication / OidcCallbackServlet).
+     * LoginView#proceedToApplication / OidcCallbackServlet).
      */
     private void proceed(HttpSession httpSession) {
         Captcha.markPassed(this.targetRealmId, httpSession);
         Captcha.clearChallenge(httpSession);
-        // Split like loginView#proceedToApplication, for the same reason.
+        // Split like LoginView#proceedToApplication, for the same reason.
         Location target = new Location(Realms.consumeReturnLocation(this.targetRealmId, httpSession));
         UI.getCurrent().navigate(target.getPath(), target.getQueryParameters());
     }

@@ -2,7 +2,7 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Oidc;
 import com.projectt48.T10.api.Prefs;
-import com.projectt48.T10.Service.OidcConnectivityTester;
+import com.projectt48.T10.service.OidcConnectivityTester;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.OidcPrompt;

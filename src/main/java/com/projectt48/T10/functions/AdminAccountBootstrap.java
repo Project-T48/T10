@@ -143,11 +143,13 @@ public final class AdminAccountBootstrap {
         printInitialCredentials(realmId, adminEmail, initialPassword);
     }
 
-    /** Persists the bootstrap admin account info in plaintext JSON (atomic write via utilSave). */
+    /**
+     * Persists the bootstrap admin account info in plaintext JSON (atomic write via LocalFiles).
+     */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword) {
         InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword);
-        utilSave.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
+        LocalFiles.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
     }
 
     private static void printInitialCredentials(String realmId, String adminEmail, String initialPassword) {

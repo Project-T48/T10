@@ -25,7 +25,7 @@ public final class PasswordPolicyOverrideStore {
     }
 
     public static void save(PasswordPolicyOverride override) {
-        utilSave.writeObjectFormatXML(CommonDir.realmConfigConf, fileName(override.realmId()), override);
+        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, fileName(override.realmId()), override);
         CACHE.put(override.realmId(), Optional.of(override));
     }
 
@@ -34,7 +34,7 @@ public final class PasswordPolicyOverrideStore {
             return Optional.empty();
         }
         return CACHE.computeIfAbsent(realmId, id -> Optional.ofNullable(
-                (PasswordPolicyOverride) utilSave.readObjectFromModelXML(
+                (PasswordPolicyOverride) LocalFiles.readObjectFromModelXML(
                         CommonDir.realmConfigConf, fileName(id), PasswordPolicyOverride.class)));
     }
 
@@ -42,7 +42,7 @@ public final class PasswordPolicyOverrideStore {
         if (realmId == null || realmId.isBlank()) {
             return;
         }
-        utilSave.deleteXML(CommonDir.realmConfigConf, fileName(realmId));
+        LocalFiles.deleteXML(CommonDir.realmConfigConf, fileName(realmId));
         CACHE.remove(realmId);
     }
 

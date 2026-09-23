@@ -1,6 +1,6 @@
 package com.projectt48.T10.context;
 
-import com.projectt48.T10.Service.*;
+import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
 import com.projectt48.T10.captcha.CaptchaConfigService;
@@ -38,12 +38,12 @@ public class AppContext {
     private final Map<String, AppConfig> realmConfigs = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<Class<? extends FullRealmDefinition>, AppConfig> realmDefinitionConfigs = new ConcurrentHashMap<>();
     private final AccountDbManager dbManager;
-    private final Key keyService;
-    private final User userService;
+    private final KeyService keyService;
+    private final UserService userService;
     private final AccountVerifiedService userVerifiedService;
-    private final com.projectt48.T10.Service.RegistrationSteps registrationSteps;
-    private final com.projectt48.T10.Service.PendingOrders pendingOrders;
-    private final UserSetting userSetting;
+    private final com.projectt48.T10.service.RegistrationStepService registrationSteps;
+    private final com.projectt48.T10.service.PendingOrderService pendingOrders;
+    private final UserSettingService userSetting;
     private final RoleService roleService;
     private final WebAuthnService webAuthnService;
     private final OidcService oidcService;
@@ -62,7 +62,7 @@ public class AppContext {
             String defaultRealmId,
             Map<String, AppConfig> realmConfigs,
             AccountDbManager dbManager,
-            Key keyService
+            KeyService keyService
     ) {
         this.dbManager = dbManager;
         this.keyService = keyService;
@@ -83,11 +83,11 @@ public class AppContext {
             }
         }
 
-        this.userService = new User(dbManager);
-        this.userSetting = new UserSetting(dbManager);
+        this.userService = new UserService(dbManager);
+        this.userSetting = new UserSettingService(dbManager);
         this.userVerifiedService = new AccountVerifiedService(dbManager);
-        this.registrationSteps = new com.projectt48.T10.Service.RegistrationSteps(dbManager);
-        this.pendingOrders = new com.projectt48.T10.Service.PendingOrders(dbManager);
+        this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(dbManager);
+        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(dbManager);
         this.roleService = new RoleService(dbManager);
         this.webAuthnService = new WebAuthnService(dbManager);
         this.oidcService = new OidcService();
@@ -106,14 +106,14 @@ public class AppContext {
     public AppContext(
             Map<String, AppConfig> realmConfigs,
             AccountDbManager dbManager,
-            Key keyService
+            KeyService keyService
     ) {
         this(null, realmConfigs, dbManager, keyService);
     }
 
     public static synchronized void registerRealm(AppConfig config,
                                                   AccountDbManager dbManager,
-                                                  Key keyService) {
+                                                  KeyService keyService) {
         // First call creates the instance.
         if (instance == null) {
             instance = new AppContext(new HashMap<>(), dbManager, keyService);
@@ -464,15 +464,15 @@ public class AppContext {
         return dbManager;
     }
 
-    public User getUserService() {
+    public UserService getUserService() {
         return userService;
     }
 
-    public Key getKeyService() {
+    public KeyService getKeyService() {
         return keyService;
     }
 
-    public  UserSetting getUserSettingService() {
+    public  UserSettingService getUserSettingService() {
         return userSetting;
     }
 
@@ -565,19 +565,22 @@ public class AppContext {
         return oidcProviderService.getAllForRealm(realmId);
     }
 
-    public AccountVerifiedService getUserVerifiedService() {
+    public AccountVerifiedService getAccountVerifiedService() {
         return userVerifiedService;
     }
 
     /**
-     * What a realm asks of an account beyond the account itself — see Service.RegistrationSteps.
+     * What a realm asks of an account beyond the account itself — see
+     * Service.RegistrationStepService.
      */
-    public com.projectt48.T10.Service.RegistrationSteps getRegistrationSteps() {
+    public com.projectt48.T10.service.RegistrationStepService getRegistrationStepService() {
         return registrationSteps;
     }
 
-    /** What an account asked to have done at its next connection — see Service.PendingOrders. */
-    public com.projectt48.T10.Service.PendingOrders getPendingOrders() {
+    /**
+     * What an account asked to have done at its next connection — see Service.PendingOrderService.
+     */
+    public com.projectt48.T10.service.PendingOrderService getPendingOrderService() {
         return pendingOrders;
     }
 }

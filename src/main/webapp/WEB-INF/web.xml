@@ -36,11 +36,11 @@
     </servlet-mapping>
 
     <servlet>
-        <servlet-name>logoutServlet</servlet-name>
-        <servlet-class>com.projectt48.T10.view.logoutServlet</servlet-class>
+        <servlet-name>LogoutServlet</servlet-name>
+        <servlet-class>com.projectt48.T10.view.LogoutServlet</servlet-class>
     </servlet>
     <servlet-mapping>
-        <servlet-name>logoutServlet</servlet-name>
+        <servlet-name>LogoutServlet</servlet-name>
         <url-pattern>/logout</url-pattern>
     </servlet-mapping>
 

@@ -6,7 +6,7 @@ import java.io.Serializable;
 import java.util.Set;
 
 /**
- * One API token as it appears in a GDPR export (see {@link RGPD}).
+ * One API token as it appears in a GDPR export (see {@link RgpdRealmData}).
  *
  * @param lastUsedAt null if the token was never used
  * @param expiresAt null for a token with no term

@@ -27,7 +27,7 @@ public final class Orders {
      */
     public static boolean ask(String realmId, PendingOrderType type, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Ordre " + type);
-        return AppContext.get().getPendingOrders().place(realmId, idUser, type);
+        return AppContext.get().getPendingOrderService().place(realmId, idUser, type);
     }
 
     public static boolean ask(String realmId, PendingOrderType type, VaadinSession session) {
@@ -42,7 +42,7 @@ public final class Orders {
     public static boolean withdraw(String realmId, PendingOrderType type, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Retrait de l'ordre " + type);
         ApiSupport.forgetOrderReady(session, realmId, type);
-        return AppContext.get().getPendingOrders().withdraw(realmId, idUser, type);
+        return AppContext.get().getPendingOrderService().withdraw(realmId, idUser, type);
     }
 
     public static boolean withdraw(String realmId, PendingOrderType type, VaadinSession session) {
@@ -56,7 +56,7 @@ public final class Orders {
             return Set.of();
         }
         Set<PendingOrderType> waiting = EnumSet.noneOf(PendingOrderType.class);
-        AppContext.get().getPendingOrders().waitingFor(realmId, idUser).forEach(order -> waiting.add(order.type()));
+        AppContext.get().getPendingOrderService().waitingFor(realmId, idUser).forEach(order -> waiting.add(order.type()));
         return waiting;
     }
 
@@ -82,7 +82,7 @@ public final class Orders {
         // since.
         String idUser = ApiSupport.securityContext(realmId, session).getUserId();
         return idUser != null && ApiSupport.ordersReady(session, realmId).contains(type)
-                && AppContext.get().getPendingOrders().isWaiting(realmId, idUser, type);
+                && AppContext.get().getPendingOrderService().isWaiting(realmId, idUser, type);
     }
 
     public static boolean isReady(String realmId, PendingOrderType type, VaadinSession session) {
@@ -101,7 +101,7 @@ public final class Orders {
             if (type.needsTheHost()) {
                 continue;
             }
-            handed.addAll(AppContext.get().getPendingOrders().carryOut(realmId, idUser, type));
+            handed.addAll(AppContext.get().getPendingOrderService().carryOut(realmId, idUser, type));
             ApiSupport.forgetOrderReady(session, realmId, type);
         }
         return List.copyOf(handed);

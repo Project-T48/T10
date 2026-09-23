@@ -1,6 +1,6 @@
 package com.projectt48.T10.enums;
 
-/** Application roles, scoped per realm (see com.projectt48.T10.Service.RoleService). */
+/** Application roles, scoped per realm (see com.projectt48.T10.service.RoleService). */
 public enum Role {
     GUEST,
     USER,

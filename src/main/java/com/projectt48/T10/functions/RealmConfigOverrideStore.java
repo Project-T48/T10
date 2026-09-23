@@ -17,16 +17,16 @@ public final class RealmConfigOverrideStore {
     }
 
     public static void save(RealmConfigOverride override) {
-        utilSave.writeObjectFormatXML(CommonDir.realmConfigConf, override.realmId(), override);
+        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, override.realmId(), override);
     }
 
     public static Optional<RealmConfigOverride> load(String realmId) {
-        RealmConfigOverride override = (RealmConfigOverride) utilSave.readObjectFromModelXML(
+        RealmConfigOverride override = (RealmConfigOverride) LocalFiles.readObjectFromModelXML(
                 CommonDir.realmConfigConf, realmId, RealmConfigOverride.class);
         return Optional.ofNullable(override);
     }
 
     public static void remove(String realmId) {
-        utilSave.deleteXML(CommonDir.realmConfigConf, realmId);
+        LocalFiles.deleteXML(CommonDir.realmConfigConf, realmId);
     }
 }

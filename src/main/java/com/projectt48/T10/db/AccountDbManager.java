@@ -24,8 +24,8 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.projectt48.T10.enums.CommonDir.*;
-import static com.projectt48.T10.functions.i18n.getPath;
-import static com.projectt48.T10.functions.utilSave.generatePasswordBase;
+import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
 
 /**
  * T10's database: a pool T10 builds from a description ({@link AccountDbConfig} — encrypted local

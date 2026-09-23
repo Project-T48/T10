@@ -1,6 +1,6 @@
 package com.projectt48.T10.functions;
 
-import com.projectt48.T10.Service.AccountVerifiedService;
+import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.logFacility.LogAPI;
 
@@ -47,7 +47,7 @@ public final class AccountRequestPurge {
         if (!AppContext.isInitialized()) {
             return 0;
         }
-        AccountVerifiedService service = AppContext.get().getUserVerifiedService();
+        AccountVerifiedService service = AppContext.get().getAccountVerifiedService();
         Set<String> realmIds = new LinkedHashSet<>(AppContext.get().getAllConfigs().keySet());
         try {
             realmIds.addAll(service.realmIdsWithRequests());
@@ -72,9 +72,9 @@ public final class AccountRequestPurge {
         }
         // Orders waiting for a connection that never came, on the same delay and for the same
         // reason: something half-done may wait exactly as long as its realm lets a half-made
-        // registration wait (see Service.PendingOrders).
+        // registration wait (see Service.PendingOrderService).
         try {
-            AppContext.get().getPendingOrders().deleteExpired();
+            AppContext.get().getPendingOrderService().deleteExpired();
         } catch (RuntimeException failure) {
             LogAPI.warn("AccountRequestPurge", "[T10] Suppression des ordres expirés reportée : "
                     + failure.getMessage());

@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.Key;
+import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.RealmConfigValidator;
@@ -147,7 +147,7 @@ public class RealmRegister {
             } else if (!this.realmConfigs.isEmpty()) {
 
                 AccountDbManager dbManager = AppContext.get().getDbManager();
-                Key keyService = AppContext.get().getKeyService();
+                KeyService keyService = AppContext.get().getKeyService();
                 for (AppConfig config : this.realmConfigs.values()) {
                     AppContext.registerRealm(config, dbManager, keyService);
                 }

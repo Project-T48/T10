@@ -242,7 +242,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
 
     /**
      * Leaves for the landing page with a page load, not a navigation: the new page must build its
-     * own context rather than inherit the one of the page being left (see loginView, same move).
+     * own context rather than inherit the one of the page being left (see LoginView, same move).
      */
     private void leaveForLandingPage() {
         Landing.go();

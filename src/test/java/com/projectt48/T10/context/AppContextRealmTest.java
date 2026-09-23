@@ -1,6 +1,6 @@
 package com.projectt48.T10.context;
 
-import com.projectt48.T10.Service.RgpdService;
+import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;

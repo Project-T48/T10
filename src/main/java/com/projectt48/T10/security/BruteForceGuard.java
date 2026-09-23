@@ -26,7 +26,7 @@ public final class BruteForceGuard {
     private static final int MAX_DELAY_SECONDS = 300; // cap: 5 minutes
     private static final long RESET_AFTER_SECONDS = 900; // forget failures after 15 min of inactivity
 
-    // Lock striping (same pattern as functions/utilSave.java): a fixed number of locks hashed by
+    // Lock striping (same pattern as functions/LocalFiles.java): a fixed number of locks hashed by
     // key, instead of one lock per key (unbounded growth) or one global lock (kills throughput
     // across unrelated keys).
     private static final int LOCK_STRIPES = 64;

@@ -96,7 +96,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
                     new AnchorRow(downloadLink, true),
                     new ButtonRow(buttonGreen, copyButton, true));
         } else {
-            // Shown as a step of a panel rather than in a popup (see loginView): the title and the
+            // Shown as a step of a panel rather than in a popup (see LoginView): the title and the
             // two buttons have nowhere else to go, and they are not decoration
             ruleCenter.createRuleCenter(cardParticularDev);
             formContainer.add(new AnchorRow(downloadLink, true));

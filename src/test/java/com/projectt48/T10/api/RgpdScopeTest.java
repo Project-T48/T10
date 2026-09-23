@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.User;
+import com.projectt48.T10.service.UserService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
@@ -107,7 +107,7 @@ class RgpdScopeTest extends AppContextTestBase {
 
         assertTrue(Rgpd.eraseIdentity(HOST_REALM, next));
 
-        User users = AppContext.get().getUserService();
+        UserService users = AppContext.get().getUserService();
         assertEquals(List.of(SECOND_HOST_REALM), users.realmIds(idUser));
         assertTrue(users.email(idUser).equalsIgnoreCase(email), "L'identité reste, tant qu'un realm y est lié");
         assertFalse(Auth.isAuthenticated(HOST_REALM, next));
@@ -127,7 +127,7 @@ class RgpdScopeTest extends AppContextTestBase {
 
             assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM),
                     "L'application passe la première : si elle refuse, T10 n'efface rien");
-            assertTrue(AppContext.get().getPendingOrders().waitingFor(HOST_REALM, idUser).stream()
+            assertTrue(AppContext.get().getPendingOrderService().waitingFor(HOST_REALM, idUser).stream()
                     .anyMatch(order -> order.type() == PendingOrderType.eraseAccount));
         } finally {
             ApiSupport.ACCOUNT_ERASURE_LISTENERS.remove(refusing);

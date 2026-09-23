@@ -1,6 +1,6 @@
 package com.projectt48.T10.testing;
 
-import com.projectt48.T10.Service.Key;
+import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DatabaseTestBase;
 import com.projectt48.T10.realm.T10;
@@ -35,7 +35,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             if (realmsRegistered) {
                 return;
             }
-            Key keyService = new Key(dbManager);
+            KeyService keyService = new KeyService(dbManager);
 
             AppContext.registerRealm(new AppConfig(T10.class)
                     .withSelfRegistrationDisabled()

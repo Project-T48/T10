@@ -3,7 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.PreferenceByContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.functions.i18n;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.records.UserSettingRecord;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -35,8 +35,8 @@ public final class Prefs {
         String bundlePath = translationFiles != null ? translationFiles.get(fileKey) : null;
         String effectiveBundle = (bundlePath != null) ? bundlePath : fileKey;
 
-        Locale locale = i18n.getLocale(session);
-        return i18n.getInstance().get(effectiveBundle, key, locale);
+        Locale locale = I18n.getLocale(session);
+        return I18n.getInstance().get(effectiveBundle, key, locale);
     }
 
     public static boolean isDarkTheme(HttpSession session) {

@@ -52,7 +52,7 @@ public final class Accounts {
         if (idUser == null || idUser.isBlank()) {
             return false;
         }
-        return AppContext.get().getRegistrationSteps().isUsable(realmId, idUser);
+        return AppContext.get().getRegistrationStepService().isUsable(realmId, idUser);
     }
 
     /** The same question about the account this session holds — false when nobody is signed in. */
@@ -72,7 +72,7 @@ public final class Accounts {
         if (idUser == null || idUser.isBlank()) {
             return Optional.empty();
         }
-        return AppContext.get().getRegistrationSteps().nextStepOwedBy(realmId, idUser);
+        return AppContext.get().getRegistrationStepService().nextStepOwedBy(realmId, idUser);
     }
 
     public static boolean isPasswordValid(String realmId, String password) {
@@ -144,7 +144,7 @@ public final class Accounts {
             throw new CaptchaRequiredException(realmId);
         }
         try {
-            return Optional.of(AppContext.get().getUserVerifiedService()
+            return Optional.of(AppContext.get().getAccountVerifiedService()
                     .file(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null,
                             BrowserContext.current()));
         } catch (SelfRegistrationDisabledException e) {
@@ -160,7 +160,7 @@ public final class Accounts {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
-        AccountRequest settled = AppContext.get().getUserVerifiedService().commit(idRequest, email);
+        AccountRequest settled = AppContext.get().getAccountVerifiedService().commit(idRequest, email);
         // Here and not at filing: a host's listener is told an account was registered when one was,
         // which is this moment and no earlier.
         settled.idUserIfCreated().ifPresent(idUser ->
@@ -172,7 +172,7 @@ public final class Accounts {
      * Throws away a document nobody committed — what going back in a multi-step registration means.
      */
     public static void discardRegistration(String idRequest, String email) {
-        AppContext.get().getUserVerifiedService().delete(idRequest, email);
+        AppContext.get().getAccountVerifiedService().delete(idRequest, email);
     }
 
     /**
@@ -252,7 +252,7 @@ public final class Accounts {
             throw new CaptchaRequiredException(realmId);
         }
         try {
-            AccountRequest request = AppContext.get().getUserVerifiedService()
+            AccountRequest request = AppContext.get().getAccountVerifiedService()
                     .submit(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null, BrowserContext.current());
             request.idUserIfCreated().ifPresent(idUser ->
                     ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
@@ -303,28 +303,28 @@ public final class Accounts {
         }
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
-        String targetRealm = AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+        String targetRealm = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .map(AccountCheckVerif::realmId)
                 .orElse(realmId);
-        String idUser = AppContext.get().getUserVerifiedService().validate(idRequest, email);
+        String idUser = AppContext.get().getAccountVerifiedService().validate(idRequest, email);
         ApiSupport.fireUserRegistered(targetRealm, ApiSupport.buildPublicUserInfo(targetRealm, idUser));
         return Optional.of(idUser);
     }
 
     /** Refuses a waiting request. */
     public static void rejectAccountRequest(String idRequest, String email) {
-        AppContext.get().getUserVerifiedService().reject(idRequest, email);
+        AppContext.get().getAccountVerifiedService().reject(idRequest, email);
     }
 
     /** One request as it stands, empty once its delay has passed (it no longer exists). */
     public static Optional<AccountRequest> getAccountRequest(String email, String idRequest) {
-        return AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+        return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .map(Accounts::describe);
     }
 
     /** Every request still waiting on this realm, oldest first — for the host's own screens. */
     public static List<AccountRequest> listAccountRequests(String realmId) {
-        return AppContext.get().getUserVerifiedService().getPendingForRealm(realmId).stream()
+        return AppContext.get().getAccountVerifiedService().getPendingForRealm(realmId).stream()
                 .map(Accounts::describe)
                 .toList();
     }
@@ -337,7 +337,7 @@ public final class Accounts {
      */
     public static List<AccountRequest> myPendingAccountRequests(String realmId, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
-        return AppContext.get().getUserVerifiedService().getPendingForEmail(email).stream()
+        return AppContext.get().getAccountVerifiedService().getPendingForEmail(email).stream()
                 .map(Accounts::describe)
                 .toList();
     }
@@ -348,7 +348,7 @@ public final class Accounts {
      */
     public static List<AccountRequest> myAccountRequests(String realmId, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
-        return AppContext.get().getUserVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
+        return AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
                 .map(Accounts::describe)
                 .toList();
     }
@@ -364,7 +364,7 @@ public final class Accounts {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        return AppContext.get().getUserVerifiedService().consumeDetails(idRequest, email);
+        return AppContext.get().getAccountVerifiedService().consumeDetails(idRequest, email);
     }
 
     /**
@@ -383,7 +383,7 @@ public final class Accounts {
         if (refusedByKillSwitch(consumed.realmId())) {
             return Optional.empty();
         }
-        String idUser = AppContext.get().getUserVerifiedService().validateConsumed(consumed);
+        String idUser = AppContext.get().getAccountVerifiedService().validateConsumed(consumed);
         LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + consumed.realmId()
                 + " à la demande de son propriétaire, validée depuis " + realmId + ".");
         ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), idUser));
@@ -397,7 +397,7 @@ public final class Accounts {
      */
     public static void dismissConsumedAccountRequest(ConsumedRequest consumed) {
         if (consumed != null) {
-            AppContext.get().getUserVerifiedService().rejectConsumed(consumed);
+            AppContext.get().getAccountVerifiedService().rejectConsumed(consumed);
         }
     }
 
@@ -414,7 +414,7 @@ public final class Accounts {
             return Optional.empty();
         }
         requireRescueKey(realmId, session, rescueKey);
-        String idUser = AppContext.get().getUserVerifiedService().validate(idRequest, email);
+        String idUser = AppContext.get().getAccountVerifiedService().validate(idRequest, email);
         LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + request.realmId()
                 + " à la demande de son propriétaire, validée depuis " + realmId + ".");
         ApiSupport.fireUserRegistered(request.realmId(), ApiSupport.buildPublicUserInfo(request.realmId(), idUser));
@@ -426,7 +426,7 @@ public final class Accounts {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        AppContext.get().getUserVerifiedService().reject(idRequest, email);
+        AppContext.get().getAccountVerifiedService().reject(idRequest, email);
     }
 
     /** Takes back a refusal you wrote, so that address may register on that realm again. */
@@ -434,7 +434,7 @@ public final class Accounts {
         String email = requireOwnEmail(realmId, session);
         requireOwnRefusedRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        AppContext.get().getUserVerifiedService().reopen(idRequest, email);
+        AppContext.get().getAccountVerifiedService().reopen(idRequest, email);
     }
 
     /**
@@ -537,7 +537,7 @@ public final class Accounts {
 
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
     private static AccountCheckVerif requireOwnRequest(String email, String idRequest) {
-        return AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+        return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .filter(AccountCheckVerif::isPending)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "[T10] Aucune demande en attente sur cette adresse pour cet identifiant."));
@@ -545,7 +545,7 @@ public final class Accounts {
 
     /** The same, for the one order that applies to a request already settled — see reopen. */
     private static AccountCheckVerif requireOwnRefusedRequest(String email, String idRequest) {
-        return AppContext.get().getUserVerifiedService().getRecordNoBlob(email, idRequest)
+        return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .filter(AccountCheckVerif::isRejected)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "[T10] Aucune demande refusée sur cette adresse pour cet identifiant."));
@@ -554,7 +554,7 @@ public final class Accounts {
     private static AccountRequest describe(AccountCheckVerif request) {
         return new AccountRequest(request.idRequest(), request.realmId(), request.email(),
                 request.statusRequest(), null, request.usernameRequested(), request.browserContext(),
-                request.createdAt(), AppContext.get().getUserVerifiedService().blockedUntil(request), true);
+                request.createdAt(), AppContext.get().getAccountVerifiedService().blockedUntil(request), true);
     }
 
     public static boolean existsByUsername(String realmId, String username) {

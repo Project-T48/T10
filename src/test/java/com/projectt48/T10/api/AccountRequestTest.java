@@ -7,7 +7,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
-import com.projectt48.T10.Service.AccountVerifiedService;
+import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -87,7 +87,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(second.alreadyFiled(), "La deuxième inscription ne dépose rien");
         assertEquals(first.idRequest(), second.idRequest());
         assertEquals(StatusAccountInVerify.noVerified, second.status());
-        assertEquals(1, AppContext.get().getUserVerifiedService().getPendingForEmail(email).size());
+        assertEquals(1, AppContext.get().getAccountVerifiedService().getPendingForEmail(email).size());
     }
 
     @Test
@@ -250,7 +250,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(Accounts.myPendingAccountRequests(HOST_REALM, session).isEmpty(),
                 "Elle n'attend plus rien pour autant");
         assertThrows(IllegalArgumentException.class,
-                () -> AppContext.get().getUserVerifiedService().delete(request.idRequest(), email),
+                () -> AppContext.get().getAccountVerifiedService().delete(request.idRequest(), email),
                 "Une demande réglée ne se supprime pas");
     }
 
@@ -385,7 +385,7 @@ class AccountRequestTest extends AppContextTestBase {
                 .orElseThrow();
         assertTrue(created.isCreated());
         assertFalse(Auth.isAuthenticated(HOST_REALM, browser), "Le résumé ne connecte personne d'office");
-        assertTrue(AppContext.get().getPendingOrders().isWaiting(HOST_REALM, created.idUser(), PendingOrderType.addKey),
+        assertTrue(AppContext.get().getPendingOrderService().isWaiting(HOST_REALM, created.idUser(), PendingOrderType.addKey),
                 "Pas de session, pas de clés : elles attendent la première connexion");
 
         assertFalse(Accounts.signInAfterRegistration(HOST_REALM, new FakeHttpSession()),

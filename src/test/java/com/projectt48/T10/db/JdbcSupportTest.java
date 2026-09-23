@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.Service.UserBlockService;
+import com.projectt48.T10.service.UserBlockService;
 import com.projectt48.T10.interfaces.DatabaseAccessException;
 import com.projectt48.T10.records.AccountDbConfig;
 import org.junit.jupiter.api.DisplayName;

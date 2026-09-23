@@ -27,7 +27,7 @@ public class PreferenceByContext {
     }
 
     public static Locale getLocale(@NonNull HttpSession session) {
-        return i18n.getLocale(session);
+        return I18n.getLocale(session);
     }
 
 }

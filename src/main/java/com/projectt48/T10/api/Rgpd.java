@@ -1,10 +1,10 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.RgpdService;
+import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.records.RGPD;
+import com.projectt48.T10.records.RgpdRealmData;
 import com.projectt48.modelUnify.api.ModelUnify;
 import com.projectt48.modelUnify.enums.ExportFormat;
 import com.projectt48.modelUnify.enums.XmlKeyStyle;
@@ -34,7 +34,7 @@ public final class Rgpd {
                 || !ApiSupport.hostAgrees(realmId, idUser, PendingOrderType.exportData)) {
             return Optional.empty();
         }
-        List<RGPD> entries = RgpdService.getUserInfo(idUser,
+        List<RgpdRealmData> entries = RgpdService.getUserInfo(idUser,
                 realmsCovered(realmId, idUser, session), categories);
         String content = ModelUnify.exportList(ParameterExport.builder(entries)
                 .format(format)
@@ -110,7 +110,7 @@ public final class Rgpd {
     }
 
     private static void done(String realmId, String idUser, PendingOrderType type, HttpSession session) {
-        com.projectt48.T10.context.AppContext.get().getPendingOrders().consume(realmId, idUser, type);
+        com.projectt48.T10.context.AppContext.get().getPendingOrderService().consume(realmId, idUser, type);
         ApiSupport.forgetOrderReady(session, realmId, type);
     }
 }

@@ -401,7 +401,7 @@ Depuis 0.0.74, le partage est explicite :
   rien à demander ; la correspondance se fait toujours par l'adresse.
 - **Connexion** : si le compte atteint a un second facteur, le retour ne connecte pas. Il répond
   `AuthResult.AwaitingOtp`, comme après un mot de passe correct, et la page de connexion reprend la
-  session à l'étape du code (`OidcCallbackServlet` → `loginView`).
+  session à l'étape du code (`OidcCallbackServlet` → `LoginView`).
 
 Ce qui reste ouvert : un compte **sans** second facteur reste joignable par son adresse via un
 fournisseur que le realm a enregistré. Seule une table `(realm, fournisseur, sub)` fermerait ce

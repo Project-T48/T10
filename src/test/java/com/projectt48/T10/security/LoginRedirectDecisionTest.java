@@ -2,8 +2,8 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.view.AdminCenter;
 import com.projectt48.T10.view.StartupView;
-import com.projectt48.T10.view.homeView;
-import com.projectt48.T10.view.loginView;
+import com.projectt48.T10.view.HomeView;
+import com.projectt48.T10.view.LoginView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -20,7 +20,7 @@ class LoginRedirectDecisionTest {
     @DisplayName("A private view always redirects, whatever the visitor was looking at before")
     void privateViewsAlwaysRedirect() {
         // The signature takes the target and nothing else
-        assertTrue(AccountSecurityFilter.mustRedirectToLogin(homeView.class));
+        assertTrue(AccountSecurityFilter.mustRedirectToLogin(HomeView.class));
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(AdminCenter.class));
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(StartupView.class));
         assertTrue(AccountSecurityFilter.mustRedirectToLogin(Object.class));
@@ -31,13 +31,13 @@ class LoginRedirectDecisionTest {
     void loginViewDoesNotRedirectToItself() {
         // The only exemption there has ever been a reason for: forwarding to login FROM login is
         // the infinite loop, and the target is what prevents it.
-        assertFalse(AccountSecurityFilter.mustRedirectToLogin(loginView.class));
+        assertFalse(AccountSecurityFilter.mustRedirectToLogin(LoginView.class));
     }
 
     @Test
     @DisplayName("A subclass of the login view is treated as the login view")
     void loginSubclassIsExempt() {
-        class CustomLogin extends loginView {
+        class CustomLogin extends LoginView {
         }
         assertFalse(AccountSecurityFilter.mustRedirectToLogin(CustomLogin.class));
     }

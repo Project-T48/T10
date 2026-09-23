@@ -36,7 +36,7 @@ class DbTargetConfigStoreTest {
     }
 
     private static AccountDbConfig applied() {
-        return (AccountDbConfig) utilSave.readObjectFromModelXML(CommonDir.dbConf,
+        return (AccountDbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbConf,
                 CommonDir.dataBaseConfName.getValue(), AccountDbConfig.class);
     }
 
@@ -59,7 +59,7 @@ class DbTargetConfigStoreTest {
     void passwordIsSealedOnDisk() {
         DbTargetConfigStore.saveTempo(target());
 
-        AccountDbConfig pending = (AccountDbConfig) utilSave.readObjectFromModelXML(CommonDir.dbTargetConf, PENDING,
+        AccountDbConfig pending = (AccountDbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, PENDING,
                 AccountDbConfig.class);
         assertTrue(SecretCipher.isSealed(pending.password()), "Le mot de passe ne doit pas être écrit en clair");
         assertFalse(pending.password().contains(PASSWORD));
@@ -71,7 +71,7 @@ class DbTargetConfigStoreTest {
     @Test
     @DisplayName("A password written in clear by an earlier version is sealed at the next start")
     void clearPasswordIsSealedAtLoad() {
-        utilSave.writeObjectFormatXML(CommonDir.dbConf, CommonDir.dataBaseConfName.getValue(), target());
+        LocalFiles.writeObjectFormatXML(CommonDir.dbConf, CommonDir.dataBaseConfName.getValue(), target());
 
         assertEquals(PASSWORD, DbTargetConfigStore.load().orElseThrow().password());
         assertTrue(SecretCipher.isSealed(applied().password()));
@@ -89,7 +89,7 @@ class DbTargetConfigStoreTest {
     @Test
     @DisplayName("A stored target the rules refuse stops the start, and says why")
     void refusedStoredTargetStopsTheStart() {
-        utilSave.writeObjectFormatXML(CommonDir.dbConf, CommonDir.dataBaseConfName.getValue(),
+        LocalFiles.writeObjectFormatXML(CommonDir.dbConf, CommonDir.dataBaseConfName.getValue(),
                 target().withParameter("loggerFile", "C:/temp/pg.log"));
 
         IllegalStateException refused = assertThrows(IllegalStateException.class, DbTargetConfigStore::load);

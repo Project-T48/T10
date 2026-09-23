@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.Service.ApiTokenService;
+import com.projectt48.T10.service.ApiTokenService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.VaadinSessionBridge;

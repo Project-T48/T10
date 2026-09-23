@@ -1,6 +1,6 @@
 package com.projectt48.T10.security;
 
-import com.projectt48.T10.view.loginView;
+import com.projectt48.T10.view.LoginView;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.HasElement;
 import com.vaadin.flow.component.UI;
@@ -64,7 +64,7 @@ final class LoginTabReloader implements BiConsumer<HttpSession, String> {
     /** Whether this tab is showing the login page of {@code realmId}. */
     static boolean showsLoginOf(UI ui, String realmId) {
         for (HasElement target : ui.getInternals().getActiveRouterTargetsChain()) {
-            if (target instanceof loginView login && realmId.equals(login.displayedRealmId())) {
+            if (target instanceof LoginView login && realmId.equals(login.displayedRealmId())) {
                 return true;
             }
         }

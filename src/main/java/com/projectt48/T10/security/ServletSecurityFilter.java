@@ -158,7 +158,7 @@ public class ServletSecurityFilter implements Filter {
         // An account that still owes its realm a required step is not usable on that realm, and an
         // API is not a way around that: a token minted before the step, or a Basic call, would
         // otherwise reach what the browser is being kept out of.
-        if (!AppContext.get().getRegistrationSteps().isUsable(realmId, caller.idUser())) {
+        if (!AppContext.get().getRegistrationStepService().isUsable(realmId, caller.idUser())) {
             LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName()
                     + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
                     + realmId + "].");

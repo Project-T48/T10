@@ -1,7 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.google.gson.Gson;
-import com.projectt48.T10.Service.Key;
+import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.functions.AccountRequestPurge;
@@ -148,7 +148,7 @@ public class AppLifecycleObserver {
         }
         // Which database is decided the first time it is used, not now
         AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-        Key keyService = new Key(dbManager);
+        KeyService keyService = new KeyService(dbManager);
 
         for (RealmRegister cfg : configs) {
             for (AppConfig realmConfig : cfg.getRealmConfigs().values()) {
@@ -206,7 +206,7 @@ public class AppLifecycleObserver {
         try {
             // 1-2. The database, decided at first use
             AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-            Key keyService = new Key(dbManager);
+            KeyService keyService = new KeyService(dbManager);
 
             // 3. Restore each AppConfig from "t10.cfg.initialiseApp.{i}" JSON.
             int restored = 0;

@@ -30,15 +30,15 @@ public final class DbTargetConfigStore {
      */
     public static void saveTempo(AccountDbConfig config) {
         DbTargetRules.requireAllowed(config);
-        utilSave.writeObjectFormatXML(CommonDir.dbTargetConf, STORE_NAME, sealed(config));
+        LocalFiles.writeObjectFormatXML(CommonDir.dbTargetConf, STORE_NAME, sealed(config));
     }
 
     private static void loadAndRemove() {
-        AccountDbConfig config = (AccountDbConfig) utilSave.readObjectFromModelXML(
+        AccountDbConfig config = (AccountDbConfig) LocalFiles.readObjectFromModelXML(
                 CommonDir.dbTargetConf, STORE_NAME, AccountDbConfig.class);
         if (config != null) {
-            utilSave.deleteXML(CommonDir.dbTargetConf, STORE_NAME);
-            utilSave.writeObjectFormatXML(dbConf, CommonDir.dataBaseConfName.getValue(), sealed(config));
+            LocalFiles.deleteXML(CommonDir.dbTargetConf, STORE_NAME);
+            LocalFiles.writeObjectFormatXML(dbConf, CommonDir.dataBaseConfName.getValue(), sealed(config));
         }
     }
 
@@ -51,14 +51,14 @@ public final class DbTargetConfigStore {
     public static Optional<AccountDbConfig> load() {
         // A configuration saved for the next start is applied first.
         loadAndRemove();
-        AccountDbConfig stored = (AccountDbConfig) utilSave.readObjectFromModelXML(
+        AccountDbConfig stored = (AccountDbConfig) LocalFiles.readObjectFromModelXML(
                 dbConf, CommonDir.dataBaseConfName.getValue(), AccountDbConfig.class);
         if (stored == null) {
             return Optional.empty();
         }
         if (stored.password() != null && !SecretCipher.isSealed(stored.password())) {
             // Written in clear by an earlier version: sealed now, in place.
-            utilSave.writeObjectFormatXML(dbConf, CommonDir.dataBaseConfName.getValue(), sealed(stored));
+            LocalFiles.writeObjectFormatXML(dbConf, CommonDir.dataBaseConfName.getValue(), sealed(stored));
         }
         AccountDbConfig config = stored.withPassword(SecretCipher.unseal(stored.password()));
         try {
@@ -76,8 +76,8 @@ public final class DbTargetConfigStore {
      * the H2 default) — takes effect on the next restart, same as save().
      */
     public static void clear() {
-        utilSave.deleteXML(CommonDir.dbTargetConf, STORE_NAME);
-        utilSave.deleteXML(dbConf, CommonDir.dataBaseConfName.getValue());
+        LocalFiles.deleteXML(CommonDir.dbTargetConf, STORE_NAME);
+        LocalFiles.deleteXML(dbConf, CommonDir.dataBaseConfName.getValue());
     }
 
     private static AccountDbConfig sealed(AccountDbConfig config) {

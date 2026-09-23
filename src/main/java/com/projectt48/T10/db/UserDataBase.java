@@ -20,7 +20,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 
 public class UserDataBase {
 
-    // Sentinel passed as idUser when the email itself is unknown (see User#authenticate), so
+    // Sentinel passed as idUser when the email itself is unknown (see UserService#authenticate), so
     // exactly one PBKDF2 pass (real or dummy) always runs regardless of which lookup failed
     public static final String UNKNOWN_EMAIL_SENTINEL_ID_USER = "T10-unknown-email-sentinel";
 
@@ -152,7 +152,7 @@ public class UserDataBase {
 
     /**
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
-     * was entitled to link — see Service.User#registerNewAccount and #createAccountFromRequest).
+     * was entitled to link — see UserService#registerNewAccount and #createAccountFromRequest).
      */
     public void linkUserToRealm(String realmId, RecordUserConnect user,
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
@@ -242,7 +242,7 @@ public class UserDataBase {
     }
 
     /**
-     * Admin user-management search (see Service/User#searchUsers, view/part/UserManagement) —
+     * Admin user-management search (see UserService#searchUsers, view/part/UserManagement) —
      * matches a partial email, idUser, or username.
      *
      * @param excludeIdUser optionally omitted from the results (e.g. the acting admin, so they

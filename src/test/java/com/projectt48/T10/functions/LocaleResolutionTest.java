@@ -36,14 +36,14 @@ class LocaleResolutionTest {
         String[] parts = pair.split("=");
         Locale requested = Locale.forLanguageTag(parts[0]);
 
-        assertEquals(Locale.of(parts[1]), i18n.normalize(requested), pair);
+        assertEquals(Locale.of(parts[1]), I18n.normalize(requested), pair);
     }
 
     @Test
     @DisplayName("normalize tolerates null and a locale with no language")
     void normalizeHandlesEdgeCases() {
-        assertNull(i18n.normalize(null));
-        assertNull(i18n.normalize(Locale.ROOT));
+        assertNull(I18n.normalize(null));
+        assertNull(I18n.normalize(Locale.ROOT));
     }
 
     @ParameterizedTest
@@ -52,7 +52,7 @@ class LocaleResolutionTest {
     void everyShippedLanguageHasItsOwnBundle(String language) {
         Locale locale = Locale.of(language);
         ResourceBundle bundle = ResourceBundle.getBundle("account", locale,
-                i18n.class.getClassLoader(), noJvmFallback());
+                I18n.class.getClassLoader(), noJvmFallback());
 
         assertEquals(locale, bundle.getLocale(),
                 "account_" + language + ".properties doit être servi tel quel");
@@ -80,7 +80,7 @@ class LocaleResolutionTest {
     void unshippedLanguageDoesNotFollowTheServerLocale() {
         // Spanish ships with no bundle.
         ResourceBundle bundle = ResourceBundle.getBundle("account", Locale.of("es"),
-                i18n.class.getClassLoader(), noJvmFallback());
+                I18n.class.getClassLoader(), noJvmFallback());
 
         assertEquals(Locale.ROOT, bundle.getLocale(),
                 "Une langue absente doit tomber sur le bundle sans suffixe, pas sur celui de la JVM");
@@ -90,7 +90,7 @@ class LocaleResolutionTest {
     @DisplayName("The T10 realm declares exactly the languages it ships")
     void realmDeclaresWhatItShips() {
         List<String> declared = new T10().getAvailableLocales().stream()
-                .map(i18n::normalize)
+                .map(I18n::normalize)
                 .map(Locale::getLanguage)
                 .sorted()
                 .toList();
@@ -105,11 +105,11 @@ class LocaleResolutionTest {
         LocaleSupport byDefault = new LocaleSupport() { };
 
         for (Locale declared : byDefault.getAvailableLocales()) {
-            Locale language = i18n.normalize(declared);
+            Locale language = I18n.normalize(declared);
             assertTrue(SHIPPED.contains(language.getLanguage()),
                     "Le défaut de LocaleSupport propose " + language + ", que T10 ne sait pas rendre");
         }
-        assertTrue(SHIPPED.contains(i18n.normalize(byDefault.getDefaultLocale()).getLanguage()));
+        assertTrue(SHIPPED.contains(I18n.normalize(byDefault.getDefaultLocale()).getLanguage()));
     }
 
     @Test
@@ -117,15 +117,15 @@ class LocaleResolutionTest {
     void defaultLocaleIsLanguageOnly() {
         // A country-bearing default would silently fail every equals() against the normalized
         // locales this class produces everywhere else
-        assertEquals(i18n.DEFAULT_LOCALE, i18n.normalize(i18n.DEFAULT_LOCALE));
-        assertTrue(i18n.DEFAULT_LOCALE.getCountry().isEmpty());
-        assertTrue(SHIPPED.contains(i18n.DEFAULT_LOCALE.getLanguage()),
+        assertEquals(I18n.DEFAULT_LOCALE, I18n.normalize(I18n.DEFAULT_LOCALE));
+        assertTrue(I18n.DEFAULT_LOCALE.getCountry().isEmpty());
+        assertTrue(SHIPPED.contains(I18n.DEFAULT_LOCALE.getLanguage()),
                 "Le repli ultime doit être une langue que T10 embarque");
     }
 
     private static String save(String language) {
         return ResourceBundle.getBundle("account", Locale.of(language),
-                i18n.class.getClassLoader(), noJvmFallback()).getString("T10ButtonSave");
+                I18n.class.getClassLoader(), noJvmFallback()).getString("T10ButtonSave");
     }
 
     /** Mirrors i18n's own Control: no consultation of Locale.getDefault(). */

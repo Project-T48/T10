@@ -17,8 +17,8 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.captcha.CaptchaChallengeView;
 import com.projectt48.T10.view.StartupView;
-import com.projectt48.T10.view.completeAccountView;
-import com.projectt48.T10.view.loginView;
+import com.projectt48.T10.view.CompleteAccountView;
+import com.projectt48.T10.view.LoginView;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.HasElement;
 import com.vaadin.flow.component.UI;
@@ -124,7 +124,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         }
 
         // 3. Public route or Login view (target).
-        if (annotation.access() == RouteAccess.PUBLIC || loginView.class.isAssignableFrom(targetClass)) {
+        if (annotation.access() == RouteAccess.PUBLIC || LoginView.class.isAssignableFrom(targetClass)) {
             OpenTabs.declare(ui, OpenTabs.Requirement.publicPage(displayedRealmId(annotation, session, resolvedRealmId)));
             return;
         }
@@ -175,8 +175,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         }
 
         // 7b. Registration not finished.
-        if (targetClass != completeAccountView.class
-                && !AppContext.get().getRegistrationSteps().isUsable(resolvedRealmId, secContext.getUserId())) {
+        if (targetClass != CompleteAccountView.class
+                && !AppContext.get().getRegistrationStepService().isUsable(resolvedRealmId, secContext.getUserId())) {
             LogAPI.config("AccountSecurityFilter", "[T10] Accès à [" + targetClass.getName()
                     + "] différé pour l'idUser [" + secContext.getUserId() + "] : inscription non terminée sur ["
                     + resolvedRealmId + "].");
@@ -236,11 +236,11 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             return;
         }
         if (ui != null && isSourceLoginView(ui)) {
-            event.rerouteTo(loginView.class);
+            event.rerouteTo(LoginView.class);
             ui.getPage().reload();
             return;
         }
-        Forward.to(event, loginView.class);
+        Forward.to(event, LoginView.class);
     }
 
     /** Whether the visitor is currently looking at the login view. */
@@ -253,21 +253,21 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             return false;
         }
         // First element of the chain is the current active view
-        return loginView.class.isAssignableFrom(targetsChain.getFirst().getClass());
+        return LoginView.class.isAssignableFrom(targetsChain.getFirst().getClass());
     }
 
     /**
      * The redirect decision, isolated so it can be tested: it takes the target and nothing else.
      */
     static boolean mustRedirectToLogin(Class<?> targetClass) {
-        return !loginView.class.isAssignableFrom(targetClass);
+        return !LoginView.class.isAssignableFrom(targetClass);
     }
 
     /** Remembers where the visitor was trying to go, so login can send them there afterwards. */
     private void saveLocationSafely(VaadinSession session, String realmId, BeforeEnterEvent event) {
         if (session == null) return;
 
-        if (!loginView.class.isAssignableFrom(event.getNavigationTarget())) {
+        if (!LoginView.class.isAssignableFrom(event.getNavigationTarget())) {
             TargetUrlCache.saveLocation(VaadinSessionBridge.toHttpSession(session), realmId, event.getLocation().getPathWithQueryParameters());
         }
     }
