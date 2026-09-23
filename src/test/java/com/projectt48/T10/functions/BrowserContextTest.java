@@ -71,6 +71,6 @@ class BrowserContextTest {
         String flood = "Mozilla/5.0 (Windows NT 10.0) Firefox/128.0 " + "X".repeat(10_000);
         String line = BrowserContext.describe(flood, "a".repeat(8) + "-" + "b".repeat(8));
         assertEquals("Firefox · Windows · aaaaaaaa-bbbbbbbb", line);
-        assertTrue(line.length() <= 255, "La colonne fait 255 (voir la migration V15)");
+        assertTrue(line.length() <= 255, "La colonne fait 255 (voir V4__account_lifecycle.sql)");
     }
 }

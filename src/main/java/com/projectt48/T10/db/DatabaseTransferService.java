@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
 public class DatabaseTransferService {
 
     /** Identity and vault rows first, then everything that points at them. */
-    private static final List<String> EXPORT_ORDER = List.of(
+    static final List<String> EXPORT_ORDER = List.of(
             "confEncryptKeyVault",
             "confHashValueVault",
             "confHashParameterVault",
@@ -51,7 +51,10 @@ public class DatabaseTransferService {
             "userWebAuthnCredential",
             "userDeviceToken",
             "userBlock",
-            "userApiToken");
+            "userApiToken",
+            "confAccountBlobVerif",
+            "confUserRegistrationStep",
+            "userPendingOrder");
 
     /** The tables an import may write: T10's, as the export names them. */
     private static final Set<String> IMPORTABLE_TABLES = EXPORT_ORDER.stream()

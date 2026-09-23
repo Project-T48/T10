@@ -68,6 +68,28 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
+    @DisplayName("The data export covers every table the migrations create, and nothing else")
+    void theExportCoversEveryTable() throws SQLException {
+        // Three tables were added after the list was written and were silently left out of every
+        // backup: refusals, finished registration steps, and erasure orders that must never be lost.
+        java.util.Set<String> schema = new java.util.TreeSet<>();
+        try (Connection connection = dbManager.getConnection();
+             ResultSet tables = connection.getMetaData().getTables(connection.getCatalog(),
+                     connection.getSchema(), "%", new String[]{"TABLE"})) {
+            while (tables.next()) {
+                String name = tables.getString("TABLE_NAME").toLowerCase(java.util.Locale.ROOT);
+                if (!name.contains("schema_history")) {
+                    schema.add(name);
+                }
+            }
+        }
+        java.util.Set<String> exported = new java.util.TreeSet<>();
+        DatabaseTransferService.EXPORT_ORDER.forEach(t -> exported.add(t.toLowerCase(java.util.Locale.ROOT)));
+
+        assertEquals(schema, exported);
+    }
+
+    @Test
     @DisplayName("The H2 export writes a script H2 itself can read back")
     void h2ExportProducesARunnableScript() throws IOException {
         Path target = tempDir.resolve("export-h2.sql");
