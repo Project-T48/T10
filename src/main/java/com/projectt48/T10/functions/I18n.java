@@ -5,7 +5,7 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.interfaces.LocaleSupport;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.UserSettingRecord;
+import com.projectt48.T10.records.UserSettings;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.UI;
 import jakarta.annotation.Nullable;
@@ -315,7 +315,7 @@ public class I18n {
 
         // Direct service access (not Prefs.getPreferences) is deliberate: locale resolution runs on
         // every navigation
-        UserSettingRecord userSetting = AppContext.get().getUserSettingService().getUserSetting(idUser);
+        UserSettings userSetting = AppContext.get().getUserSettingService().getUserSetting(idUser);
         if (userSetting != null) {
             // Normalized on read: preferences saved before bundles moved to language-only names are
             // stored as "fr-FR"/"en-US" and must keep working without a data migration.

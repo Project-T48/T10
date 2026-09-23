@@ -7,8 +7,8 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.InfoAdminUser;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.BootstrapAdminInfo;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.Locale;
@@ -91,7 +91,7 @@ public final class AdminAccountBootstrap {
             return;
         }
         Accounts.idUserForRescue(realmId, bootstrapAdminEmail(realmId))
-                .map(RecordIdUser::idUser)
+                .map(UserId::idUser)
                 // The address alone proves nothing.
                 .filter(idUser -> Roles.hasRole(realmId, idUser, Role.ADMIN))
                 .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
@@ -148,7 +148,7 @@ public final class AdminAccountBootstrap {
      */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword) {
-        InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword);
+        BootstrapAdminInfo info = new BootstrapAdminInfo(idUser, realmId, adminEmail, initialPassword);
         LocalFiles.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
     }
 

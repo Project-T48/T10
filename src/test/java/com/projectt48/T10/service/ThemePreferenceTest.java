@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DatabaseTestBase;
-import com.projectt48.T10.records.UserSettingRecord;
+import com.projectt48.T10.records.UserSettings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class ThemePreferenceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A user who saved only a language has made no theme choice")
     void languageOnlyIsNotAThemeChoice() {
-        settings.saveUserSetting(idUser, UserSettingRecord.KEY_LANGUAGE, "fr");
+        settings.saveUserSetting(idUser, UserSettings.KEY_LANGUAGE, "fr");
 
         assertTrue(settings.getThemePreference(idUser).isEmpty(),
                 "Une ligne de langue ne doit pas valoir choix de thème");
@@ -45,10 +45,10 @@ class ThemePreferenceTest extends DatabaseTestBase {
     @Test
     @DisplayName("An explicit choice is read back, in both directions")
     void explicitChoiceIsReadBack() {
-        settings.saveUserSetting(idUser, UserSettingRecord.KEY_THEME, "false");
+        settings.saveUserSetting(idUser, UserSettings.KEY_THEME, "false");
         assertEquals(Optional.of(false), settings.getThemePreference(idUser));
 
-        settings.saveUserSetting(idUser, UserSettingRecord.KEY_THEME, "true");
+        settings.saveUserSetting(idUser, UserSettings.KEY_THEME, "true");
         assertEquals(Optional.of(true), settings.getThemePreference(idUser));
     }
 
@@ -65,7 +65,7 @@ class ThemePreferenceTest extends DatabaseTestBase {
     void updatingBothRecordsAChoice() {
         // Prefs.updatePreferences writes the pair, so anyone who has used the preferences screen
         // does have an explicit theme
-        settings.updateUserSettings(idUser, new UserSettingRecord(idUser, null, true));
+        settings.updateUserSettings(idUser, new UserSettings(idUser, null, true));
 
         assertEquals(Optional.of(true), settings.getThemePreference(idUser));
     }

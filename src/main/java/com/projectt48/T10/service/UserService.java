@@ -22,8 +22,8 @@ import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.PendingAccount;
-import com.projectt48.T10.records.RecordIdUser;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
@@ -184,7 +184,7 @@ public class UserService {
     }
 
     /** Email + password authentication on a given realm. */
-    public Optional<RecordUserConnect> authenticate(String realmId, String email, String rawPassword) {
+    public Optional<UserCredentials> authenticate(String realmId, String email, String rawPassword) {
         AppConfig config = getConfig(realmId);
         if (!config.isLoginAllowed()) {
             throw new RealmLoginDisabledException("La connexion est désactivée sur ce realm.");
@@ -199,7 +199,7 @@ public class UserService {
             // findByIdUserRealmAndPassword, rather than short-circuiting on an unknown email
             String resolvedIdUser = userRepository.findIdUserByEmail(email)
                     .orElse(UserDataBase.UNKNOWN_EMAIL_SENTINEL_ID_USER);
-            Optional<RecordUserConnect> result = userRepository.findByIdUserRealmAndPassword(config.getRealmId(), resolvedIdUser, rawPassword);
+            Optional<UserCredentials> result = userRepository.findByIdUserRealmAndPassword(config.getRealmId(), resolvedIdUser, rawPassword);
 
             if (result.isPresent()) {
                 BruteForceGuard.recordSuccess(guardKey);
@@ -210,7 +210,7 @@ public class UserService {
         }
     }
 
-    public RecordIdUser idUser(String realmId, String username) {
+    public UserId idUser(String realmId, String username) {
         AppConfig config = getConfig(realmId);
         return userRepository.findIdUserByUsername(config.getRealmId(), username);
     }
@@ -219,7 +219,7 @@ public class UserService {
      * Resolves the idUser for password recovery from the email (unique global identity) and checks
      * the account is registered on the requested realm.
      */
-    public RecordIdUser idUserForRescue(String realmId, String email) {
+    public UserId idUserForRescue(String realmId, String email) {
         if (email == null || email.isBlank()) {
             return null;
         }
@@ -232,7 +232,7 @@ public class UserService {
         boolean registeredOnRealm = userRepository.isRegisteredOnRealm(config.getRealmId(), idUserToCheck);
 
         if (foundIdUser.isPresent() && registeredOnRealm) {
-            return new RecordIdUser(foundIdUser.get());
+            return new UserId(foundIdUser.get());
         }
         return null;
     }
@@ -340,7 +340,7 @@ public class UserService {
         // carries the level and algorithm it was made with, so a realm can raise them without
         // invalidating a single existing password (see PasswordPolicySupport).
         PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
-        RecordUserConnect newLink = new RecordUserConnect(idUser, username, rawPassword, verifiedSecret);
+        UserCredentials newLink = new UserCredentials(idUser, username, rawPassword, verifiedSecret);
         userRepository.linkUserToRealm(config.getRealmId(), newLink,
                 policy.passwordHashLevel(), policy.passwordHashType(),
                 GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);

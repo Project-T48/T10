@@ -9,7 +9,7 @@ import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AccountDbConfig;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.logFacility.LogAPI;
@@ -30,7 +30,7 @@ public class RealmRegister {
     private static volatile RealmRegister instance;
 
     private final Map<String, AppConfig> realmConfigs = new HashMap<>();
-    private static volatile PrefInitialiseCommon initialiseCommon = null;
+    private static volatile SharedConfig sharedConfig = null;
     private AppConfig initialiseApp;
 
     // Auto-registers T10's internal realm when the class loads
@@ -66,16 +66,16 @@ public class RealmRegister {
         return realmConfigs;
     }
 
-    public RealmRegister commonPref(PrefInitialiseCommon initialiseCommon) {
-        PrefInitialiseCommon previous;
-        // Locks on the class, not the instance, to stay consistent with getInitialiseCommon() which
+    public RealmRegister commonPref(SharedConfig sharedConfig) {
+        SharedConfig previous;
+        // Locks on the class, not the instance, to stay consistent with getSharedConfig() which
         // guards the same static field
         synchronized (RealmRegister.class) {
-            previous = RealmRegister.initialiseCommon;
-            RealmRegister.initialiseCommon = initialiseCommon;
+            previous = RealmRegister.sharedConfig;
+            RealmRegister.sharedConfig = sharedConfig;
         }
         if (AppContext.isInitialized() && AppContext.get().getDbManager().isResolved()
-                && !Objects.equals(previous, initialiseCommon)) {
+                && !Objects.equals(previous, sharedConfig)) {
             LogAPI.warn("AccountModuleInitializer", "[T10] commonPref(...) appelé après l'ouverture de la base : sans "
                     + "effet jusqu'au prochain démarrage. Appelez-le avant le premier register().");
         }
@@ -89,21 +89,21 @@ public class RealmRegister {
 
     /**
      * The database the application described — the H2 default when it described none, including
-     * when it supplied its own DataSource instead (PrefInitialiseCommon#dataSource).
+     * when it supplied its own DataSource instead (SharedConfig#dataSource).
      */
     public AccountDbConfig getDbConfig() {
-        PrefInitialiseCommon common = getInitialiseCommon();
+        SharedConfig common = getSharedConfig();
         return (common != null && common.dbConfig() != null) ? common.dbConfig() : new AccountDbConfig(DatabaseType.H2_LOCAL,null ,0,null ,null);
     }
 
-    public static PrefInitialiseCommon getInitialiseCommon() {
+    public static SharedConfig getSharedConfig() {
         synchronized (RealmRegister.class) {
-            if (initialiseCommon == null) {
-                initialiseCommon = new PrefInitialiseCommon(
+            if (sharedConfig == null) {
+                sharedConfig = new SharedConfig(
                         new AccountDbConfig(DatabaseType.H2_LOCAL, null, 0, null, null)
                 );
             }
-            return initialiseCommon;
+            return sharedConfig;
         }
     }
 

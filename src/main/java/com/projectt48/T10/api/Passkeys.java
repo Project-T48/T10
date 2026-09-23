@@ -6,7 +6,7 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountBlock;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.WebAuthnCredentialInfo;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
@@ -87,7 +87,7 @@ public final class Passkeys {
         }
 
         SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-        secContext.login(new RecordIdUser(idUser.get()), session);
+        secContext.login(new UserId(idUser.get()), session);
         AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
         ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
         Auth.notePendingAccountRequests(realmId, idUser.get(), session);

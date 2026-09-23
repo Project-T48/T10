@@ -130,7 +130,7 @@ final class ApiSupport {
         String username = AppContext.get().getUserService().username(realmId, idUser);
         Set<Role> roles = AppContext.get().getRoleService().getRoles(realmId, idUser);
 
-        UserSettingRecord settings = AppContext.get().getUserSettingService().getUserSetting(idUser);
+        UserSettings settings = AppContext.get().getUserSettingService().getUserSetting(idUser);
 
         boolean darkTheme = AppContext.get().getUserSettingService().getThemePreference(idUser)
                 .orElseGet(() -> AppContext.get().getConfig(realmId).isDarkTheme());
@@ -213,7 +213,7 @@ final class ApiSupport {
 
     static Optional<String> resolveOrCreateFederatedAccount(String realmId, String email, Map<String, Object> claims,
                                                             OidcProviderConfig config) {
-        Optional<RecordIdUser> existing = Accounts.idUserForRescue(realmId, email);
+        Optional<UserId> existing = Accounts.idUserForRescue(realmId, email);
         if (existing.isPresent()) {
             return Optional.of(existing.get().idUser());
         }

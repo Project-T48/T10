@@ -2,7 +2,7 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -58,7 +58,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         String idUser = "user-" + UUID.randomUUID();
         userDataBase.createGlobalUser(idUser, email);
         userDataBase.linkUserToRealm(REALM,
-                new RecordUserConnect(idUser, username, "MotDePasse2024!", null),
+                new UserCredentials(idUser, username, "MotDePasse2024!", null),
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
     }

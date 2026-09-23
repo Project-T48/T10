@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.StatusAccountInVerify;
-import com.projectt48.T10.records.AccountCheckVerif;
+import com.projectt48.T10.records.StoredAccountRequest;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -32,20 +32,20 @@ public class AccountVerifiedDataBase {
         this.dbManager = dbManager;
     }
 
-    private static AccountCheckVerif toInfoNoBlob(ResultSet rs) throws SQLException {
+    private static StoredAccountRequest toInfoNoBlob(ResultSet rs) throws SQLException {
         return toInfo(rs, null);
     }
 
-    private static AccountCheckVerif toInfoWithBlob(ResultSet rs) throws SQLException {
+    private static StoredAccountRequest toInfoWithBlob(ResultSet rs) throws SQLException {
         return toInfo(rs, rs.getString("blobAccount"));
     }
 
-    private static AccountCheckVerif toInfo(ResultSet rs, String blob) throws SQLException {
+    private static StoredAccountRequest toInfo(ResultSet rs, String blob) throws SQLException {
         long lastModif = rs.getLong("lastModif");
         // Read right after the column it belongs to: wasNull() answers about the LAST column read,
         // so asking it once the other fields have been read would answer about one of those.
         Long lastModification = rs.wasNull() ? null : lastModif;
-        return new AccountCheckVerif(
+        return new StoredAccountRequest(
                 rs.getString("idRequest"),
                 rs.getString("realmId"),
                 rs.getString("email"),
@@ -72,7 +72,7 @@ public class AccountVerifiedDataBase {
         }
     }
 
-    public void insert(AccountCheckVerif record) {
+    public void insert(StoredAccountRequest record) {
         executeUpdate(dbManager,
                 "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, statusRequest, blobAccount,"
                         + " usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt, lastModif)"
@@ -91,25 +91,25 @@ public class AccountVerifiedDataBase {
                 record.lastModif());
     }
 
-    public Optional<AccountCheckVerif> findRecordNoBlob(String email, String idRequest) {
+    public Optional<StoredAccountRequest> findRecordNoBlob(String email, String idRequest) {
         return querySingle(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? AND idRequest = ?",
                 AccountVerifiedDataBase::toInfoNoBlob, email, idRequest);
     }
 
     /** Every request filed for this address, newest first — whatever became of them. */
-    public List<AccountCheckVerif> findListRecordNoBlob(String email) {
+    public List<StoredAccountRequest> findListRecordNoBlob(String email) {
         return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? ORDER BY createdAt DESC",
                 AccountVerifiedDataBase::toInfoNoBlob, email);
     }
 
     /** The requests of this address still waiting, newest first. */
-    public List<AccountCheckVerif> findPendingForEmail(String email) {
+    public List<StoredAccountRequest> findPendingForEmail(String email) {
         return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? AND statusRequest = ? ORDER BY createdAt DESC",
                 AccountVerifiedDataBase::toInfoNoBlob, email, StatusAccountInVerify.noVerified.name());
     }
 
     /** The requests still waiting on one realm, oldest first — the administrator's list. */
-    public List<AccountCheckVerif> findPendingForRealm(String realmId) {
+    public List<StoredAccountRequest> findPendingForRealm(String realmId) {
         return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest = ? ORDER BY createdAt",
                 AccountVerifiedDataBase::toInfoNoBlob, realmId, StatusAccountInVerify.noVerified.name());
     }
@@ -118,13 +118,13 @@ public class AccountVerifiedDataBase {
      * The last request this address filed on this realm, whatever became of it — what decides
      * whether it may file another one (see AccountVerifiedService#submit).
      */
-    public Optional<AccountCheckVerif> findLatestForRealmAndEmail(String realmId, String email) {
+    public Optional<StoredAccountRequest> findLatestForRealmAndEmail(String realmId, String email) {
         return querySingle(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND email = ? ORDER BY createdAt DESC",
                 AccountVerifiedDataBase::toInfoNoBlob, realmId, email);
     }
 
     /** The full row, document included — see the class javadoc for who may call this. */
-    public Optional<AccountCheckVerif> findWithBlob(String idRequest, String email) {
+    public Optional<StoredAccountRequest> findWithBlob(String idRequest, String email) {
         return querySingle(dbManager, COLUMNS_WITH_BLOB + " WHERE idRequest = ? AND email = ?",
                 AccountVerifiedDataBase::toInfoWithBlob, idRequest, email);
     }
@@ -133,7 +133,7 @@ public class AccountVerifiedDataBase {
      * Requests of one realm still waiting and filed before {@code createdBefore}, documents
      * included so the caller can take their vault entries with them (see AccountRequestPurge).
      */
-    public List<AccountCheckVerif> findExpiredPending(String realmId, long createdBefore) {
+    public List<StoredAccountRequest> findExpiredPending(String realmId, long createdBefore) {
         return queryList(dbManager,
                 COLUMNS_WITH_BLOB + " WHERE realmId = ? AND statusRequest = ? AND createdAt < ? ORDER BY createdAt",
                 AccountVerifiedDataBase::toInfoWithBlob, realmId, StatusAccountInVerify.noVerified.name(),
@@ -144,7 +144,7 @@ public class AccountVerifiedDataBase {
      * Settled requests of one realm that still name vault material, last touched before
      * {@code changedBefore} — an owner who opened a request's detail and never came back to choose.
      */
-    public List<AccountCheckVerif> findAbandonedVaultMaterial(String realmId, long changedBefore) {
+    public List<StoredAccountRequest> findAbandonedVaultMaterial(String realmId, long changedBefore) {
         return queryList(dbManager,
                 COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest <> ?"
                         + " AND (passwordHashRef IS NOT NULL OR secretVaultRef IS NOT NULL)"
@@ -218,7 +218,7 @@ public class AccountVerifiedDataBase {
     }
 
     /** Every request filed for this address, documents included — for the caller to clean up. */
-    public List<AccountCheckVerif> findAllWithBlobForEmail(String email) {
+    public List<StoredAccountRequest> findAllWithBlobForEmail(String email) {
         return queryList(dbManager, COLUMNS_WITH_BLOB + " WHERE email = ?",
                 AccountVerifiedDataBase::toInfoWithBlob, email);
     }

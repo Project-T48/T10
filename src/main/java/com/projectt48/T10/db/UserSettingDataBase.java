@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.interfaces.DatabaseAccessException;
-import com.projectt48.T10.records.UserSettingRecord;
+import com.projectt48.T10.records.UserSettings;
 import jakarta.annotation.Nonnull;
 
 import java.sql.Connection;
@@ -80,7 +80,7 @@ public class UserSettingDataBase {
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setString(1, idUser);
-            pstmt.setString(2, UserSettingRecord.KEY_THEME);
+            pstmt.setString(2, UserSettings.KEY_THEME);
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
@@ -93,7 +93,7 @@ public class UserSettingDataBase {
         return Optional.empty();
     }
 
-    public UserSettingRecord findUserSettings(@Nonnull String idUser) {
+    public UserSettings findUserSettings(@Nonnull String idUser) {
         String sql = "SELECT settingKey, settingValue FROM confUserSetting WHERE idUser = ?";
 
         boolean theme = true;
@@ -111,9 +111,9 @@ public class UserSettingDataBase {
                     String key = rs.getString("settingKey");
                     String val = rs.getString("settingValue");
 
-                    if (UserSettingRecord.KEY_THEME.equalsIgnoreCase(key)) {
+                    if (UserSettings.KEY_THEME.equalsIgnoreCase(key)) {
                         theme = Boolean.parseBoolean(val);
-                    } else if (UserSettingRecord.KEY_LANGUAGE.equalsIgnoreCase(key)) {
+                    } else if (UserSettings.KEY_LANGUAGE.equalsIgnoreCase(key)) {
                         language = val;
                     }
                 }
@@ -126,6 +126,6 @@ public class UserSettingDataBase {
             return null;
         }
 
-        return new UserSettingRecord(idUser, language != null ? Locale.forLanguageTag(language) : null, theme);
+        return new UserSettings(idUser, language != null ? Locale.forLanguageTag(language) : null, theme);
     }
 }

@@ -8,7 +8,7 @@ import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
@@ -29,7 +29,7 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
 
     private final String realmId;
 
-    public RescuePartTwo(AppConfig realmConfig, RecordIdUser idUser, Runnable onProcessComplete) {
+    public RescuePartTwo(AppConfig realmConfig, UserId idUser, Runnable onProcessComplete) {
         this.realmId = realmConfig.getRealmId();
         getContent().setPadding(false);
         getContent().setMargin(false);

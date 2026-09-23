@@ -8,7 +8,7 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.router.Location;
@@ -49,32 +49,32 @@ public final class TargetUrlCache {
     // =========================================================
     // COMMON CONFIG (VAADIN CONTEXT)
 
-    public static boolean setInitialiseCommon(@Nullable VaadinContext context, PrefInitialiseCommon config) {
+    public static boolean setSharedConfig(@Nullable VaadinContext context, SharedConfig config) {
         if (config == null) return false;
         VaadinService service = VaadinService.getCurrent();
         if (service != null && service.getContext() != null) {
             if (context == null) context = service.getContext();
             synchronized (TargetUrlCache.class) {
-                PrefInitialiseCommon existing = context.getAttribute(PrefInitialiseCommon.class);
+                SharedConfig existing = context.getAttribute(SharedConfig.class);
                 if (existing != null) {
-                    LogAPI.warn("TargetUrlCache", "[T10] PrefInitialiseCommon est déjà défini dans le contexte. Modification ignorée.");
+                    LogAPI.warn("TargetUrlCache", "[T10] SharedConfig est déjà défini dans le contexte. Modification ignorée.");
                     return false;
                 }
-                context.setAttribute(PrefInitialiseCommon.class, config);
-                LogAPI.info("TargetUrlCache", "[T10] PrefInitialiseCommon enregistré dans le VaadinContext commun.");
+                context.setAttribute(SharedConfig.class, config);
+                LogAPI.info("TargetUrlCache", "[T10] SharedConfig enregistré dans le VaadinContext commun.");
                 return true;
             }
         }
 
-        LogAPI.warn("TargetUrlCache", "[T10] VaadinService non disponible pour enregistrer PrefInitialiseCommon.");
+        LogAPI.warn("TargetUrlCache", "[T10] VaadinService non disponible pour enregistrer SharedConfig.");
         return false;
     }
 
-    public static PrefInitialiseCommon getInitialiseCommon() {
+    public static SharedConfig getSharedConfig() {
         VaadinService service = VaadinService.getCurrent();
 
         if (service != null && service.getContext() != null) {
-            return service.getContext().getAttribute(PrefInitialiseCommon.class);
+            return service.getContext().getAttribute(SharedConfig.class);
         }
 
         return null;

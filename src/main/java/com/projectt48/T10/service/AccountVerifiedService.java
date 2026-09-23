@@ -15,7 +15,7 @@ import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.AccountCheckVerif;
+import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
@@ -85,11 +85,11 @@ public class AccountVerifiedService {
         }
         boolean joinsExistingIdentity = existingIdUser.isPresent();
 
-        Optional<AccountCheckVerif> blocking = accountVerifiedRepository
+        Optional<StoredAccountRequest> blocking = accountVerifiedRepository
                 .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
                 .filter(this::blocksNewRequest);
         if (blocking.isPresent()) {
-            AccountCheckVerif previous = blocking.get();
+            StoredAccountRequest previous = blocking.get();
             // blockedUntil, not expiryOf: what the visitor is owed is the date they may file again,
             // and for a refused request that is counted from the refusal, not from the filing.
             return new AccountRequest(previous.idRequest(), previous.realmId(), previous.email(),
@@ -100,7 +100,7 @@ public class AccountVerifiedService {
         // the address is free again exactly when the setting says it is, not when the sweep next
         // runs.
         accountVerifiedRepository.findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
-                .filter(AccountCheckVerif::isPending)
+                .filter(StoredAccountRequest::isPending)
                 .ifPresent(expired -> delete(expired.idRequest(), expired.email()));
 
         if (username == null || username.isBlank()) {
@@ -130,7 +130,7 @@ public class AccountVerifiedService {
 
         String idRequest = RandomText.generate(Length.idMedium);
         long now = System.currentTimeMillis();
-        accountVerifiedRepository.insert(new AccountCheckVerif(idRequest, config.getRealmId(), normalizedEmail,
+        accountVerifiedRepository.insert(new StoredAccountRequest(idRequest, config.getRealmId(), normalizedEmail,
                 seal(pending), StatusAccountInVerify.noVerified, username, browserContext,
                 passwordIdHash, GlobalEncryptCipher.vaultRefOf(encryptedSecret), now, null));
 
@@ -169,7 +169,7 @@ public class AccountVerifiedService {
      */
     public AccountRequest commit(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
+        StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         AppConfig config = config(request.realmId());
         PendingAccount document = readDocument(idRequest, normalizedEmail);
 
@@ -192,7 +192,7 @@ public class AccountVerifiedService {
      */
     private PendingAccount readDocument(String idRequest, String normalizedEmail) {
         return accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail)
-                .map(AccountCheckVerif::blobAccount)
+                .map(StoredAccountRequest::blobAccount)
                 .map(this::unseal)
                 .orElse(null);
     }
@@ -207,7 +207,7 @@ public class AccountVerifiedService {
      */
     public String validate(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
+        StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         if (isExpired(request)) {
             // Deleted on the spot rather than left for the sweep: the delay has passed, so the row
             // must go, and it must not become an account on the way out.
@@ -228,7 +228,7 @@ public class AccountVerifiedService {
      */
     public ConsumedRequest consumeDetails(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif request = requirePending(idRequest, normalizedEmail);
+        StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         // Refused and emptied in one statement: see the repository
         String blob = accountVerifiedRepository
                 .selectAndSettleBlob(idRequest, normalizedEmail, StatusAccountInVerify.rejected)
@@ -300,7 +300,7 @@ public class AccountVerifiedService {
      */
     public void reopen(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        AccountCheckVerif row = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
+        StoredAccountRequest row = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
                 .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte est introuvable."));
         if (!row.isRejected()) {
             throw new IllegalArgumentException("Seule une demande refusée peut être rouverte.");
@@ -313,7 +313,7 @@ public class AccountVerifiedService {
     /** Deletes a request still waiting, and everything it put in the vaults. */
     public void delete(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
-        Optional<AccountCheckVerif> row = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail);
+        Optional<StoredAccountRequest> row = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail);
         if (row.isEmpty()) {
             return;
         }
@@ -326,13 +326,13 @@ public class AccountVerifiedService {
     /** Every request filed for this address — part of erasing what belongs to it (see Rgpd). */
     public void deleteAllVerificationRequestsForEmail(String email) {
         String normalizedEmail = normalizeEmail(email);
-        for (AccountCheckVerif request : accountVerifiedRepository.findAllWithBlobForEmail(normalizedEmail)) {
+        for (StoredAccountRequest request : accountVerifiedRepository.findAllWithBlobForEmail(normalizedEmail)) {
             deleteRow(request);
         }
     }
 
     /** The row and its vault material, whatever its status — the callers above decide who may. */
-    private void deleteRow(AccountCheckVerif row) {
+    private void deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(dbManager, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
@@ -354,8 +354,8 @@ public class AccountVerifiedService {
     public int deleteExpired(String realmId) {
         AppConfig config = config(realmId);
         long threshold = System.currentTimeMillis() - config.getAccountRequestMaxKeep().getMillis();
-        List<AccountCheckVerif> expired = accountVerifiedRepository.findExpiredPending(config.getRealmId(), threshold);
-        for (AccountCheckVerif request : expired) {
+        List<StoredAccountRequest> expired = accountVerifiedRepository.findExpiredPending(config.getRealmId(), threshold);
+        for (StoredAccountRequest request : expired) {
             deleteRow(request);
         }
         if (!expired.isEmpty()) {
@@ -373,9 +373,9 @@ public class AccountVerifiedService {
     public int releaseAbandonedVaultMaterial(String realmId) {
         AppConfig config = config(realmId);
         long threshold = System.currentTimeMillis() - config.getSessionTimeout().getMillis();
-        List<AccountCheckVerif> abandoned = accountVerifiedRepository
+        List<StoredAccountRequest> abandoned = accountVerifiedRepository
                 .findAbandonedVaultMaterial(config.getRealmId(), threshold);
-        for (AccountCheckVerif request : abandoned) {
+        for (StoredAccountRequest request : abandoned) {
             if (request.passwordHashRef() != null) {
                 new HashVaultDataBase(dbManager).delete(request.passwordHashRef());
             }
@@ -398,27 +398,27 @@ public class AccountVerifiedService {
      * One request as screens and the API see it — without its document, and empty once a waiting
      * request has run out of its delay.
      */
-    public Optional<AccountCheckVerif> getRecordNoBlob(String email, String idRequest) {
+    public Optional<StoredAccountRequest> getRecordNoBlob(String email, String idRequest) {
         return accountVerifiedRepository.findRecordNoBlob(normalizeEmail(email), idRequest)
                 .filter(this::stillExists);
     }
 
     public Optional<StatusAccountInVerify> getStatus(String email, String idRequest) {
-        return getRecordNoBlob(email, idRequest).map(AccountCheckVerif::statusRequest);
+        return getRecordNoBlob(email, idRequest).map(StoredAccountRequest::statusRequest);
     }
 
     /** Every request of this address, settled ones included, newest first. */
-    public List<AccountCheckVerif> getAllRecordsNoBlobForEmail(String email) {
+    public List<StoredAccountRequest> getAllRecordsNoBlobForEmail(String email) {
         return alive(accountVerifiedRepository.findListRecordNoBlob(normalizeEmail(email)));
     }
 
     /** The requests still waiting for this address, whichever realm they were filed on. */
-    public List<AccountCheckVerif> getPendingForEmail(String email) {
+    public List<StoredAccountRequest> getPendingForEmail(String email) {
         return alive(accountVerifiedRepository.findPendingForEmail(normalizeEmail(email)));
     }
 
     /** The requests still waiting on one realm — an administrator's list. */
-    public List<AccountCheckVerif> getPendingForRealm(String realmId) {
+    public List<StoredAccountRequest> getPendingForRealm(String realmId) {
         return alive(accountVerifiedRepository.findPendingForRealm(realmId));
     }
 
@@ -428,7 +428,7 @@ public class AccountVerifiedService {
     }
 
     /** When a waiting request is deleted — epoch millis. */
-    public long expiryOf(AccountCheckVerif request) {
+    public long expiryOf(StoredAccountRequest request) {
         return expiryOf(config(request.realmId()), request.createdAt());
     }
 
@@ -436,7 +436,7 @@ public class AccountVerifiedService {
      * Until when this request stops another registration of the same address on the same realm —
      * see the class javadoc.
      */
-    public long blockedUntil(AccountCheckVerif request) {
+    public long blockedUntil(StoredAccountRequest request) {
         return switch (request.statusRequest()) {
             case noVerified -> expiryOf(request);
             // Waiting does not undo a refusal
@@ -448,7 +448,7 @@ public class AccountVerifiedService {
         };
     }
 
-    private boolean blocksNewRequest(AccountCheckVerif request) {
+    private boolean blocksNewRequest(StoredAccountRequest request) {
         return blockedUntil(request) > System.currentTimeMillis();
     }
 
@@ -456,21 +456,21 @@ public class AccountVerifiedService {
         return createdAt + config.getAccountRequestMaxKeep().getMillis();
     }
 
-    private boolean isExpired(AccountCheckVerif request) {
+    private boolean isExpired(StoredAccountRequest request) {
         return request.isPending() && expiryOf(request) <= System.currentTimeMillis();
     }
 
     /** A settled request always exists; a waiting one only until its delay runs out. */
-    private boolean stillExists(AccountCheckVerif request) {
+    private boolean stillExists(StoredAccountRequest request) {
         return !isExpired(request);
     }
 
-    private List<AccountCheckVerif> alive(List<AccountCheckVerif> requests) {
+    private List<StoredAccountRequest> alive(List<StoredAccountRequest> requests) {
         return requests.stream().filter(this::stillExists).toList();
     }
 
-    private AccountCheckVerif requirePending(String idRequest, String normalizedEmail) {
-        AccountCheckVerif request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
+    private StoredAccountRequest requirePending(String idRequest, String normalizedEmail) {
+        StoredAccountRequest request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
                 .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
         if (!request.isPending()) {
             throw new IllegalArgumentException("Cette demande de création de compte a déjà été traitée.");

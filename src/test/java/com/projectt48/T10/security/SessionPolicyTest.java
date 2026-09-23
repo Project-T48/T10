@@ -7,7 +7,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -85,7 +85,7 @@ class SessionPolicyTest extends AppContextTestBase {
         registerAndLogin(session);
         // The technical realm refuses logins by design
         SecurityContext.getHttp(session, AppContext.get().getConfig(TECHNICAL_REALM), TECHNICAL_REALM)
-                .login(new RecordIdUser("u-" + UUID.randomUUID()), session);
+                .login(new UserId("u-" + UUID.randomUUID()), session);
 
         // The ten-minute realm is closed on its own (RealmIdleExpiry)
         assertEquals(SessionTimeout.SIXTY_MINUTES,

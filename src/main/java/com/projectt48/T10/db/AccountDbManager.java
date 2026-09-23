@@ -3,7 +3,7 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.records.AccountDbConfig;
 import com.projectt48.T10.records.DbCredentials;
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.logFacility.LogAPI;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -30,7 +30,7 @@ import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
 /**
  * T10's database: a pool T10 builds from a description ({@link AccountDbConfig} — encrypted local
  * H2, H2 server, PostgreSQL), or a {@link DataSource} the application supplies
- * ({@link PrefInitialiseCommon#of(DataSource)}).
+ * ({@link SharedConfig#of(DataSource)}).
  */
 public class AccountDbManager {
 
@@ -46,7 +46,7 @@ public class AccountDbManager {
      */
     private static final Set<String> VERIFIED_SSL_MODES = Set.of("verify-ca", "verify-full");
 
-    private final Supplier<PrefInitialiseCommon> target;
+    private final Supplier<SharedConfig> target;
     private final String dbDir;
     private final String dbName;
     private final String h2Url;
@@ -64,15 +64,15 @@ public class AccountDbManager {
      * A database described up front — tests, the H2 console, callers who already know the target.
      */
     public AccountDbManager(AccountDbConfig config) {
-        this(fixed(new PrefInitialiseCommon(config != null ? config : AccountDbConfig.h2Local())));
+        this(fixed(new SharedConfig(config != null ? config : AccountDbConfig.h2Local())));
     }
 
     /** A database the application supplies, known up front. */
     public AccountDbManager(DataSource dataSource) {
-        this(fixed(PrefInitialiseCommon.of(dataSource)));
+        this(fixed(SharedConfig.of(dataSource)));
     }
 
-    private AccountDbManager(Supplier<PrefInitialiseCommon> target) {
+    private AccountDbManager(Supplier<SharedConfig> target) {
         this.target = target;
         this.dbDir =  getPath(dbConf, null);
         this.dbName = dataBaseConfName.getValue();
@@ -83,11 +83,11 @@ public class AccountDbManager {
      * The startup path: {@code target} is asked for the first time the database is used, not now —
      * see the class javadoc for why that matters under Quarkus.
      */
-    public static AccountDbManager decidedAtFirstUse(Supplier<PrefInitialiseCommon> target) {
+    public static AccountDbManager decidedAtFirstUse(Supplier<SharedConfig> target) {
         return new AccountDbManager(target);
     }
 
-    private static Supplier<PrefInitialiseCommon> fixed(PrefInitialiseCommon common) {
+    private static Supplier<SharedConfig> fixed(SharedConfig common) {
         return () -> common;
     }
 
@@ -96,7 +96,7 @@ public class AccountDbManager {
         return dataSource != null;
     }
 
-    /** Whether the application supplied the database (PrefInitialiseCommon#of). */
+    /** Whether the application supplied the database (SharedConfig#of). */
     public boolean isSuppliedByApplication() {
         resolve();
         return !ownsDataSource;
@@ -143,7 +143,7 @@ public class AccountDbManager {
                 throw new IllegalStateException(CLOSED_MESSAGE);
             }
             if (dataSource == null) {
-                PrefInitialiseCommon common = target.get();
+                SharedConfig common = target.get();
                 if (common != null && common.dataSource() != null) {
                     useSupplied(common.dataSource());
                 } else {

@@ -8,7 +8,7 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -66,7 +66,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
     /** The technical realm refuses logins by design; its context is opened directly. */
     private static void openTechnicalRealm(HttpSession session) {
         SecurityContext.getHttp(session, config(TECHNICAL_REALM), TECHNICAL_REALM)
-                .login(new RecordIdUser("u-" + UUID.randomUUID()), session);
+                .login(new UserId("u-" + UUID.randomUUID()), session);
     }
 
     private static void lastActive(HttpSession session, String realmId, long now, long minutesAgo) {
@@ -166,7 +166,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
         Realms.setSessionTimeout(HOST_REALM, SessionTimeout.FIVE_MINUTES);
         HttpSession session = new FakeHttpSession();
         SecurityContext.getHttp(session, config(HOST_REALM), HOST_REALM)
-                .setAwaiting2Fa(new RecordIdUser("u-" + UUID.randomUUID()), session);
+                .setAwaiting2Fa(new UserId("u-" + UUID.randomUUID()), session);
         long now = System.currentTimeMillis();
         lastActive(session, HOST_REALM, now, 6);
 

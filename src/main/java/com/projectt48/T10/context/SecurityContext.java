@@ -1,7 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.T10.security.RealmIdleExpiry;
 import com.projectt48.T10.security.TargetUrlCache;
@@ -39,7 +39,7 @@ public class SecurityContext implements Serializable {
     // volatile: login()/setAwaiting2Fa()/logout() mutate these under synchronized(session), but
     // isAuthenticated()/getUser()/getUserId()/getStatus() read them without re-entering that lock
     // (they take no session parameter)
-    private volatile RecordIdUser user = null;
+    private volatile UserId user = null;
     private volatile AuthStatus status = AuthStatus.ANONYMOUS;
 
     private SecurityContext(AppConfig config, String realmId) {
@@ -194,7 +194,7 @@ public class SecurityContext implements Serializable {
         return canonical + "_" + canonical;
     }
 
-    public void login(RecordIdUser user, HttpSession session) {
+    public void login(UserId user, HttpSession session) {
         requireSession(session);
         synchronized (session) {
             this.user = user;
@@ -217,7 +217,7 @@ public class SecurityContext implements Serializable {
         }
     }
 
-    public void setAwaiting2Fa(RecordIdUser user, HttpSession session) {
+    public void setAwaiting2Fa(UserId user, HttpSession session) {
         requireSession(session);
         synchronized (session) {
             this.user = user;
@@ -274,12 +274,12 @@ public class SecurityContext implements Serializable {
         return this.status == AuthStatus.AUTHENTICATED;
     }
 
-    public RecordIdUser getUser() {
+    public UserId getUser() {
         return user;
     }
 
     public String getUserId() {
-        RecordIdUser idRecord = getUser();
+        UserId idRecord = getUser();
         return idRecord != null ? idRecord.idUser() : null;
     }
 

@@ -9,7 +9,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.AccountCheckVerif;
+import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.testing.AppContextTestBase;
@@ -104,7 +104,7 @@ class AccountVerificationTest extends AppContextTestBase {
 
         String blob = new AccountVerifiedDataBase(dbManager)
                 .findWithBlob(request.idRequest(), email)
-                .map(AccountCheckVerif::blobAccount)
+                .map(StoredAccountRequest::blobAccount)
                 .orElseThrow();
 
         assertTrue(SecretCipher.isSealed(blob), "Le document est scellé en base");
@@ -166,7 +166,7 @@ class AccountVerificationTest extends AppContextTestBase {
 
     private static String passwordIdHashOf(String idRequest, String email) {
         String blob = new AccountVerifiedDataBase(dbManager).findWithBlob(idRequest, email)
-                .map(AccountCheckVerif::blobAccount)
+                .map(StoredAccountRequest::blobAccount)
                 .orElseThrow();
         return ModelUnify.importData(ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build())
                 .passwordIdHash();

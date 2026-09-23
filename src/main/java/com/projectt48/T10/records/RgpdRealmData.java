@@ -25,7 +25,7 @@ public record RgpdRealmData(String idUser,
                    Set<Role> roles,
                    Integer numberOfKey,
                    List<ApiTokenExport> apiTokens,
-                   UserSettingRecord settingRecord) implements Serializable {
+                   UserSettings settingRecord) implements Serializable {
 
     /** Starts an entry from the parts that are always present, whatever was selected. */
     public static Builder builder(String idUser, String idRealm,
@@ -50,7 +50,7 @@ public record RgpdRealmData(String idUser,
         private Set<Role> roles;
         private Integer numberOfKey;
         private List<ApiTokenExport> apiTokens;
-        private UserSettingRecord settingRecord;
+        private UserSettings settingRecord;
 
         private Builder(String idUser, String idRealm,
                         Set<RgpdCategory> includedCategories, Set<RgpdCategory> omittedCategories) {
@@ -96,7 +96,7 @@ public record RgpdRealmData(String idUser,
         }
 
         /** {@link RgpdCategory#PREFERENCES}. */
-        public Builder preferences(UserSettingRecord settingRecord) {
+        public Builder preferences(UserSettings settingRecord) {
             this.settingRecord = settingRecord;
             return this;
         }

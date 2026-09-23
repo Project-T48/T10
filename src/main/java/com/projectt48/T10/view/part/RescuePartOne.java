@@ -6,7 +6,7 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
@@ -26,7 +26,7 @@ public class RescuePartOne extends Composite<VerticalLayout> {
 
     private final String realmId;
 
-    public RescuePartOne(AppConfig realmConfig, Consumer<RecordIdUser> onUserFound, Runnable onBackRequested) {
+    public RescuePartOne(AppConfig realmConfig, Consumer<UserId> onUserFound, Runnable onBackRequested) {
         this.realmId = realmConfig.getRealmId();
 
         getContent().setPadding(false);
@@ -48,8 +48,8 @@ public class RescuePartOne extends Composite<VerticalLayout> {
                 return;
             }
             // Anti-enumeration: behavior is identical whether the email is known or not.
-            RecordIdUser proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
-                    .orElseGet(() -> new RecordIdUser(RandomText.generate(Length.idLong)));
+            UserId proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
+                    .orElseGet(() -> new UserId(RandomText.generate(Length.idLong)));
             if (onUserFound != null) {
                 onUserFound.accept(proceedWith);
             }

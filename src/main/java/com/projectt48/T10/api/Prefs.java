@@ -4,7 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.PreferenceByContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.functions.I18n;
-import com.projectt48.T10.records.UserSettingRecord;
+import com.projectt48.T10.records.UserSettings;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
@@ -19,10 +19,10 @@ public final class Prefs {
 
     public static void updatePreferences(String idUser, boolean darkTheme, Locale language) {
         AppContext.get().getUserSettingService()
-                .updateUserSettings(idUser, new UserSettingRecord(idUser, language, darkTheme));
+                .updateUserSettings(idUser, new UserSettings(idUser, language, darkTheme));
     }
 
-    public static Optional<UserSettingRecord> getPreferences(String idUser) {
+    public static Optional<UserSettings> getPreferences(String idUser) {
         return Optional.ofNullable(AppContext.get().getUserSettingService().getUserSetting(idUser));
     }
 

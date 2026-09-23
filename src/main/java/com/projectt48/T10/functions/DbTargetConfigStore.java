@@ -72,8 +72,8 @@ public final class DbTargetConfigStore {
     }
 
     /**
-     * Reverts to whatever the host's own startup code supplies (PrefInitialiseCommon#dbConfig, or
-     * the H2 default) — takes effect on the next restart, same as save().
+     * Reverts to whatever the host's own startup code supplies (SharedConfig#dbConfig, or the H2
+     * default) — takes effect on the next restart, same as save().
      */
     public static void clear() {
         LocalFiles.deleteXML(CommonDir.dbTargetConf, STORE_NAME);

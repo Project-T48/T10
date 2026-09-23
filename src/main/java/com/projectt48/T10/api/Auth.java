@@ -10,9 +10,9 @@ import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.PendingOrder;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.T10.security.CaptchaGuard;
 import com.projectt48.T10.security.IpRateLimiter;
 import com.projectt48.T10.security.KillSwitch;
@@ -39,7 +39,7 @@ public final class Auth {
             return new AuthResult.CaptchaRequired();
         }
         try {
-            Optional<RecordIdUser> account = Accounts.idUserForRescue(realmId, email);
+            Optional<UserId> account = Accounts.idUserForRescue(realmId, email);
 
             boolean relaxed = false;
             if (deviceToken != null && !deviceToken.isBlank()) {
@@ -65,7 +65,7 @@ public final class Auth {
                 }
             }
 
-            Optional<RecordUserConnect> result = AppContext.get().getUserService()
+            Optional<UserCredentials> result = AppContext.get().getUserService()
                     .authenticate(realmId, email, rawPassword);
 
             if (result.isEmpty()) {
@@ -73,8 +73,8 @@ public final class Auth {
                 return new AuthResult.InvalidCredentials();
             }
 
-            RecordUserConnect connect = result.get();
-            RecordIdUser idUser = new RecordIdUser(connect.idUser());
+            UserCredentials connect = result.get();
+            UserId idUser = new UserId(connect.idUser());
 
             // Once more: a block set while the password was being checked.
             Optional<AuthResult.Blocked> blockedMeanwhile = blockedResult(realmId, connect.idUser());
@@ -130,7 +130,7 @@ public final class Auth {
                     + " pour l'identité " + idUser + " : compte bloqué.");
             return false;
         }
-        ApiSupport.securityContext(realmId, session).login(new RecordIdUser(idUser), session);
+        ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session);
         ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
         notePendingAccountRequests(realmId, idUser, session);
         LogAPI.config("Auth", "[T10] Session ouverte à la suite de l'inscription sur " + realmId
@@ -152,7 +152,7 @@ public final class Auth {
             return new AuthResult.InvalidCredentials();
         }
 
-        RecordIdUser pending = secContext.getUser();
+        UserId pending = secContext.getUser();
         try {
             boolean relaxed = deviceToken != null && !deviceToken.isBlank()
                     && AppContext.get().getDeviceTokenService().isRecognized(pending.idUser(), realmId, deviceToken);

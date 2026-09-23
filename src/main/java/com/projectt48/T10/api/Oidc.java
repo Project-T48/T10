@@ -11,7 +11,7 @@ import com.projectt48.T10.interfaces.OidcVerificationException;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.OidcProbeResult;
 import com.projectt48.T10.records.OidcProviderConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.server.VaadinSession;
@@ -267,7 +267,7 @@ public final class Oidc {
             }
 
             SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-            RecordIdUser account = new RecordIdUser(idUser.get());
+            UserId account = new UserId(idUser.get());
 
             // The provider says which address this is
             if (AppContext.get().getUserService().isUseOtp(realmId, idUser.get())) {

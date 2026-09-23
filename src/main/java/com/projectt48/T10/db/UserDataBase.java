@@ -2,8 +2,8 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
-import com.projectt48.T10.records.RecordIdUser;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
@@ -64,16 +64,16 @@ public class UserDataBase {
     }
 
     /** Verifies the password for an idUser already resolved (via username or email) on a realm. */
-    public Optional<RecordUserConnect> findByIdUserRealmAndPassword(String realmId, String idUser, String rawPassword) {
+    public Optional<UserCredentials> findByIdUserRealmAndPassword(String realmId, String idUser, String rawPassword) {
         String sql = "SELECT username, password, twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         AtomicBoolean rowFound = new AtomicBoolean(false);
-        Optional<RecordUserConnect> result = querySingle(dbManager, sql, rs -> {
+        Optional<UserCredentials> result = querySingle(dbManager, sql, rs -> {
             rowFound.set(true);
             String storedIdHash = rs.getString("password");
             if (!PasswordHasher.verify(dbManager, rawPassword, storedIdHash)) {
                 return null;
             }
-            return new RecordUserConnect(
+            return new UserCredentials(
                     idUser,
                     rs.getString("username"),
                     rawPassword,
@@ -119,9 +119,9 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getString("email"), idUser);
     }
     /** Finds idUser by realm-scoped username. */
-    public RecordIdUser findIdUserByUsername(String realmId, String username) {
+    public UserId findIdUserByUsername(String realmId, String username) {
         String sql = "SELECT idUser FROM confUserRealm WHERE realmId = ? AND username = ?";
-        return querySingle(dbManager, sql, rs -> new RecordIdUser(rs.getString("idUser")), realmId, username)
+        return querySingle(dbManager, sql, rs -> new UserId(rs.getString("idUser")), realmId, username)
                 .orElse(null);
     }
 
@@ -154,7 +154,7 @@ public class UserDataBase {
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
      * was entitled to link — see UserService#registerNewAccount and #createAccountFromRequest).
      */
-    public void linkUserToRealm(String realmId, RecordUserConnect user,
+    public void linkUserToRealm(String realmId, UserCredentials user,
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
                                  enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";

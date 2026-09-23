@@ -295,7 +295,7 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 
 ```java
 new AccountModuleInitializer()
-        .commonPref(PrefInitialiseCommon.of(libertyDbApi.dataSource("T10")))
+        .commonPref(SharedConfig.of(libertyDbApi.dataSource("T10")))
         .appPref(config)
         .register();
 ```

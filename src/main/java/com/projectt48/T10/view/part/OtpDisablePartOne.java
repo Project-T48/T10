@@ -6,8 +6,8 @@ import com.projectt48.T10.api.*;
 import com.projectt48.T10.api.Otp;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
@@ -70,10 +70,10 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         passwordField.setRequired(true);
 
         // 3. Binder
-        Binder<RecordUserConnect> binder = new Binder<>();
-        binder.forField(emailField).asRequired().bind(RecordUserConnect::username, (u, n) -> {
+        Binder<UserCredentials> binder = new Binder<>();
+        binder.forField(emailField).asRequired().bind(UserCredentials::username, (u, n) -> {
         });
-        binder.forField(passwordField).asRequired().bind(RecordUserConnect::password, (u, p) -> {
+        binder.forField(passwordField).asRequired().bind(UserCredentials::password, (u, p) -> {
         });
 
         // 4. Confirm button
@@ -162,7 +162,7 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         if (!Accounts.verifyPassword(realmId, email, password)) {
             return Optional.empty();
         }
-        Optional<String> designated = Accounts.idUserForRescue(realmId, email).map(RecordIdUser::idUser);
+        Optional<String> designated = Accounts.idUserForRescue(realmId, email).map(UserId::idUser);
         return (accountIdUser == null) ? designated : designated.filter(accountIdUser::equals);
     }
 

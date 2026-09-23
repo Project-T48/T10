@@ -2,7 +2,7 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.T10.view.RealmSwitcherMenu;
 import com.projectt48.T10.view.ViewErrorHandler;
 import com.projectt48.T10.view.part.ReadyOrdersPopup;
@@ -16,11 +16,11 @@ public class AccountSecurityInitializer implements VaadinServiceInitListener {
 
     @Override
     public void serviceInit(ServiceInitEvent event) {
-        PrefInitialiseCommon common = TargetUrlCache.getInitialiseCommon();
+        SharedConfig common = TargetUrlCache.getSharedConfig();
         if (common == null) {
-            common = RealmRegister.getInitialiseCommon();
+            common = RealmRegister.getSharedConfig();
         }
-        TargetUrlCache.setInitialiseCommon(event.getSource().getContext(), common);
+        TargetUrlCache.setSharedConfig(event.getSource().getContext(), common);
 
         // Pure websocket push would carry the browser's messages past the HTTP filter: refused
         // outright when declared, and closed tab by tab when set in code (PushTransportGuard).

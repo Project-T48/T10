@@ -19,7 +19,7 @@ import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.models.UserRegister;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.NewAccount;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.view.part.*;
 import com.projectt48.T10.view.part.OtpStep;
@@ -266,7 +266,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             }
             case AuthResult.AwaitingOtp a -> {
                 if (rejectIfDifferentAccount(a.idUser())) return;
-                showOtpStep(new RecordIdUser(a.idUser()));
+                showOtpStep(new UserId(a.idUser()));
             }
             case AuthResult.Locked ignored -> {
                 // Already reported by LoginForm (dedicated snackbar)
@@ -306,7 +306,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         return false;
     }
 
-    private void showOtpStep(RecordIdUser idUser) {
+    private void showOtpStep(UserId idUser) {
         this.dynamicFormArea.removeAll();
         this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
         this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());
@@ -328,7 +328,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.dynamicFormArea.add(otpForm);
     }
 
-    private void handleOtpSubmit(RecordIdUser idUser, String code) {
+    private void handleOtpSubmit(UserId idUser, String code) {
         String clientIp = RequestOrigin.currentClientIp();
         String deviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
         if (deviceToken == null) {
@@ -375,7 +375,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         this.dynamicFormArea.add(rescueForm);
     }
 
-    private void rescueAccountPartTwo(RecordIdUser idUser) {
+    private void rescueAccountPartTwo(UserId idUser) {
         this.dynamicFormArea.removeAll();
         this.cardParticularDev.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RestoryTitle", VaadinSession.getCurrent()));
         this.dynamicFormArea.add(this.ruleCenter.createRuleGuideLine());

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /**
  * What a database target saved from the panel may contain — for the DEV role, which saves it, not
- * for the application's own code, which configures what it likes (PrefInitialiseCommon).
+ * for the application's own code, which configures what it likes (SharedConfig).
  */
 public final class DbTargetRules {
 

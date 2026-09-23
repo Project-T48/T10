@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Contract;
 import java.io.Serializable;
 import java.util.Locale;
 
-public record UserSettingRecord(
+public record UserSettings(
         String idUser,
         Locale language,
         boolean darkTheme
@@ -18,19 +18,19 @@ public record UserSettingRecord(
     private static final long serialVersionUID = 1L;
 
     /** Compact constructor with null-safety guards. */
-    public UserSettingRecord {
+    public UserSettings {
         if (language == null) {
             language = Locale.FRENCH;
         }
     }
 
     @Contract(pure = true)
-    public UserSettingRecord withLanguage(Locale newLanguage) {
-        return new UserSettingRecord(this.idUser, newLanguage, this.darkTheme);
+    public UserSettings withLanguage(Locale newLanguage) {
+        return new UserSettings(this.idUser, newLanguage, this.darkTheme);
     }
 
     @Contract(pure = true)
-    public UserSettingRecord withThemeMode(boolean newThemeMode) {
-        return new UserSettingRecord(this.idUser, this.language, newThemeMode);
+    public UserSettings withThemeMode(boolean newThemeMode) {
+        return new UserSettings(this.idUser, this.language, newThemeMode);
     }
 }

@@ -2,7 +2,7 @@ package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.UserSettingDataBase;
-import com.projectt48.T10.records.UserSettingRecord;
+import com.projectt48.T10.records.UserSettings;
 import jakarta.annotation.Nullable;
 
 import java.util.Locale;
@@ -16,7 +16,7 @@ public class UserSettingService {
         this.settingRepository = new UserSettingDataBase(dbManager);
     }
 
-    public @Nullable UserSettingRecord getUserSetting(String idUser) {
+    public @Nullable UserSettings getUserSetting(String idUser) {
         if (idUser == null || idUser.isBlank()) return null;
         return settingRepository.findUserSettings(idUser);
     }
@@ -38,10 +38,10 @@ public class UserSettingService {
         }
     }
 
-    public void updateUserSettings(String idUser, UserSettingRecord settings) {
+    public void updateUserSettings(String idUser, UserSettings settings) {
         if (settings != null) {
-            saveUserSetting(idUser, UserSettingRecord.KEY_THEME, String.valueOf(settings.darkTheme()));
-            saveUserSetting(idUser, UserSettingRecord.KEY_LANGUAGE, settings.language() != null ? settings.language().toLanguageTag() : Locale.ENGLISH.toLanguageTag());
+            saveUserSetting(idUser, UserSettings.KEY_THEME, String.valueOf(settings.darkTheme()));
+            saveUserSetting(idUser, UserSettings.KEY_LANGUAGE, settings.language() != null ? settings.language().toLanguageTag() : Locale.ENGLISH.toLanguageTag());
         }
     }
 

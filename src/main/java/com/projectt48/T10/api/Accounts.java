@@ -8,12 +8,12 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
-import com.projectt48.T10.records.AccountCheckVerif;
+import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.T10.records.PublicUserInfo;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.CaptchaGuard;
@@ -304,7 +304,7 @@ public final class Accounts {
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
         String targetRealm = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .map(AccountCheckVerif::realmId)
+                .map(StoredAccountRequest::realmId)
                 .orElse(realmId);
         String idUser = AppContext.get().getAccountVerifiedService().validate(idRequest, email);
         ApiSupport.fireUserRegistered(targetRealm, ApiSupport.buildPublicUserInfo(targetRealm, idUser));
@@ -409,7 +409,7 @@ public final class Accounts {
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
         String email = requireOwnEmail(realmId, session);
-        AccountCheckVerif request = requireOwnRequest(email, idRequest);
+        StoredAccountRequest request = requireOwnRequest(email, idRequest);
         if (refusedByKillSwitch(request.realmId())) {
             return Optional.empty();
         }
@@ -536,22 +536,22 @@ public final class Accounts {
     }
 
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
-    private static AccountCheckVerif requireOwnRequest(String email, String idRequest) {
+    private static StoredAccountRequest requireOwnRequest(String email, String idRequest) {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .filter(AccountCheckVerif::isPending)
+                .filter(StoredAccountRequest::isPending)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "[T10] Aucune demande en attente sur cette adresse pour cet identifiant."));
     }
 
     /** The same, for the one order that applies to a request already settled — see reopen. */
-    private static AccountCheckVerif requireOwnRefusedRequest(String email, String idRequest) {
+    private static StoredAccountRequest requireOwnRefusedRequest(String email, String idRequest) {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .filter(AccountCheckVerif::isRejected)
+                .filter(StoredAccountRequest::isRejected)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "[T10] Aucune demande refusée sur cette adresse pour cet identifiant."));
     }
 
-    private static AccountRequest describe(AccountCheckVerif request) {
+    private static AccountRequest describe(StoredAccountRequest request) {
         return new AccountRequest(request.idRequest(), request.realmId(), request.email(),
                 request.statusRequest(), null, request.usernameRequested(), request.browserContext(),
                 request.createdAt(), AppContext.get().getAccountVerifiedService().blockedUntil(request), true);
@@ -601,7 +601,7 @@ public final class Accounts {
         }
     }
 
-    public static Optional<RecordIdUser> idUserForRescue(String realmId, String email) {
+    public static Optional<UserId> idUserForRescue(String realmId, String email) {
         return Optional.ofNullable(AppContext.get().getUserService().idUserForRescue(realmId, email));
     }
 

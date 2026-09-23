@@ -12,7 +12,7 @@ import com.projectt48.T10.functions.WebAuthnBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
-import com.projectt48.T10.records.RecordUserConnect;
+import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
@@ -60,10 +60,10 @@ public class LoginForm extends Composite<VerticalLayout> {
         formContainer.add(new PasswordFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true));
 
         // 3. Binder
-        Binder<RecordUserConnect> binder = new Binder<>();
-        binder.forField(passwordField).asRequired().bind(RecordUserConnect::password, (u, p) -> {
+        Binder<UserCredentials> binder = new Binder<>();
+        binder.forField(passwordField).asRequired().bind(UserCredentials::password, (u, p) -> {
         });
-        binder.forField(emailField).asRequired().bind(RecordUserConnect::username, (u, n) -> {
+        binder.forField(emailField).asRequired().bind(UserCredentials::username, (u, n) -> {
         });
 
         boolean loginAllowed = realmConfig.isLoginAllowed();

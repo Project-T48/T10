@@ -14,7 +14,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
  * @param secretVaultRef same, for the key of the second factor filed
  * @param lastModif when the status last changed, or {@code null} while it never has
  */
-public record AccountCheckVerif(String idRequest,
+public record StoredAccountRequest(String idRequest,
                                 String realmId,
                                 String email,
                                 String blobAccount,

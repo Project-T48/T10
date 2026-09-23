@@ -3,7 +3,7 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.RecordIdUser;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.testing.FakeHttp;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,11 +83,11 @@ class CurrentHttpRequestTest {
         AppConfig realm = new AppConfig(T11.class);
 
         SecurityContext.getHttp(session, realm, realm.getRealmId())
-                .setAwaiting2Fa(new RecordIdUser("u-1"), session);
+                .setAwaiting2Fa(new UserId("u-1"), session);
         assertEquals(1, request.sessionIdChanges());
 
         SecurityContext.getHttp(session, realm, realm.getRealmId())
-                .login(new RecordIdUser("u-1"), session);
+                .login(new UserId("u-1"), session);
         assertEquals(2, request.sessionIdChanges());
     }
 

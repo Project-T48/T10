@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
@@ -67,7 +67,7 @@ class AccountDbManagerTargetTest {
         DataSource supplied = freshH2();
         AccountDbManager manager = AccountDbManager.decidedAtFirstUse(() -> {
             asked.incrementAndGet();
-            return PrefInitialiseCommon.of(supplied);
+            return SharedConfig.of(supplied);
         });
 
         assertEquals(0, asked.get(), "La cible ne doit pas être demandée à la construction");

@@ -12,7 +12,7 @@ import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.records.AccountDbConfig;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.PrefInitialiseCommon;
+import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.logFacility.LogAPI;
 
@@ -85,20 +85,20 @@ public class AppLifecycleObserver {
      * Where T10's database comes from, asked for the first time it is used (see
      * AccountDbManager#decidedAtFirstUse).
      */
-    static PrefInitialiseCommon effectiveDbTarget() {
-        PrefInitialiseCommon common = RealmRegister.getInitialiseCommon();
+    static SharedConfig effectiveDbTarget() {
+        SharedConfig common = RealmRegister.getSharedConfig();
         Optional<AccountDbConfig> adminTarget = DbTargetConfigStore.load();
         if (common.dataSource() != null) {
             if (adminTarget.isPresent()) {
                 LogAPI.warn("AppLifecycleObserver", "[T10] Cible de base enregistrée depuis le panel ignorée : la base "
-                        + "est fournie par l'application (PrefInitialiseCommon.of).");
+                        + "est fournie par l'application (SharedConfig.of).");
             }
             return common;
         }
         AccountDbConfig described = adminTarget.orElseGet(() -> (common.dbConfig() != null)
                 ? decryptDbConfigPassword(common.dbConfig())
                 : AccountDbConfig.h2Local());
-        return new PrefInitialiseCommon(described);
+        return new SharedConfig(described);
     }
 
     public static void initialize() throws SQLException {
