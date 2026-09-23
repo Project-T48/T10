@@ -6,7 +6,7 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
@@ -79,7 +79,7 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
 
     private void openDetail(AdminAuditLogger.Entry entry) {
         VaadinSession session = VaadinSession.getCurrent();
-        Popup popup = new Popup(false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(false, RandomText.generate(Length.idShort));
         VerticalLayout content = new VerticalLayout();
         content.setPadding(false);
         Rules rules = new Rules();

@@ -3,6 +3,7 @@ package com.projectt48.T10.policy;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.functions.i18n;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
@@ -10,25 +11,16 @@ import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.records.AppConfig;
 import jakarta.servlet.http.HttpSession;
 
-import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** The password rule, resolved per realm, and the generator that obeys it. */
+/** The password rule, resolved per realm. */
 public final class Password {
 
     /** T10's rule, for every realm that overrides nothing — and the fallback when none is known. */
     private static final PasswordPolicySupport DEFAULT_POLICY = new PasswordPolicySupport() {
     };
-
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-
-    // Ambiguity is a support ticket: no I/l/1, no O/0.
-    private static final String GENERATOR_UPPERCASE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    private static final String GENERATOR_LOWERCASE = "abcdefghijkmnopqrstuvwxyz";
-    private static final String GENERATOR_DIGITS = "23456789";
 
     private Password() {
         // utility class
@@ -90,60 +82,6 @@ public final class Password {
     }
 
     /**
-     * A password satisfying realmId's rule, at least {@code length} characters long.
-     *
-     * @param length requested length, raised to the realm's minimum when shorter
-     * @throws IllegalStateException if the realm's own rule rejects what its own policy produced
-     */
-    public static String generate(String realmId, int length) {
-        return generate(policyOf(realmId), length, realmId);
-    }
-
-    /**
-     * Same, against a policy directly — for a caller that already resolved one, and for testing a
-     * policy without registering a realm to carry it.
-     */
-    public static String generate(PasswordPolicySupport policy, int length) {
-        return generate(policy, length, "(policy)");
-    }
-
-    private static String generate(PasswordPolicySupport policy, int length, String origin) {
-        String special = specialCharacters(policy);
-        int target = Math.max(length, effectiveMinLength(policy));
-
-        List<Character> chars = new ArrayList<>(target);
-        if (policy.passwordRequiresUppercase()) {
-            chars.add(pick(GENERATOR_UPPERCASE));
-        }
-        if (policy.passwordRequiresLowercase()) {
-            chars.add(pick(GENERATOR_LOWERCASE));
-        }
-        if (policy.passwordRequiresDigit()) {
-            chars.add(pick(GENERATOR_DIGITS));
-        }
-        if (!special.isEmpty()) {
-            chars.add(pick(special));
-        }
-
-        String pool = GENERATOR_UPPERCASE + GENERATOR_LOWERCASE + GENERATOR_DIGITS + special;
-        while (chars.size() < target) {
-            chars.add(pick(pool));
-        }
-        Collections.shuffle(chars, SECURE_RANDOM);
-
-        StringBuilder generated = new StringBuilder(chars.size());
-        chars.forEach(generated::append);
-        String password = generated.toString();
-
-        if (!matches(policy, password)) {
-            throw new IllegalStateException("[T10] La règle de mot de passe de [" + origin
-                    + "] rejette ce que sa propre politique produit — vérifiez PasswordPolicySupport "
-                    + "sur ce realm.");
-        }
-        return password;
-    }
-
-    /**
      * The rule as a sentence in the visitor's language, built from the realm's actual policy — so a
      * realm that changed the rule cannot end up displaying the one it no longer applies.
      */
@@ -178,13 +116,9 @@ public final class Password {
         return Math.max(policy.passwordMinLength(), PasswordPolicySupport.ABSOLUTE_MIN_LENGTH);
     }
 
-    private static String specialCharacters(PasswordPolicySupport policy) {
+    public static String specialCharacters(PasswordPolicySupport policy) {
         String special = policy.passwordSpecialCharacters();
         return (special != null) ? special : "";
-    }
-
-    private static char pick(String alphabet) {
-        return alphabet.charAt(SECURE_RANDOM.nextInt(alphabet.length()));
     }
 
     private static String translate(String bundle, String key, Locale locale) {
@@ -194,9 +128,9 @@ public final class Password {
     /** "a, b et c" — the conjunction comes from the bundle, since its position is not universal. */
     private static String join(List<String> parts, String and) {
         if (parts.size() == 1) {
-            return parts.get(0);
+            return parts.getFirst();
         }
         String head = String.join(", ", parts.subList(0, parts.size() - 1));
-        return head + " " + and + " " + parts.get(parts.size() - 1);
+        return head + " " + and + " " + parts.getLast();
     }
 }

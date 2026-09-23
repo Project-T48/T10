@@ -7,7 +7,6 @@ import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.InfoAdminUser;
 import com.projectt48.T10.records.RecordIdUser;
@@ -126,7 +125,7 @@ public final class AdminAccountBootstrap {
 
         String adminEmail = bootstrapAdminEmail(realmId);
         // 20 characters, or this realm's minimum if it asks for more
-        String initialPassword = Password.generate(realmId, 20);
+        String initialPassword = RandomText.password(realmId, 20);
 
         String idUser;
         try {

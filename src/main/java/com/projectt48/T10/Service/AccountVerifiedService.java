@@ -9,7 +9,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.policy.Password;
@@ -128,7 +128,7 @@ public class AccountVerifiedService {
                 encryptedSecret != null ? GlobalEncryptCipher.DEFAULT_ALGO.name() : null,
                 effectiveRole.name(), joinsExistingIdentity);
 
-        String idRequest = IdUtil.generate(Length.idMedium);
+        String idRequest = RandomText.generate(Length.idMedium);
         long now = System.currentTimeMillis();
         accountVerifiedRepository.insert(new AccountCheckVerif(idRequest, config.getRealmId(), normalizedEmail,
                 seal(pending), StatusAccountInVerify.noVerified, username, browserContext,

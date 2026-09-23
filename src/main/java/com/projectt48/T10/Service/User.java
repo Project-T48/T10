@@ -13,7 +13,7 @@ import com.projectt48.T10.db.UserDataBase;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -354,7 +354,7 @@ public class User {
                 throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
             }
         } else {
-            idUser = IdUtil.generate(Length.idLong);
+            idUser = RandomText.generate(Length.idLong);
             userRepository.createGlobalUser(idUser, email);
         }
 
@@ -402,7 +402,7 @@ public class User {
                 throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
             }
         } else {
-            idUser = IdUtil.generate(Length.idLong);
+            idUser = RandomText.generate(Length.idLong);
             userRepository.createGlobalUser(idUser, pending.email());
         }
 

@@ -275,7 +275,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         toggleOtp.addValueChangeListener(e -> {
             if (e.isFromClient()) {
                 if (Boolean.TRUE.equals(e.getValue())) {
-                    Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+                    Popup popupContainer = new Popup(null, false, RandomText.generate(Length.idShort));
 
                     OtpGenerate contentForm = new OtpGenerate(
                             this.realmConfig,
@@ -314,7 +314,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 } else {
                     toggleOtp.setValue(true);
 
-                    Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+                    Popup popupContainer = new Popup(null, false, RandomText.generate(Length.idShort));
 
                     OtpDisablePartOne disableForm = new OtpDisablePartOne(this.realmConfig, this.idUser, false, false, () -> {
                         toggleOtp.setValue(false);
@@ -556,7 +556,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 return;
             }
 
-            Popup popupContainer = new Popup(null, true, IdUtil.generate(Length.idShort));
+            Popup popupContainer = new Popup(null, true, RandomText.generate(Length.idShort));
             popupContainer.add(new DisplayApiToken(realmId, issued.token(), popupContainer));
             popupContainer.open();
             popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
@@ -660,7 +660,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
     /** Asks for one rescue key, then runs the action with it. */
     private void askKeyThen(java.util.function.Consumer<String> action) {
-        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         EnterRescueKeyForOperation form = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
                 code -> {
                     popup.close();
@@ -687,7 +687,7 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         }
         new SnackBar(translate("T10KeyOrderDone"), SnackBar.Type.SUCCESS).show();
 
-        Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
+        Popup popupContainer = new Popup(null, false, RandomText.generate(Length.idShort));
         popupContainer.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, popupContainer));
         popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
             @Override

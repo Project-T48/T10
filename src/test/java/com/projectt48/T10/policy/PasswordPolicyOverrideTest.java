@@ -1,5 +1,6 @@
 package com.projectt48.T10.policy;
 
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.records.PasswordPolicyOverride;
@@ -137,7 +138,7 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
         assertEquals(20, Accounts.getPasswordPolicy(HOST_REALM).passwordMinLength());
         assertEquals(14, Accounts.getDeclaredPasswordPolicy(HOST_REALM).passwordMinLength(),
                 "La règle du code, elle, n'a pas bougé");
-        assertEquals(20, Password.generate(HOST_REALM, 14).length(),
+        assertEquals(20, RandomText.password(HOST_REALM, 14).length(),
                 "Le générateur suit la règle durcie, sinon le compte admin d'un nouveau realm serait refusé");
     }
 

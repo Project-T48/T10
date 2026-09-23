@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.interfaces.AuthResult;
@@ -370,6 +371,28 @@ class AccountRequestTest extends AppContextTestBase {
         assertFalse(filed.isCreated());
         assertFalse(Auth.isAuthenticated(VERIFYING_REALM, waiting),
                 "Une demande en attente n'ouvre rien : il n'y a pas encore de compte");
+    }
+
+    @Test
+    @DisplayName("The summary creates the account without signing in; signing in is a choice, made once")
+    void theSummaryDoesNotSignIn() {
+        HttpSession browser = new FakeHttpSession();
+        String email = "resume-" + UUID.randomUUID() + "@example.com";
+        AccountRequest filed = Accounts.fileRegistration(HOST_REALM, email, "u-" + UUID.randomUUID(),
+                PASSWORD, null).orElseThrow();
+
+        AccountRequest created = Accounts.commitRegistration(HOST_REALM, filed.idRequest(), email, browser)
+                .orElseThrow();
+        assertTrue(created.isCreated());
+        assertFalse(Auth.isAuthenticated(HOST_REALM, browser), "Le résumé ne connecte personne d'office");
+        assertTrue(AppContext.get().getPendingOrders().isWaiting(HOST_REALM, created.idUser(), PendingOrderType.addKey),
+                "Pas de session, pas de clés : elles attendent la première connexion");
+
+        assertFalse(Accounts.signInAfterRegistration(HOST_REALM, new FakeHttpSession()),
+                "Un autre navigateur ne profite pas de l'inscription");
+        assertTrue(Accounts.signInAfterRegistration(HOST_REALM, browser));
+        assertTrue(Auth.isAuthenticated(HOST_REALM, browser));
+        assertFalse(Accounts.signInAfterRegistration(HOST_REALM, browser), "Une seule fois");
     }
 
     @Test

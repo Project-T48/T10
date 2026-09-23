@@ -6,8 +6,8 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.*;
-import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.*;
 import com.projectt48.T10.security.KillSwitch;
 import jakarta.servlet.http.HttpSession;
@@ -225,7 +225,7 @@ final class ApiSupport {
             username = baseUsername + (++suffix);
         }
 
-        return Accounts.registerFederatedAccount(realmId, email, username, Password.generate(realmId, 32));
+        return Accounts.registerFederatedAccount(realmId, email, username, RandomText.password(realmId, 32));
     }
 
     /** The name the provider sent, under whichever claim it uses; the address otherwise. */
@@ -290,6 +290,35 @@ final class ApiSupport {
                 .filter(ready -> ready != type)
                 .toList();
         markOrdersReady(session, realmId, left);
+    }
+
+    /** The account this session just committed, which it may sign in without asking again. */
+    private static final String JUST_REGISTERED = "T10_JUST_REGISTERED";
+
+    /** Long enough to read the summary, short enough that a browser left open does not keep it. */
+    private static final long JUST_REGISTERED_MILLIS = 15 * 60 * 1000L;
+
+    private record JustRegistered(String idUser, long at) implements java.io.Serializable {
+    }
+
+    static void rememberJustRegistered(HttpSession session, String realmId, String idUser) {
+        if (session != null && idUser != null) {
+            session.setAttribute(JUST_REGISTERED + "_" + realmId, new JustRegistered(idUser, System.currentTimeMillis()));
+        }
+    }
+
+    /** The account just committed on that realm, once: taking it forgets it. */
+    static Optional<String> takeJustRegistered(HttpSession session, String realmId) {
+        if (session == null) {
+            return Optional.empty();
+        }
+        Object remembered = session.getAttribute(JUST_REGISTERED + "_" + realmId);
+        session.removeAttribute(JUST_REGISTERED + "_" + realmId);
+        if (remembered instanceof JustRegistered just
+                && System.currentTimeMillis() - just.at() <= JUST_REGISTERED_MILLIS) {
+            return Optional.of(just.idUser());
+        }
+        return Optional.empty();
     }
 
     /**

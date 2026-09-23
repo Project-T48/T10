@@ -177,17 +177,35 @@ public final class Accounts {
     }
 
     /**
-     * Makes the document real and, when an account came out of it, opens its session and orders its
-     * first set of rescue keys.
+     * Makes the document real, and lets this session sign the new account in without asking again
+     * for what was just typed (see signInAfterRegistration).
      */
-    public static Optional<AccountRequest> commitRegistrationAndOpenSession(String realmId, String idRequest,
-                                                                            String email, VaadinSession session) {
+    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email,
+                                                              HttpSession session) {
         Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
-        // The first keys were ordered by the creation itself, so the session that opens collects
-        // them.
-        settled.filter(AccountRequest::isCreated)
-                .ifPresent(created -> Auth.openSessionAfterRegistration(realmId, created.idUser(), session));
+        settled.filter(AccountRequest::isCreated).ifPresent(created ->
+                ApiSupport.rememberJustRegistered(session, realmId, created.idUser()));
         return settled;
+    }
+
+    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email,
+                                                              VaadinSession session) {
+        return commitRegistration(realmId, idRequest, email, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * Opens the session of the account this session has just committed, when the person asks to.
+     *
+     * @return whether the session was opened
+     */
+    public static boolean signInAfterRegistration(String realmId, HttpSession session) {
+        return ApiSupport.takeJustRegistered(session, realmId)
+                .map(idUser -> Auth.openSessionAfterRegistration(realmId, idUser, session))
+                .orElse(false);
+    }
+
+    public static boolean signInAfterRegistration(String realmId, VaadinSession session) {
+        return signInAfterRegistration(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** The same, and opens the session when an account came out of it. */

@@ -29,16 +29,10 @@ public class utilSave {
    private static final int LOCK_STRIPES = 64;
     private static final ReentrantReadWriteLock[] fileLocks = new ReentrantReadWriteLock[LOCK_STRIPES];
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-
     static {
         for (int i = 0; i < LOCK_STRIPES; i++) {
             fileLocks[i] = new ReentrantReadWriteLock(true);
         }
-    }
-
-    private static Path getFilePath(CommonDir key, String name) {
-        return Paths.get(getPath(key, name + ".json")).toAbsolutePath().normalize();
     }
 
     private static Path getFilePathXML(CommonDir key, String name) {
@@ -209,7 +203,7 @@ public class utilSave {
         if (credentials == null) {
             String filePasswordHex = java.util.UUID.randomUUID().toString().replace("-", "").toLowerCase()
                     + java.util.UUID.randomUUID().toString().replace("-", "").toLowerCase();
-            String userPassword = IdUtil.generate(Length.idLong);
+            String userPassword = RandomText.generate(Length.idLong);
 
             credentials = new DbCredentials(filePasswordHex, userPassword);
             try {

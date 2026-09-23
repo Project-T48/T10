@@ -8,7 +8,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.OidcWellKnownProvider;
 import com.projectt48.T10.functions.AdminAuditLogger;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.OidcVerificationException;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.OidcProbeResult;
@@ -114,7 +114,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         // providerId is an internal identifier (used in the OIDC callback URL)
         TextField providerIdField = new TextField();
         providerIdField.setId("providerId");
-        providerIdField.setValue(oidcConfig != null ? oidcConfig.providerId() : IdUtil.generate(Length.idShort));
+        providerIdField.setValue(oidcConfig != null ? oidcConfig.providerId() : RandomText.generate(Length.idShort));
         providerIdField.setWidthFull();
         providerIdField.setRequired(true);
         providerIdField.setReadOnly(true);

@@ -7,7 +7,7 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
@@ -104,7 +104,7 @@ public class UserManagement extends Composite<VerticalLayout> {
     }
 
     private void openDetail(UserSearchResult user) {
-        Popup popup = new Popup(false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(false, RandomText.generate(Length.idShort));
         popup.add(new UserAdminDetail(realmConfig, user, popup));
         popup.open();
         popup.setPopupStateListener(new Popup.PopupStateListener() {

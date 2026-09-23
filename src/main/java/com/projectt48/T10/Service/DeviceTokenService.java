@@ -3,7 +3,7 @@ package com.projectt48.T10.Service;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.DeviceTokenDataBase;
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 
 /** Thin wrapper over DeviceTokenDataBase (mirrors OidcProviderService's shape). */
@@ -47,7 +47,7 @@ public class DeviceTokenService {
             repository.findMatchingId(idUser, idRealm, presentedTokenOrNull)
                     .ifPresent(id -> repository.delete(idUser, idRealm, id));
         }
-        String raw = IdUtil.generateSecureRescueKey(Length.idLong);
+        String raw = RandomText.generateSecureRescueKey(Length.idLong);
         repository.insert(idUser, idRealm, raw, PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
         repository.keepNewest(idUser, idRealm, maxDevices);
         return raw;

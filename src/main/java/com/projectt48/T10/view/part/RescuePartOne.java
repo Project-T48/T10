@@ -4,7 +4,7 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
@@ -44,7 +44,7 @@ public class RescuePartOne extends Composite<VerticalLayout> {
             if (!emailField.isEmpty()) {
                 // Anti-enumeration: behavior is identical whether the email is known or not.
                 RecordIdUser proceedWith = Accounts.idUserForRescue(this.realmId, emailField.getValue())
-                        .orElseGet(() -> new RecordIdUser(IdUtil.generate(Length.idLong)));
+                        .orElseGet(() -> new RecordIdUser(RandomText.generate(Length.idLong)));
 
                 if (onUserFound != null) {
                     onUserFound.accept(proceedWith);

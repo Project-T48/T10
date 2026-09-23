@@ -8,7 +8,7 @@ import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.StatusAccountInVerify;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
@@ -289,7 +289,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         // The row is refused from here on: the table says so even if this popup is never answered.
         refresh();
 
-        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         Rules rule = new Rules();
         FormComposant detail = new FormComposant();
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsDetailIntro")));
@@ -382,7 +382,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     /** Asks for one rescue key, then runs the order. */
     private void askKeyThen(java.util.function.Consumer<String> order) {
-        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         popup.add(new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
                 key -> {
                     popup.close();
@@ -398,7 +398,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         refresh();
 
         List<String> keys = RescueKeys.regenerateRescueKeys(realmId, createdIdUser, false);
-        Popup popup = new Popup(null, false, IdUtil.generate(Length.idShort));
+        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         popup.add(new DisplaySecureKey(realmId, keys, popup));
         boolean[] left = {false};
         Runnable toLogin = () -> {

@@ -1,7 +1,7 @@
 package com.projectt48.T10.records;
 
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import org.jetbrains.annotations.Contract;
 
 import java.io.Serializable;
@@ -30,7 +30,7 @@ public record UserSettingRecord(
      */
     public static UserSettingRecord defaultSetting() {
         return new UserSettingRecord(
-                IdUtil.generate(Length.idMedium),
+                RandomText.generate(Length.idMedium),
                 Locale.FRENCH,
                 true
         );

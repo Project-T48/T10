@@ -9,7 +9,7 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.Forward;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AccountRealm;
@@ -23,7 +23,6 @@ import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.view.part.*;
 import com.projectt48.T10.view.part.Otp;
-import com.projectt48.T10.view.popupContent.DisplaySecureKey;
 import com.projectt48.T10.view.popupContent.OtpGenerate;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.utils.T48Theme;
@@ -520,7 +519,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
         Optional<AccountRequest> settled;
         try {
-            settled = Accounts.commitRegistrationAndOpenSession(this.realmConfig.getRealmId(),
+            settled = Accounts.commitRegistration(this.realmConfig.getRealmId(),
                     this.filedIdRequest, this.filedEmail, VaadinSession.getCurrent());
         } catch (RuntimeException refused) {
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
@@ -573,26 +572,25 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
             return step;
         }
 
+        // No session yet, and no keys: signing in now is offered, never done for the person, and
+        // the keys wait for the first connection, whenever that is.
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusAccountReady")));
-
-        // The keys, here rather than in a step of their own: they are handed over at the first
-        // connection, and the session that just opened is it.
-        List<String> keys = Orders.collectKeys(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
-        if (!keys.isEmpty()) {
-            step.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, null));
-        }
 
         List<RegistrationStep> owed = AppContext.get().getRegistrationSteps()
                 .declaredBy(this.realmConfig.getRealmId());
         if (owed.isEmpty()) {
-            // Nothing beyond T10: the registration is over, and the only thing left is to sign in.
-            boolean signedIn = Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
-            step.add(rules.createRuleLabelLeft(translate(
-                    signedIn ? "T10StepStatusSignedIn" : "T10StepStatusNothingOwed")));
-            step.add(new FormComposant().add(new ButtonRow(buttonGreen,
-                    new Button(translate("T10StepFinish"),
-                            e -> { if (signedIn) { leaveForLandingPage(); } else { afterAccountCreated(); } }),
-                    false)));
+            step.add(rules.createRuleLabelLeft(translate("T10StepStatusNothingOwed")));
+            Button later = new Button(translate("T10StepFinish"), e -> afterAccountCreated());
+            Button now = new Button(translate("T10StepStatusSignInNow"), e -> {
+                if (Accounts.signInAfterRegistration(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+                    leaveForLandingPage();
+                } else {
+                    afterAccountCreated();
+                }
+            });
+            step.add(new FormComposant()
+                    .add(new ButtonRow(buttonGrey, later, false))
+                    .add(new ButtonRow(buttonGreen, now, false)));
             return step;
         }
 
@@ -614,7 +612,9 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /** On to the realm's own steps — the same screen somebody reaches by coming back tomorrow. */
     private void goToHostSteps() {
-        if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+        // Carrying on now is choosing to sign in now.
+        if (!Auth.isAuthenticated(this.realmConfig.getRealmId(), VaadinSession.getCurrent())
+                && !Accounts.signInAfterRegistration(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
             new SnackBar(translate("T10StepStatusSignInToCarryOn"), SnackBar.Type.SUCCESS).show();
             showLoginStep();
             return;
@@ -641,7 +641,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
         return true;
     }
 
-    /** Back to the login step, once the account exists and its rescue keys have been shown. */
+    /** Back to the login step, once the account exists. */
     private void afterAccountCreated() {
         if (this.postRegistrationHandled) {
             return;

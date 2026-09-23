@@ -1,5 +1,6 @@
 package com.projectt48.T10.policy;
 
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -153,11 +154,11 @@ class PasswordTest {
         };
 
         for (int i = 0; i < 50; i++) {
-            String fromDefault = Password.generate(DEFAULT, 20);
+            String fromDefault = RandomText.password(DEFAULT, 20);
             assertTrue(Password.matches(DEFAULT, fromDefault), fromDefault);
             assertEquals(20, fromDefault.length());
 
-            String fromCustom = Password.generate(custom, 20);
+            String fromCustom = RandomText.password(custom, 20);
             assertTrue(Password.matches(custom, fromCustom), fromCustom);
             assertEquals(24, fromCustom.length(), "la longueur demandée est relevée au minimum du realm");
             assertTrue(fromCustom.chars().anyMatch(c -> "._-".indexOf(c) >= 0),
@@ -192,7 +193,7 @@ class PasswordTest {
             }
         };
 
-        String generated = Password.generate(lengthOnly, 16);
+        String generated = RandomText.password(lengthOnly, 16);
         assertEquals(16, generated.length());
         assertTrue(Password.matches(lengthOnly, generated));
     }

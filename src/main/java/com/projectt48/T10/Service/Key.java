@@ -3,7 +3,7 @@ package com.projectt48.T10.Service;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.KeyDataBase;
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.security.BruteForceGuard;
 import org.jspecify.annotations.NonNull;
@@ -73,7 +73,7 @@ public class Key {
         // one thing that is actually slow.
         List<String> values = new ArrayList<>(missing);
         for (int i = 0; i < missing; i++) {
-            values.add(IdUtil.generateSecureRescueKey(getEnumLength()));
+            values.add(RandomText.generateSecureRescueKey(getEnumLength()));
         }
 
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_HASHES);

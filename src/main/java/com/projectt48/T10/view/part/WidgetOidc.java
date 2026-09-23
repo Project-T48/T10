@@ -6,7 +6,7 @@ import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.AdminAuditLogger;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.OidcProviderConfig;
@@ -67,7 +67,7 @@ public class WidgetOidc extends Composite<VerticalLayout> {
                         confirmDialog.open();
                     });
                     item.setOnEdit(() -> {
-                        Popup pup = new Popup(false, IdUtil.generate(Length.idShort));
+                        Popup pup = new Popup(false, RandomText.generate(Length.idShort));
                         pup.add(new OidcConnector(appConfig, providerConfig, false, pup));
                         pup.open();
                         pup.setPopupStateListener(new Popup.PopupStateListener() {

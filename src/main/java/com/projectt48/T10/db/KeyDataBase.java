@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.IdUtil;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
@@ -38,7 +38,7 @@ public class KeyDataBase {
         String insertSQL = "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)";
         String valueKeyIdHash = PasswordHasher.hash(dbManager, valueKey, level, typeHash);
         executeUpdate(dbManager, insertSQL, "Erreur lors de la génération d'une clé de secours pour l'idUser : " + idUser,
-                idUser, idRealm, IdUtil.generate(Length.idShort), valueKeyIdHash);
+                idUser, idRealm, RandomText.generate(Length.idShort), valueKeyIdHash);
     }
 
     private record KeyCandidate(String idKey, String valueKey) {
