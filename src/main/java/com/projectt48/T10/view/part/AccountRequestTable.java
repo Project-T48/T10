@@ -60,9 +60,8 @@ import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.
  * One rescue key per order, whichever it is — a refusal included, and the reading of a detail
  * included, which refuses on its own. What happens inside the detail popup afterwards costs nothing:
  * the order was paid when it was given. Emptying somebody's keys by filing requests at them is not a
- * way in, because a fresh set is always one re-authentication away
- * ({@link com.projectt48.T10.api.RescueKeys#regenerateRescueKeys(String, String, String, boolean,
- * com.vaadin.flow.server.VaadinSession)}).
+ * way in, because a fresh set is always one reconnection away
+ * ({@link com.projectt48.T10.api.Orders#askForKeys}).
  */
 public class AccountRequestTable extends Composite<VerticalLayout> {
 

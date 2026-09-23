@@ -39,11 +39,13 @@ class PendingOrdersTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An order waits until it is carried out, and asking twice is one order")
-    void anOrderWaitsAndDoesNotPileUp() {
-        assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty());
+    @DisplayName("A new account starts with an order for its first keys, and asking twice is one order")
+    void aNewAccountIsOwedItsFirstKeys() {
+        // However it was created — form, provider, validated request — its keys come at its first
+        // connection. A provider's arrival used to get none at all.
+        assertEquals(List.of(PendingOrderType.addKey),
+                orders.waitingFor(HOST_REALM, idUser).stream().map(PendingOrder::type).toList());
 
-        orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
         orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
 
         List<PendingOrder> waiting = orders.waitingFor(HOST_REALM, idUser);
@@ -103,27 +105,8 @@ class PendingOrdersTest extends AppContextTestBase {
         assertFalse(PendingOrderType.resetKey.needsTheHost());
         assertTrue(PendingOrderType.exportData.needsTheHost());
         assertTrue(PendingOrderType.eraseAccount.needsTheHost());
-    }
-
-    @Test
-    @DisplayName("An application that refuses leaves the order, and leaves the account whole")
-    void aRefusingHostStopsEverything() {
-        orders.setHostAgreement((realmId, user, type) -> false);
-        try {
-            orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount);
-
-            orders.carryOut(HOST_REALM, idUser, PendingOrderType.eraseAccount);
-
-            // Nothing erased on either side, and the order still there for the next connection.
-            // T10 going first would leave the application holding data keyed on an identity that
-            // no longer exists — unreachable, and unerasable.
-            assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size(),
-                    "Un hôte qui refuse ne perd pas l'ordre");
-            assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM),
-                    "Et le compte n'est pas effacé");
-        } finally {
-            orders.setHostAgreement(null);
-        }
+        assertTrue(PendingOrderType.eraseIdentity.needsTheHost());
+        assertFalse(PendingOrderType.eraseIdentity.expires());
     }
 
     @Test

@@ -170,7 +170,6 @@ public class AppLifecycleObserver {
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
                 AccountRequestPurge.start();
-                com.projectt48.T10.api.Orders.wireHostAgreement();
                 return;
             }
             // Nothing restorable: fall through to the host's in-memory registrations rather than
@@ -206,7 +205,6 @@ public class AppLifecycleObserver {
         // Started once the realms exist: the sweep reads each realm's own delay to know what it
         // has to delete (see AccountRequestPurge).
         AccountRequestPurge.start();
-        com.projectt48.T10.api.Orders.wireHostAgreement();
 
 
     }

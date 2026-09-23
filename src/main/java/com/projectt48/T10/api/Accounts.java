@@ -1,6 +1,5 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
@@ -227,10 +226,9 @@ public final class Accounts {
     public static Optional<AccountRequest> commitRegistrationAndOpenSession(String realmId, String idRequest,
                                                                             String email, VaadinSession session) {
         Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
-        settled.filter(AccountRequest::isCreated).ifPresent(created -> {
-            AppContext.get().getPendingOrders().place(realmId, created.idUser(), PendingOrderType.addKey);
-            Auth.openSessionAfterRegistration(realmId, created.idUser(), session);
-        });
+        // The first keys were ordered by the creation itself, so the session that opens collects them.
+        settled.filter(AccountRequest::isCreated)
+                .ifPresent(created -> Auth.openSessionAfterRegistration(realmId, created.idUser(), session));
         return settled;
     }
 

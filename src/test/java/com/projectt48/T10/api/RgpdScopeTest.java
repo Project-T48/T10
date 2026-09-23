@@ -2,7 +2,9 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.Service.User;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
+import com.projectt48.T10.interfaces.T10Callbacks;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -60,49 +62,86 @@ class RgpdScopeTest extends AppContextTestBase {
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
     }
 
-    private String rescueKey() {
-        return RescueKeys.regenerateRescueKeys(HOST_REALM, idUser).getFirst();
+    /** Asks from the current session, then opens the next one — the order is ready only there. */
+    private HttpSession nextSessionAfterAsking(PendingOrderType type) {
+        switch (type) {
+            case exportData -> Orders.askForDataExport(HOST_REALM, session);
+            case eraseAccount -> Orders.askForErasure(HOST_REALM, session);
+            case eraseIdentity -> Orders.askForIdentityErasure(HOST_REALM, session);
+            default -> throw new IllegalArgumentException(type.name());
+        }
+        HttpSession next = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        return next;
     }
 
     @Test
-    @DisplayName("An export covers the realms the session is logged into as that account, not every realm of the identity")
-    void exportStopsAtTheSessionsOwnLogins() {
-        String export = Rgpd.getDataRGPJ(ExportFormat.JSON, HOST_REALM, idUser, rescueKey(), RgpdCategory.all(), session);
+    @DisplayName("Nothing is exported or erased from the session that asked")
+    void theAskingSessionGetsNothing() {
+        Orders.askForDataExport(HOST_REALM, session);
+        Orders.askForErasure(HOST_REALM, session);
 
-        assertTrue(export.contains(HOST_REALM), "Le realm de la clé de secours doit figurer dans l'export");
-        assertFalse(export.contains(SECOND_HOST_REALM),
-                "Un realm où la session ne s'est pas connectée avec ce compte ne doit pas être exporté");
+        assertTrue(Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), session).isEmpty());
+        assertFalse(Rgpd.eraseAccount(HOST_REALM, session));
+        assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM));
+    }
+
+    @Test
+    @DisplayName("An export covers the realms the session is logged into as that account")
+    void exportStopsAtTheSessionsOwnLogins() {
+        HttpSession next = nextSessionAfterAsking(PendingOrderType.exportData);
+
+        String export = Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), next).orElseThrow();
+
+        assertTrue(export.contains(HOST_REALM));
+        assertFalse(export.contains(SECOND_HOST_REALM));
+        assertTrue(Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), next).isEmpty(),
+                "L'ordre est consommé : un second export demande une nouvelle reconnexion");
     }
 
     @Test
     @DisplayName("Logged into the second realm as the same account, the export covers it too")
     void exportCoversAnotherRealmLoggedIntoAsTheSameAccount() {
-        assertInstanceOf(AuthResult.Success.class, Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, session));
+        HttpSession next = nextSessionAfterAsking(PendingOrderType.exportData);
+        assertInstanceOf(AuthResult.Success.class, Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, next));
 
-        String export = Rgpd.getDataRGPJ(ExportFormat.JSON, HOST_REALM, idUser, rescueKey(), RgpdCategory.all(), session);
+        String export = Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), next).orElseThrow();
 
         assertTrue(export.contains(HOST_REALM));
         assertTrue(export.contains(SECOND_HOST_REALM));
     }
 
     @Test
-    @DisplayName("Without a session, the export is the realm of the rescue key alone")
-    void sessionlessExportIsOneRealm() {
-        String export = Rgpd.getDataRGPJ(ExportFormat.JSON, HOST_REALM, idUser, rescueKey());
+    @DisplayName("Erasing everything leaves alone a realm the session did not log into, and the identity with it")
+    void erasureStopsAtTheSessionsOwnLogins() {
+        HttpSession next = nextSessionAfterAsking(PendingOrderType.eraseIdentity);
 
-        assertTrue(export.contains(HOST_REALM));
-        assertFalse(export.contains(SECOND_HOST_REALM));
+        assertTrue(Rgpd.eraseIdentity(HOST_REALM, next));
+
+        User users = AppContext.get().getUserService();
+        assertEquals(List.of(SECOND_HOST_REALM), users.realmIds(idUser));
+        assertTrue(users.email(idUser).equalsIgnoreCase(email), "L'identité reste, tant qu'un realm y est lié");
+        assertFalse(Auth.isAuthenticated(HOST_REALM, next));
     }
 
     @Test
-    @DisplayName("Erasing everything leaves alone a realm the session did not log into, and the identity with it")
-    void erasureStopsAtTheSessionsOwnLogins() {
-        Rgpd.deleteAllRealmData(HOST_REALM, idUser, rescueKey(), session);
+    @DisplayName("An application that refuses an erasure stops it: nothing erased, order kept")
+    void aRefusingApplicationStopsTheErasure() {
+        T10Callbacks.AccountErasureRequestedListener refusing = (realmId, user) -> {
+            throw new IllegalStateException("pas prête");
+        };
+        ApiSupport.ACCOUNT_ERASURE_LISTENERS.add(refusing);
+        try {
+            HttpSession next = nextSessionAfterAsking(PendingOrderType.eraseAccount);
 
-        User users = AppContext.get().getUserService();
-        assertEquals(List.of(SECOND_HOST_REALM), users.realmIds(idUser),
-                "Le compte du second realm doit survivre : la session ne s'y était pas connectée");
-        assertTrue(users.email(idUser).equalsIgnoreCase(email), "L'identité reste, tant qu'un realm y est lié");
-        assertFalse(Auth.isAuthenticated(HOST_REALM, session), "La session est déconnectée du realm effacé");
+            assertFalse(Rgpd.eraseAccount(HOST_REALM, next));
+
+            assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM),
+                    "L'application passe la première : si elle refuse, T10 n'efface rien");
+            assertTrue(AppContext.get().getPendingOrders().waitingFor(HOST_REALM, idUser).stream()
+                    .anyMatch(order -> order.type() == PendingOrderType.eraseAccount));
+        } finally {
+            ApiSupport.ACCOUNT_ERASURE_LISTENERS.remove(refusing);
+        }
     }
 }

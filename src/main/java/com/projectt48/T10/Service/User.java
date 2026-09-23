@@ -304,7 +304,7 @@ public class User {
      * link still exists would leave that link's idUser resolving to no email anywhere
      * (findEmailByIdUser/findIdUserByEmail), an invariant relied on throughout (e.g.
      * authenticate()'s email lookup) — callers must delete every realm first (see
-     * Rgpd#deleteAllRealmData) before this can succeed.
+     * Rgpd#eraseIdentity) before this can succeed.
      */
     public boolean deleteGlobalIdentity(String idUser) {
         if (idUser == null || idUser.isBlank()) {
@@ -410,9 +410,8 @@ public class User {
                 GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
 
         AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role);
+        firstKeysAtFirstConnection(config.getRealmId(), idUser);
         return idUser;
-
-
     }
 
     /**
@@ -460,7 +459,13 @@ public class User {
                 pending.passwordIdHash(), pending.twoFactorSecret(),
                 pending.twoFactorSecretLevel(), pending.twoFactorSecretAlgo());
         AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role);
+        firstKeysAtFirstConnection(config.getRealmId(), idUser);
         return idUser;
+    }
+
+    /** Every new account gets its rescue keys at its first connection, however it was created. */
+    private static void firstKeysAtFirstConnection(String realmId, String idUser) {
+        AppContext.get().getPendingOrders().place(realmId, idUser, com.projectt48.T10.enums.PendingOrderType.addKey);
     }
 
     public boolean updateConnectAccount(String realmId, @Nonnull UserUpdateAccount updateAccount) {

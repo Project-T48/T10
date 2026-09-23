@@ -3,7 +3,7 @@ package com.projectt48.T10.enums;
 import java.util.Set;
 
 /**
- * The categories a GDPR export can be narrowed to (see Rgpd#getDataRGPJ).
+ * The categories a GDPR export can be narrowed to (see Rgpd#export).
  * <p>
  * Selection exists because data minimisation is a GDPR principle in its own right: an export handed
  * to a third party has no reason to carry everything an export a person reads themselves would.
@@ -51,7 +51,7 @@ public enum RgpdCategory {
 
     /**
      * Every category — what an unnarrowed export contains, and what the historical
-     * {@code getDataRGPJ} without a selection still produces.
+     * {@code Rgpd.export} without a selection still produces.
      */
     public static Set<RgpdCategory> all() {
         return Set.of(values());

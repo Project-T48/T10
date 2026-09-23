@@ -40,8 +40,7 @@ public final class RescueKeys {
      * For code that has just created the account, or for host code acting on its own authority. A
      * <b>screen</b> must not offer this: rescue keys are what the account's own decisions are gated
      * on, so a session able to mint and read a new set is a session able to do everything those keys
-     * were meant to protect. A screen calls {@link #regenerateRescueKeys(String, String, String,
-     * boolean, jakarta.servlet.http.HttpSession)}, which asks the account to prove itself again.
+     * were meant to protect. A screen asks {@link Orders#askForKeys}, paid for by the next connection.
      */
     public static List<String> regenerateRescueKeys(String realmId, String idUser) {
         return regenerateRescueKeys(realmId, idUser, true);

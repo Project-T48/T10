@@ -219,6 +219,8 @@ class AccountRequestTest extends AppContextTestBase {
     @DisplayName("Asking for rescue keys is paid for by the next connection, not by this one")
     void keysAreHandedOverAtTheNextConnection() {
         logInOnHost();
+        // The first connection collects the keys ordered when the account was created.
+        assertFalse(Orders.collectKeys(HOST_REALM, session).isEmpty());
         Orders.askForKeys(HOST_REALM, true, session);
 
         // Not in this session, and that is the entire mechanism: the order was placed after it

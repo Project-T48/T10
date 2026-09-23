@@ -94,6 +94,7 @@ public final class Passkeys {
         secContext.login(new RecordIdUser(idUser.get()), session);
         AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
         ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
+        Auth.notePendingAccountRequests(realmId, idUser.get(), session);
         return success;
     }
 

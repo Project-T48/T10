@@ -99,20 +99,12 @@ final class ApiSupport {
     static final List<T10Callbacks.AccountErasureRequestedListener> ACCOUNT_ERASURE_LISTENERS = new CopyOnWriteArrayList<>();
 
     /**
-     * Tells the application, and waits — the opposite of the five above, on purpose.
-     * <p>
-     * Those are notifications: they run on another thread and a listener that throws is logged and
-     * forgotten, because nothing depends on them. These two are <b>obligations</b>: what the
-     * application does with them is half the work, so its answer is part of the transaction. It runs
-     * here, on this thread, while the person waits, and returning without throwing is what says the
-     * work is done.
-     * <p>
-     * No listener means nothing to wait for, so an application that registers none is taken to have
-     * nothing to add or erase — which is what keeps every existing host working unchanged.
+     * Asks the application and waits, unlike the notifications above: returning without throwing is
+     * its agreement. No listener means nothing to add or erase.
      *
-     * @return whether every listener agreed; false leaves the order in place for the next connection
+     * @return false when a listener threw — the order stays for the next connection
      */
-    static boolean fireAndAwait(String realmId, String idUser, PendingOrderType type) {
+    static boolean hostAgrees(String realmId, String idUser, PendingOrderType type) {
         try {
             switch (type) {
                 case exportData -> {
@@ -120,20 +112,19 @@ final class ApiSupport {
                         listener.onDataExportRequested(realmId, idUser);
                     }
                 }
+                // An identity erasure asks this once per realm it covers (see Rgpd#eraseIdentity).
                 case eraseAccount -> {
                     for (T10Callbacks.AccountErasureRequestedListener listener : ACCOUNT_ERASURE_LISTENERS) {
                         listener.onAccountErasureRequested(realmId, idUser);
                     }
                 }
                 default -> {
-                    return true;
                 }
             }
             return true;
         } catch (Exception refused) {
-            LogAPI.warn("ApiSupport", "[T10] L'application a refusé l'ordre " + type + " sur " + realmId
-                    + " pour l'identité " + idUser + " : " + refused
-                    + ". L'ordre est conservé pour la prochaine connexion.");
+            LogAPI.warn("ApiSupport", "[T10] Ordre " + type + " refusé par l'application sur " + realmId
+                    + " pour " + idUser + " : " + refused + ". Conservé pour la prochaine connexion.");
             return false;
         }
     }
@@ -151,47 +142,6 @@ final class ApiSupport {
         boolean registrationComplete = AppContext.get().getRegistrationSteps().isUsable(realmId, idUser);
 
         return new PublicUserInfo(idUser, realmId, username, roles, darkTheme, language, registrationComplete);
-    }
-
-    /**
-     * Whether the account a session already holds proves itself again: its password, and its one-time
-     * code when it has a second factor.
-     * <p>
-     * What a session is allowed to do and what the person in front of it can prove are two different
-     * questions. Anything that would hand over the means to act later — a fresh set of rescue keys —
-     * asks the second one, so a session left open, or taken, is not a way of getting them.
-     * <p>
-     * The second factor is checked through the same path a login uses, so its brute-force counter and
-     * its single-use rule apply here as well.
-     * <p>
-     * Which is also why {@link TooManyAttemptsException} comes back out rather than reading as a
-     * wrong password: one mistyped password arms the progressive delay, so the very next attempt is
-     * refused however right it is. Told apart, that is a wait; folded into "refused", it is somebody
-     * concluding they no longer know their own password — and typing it again, which is what
-     * actually locks the account.
-     */
-    static boolean provesItsOwnAccount(String realmId, String idUser, String password, String otpCode) {
-        if (password == null || password.isBlank()) {
-            return false;
-        }
-        String email = AppContext.get().getUserService().email(idUser);
-        if (email.isBlank()) {
-            return false;
-        }
-        try {
-            if (AppContext.get().getUserService().authenticate(realmId, email, password)
-                    .filter(connect -> idUser.equals(connect.idUser()))
-                    .isEmpty()) {
-                return false;
-            }
-        } catch (RealmLoginDisabledException refused) {
-            return false;
-        }
-        if (!AppContext.get().getUserService().isUseOtp(realmId, idUser)) {
-            return true;
-        }
-        return otpCode != null && !otpCode.isBlank()
-                && AppContext.get().getUserService().verify2FaCode(realmId, idUser, otpCode) != null;
     }
 
     /**
@@ -218,8 +168,7 @@ final class ApiSupport {
      * <b>What this is for.</b> A session proves who opened it, once, and then stays open. Anything
      * that outlives the session — a credential minted, a name others will see, an access taken away
      * — is a decision, and a decision asks for something the person has rather than something the
-     * browser kept. Which is also why regenerating a set of keys asks the account to prove itself
-     * again ({@link RescueKeys#regenerateRescueKeys(String, String, String, boolean, HttpSession)}):
+     * browser kept. Which is also why a new set of keys is handed over only after a reconnection ({@link Orders}):
      * without that, this whole guard would rest on an open session.
      *
      * @throws IdentityProofRefusedException the key is wrong, already spent, or absent

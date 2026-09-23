@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * One realm's worth of idUser's data, for GDPR export (see Rgpd#getDataRGPJ) — one instance per
+ * One realm's worth of idUser's data, for GDPR export (see Rgpd#export) — one instance per
  * realm the user is linked to.
  *
  * <h2>What it never contains</h2>

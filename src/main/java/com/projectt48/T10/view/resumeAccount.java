@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.projectt48.T10.api.*;
 import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.enums.Role;
@@ -192,54 +193,41 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button displayDataUser = new Button();
         displayDataUser.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10RgpdExportRequestButton", VaadinSession.getCurrent()));
 
+        if (Orders.isReady(this.realmConfig.getRealmId(), PendingOrderType.exportData, VaadinSession.getCurrent())) {
+            displayDataUser.setText(translate("T10RgpdExportCollectButton"));
+        }
         displayDataUser.addClickListener(event -> {
-            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-
-            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
-                popupContainer.close();
-                // The categories ticked above, and the realms this session is logged into as this account
-                // (Rgpd#realmsCovered). The selection used to be ignored: every export was complete.
-                String fileContent = Rgpd.getDataRGPJ(selectFormat.getValue(), this.realmConfig.getRealmId(), idUser, code,
-                        categoryGroup.getValue(), VaadinSession.getCurrent());
-                byte[] fileBytes = fileContent.getBytes(StandardCharsets.UTF_8);
-                DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
-                        new DownloadResponse(
-                                new ByteArrayInputStream(fileBytes),
-                                "T10-rgpd." + selectFormat.getValue().name().toLowerCase(),
-                                "text/plain",
-                                fileBytes.length
-                        ));
-                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
-                downloadLink.setHref(txtHandler);
-                downloadLink.setVisible(true);
-                // Shown again for this export: the click that took the previous one hid it, and a second
-                // export on the same page had nothing left to click.
-                downloadButton.setVisible(true);
-
-            }, popupContainer::close, popupContainer);
-
-            popupContainer.add(disableForm);
-            popupContainer.open();
-
-
+            String realmId = this.realmConfig.getRealmId();
+            if (!Orders.isReady(realmId, PendingOrderType.exportData, VaadinSession.getCurrent())) {
+                Orders.askForDataExport(realmId, VaadinSession.getCurrent());
+                new SnackBar(translate("T10OrderPlaced"), SnackBar.Type.SUCCESS).show();
+                displayDataUser.setEnabled(false);
+                return;
+            }
+            Optional<String> fileContent = Rgpd.export(selectFormat.getValue(), realmId,
+                    categoryGroup.getValue(), VaadinSession.getCurrent());
+            if (fileContent.isEmpty()) {
+                new SnackBar(translate("T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
+                return;
+            }
+            byte[] fileBytes = fileContent.get().getBytes(StandardCharsets.UTF_8);
+            DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
+                    new DownloadResponse(
+                            new ByteArrayInputStream(fileBytes),
+                            "T10-rgpd." + selectFormat.getValue().name().toLowerCase(),
+                            "text/plain",
+                            fileBytes.length
+                    ));
+            new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
+            downloadLink.setHref(txtHandler);
+            downloadLink.setVisible(true);
+            downloadButton.setVisible(true);
+            displayDataUser.setEnabled(false);
         });
 
         Button deleteAllData = new Button();
         deleteAllData.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10DeleteAllDataButton", VaadinSession.getCurrent()));
-        deleteAllData.addClickListener(event -> {
-            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-
-            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
-                Rgpd.deleteAllRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
-                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
-                UI.getCurrent().navigate("/");
-            }, popupContainer::close, popupContainer);
-
-            popupContainer.add(disableForm);
-            popupContainer.open();
-
-
-        });
+        erasureButton(deleteAllData, PendingOrderType.eraseIdentity);
 
         globalPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingTheme", VaadinSession.getCurrent()), toggleTheme, true));
 
@@ -447,12 +435,12 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
         Button resetKey = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10KeyButtonUpdate", VaadinSession.getCurrent()));
         // Keys waiting from an order placed before this session opened: handing them over IS the
         // order being carried out, so the button collects rather than asks again.
-        boolean waiting = Orders.hasSomethingWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        boolean waiting = Orders.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
         if (waiting) {
             resetKey.setText(translate("T10KeyButtonCollect"));
         }
         resetKey.addClickListener(e -> {
-            if (Orders.hasSomethingWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
+            if (Orders.hasKeysWaiting(this.realmConfig.getRealmId(), VaadinSession.getCurrent())) {
                 showCollectedKeys(numberOfKey, resetKey, enumLength);
                 return;
             }
@@ -482,21 +470,40 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
 
         Button deleteRealmData = new Button();
         deleteRealmData.setText(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10DeleteRealmDataButton", VaadinSession.getCurrent()));
-        deleteRealmData.addClickListener(event -> {
-            Popup popupContainer = new Popup(null, false, IdUtil.generate(Length.idShort));
-
-            EnterRescueKeyForOperation disableForm = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), idUser, (code) -> {
-                Rgpd.deleteRealmData(realmConfig.getRealmId(), idUser, code, VaadinSession.getCurrent());
-                new SnackBar(Prefs.translate(realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
-                UI.getCurrent().navigate("/");
-            }, popupContainer::close, popupContainer);
-
-            popupContainer.add(disableForm);
-            popupContainer.open();
-
-
-        });
+        erasureButton(deleteRealmData, PendingOrderType.eraseAccount);
         selectPart.add(new ButtonRow(buttonRed, deleteRealmData, false));
+    }
+
+    /**
+     * An erasure is asked in one session and confirmed in the next: the first click places the order,
+     * the same button after a reconnection carries it out (the application first, then T10).
+     */
+    private void erasureButton(Button button, PendingOrderType type) {
+        String realmId = this.realmConfig.getRealmId();
+        if (Orders.isReady(realmId, type, VaadinSession.getCurrent())) {
+            button.setText(translate("T10DeleteConfirmButton"));
+        }
+        button.addClickListener(event -> {
+            if (!Orders.isReady(realmId, type, VaadinSession.getCurrent())) {
+                if (type == PendingOrderType.eraseIdentity) {
+                    Orders.askForIdentityErasure(realmId, VaadinSession.getCurrent());
+                } else {
+                    Orders.askForErasure(realmId, VaadinSession.getCurrent());
+                }
+                new SnackBar(translate("T10OrderPlaced"), SnackBar.Type.SUCCESS).show();
+                button.setEnabled(false);
+                return;
+            }
+            boolean erased = type == PendingOrderType.eraseIdentity
+                    ? Rgpd.eraseIdentity(realmId, VaadinSession.getCurrent())
+                    : Rgpd.eraseAccount(realmId, VaadinSession.getCurrent());
+            if (!erased) {
+                new SnackBar(translate("T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
+                return;
+            }
+            new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
+            UI.getCurrent().navigate("/");
+        });
     }
 
     /**

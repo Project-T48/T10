@@ -120,7 +120,7 @@ public class Rgpd {
 
     /**
      * Every realm idUser is linked to, then the identity. For code erasing a whole identity on its own
-     * authority; a person's own request goes through api.Rgpd#deleteAllRealmData, which covers only the
+     * authority; a person's own request goes through api.Rgpd#eraseIdentity, which covers only the
      * realms they have shown to hold.
      */
     public static void deleteAllReamlAndUser(String idUser) {
@@ -153,7 +153,7 @@ public class Rgpd {
      * then their global UserSetting (theme/language), since nothing will reference this idUser
      * again once its identity is gone. Returns false without deleting the settings if the
      * identity check refused (realms still exist — delete them first, e.g. via
-     * Rgpd#deleteAllRealmData per realm).
+     * Rgpd#eraseIdentity per realm).
      */
     private static boolean deleteUser(String idUser) {
         // Read while the identity is still there: the account requests filed on this address are
