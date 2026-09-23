@@ -96,15 +96,6 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         getContent().add(ruleCenter);
     }
 
-    /** Takes this step out of its popup, header title included. */
-    public void removeFromPopup() {
-        if (this.popup == null) {
-            return;
-        }
-        popup.remove(this);
-        header.removeFromParent();
-    }
-
     @FunctionalInterface
     public interface SubmitButton {
         void submit(String secret);

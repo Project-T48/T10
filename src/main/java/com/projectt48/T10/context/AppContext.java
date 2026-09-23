@@ -279,7 +279,7 @@ public class AppContext {
             return realmClass;
         }
 
-        // On extrait l'Optional pour éviter le conflit des wildcards '?'
+        // Bound to a variable first: inlined, the wildcard types would not unify.
         var defaultRealmOpt = resolveDefaultRealm();
         if (defaultRealmOpt.isPresent()) {
             return defaultRealmOpt.get().getRealmClass();
@@ -419,10 +419,6 @@ public class AppContext {
     public synchronized void resetRealmConfigOverride(String realmId) {
         realmConfigOverrideService.removeOverride(realmId);
         PasswordPolicyOverrideStore.remove(realmId);
-    }
-
-    public Optional<RealmConfigOverride> getRealmConfigOverride(String realmId) {
-        return realmConfigOverrideService.getOverride(realmId);
     }
 
     /**

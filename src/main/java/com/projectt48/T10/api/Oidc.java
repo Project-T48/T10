@@ -24,7 +24,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Oidc {
     private Oidc() {
-        // groupe statique, non instanciable
     }
 
     public static List<OidcProviderConfig> listOidcProviders(String realmId) {

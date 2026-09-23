@@ -49,7 +49,7 @@ public final class DbTargetConfigStore {
      * not decrypt
      */
     public static Optional<AccountDbConfig> load() {
-        // on verifie si une conf est en attent
+        // A configuration saved for the next start is applied first.
         loadAndRemove();
         AccountDbConfig stored = (AccountDbConfig) utilSave.readObjectFromModelXML(
                 dbConf, CommonDir.dataBaseConfName.getValue(), AccountDbConfig.class);

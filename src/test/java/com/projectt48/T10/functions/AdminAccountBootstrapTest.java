@@ -41,7 +41,8 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     static void ensureBootstrapAdminExists() {
         adminEmail = AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM);
 
-        if (!AppContext.get().getUserService().isEmailAlreadyLinkedToRealm(HOST_REALM, adminEmail)) {
+        if (AppContext.get().getUserService().idUserByEmail(adminEmail)
+                .filter(id -> AppContext.get().getUserService().realmIds(id).contains(HOST_REALM)).isEmpty()) {
             Accounts.registerAccount(HOST_REALM, adminEmail, "bootstrap-admin", PASSWORD)
                     .orElseThrow(() -> new AssertionError("La création du compte admin de test a échoué")).idUser();
         }

@@ -133,7 +133,7 @@ class SessionRulesTest extends AppContextTestBase {
         assertEquals(Set.of(), SessionRules.closeBlockedRealms(session));
 
         // Deleted from another session
-        com.projectt48.T10.Service.Rgpd.deleteRealm(HOST_REALM, idUser);
+        com.projectt48.T10.Service.RgpdService.deleteRealm(HOST_REALM, idUser);
 
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
         assertFalse(Auth.isAuthenticated(HOST_REALM, session));

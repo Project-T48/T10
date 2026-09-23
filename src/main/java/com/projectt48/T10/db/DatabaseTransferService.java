@@ -476,30 +476,6 @@ public class DatabaseTransferService {
         }
     }
 
-    /** Whether the database is an H2 running inside this JVM. */
-    public boolean isEmbeddedH2() {
-        if (dbManager.isPostgreSql()) {
-            return false;
-        }
-        try (Connection connection = dbManager.getConnection()) {
-            return !isRemoteH2Url(connection.getMetaData().getURL());
-        } catch (SQLException e) {
-            return false;
-        }
-    }
-
-    /**
-     * Whether this JDBC URL reaches an H2 server over the network — true as well when there is none
-     * to read.
-     */
-    static boolean isRemoteH2Url(String url) {
-        if (url == null) {
-            return true;
-        }
-        String lower = url.trim().toLowerCase(Locale.ROOT);
-        return lower.startsWith("jdbc:h2:tcp:") || lower.startsWith("jdbc:h2:ssl:");
-    }
-
     /** Writes every T10 table's rows as PostgreSQL INSERT statements. */
     public void exportPostgresData(Path target) {
         try (Connection connection = dbManager.getConnection();

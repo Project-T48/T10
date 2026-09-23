@@ -5,7 +5,6 @@ import com.projectt48.T10.interfaces.T10Callbacks;
 // =====================================================================
 public final class Events {
     private Events() {
-        // groupe statique, non instanciable
     }
 
     public static void onUserRegistered(T10Callbacks.UserRegisteredListener listener) {

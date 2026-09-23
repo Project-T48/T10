@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpSession;
 /**
  * Explicit bridge between Vaadin code (views, filters, listeners) and the low-level T10 engine,
  * which only accepts jakarta.servlet.http.HttpSession since the move off VaadinSession (see
- * SecurityContext / TargetUrlCache / UserSessionContext, et la façade api).
+ * SecurityContext / TargetUrlCache / UserSessionContext, and the api facade).
  */
 public final class VaadinSessionBridge {
 

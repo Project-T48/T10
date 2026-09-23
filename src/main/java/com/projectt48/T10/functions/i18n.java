@@ -375,11 +375,11 @@ public class i18n {
             ResourceBundle resourceBundle = internaliseByProp(nameFile, resolvedLocale);
             return resourceBundle.getString(key);
         } catch (MissingResourceException e) {
-            LogAPI.warn("i18n", String.format("Clé manquante: '%s' dans le fichier '%s_%s.properties'",
+            LogAPI.warn("i18n", String.format("[T10] Clé manquante : '%s' dans le fichier '%s_%s.properties'",
                     key, nameFile, resolvedLocale));
             return String.format("[%s: %s]", nameFile, key);
         } catch (Exception e) {
-            LogAPI.error("i18n", "Erreur critique sur " + nameFile + " -> " + key);
+            LogAPI.error("i18n", "[T10] Erreur critique sur " + nameFile + " -> " + key);
             return "[Error]";
         }
     }

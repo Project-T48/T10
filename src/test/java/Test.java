@@ -3,8 +3,6 @@ import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T12;
 import com.projectt48.T10.records.AppConfig;
 
-import static com.projectt48.T10.db.AccountDbManager.startH2Console;
-
 public class Test {
 
     public static void main(String[] args) {
@@ -20,7 +18,6 @@ public class Test {
                 .withAdminEmail("t48project@gmail.com")).register();
 
         Server app = new TomcatServer();
-        startH2Console();
         app.run(args);
     }
 }

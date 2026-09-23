@@ -35,7 +35,7 @@ class RgpdSelectionTest extends AppContextTestBase {
     }
 
     private RGPD exportWith(Set<RgpdCategory> categories) {
-        List<RGPD> entries = Rgpd.getUserInfoAllRealm(idUser, categories);
+        List<RGPD> entries = RgpdService.getUserInfoAllRealm(idUser, categories);
         assertEquals(1, entries.size(), "Le compte de test n'est lié qu'à un seul realm");
         return entries.getFirst();
     }
@@ -43,7 +43,7 @@ class RgpdSelectionTest extends AppContextTestBase {
     @Test
     @DisplayName("Without a selection, everything is included and nothing is declared omitted")
     void completeByDefault() {
-        RGPD entry = Rgpd.getUserInfoAllRealm(idUser).getFirst();
+        RGPD entry = RgpdService.getUserInfoAllRealm(idUser).getFirst();
 
         assertEquals(RgpdCategory.all(), entry.includedCategories());
         assertTrue(entry.omittedCategories().isEmpty(),
@@ -125,7 +125,7 @@ class RgpdSelectionTest extends AppContextTestBase {
             assertTrue(entry.omittedCategories().isEmpty());
         }
 
-        RGPD nullSelection = Rgpd.getUserInfoAllRealm(idUser, null).getFirst();
+        RGPD nullSelection = RgpdService.getUserInfoAllRealm(idUser, null).getFirst();
         assertEquals(RgpdCategory.all(), nullSelection.includedCategories());
         assertFalse(nullSelection.omittedCategories().contains(RgpdCategory.IDENTITY));
     }

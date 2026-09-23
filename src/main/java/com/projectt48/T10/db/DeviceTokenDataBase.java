@@ -124,7 +124,7 @@ public class DeviceTokenDataBase {
         }
     }
 
-    /** For GDPR account/realm deletion — see Rgpd#deleteRealm. */
+    /** For GDPR account/realm deletion — see RgpdService#deleteRealm. */
     public void deleteAll(String idUser, String idRealm) {
         for (TokenCandidate row : rows(idUser, idRealm)) {
             deleteRow(idUser, idRealm, row);

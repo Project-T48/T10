@@ -21,7 +21,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Passkeys {
     private Passkeys() {
-        // groupe statique, non instanciable
     }
 
     public static WebAuthnRegistrationChallenge startPasskeyRegistration(

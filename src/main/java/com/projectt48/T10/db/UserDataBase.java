@@ -150,19 +150,6 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getString("password"), realmId, idUser);
     }
 
-    public enumLevel findTwoFactorSecretLevelByIdUser(String realmId, String idUser) {
-        String sql = "SELECT twoFactorSecretLevel FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        String data = querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecretLevel"), realmId, idUser)
-                .orElse(GlobalEncryptCipher.DEFAULT_LEVEL.name());
-        return enumLevel.valueOf(data);
-    }
-
-    public enumAlgoSymmetric findTwoFactorSecretAlgoByIdUser(String realmId, String idUser) {
-        String sql = "SELECT twoFactorSecretAlgo FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        String data = querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecretAlgo"), realmId, idUser)
-                .orElse(GlobalEncryptCipher.DEFAULT_ALGO.name());
-        return enumAlgoSymmetric.valueOf(data);
-    }
     /**
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
      * was entitled to link — see Service.User#registerNewAccount and #createAccountFromRequest).

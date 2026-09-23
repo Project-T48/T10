@@ -58,12 +58,7 @@ class RgpdScopeTest extends AppContextTestBase {
 
     /** Asks from the current session, then opens the next one — the order is ready only there. */
     private HttpSession nextSessionAfterAsking(PendingOrderType type) {
-        switch (type) {
-            case exportData -> Orders.askForDataExport(HOST_REALM, session);
-            case eraseAccount -> Orders.askForErasure(HOST_REALM, session);
-            case eraseIdentity -> Orders.askForIdentityErasure(HOST_REALM, session);
-            default -> throw new IllegalArgumentException(type.name());
-        }
+        Orders.ask(HOST_REALM, type, session);
         HttpSession next = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
         return next;
@@ -72,8 +67,8 @@ class RgpdScopeTest extends AppContextTestBase {
     @Test
     @DisplayName("Nothing is exported or erased from the session that asked")
     void theAskingSessionGetsNothing() {
-        Orders.askForDataExport(HOST_REALM, session);
-        Orders.askForErasure(HOST_REALM, session);
+        Orders.ask(HOST_REALM, PendingOrderType.exportData, session);
+        Orders.ask(HOST_REALM, PendingOrderType.eraseAccount, session);
 
         assertTrue(Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), session).isEmpty());
         assertFalse(Rgpd.eraseAccount(HOST_REALM, session));

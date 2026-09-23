@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.Service.RgpdService;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.functions.VaadinSessionBridge;
@@ -33,7 +34,7 @@ public final class Rgpd {
                 || !ApiSupport.hostAgrees(realmId, idUser, PendingOrderType.exportData)) {
             return Optional.empty();
         }
-        List<RGPD> entries = com.projectt48.T10.Service.Rgpd.getUserInfo(idUser,
+        List<RGPD> entries = RgpdService.getUserInfo(idUser,
                 realmsCovered(realmId, idUser, session), categories);
         String content = ModelUnify.exportList(ParameterExport.builder(entries)
                 .format(format)
@@ -59,7 +60,7 @@ public final class Rgpd {
         ApiSupport.forgetOrderReady(session, realmId, PendingOrderType.eraseAccount);
         Auth.logout(realmId, session);
         // Takes the order row with it.
-        com.projectt48.T10.Service.Rgpd.deleteRealm(realmId, idUser);
+        RgpdService.deleteRealm(realmId, idUser);
         return true;
     }
 
@@ -86,7 +87,7 @@ public final class Rgpd {
         for (String realm : realms) {
             Auth.logout(realm, session);
         }
-        com.projectt48.T10.Service.Rgpd.deleteRealmsAndUser(idUser, realms);
+        RgpdService.deleteRealmsAndUser(idUser, realms);
         return true;
     }
 

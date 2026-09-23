@@ -79,7 +79,7 @@ public class CaptchaWidget extends Div {
                     document.head.appendChild(script);
                 }
                 
-                // 2. Ajout d'un timeout pour éviter la boucle infinie
+                // Bounded wait, so a script that never loads cannot poll forever
                 let attempts = 0;
                 const waitForTurnstile = setInterval(() => {
                     attempts++;
@@ -102,7 +102,7 @@ public class CaptchaWidget extends Div {
             const challengeUrl = 'altcha-challenge?realmId=' + encodeURIComponent($0);
 
             function render() {
-                // 3. Nettoyage pour éviter d'empiler plusieurs <altcha-widget>
+                // Cleared first, so renders never stack several <altcha-widget>
                 container.innerHTML = '';
                 
                 const widget = document.createElement('altcha-widget');
@@ -126,7 +126,7 @@ public class CaptchaWidget extends Div {
                     const script = document.createElement('script');
                     script.type = 'module';
                     script.src = $1;
-                    // Empreinte : le navigateur refuse tout autre contenu servi à cette adresse.
+                    // Integrity hash: the browser refuses any other content served at this address.
                     script.integrity = $2;
                     script.crossOrigin = 'anonymous';
                     script.addEventListener('error', () => {

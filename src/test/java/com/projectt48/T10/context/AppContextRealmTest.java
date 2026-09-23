@@ -1,6 +1,6 @@
 package com.projectt48.T10.context;
 
-import com.projectt48.T10.Service.Rgpd;
+import com.projectt48.T10.Service.RgpdService;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
@@ -137,7 +137,7 @@ class AppContextRealmTest extends AppContextTestBase {
         assertTrue(AppContext.get().getKeyService().getCountKey(idUser, realmId) > 0, "préparation : clés");
         assertTrue(AppContext.get().getRoleService().hasRole(realmId, idUser, Role.ADMIN), "préparation : rôle");
 
-        Rgpd.deleteAllReamlAndUser(idUser);
+        RgpdService.deleteAllRealmsAndUser(idUser);
 
         assertEquals(0, AppContext.get().getKeyService().getCountKey(idUser, realmId),
                 "Les clés de secours doivent être supprimées");

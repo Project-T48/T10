@@ -40,8 +40,8 @@ public final class DbConnectivityTester {
     }
 
     /**
-     * Attempts a real connection to a remote H2 server (TCP mode, see AccountDbConfig#h2Remote)
-     * with the given parameters.
+     * Attempts a real connection to a remote H2 server (TCP mode, DatabaseType#H2_REMOTE) with the
+     * given parameters.
      */
     public static Result testH2Remote(String host, int port, String database, String user, String password,
                                       Map<String, String> parameters) {
@@ -114,23 +114,4 @@ public final class DbConnectivityTester {
         };
     }
 
-    /** Verifies a candidate H2 file directory: creatable (or already exists) and writable. */
-    public static Result testH2Path(String path) {
-        if (path == null || path.isBlank()) {
-            return new Result(false, "Path is required.");
-        }
-
-        Path directory = Path.of(path);
-        try {
-            Files.createDirectories(directory);
-        } catch (IOException e) {
-            return new Result(false, "Cannot create directory: " + e.getMessage());
-        }
-
-        File asFile = directory.toFile();
-        if (!asFile.canWrite()) {
-            return new Result(false, "Directory exists but is not writable: " + directory);
-        }
-        return new Result(true, "Directory is writable: " + directory.toAbsolutePath());
-    }
 }

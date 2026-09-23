@@ -13,8 +13,6 @@ import java.util.List;
 public final class RandomText {
 
     private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZazertyuiopqsdfghjklmwxcvbn0123456789";
-    private static final String NUMERIC = "0123456789";
-    private static final String HEXADECIMAL = "0123456789abcdef";
 
     // Readable characters: no O/0, no I/l/1
     public static final String READABLE_UPPERCASE = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -38,16 +36,6 @@ public final class RandomText {
             }
         }
         return salt.toString();
-    }
-
-    /** Generates a digits-only ID (e.g. OTP codes, short validation tokens). */
-    public static String generateNumeric(Length length) {
-        return draw(NUMERIC, length.getValue());
-    }
-
-    /** Generates a hexadecimal ID (0-9, a-f). */
-    public static String generateHex(Length length) {
-        return draw(HEXADECIMAL, length.getValue());
     }
 
     /** Generates a cryptographically secure token with no visually confusable characters. */

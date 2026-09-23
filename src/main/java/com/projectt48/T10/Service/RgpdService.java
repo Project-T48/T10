@@ -12,7 +12,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
-public class Rgpd {
+public class RgpdService {
 
     /**
      * Every category, on every realm idUser is linked to — the historical behaviour, kept as the
@@ -105,7 +105,7 @@ public class Rgpd {
     }
 
     /** Every realm idUser is linked to, then the identity. */
-    public static void deleteAllReamlAndUser(String idUser) {
+    public static void deleteAllRealmsAndUser(String idUser) {
         deleteRealmsAndUser(idUser, AppContext.get().getUserService().realmIds(idUser));
     }
 

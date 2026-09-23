@@ -28,7 +28,6 @@ import java.util.Set;
  */
 public final class Tokens {
     private Tokens() {
-        // groupe statique, non instanciable
     }
 
     public static final long DEFAULT_LIFETIME_DAYS = ApiTokenService.DEFAULT_LIFETIME_DAYS;

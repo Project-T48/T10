@@ -92,19 +92,6 @@ public record AccountDbConfig(
         return new AccountDbConfig(type, host, port, user, newPassword, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters);
     }
 
-    /**
-     * Has no effect, and never had one: this record carries no H2 directory, so what comes back is
-     * this configuration unchanged.
-     *
-     * @deprecated set {@code T10_DATA_DIR} to move T10's data, the local H2 file with it
-     */
-    @Deprecated(forRemoval = true)
-    public AccountDbConfig withH2Path(@Nullable String h2Path) {
-        com.projectt48.logFacility.LogAPI.warn("AccountDbConfig", "[T10] withH2Path(" + h2Path + ") sans effet : "
-                + "le fichier H2 local est dans le répertoire de données de T10 (T10_DATA_DIR).");
-        return this;
-    }
-
     /** The record's own form, the password masked. */
     @Override
     public String toString() {

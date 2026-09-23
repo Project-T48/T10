@@ -6,7 +6,6 @@ import com.projectt48.T10.models.UserUpdateAccount;
 // =====================================================================
 public final class Otp {
     private Otp() {
-        // groupe statique, non instanciable
     }
 
     public static boolean isUseOtp(String realmId, String idUser) {

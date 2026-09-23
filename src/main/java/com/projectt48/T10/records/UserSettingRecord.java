@@ -24,23 +24,6 @@ public record UserSettingRecord(
         }
     }
 
-    /**
-     * Static factory for the app's default instance, e.g.
-     * UserSettingRecord.defaultSetting().language().
-     */
-    public static UserSettingRecord defaultSetting() {
-        return new UserSettingRecord(
-                RandomText.generate(Length.idMedium),
-                Locale.FRENCH,
-                true
-        );
-    }
-
-    @Contract(pure = true)
-    public UserSettingRecord withIdUser(String newIdUser) {
-        return new UserSettingRecord(newIdUser, this.language, this.darkTheme );
-    }
-
     @Contract(pure = true)
     public UserSettingRecord withLanguage(Locale newLanguage) {
         return new UserSettingRecord(this.idUser, newLanguage, this.darkTheme);

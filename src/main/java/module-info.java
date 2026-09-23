@@ -6,8 +6,7 @@ module com.projectt48.T10 {
     requires flow.data;
     requires flow.html.components;
     requires transitive flow.server;
-    // static : nécessaire à la compilation (T10StartupListener observe StartupEvent), facultatif au
-    // lancement
+    // static: needed to compile (T10StartupListener observes StartupEvent), optional at run time
     requires static io.quarkus.core;
     requires transitive jakarta.annotation;
     requires transitive jakarta.cdi;
@@ -53,7 +52,7 @@ module com.projectt48.T10 {
 
     opens com.projectt48.T10.records to com.google.gson;
 
-    // Découvert par le conteneur via META-INF/services sur le classpath
+    // Found by the container through META-INF/services on the classpath
     provides jakarta.servlet.ServletContainerInitializer
             with com.projectt48.T10.security.T10ServletInitializer;
 }

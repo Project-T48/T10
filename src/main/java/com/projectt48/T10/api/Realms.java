@@ -15,7 +15,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Realms {
     private Realms() {
-        // groupe statique, non instanciable
     }
 
     public static Optional<AppConfig> getRealmConfig(String realmId) {

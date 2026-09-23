@@ -459,7 +459,4 @@ public final class TargetUrlCache {
         return null;
     }
 
-    public static String urlOrFileI18N() {
-        return "account";
-    }
 }

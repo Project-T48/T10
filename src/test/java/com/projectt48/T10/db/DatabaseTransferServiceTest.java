@@ -358,18 +358,4 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         }
     }
 
-    @Test
-    @DisplayName("Only an H2 reached over the network counts as remote")
-    void remoteH2UrlsAreRecognised() {
-        assertTrue(DatabaseTransferService.isRemoteH2Url("jdbc:h2:tcp://db.interne:9092/dbConfiguration"));
-        assertTrue(DatabaseTransferService.isRemoteH2Url("jdbc:h2:ssl://db.interne/dbConfiguration"));
-        assertFalse(DatabaseTransferService.isRemoteH2Url("jdbc:h2:C:/data/DB/dbConfiguration;CIPHER=AES256"));
-        assertFalse(DatabaseTransferService.isRemoteH2Url("jdbc:h2:mem:t10"));
-    }
-
-    @Test
-    @DisplayName("The test database is an embedded H2")
-    void testDatabaseIsAnEmbeddedH2() {
-        assertTrue(transferService.isEmbeddedH2());
-    }
 }

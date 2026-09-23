@@ -130,34 +130,12 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         updateFooterVisibility();
     }
 
-    public void removeItem(MenuItem item) {
-        if (item == null) return;
-
-        ItemEntry entry = itemComponentsMap.remove(itemKey(item));
-        if (entry != null) {
-            GroupItem group = groupMap.get(item.groupName());
-            if (group != null) {
-                group.removeAccount(entry.component());
-            }
-        }
-
-        updateFooterVisibility();
-    }
-
     /**
      * Logical identity of an item (group + username), independent of the record's Runnable
      * instances (see itemComponentsMap comment above).
      */
     private static String itemKey(MenuItem item) {
         return item.groupName().name() + "::" + item.username();
-    }
-
-    public void addItems(List<MenuItem> items) {
-        if (items != null && !items.isEmpty()) {
-            for (MenuItem item : items) {
-                addItem(item);
-            }
-        }
     }
 
     private void updateFooterVisibility() {
@@ -281,11 +259,5 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
             setVisible(true);
         }
 
-        public void removeAccount(ListItem accountItem) {
-            subList.remove(accountItem);
-            if (subList.getComponentCount() == 0) {
-                setVisible(false);
-            }
-        }
     }
 }

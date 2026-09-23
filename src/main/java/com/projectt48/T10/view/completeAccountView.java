@@ -29,7 +29,6 @@ import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
-import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.BeforeEnterEvent;
@@ -190,18 +189,14 @@ public class completeAccountView extends Composite<VerticalLayout> implements Be
         Button leave = new Button(translate("T10RegistrationStepLeave"));
         leave.addClickListener(e -> {
             Auth.logout(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
-            String landing = Realms.defaultLandingPath();
-            UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
+            Landing.go();
         });
         return leave;
     }
 
     private void leaveForApplication() {
         new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-        String landing = Realms.defaultLandingPath();
-        // Delayed, so the snackbar is read before the page goes.
-        UI.getCurrent().getPage().executeJs("setTimeout(() => window.location.assign($0), 1500)",
-                landing.isEmpty() ? "./" : landing);
+        Landing.goAfterSnackbar();
     }
 
     private String translate(String key) {

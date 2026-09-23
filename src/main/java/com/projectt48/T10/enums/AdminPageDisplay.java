@@ -1,7 +1,6 @@
 package com.projectt48.T10.enums;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 
 /** The screens of the administration area, and which of the two panels each belongs to. */
@@ -23,28 +22,12 @@ public enum AdminPageDisplay {
     passwordPolicy("T10TitleAdminDashboardPasswordPolicy", Role.ADMIN),
     docT10("T10TitleAdminDashboardDocumentation", Role.DEV);
 
-    private static final HashMap<String, AdminPageDisplay> map = new HashMap<>();
-
-    static {
-        for (AdminPageDisplay length : AdminPageDisplay.values()) {
-            map.put(length.value, length);
-        }
-    }
-
     private final String value;
     private final Role requiredRole;
 
     AdminPageDisplay(String i, Role requiredRole) {
         this.value = i;
         this.requiredRole = requiredRole;
-    }
-
-    public static AdminPageDisplay fromValue(String value) {
-        AdminPageDisplay result = map.get(value);
-        if (result == null) {
-            throw new IllegalArgumentException("Valeur CommonDir inconnue : " + value);
-        }
-        return result;
     }
 
     /** The pages of one panel, in declaration order. */
@@ -56,8 +39,4 @@ public enum AdminPageDisplay {
         return value;
     }
 
-    /** Which panel this page belongs to — {@link Role#ADMIN} or {@link Role#DEV}. */
-    public Role getRequiredRole() {
-        return requiredRole;
-    }
 }

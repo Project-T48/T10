@@ -108,8 +108,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     }
 
     /**
-     * Construit le contenu d'un onglet : le sélecteur de realm (listRealm) s'affiche pour toutes
-     * les pages SAUF dbConf, comme dans la version d'origine.
+     * One tab's content: every page shows the realm selector (listRealm) except dbConf, which is
+     * global.
      */
     private Component buildPageContent(AdminPageDisplay pageDisplay) {
         Rules rule = new Rules();

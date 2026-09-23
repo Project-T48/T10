@@ -13,7 +13,6 @@ import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
-import com.projectt48.T10.view.popupContent.DisplaySecureKey;
 import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
@@ -271,7 +270,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
             return;
         }
-        accountCreated(line.realmId(), created.get());
+        accountCreated(line.realmId());
     }
 
     /** The detail of a request — and its refusal, written before this screen opens. */
@@ -321,7 +320,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
                 refresh();
                 return;
             }
-            accountCreated(consumed.realmId(), created.get());
+            accountCreated(consumed.realmId());
         });
 
         // Fictitious by design: the refusal is already written.
@@ -382,7 +381,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
                         new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
                         return;
                     }
-                    accountCreated(target.getRealmId(), created.get());
+                    accountCreated(target.getRealmId());
                 })));
         return container;
     }
@@ -399,40 +398,14 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         popup.open();
     }
 
-    /** The new account's rescue keys, shown once, exactly as a registration shows them. */
-    private void accountCreated(String realmId, String createdIdUser) {
+    /**
+     * Off to the new account's own login: its keys are handed over at its first connection there,
+     * like any account's, not here in another realm's session.
+     */
+    private void accountCreated(String realmId) {
         new SnackBar(translate("T10AccountRequestsDone"), SnackBar.Type.SUCCESS).show();
-        refresh();
-
-        List<String> keys = RescueKeys.regenerateRescueKeys(realmId, createdIdUser, false);
-        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
-        popup.add(new DisplaySecureKey(realmId, keys, popup));
-        boolean[] left = {false};
-        Runnable toLogin = () -> {
-            if (left[0]) {
-                return;
-            }
-            left[0] = true;
-            // The new account is not logged into: its realm's login page is where it is used.
-            Realms.setRequestedRealm(realmId, this.session);
-            UI.getCurrent().navigate("login");
-        };
-        popup.setPopupStateListener(new Popup.PopupStateListener() {
-            @Override
-            public void onOpen() {
-            }
-
-            @Override
-            public void onCloseByButton() {
-                toLogin.run();
-            }
-
-            @Override
-            public void onClose() {
-                toLogin.run();
-            }
-        });
-        popup.open();
+        Realms.setRequestedRealm(realmId, this.session);
+        UI.getCurrent().navigate("login");
     }
 
     private String email() {

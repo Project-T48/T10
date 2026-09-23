@@ -98,7 +98,7 @@ public class User {
             }
 
         } catch (Exception e) {
-            LogAPI.error("User", "Erreur lors de la génération du QR Code 2FA pour l'utilisateur: " + username, e);
+            LogAPI.error("User", "[T10] Erreur lors de la génération du QR Code 2FA pour l'utilisateur: " + username, e);
             throw new IllegalStateException("Erreur lors de la génération du QR Code 2FA", e);
         }
     }
@@ -118,7 +118,7 @@ public class User {
             return MessageDigest.isEqual(totp.at(at).getBytes(StandardCharsets.UTF_8),
                     codeSaisi.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            LogAPI.warn("User", "Échec lors de la validation du code TOTP : " + e);
+            LogAPI.warn("User", "[T10] Échec lors de la validation du code TOTP : " + e);
             return false;
         }
     }
@@ -298,28 +298,6 @@ public class User {
         }
         AppConfig config = getConfig(realmId);
         return userRepository.findIdUserByUsername(config.getRealmId(), username) != null;
-    }
-
-    /** Whether the email is already known globally, regardless of realm. */
-    public boolean existsByEmail(String email) {
-        if (email == null || email.isBlank()) {
-            return false;
-        }
-        return userRepository.findIdUserByEmail(email).isPresent();
-    }
-
-    /**
-     * Whether the email is already linked to this specific realm (prevents double registration on
-     * the same realm while allowing registration on another).
-     */
-    public boolean isEmailAlreadyLinkedToRealm(String realmId, String email) {
-        if (email == null || email.isBlank()) {
-            return false;
-        }
-        AppConfig config = getConfig(realmId);
-        return userRepository.findIdUserByEmail(email)
-                .map(idUser -> userRepository.isRegisteredOnRealm(config.getRealmId(), idUser))
-                .orElse(false);
     }
 
     /**

@@ -15,7 +15,6 @@ import java.util.Optional;
 /** The CAPTCHA gate on a realm's anonymous-facing forms. */
 public final class Captcha {
     private Captcha() {
-        // groupe statique, non instanciable
     }
 
     public static Optional<AppConfig> resolveConfig(String realmId) {

@@ -52,14 +52,15 @@ public class UserBlockService {
     }
 
     /**
-     * For deleting an account on one realm: that realm's blocks go with it — see Rgpd#deleteRealm.
+     * For deleting an account on one realm: that realm's blocks go with it — see
+     * RgpdService#deleteRealm.
      */
     public void deleteForRealm(String idUser, String idRealm) {
         repository.deleteForRealm(idUser, idRealm);
         changes.incrementAndGet();
     }
 
-    /** For GDPR global identity deletion — see Rgpd#deleteAllReamlAndUser. */
+    /** For GDPR global identity deletion — see RgpdService#deleteAllRealmsAndUser. */
     public void deleteAll(String idUser) {
         repository.deleteAll(idUser);
         changes.incrementAndGet();

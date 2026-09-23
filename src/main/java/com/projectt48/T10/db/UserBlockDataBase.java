@@ -53,14 +53,14 @@ public class UserBlockDataBase {
         }
     }
 
-    /** For deleting an account on one realm — see Rgpd#deleteRealm. */
+    /** For deleting an account on one realm — see RgpdService#deleteRealm. */
     public void deleteForRealm(String idUser, String idRealm) {
         String sql = "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
         executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages du realm " + idRealm
                 + " pour l'idUser : " + idUser, idUser, idRealm);
     }
 
-    /** For GDPR global identity deletion — see Rgpd#deleteAllReamlAndUser. */
+    /** For GDPR global identity deletion — see RgpdService#deleteAllRealmsAndUser. */
     public void deleteAll(String idUser) {
         String sql = "DELETE FROM userBlock WHERE idUser = ?";
         executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages pour l'idUser : " + idUser, idUser);

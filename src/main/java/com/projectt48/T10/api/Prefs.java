@@ -15,7 +15,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Prefs {
     private Prefs() {
-        // groupe statique, non instanciable
     }
 
     public static void updatePreferences(String idUser, boolean darkTheme, Locale language) {

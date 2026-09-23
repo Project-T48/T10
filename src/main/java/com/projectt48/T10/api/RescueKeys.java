@@ -20,7 +20,6 @@ import java.util.List;
  */
 public final class RescueKeys {
     private RescueKeys() {
-        // groupe statique, non instanciable
     }
 
     /** A fresh set of rescue keys, asking nothing of whoever calls. */

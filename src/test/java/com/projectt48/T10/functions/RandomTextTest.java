@@ -21,10 +21,6 @@ class RandomTextTest {
         for (Length length : Length.values()) {
             assertEquals(length.getValue(), RandomText.generate(length).length(),
                     "generate(" + length + ")");
-            assertEquals(length.getValue(), RandomText.generateNumeric(length).length(),
-                    "generateNumeric(" + length + ")");
-            assertEquals(length.getValue(), RandomText.generateHex(length).length(),
-                    "generateHex(" + length + ")");
             assertEquals(length.getValue(), RandomText.generateSecureRescueKey(length).length(),
                     "generateSecureRescueKey(" + length + ")");
         }
@@ -43,17 +39,6 @@ class RandomTextTest {
                 assertFalse(key.indexOf(c) >= 0,
                         "La clé de secours \"" + key + "\" contient le caractère ambigu '" + c + "'");
             }
-        }
-    }
-
-    @Test
-    @DisplayName("Numeric and hex generators stay within their alphabets")
-    void generatorsStayWithinTheirAlphabet() {
-        for (int i = 0; i < 100; i++) {
-            assertTrue(RandomText.generateNumeric(Length.idMedium).matches("\\d+"),
-                    "generateNumeric ne doit produire que des chiffres");
-            assertTrue(RandomText.generateHex(Length.idMedium).matches("[0-9a-f]+"),
-                    "generateHex ne doit produire que de l'hexadécimal minuscule");
         }
     }
 

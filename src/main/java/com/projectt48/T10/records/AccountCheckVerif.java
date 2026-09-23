@@ -36,15 +36,4 @@ public record AccountCheckVerif(String idRequest,
         return statusRequest == StatusAccountInVerify.rejected;
     }
 
-    /**
-     * Whether vault material filed with this request is still waiting to be taken over or deleted.
-     */
-    public boolean holdsVaultMaterial() {
-        return passwordHashRef != null || secretVaultRef != null;
-    }
-
-    /** When the status last changed, falling back to the creation for a request nothing touched. */
-    public long lastChange() {
-        return lastModif != null ? lastModif : createdAt;
-    }
 }

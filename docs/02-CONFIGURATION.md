@@ -241,8 +241,8 @@ Entre-temps, plus rien n'y est exécuté : le filtre HTTP refuse toute action ve
 
 **À l'inverse, quand un realm s'ouvre**, les autres onglets de la session restés sur sa page de
 connexion la quittent d'eux-mêmes, par le push, pour la page d'accueil. L'onglet où la connexion a
-eu lieu suit son propre chemin — l'application, ou les clés de secours d'un compte qui vient d'être
-créé ; un onglet sur la connexion d'un autre realm garde sa saisie ; sans push, l'onglet reste sur le
+eu lieu suit son propre chemin — l'application, où ce que les ordres en attente apportent (clés,
+export, suppression) s'affiche sur la première page ; un onglet sur la connexion d'un autre realm garde sa saisie ; sans push, l'onglet reste sur le
 formulaire jusqu'à sa prochaine action.
 
 ---
@@ -366,7 +366,7 @@ Certains leviers sont volontairement absents du panel et des propriétés systè
 | Compte admin de bootstrap | `Admin.setBootstrapAdminEnabled(false)` | son mot de passe est en clair dans le répertoire de données ; qui atteint le panel pourrait le réactiver |
 | Adresse de l'admin | `AppConfig.withAdminEmail(...)` | détermine quelle identité est reconnue comme administrateur |
 | Realm technique | `AppConfig.withTechnicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
-| Placement du menu des comptes | `AccountMenu.setAutomaticPlacement(false)` | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
+| Placement du menu des comptes | `T10Menu.setAutomaticPlacement(false)` | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
 
 ---
 

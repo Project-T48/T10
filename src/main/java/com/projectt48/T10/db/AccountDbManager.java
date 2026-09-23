@@ -8,7 +8,6 @@ import com.projectt48.logFacility.LogAPI;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
-import org.h2.tools.Server;
 
 import javax.sql.DataSource;
 import java.io.File;
@@ -47,8 +46,6 @@ public class AccountDbManager {
      */
     private static final Set<String> VERIFIED_SSL_MODES = Set.of("verify-ca", "verify-full");
 
-    private static Server h2ConsoleServer;
-
     private final Supplier<PrefInitialiseCommon> target;
     private final String dbDir;
     private final String dbName;
@@ -80,8 +77,6 @@ public class AccountDbManager {
         this.dbDir =  getPath(dbConf, null);
         this.dbName = dataBaseConfName.getValue();
         this.h2Url = "jdbc:h2:" + dbDir + File.separator + dbName + ";CIPHER=AES256;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;";
-        // printConnectionInfo() is no longer auto-called here: it leaked the full DB password to
-        // console on every startup.
     }
 
     /**
@@ -94,42 +89,6 @@ public class AccountDbManager {
 
     private static Supplier<PrefInitialiseCommon> fixed(PrefInitialiseCommon common) {
         return () -> common;
-    }
-
-    /**
-     * H2 Console (known CVE surface, e.g. CVE-2021-42392) and printConnectionInfo() leak sensitive
-     * info if enabled by accident.
-     */
-    private static boolean isH2ConsoleAllowed() {
-        return !Boolean.getBoolean("T10_ALLOW_H2_CONSOLE");
-    }
-
-    /** Starts the H2 console (call at app startup, dev mode only). */
-    public static synchronized void startH2Console() {
-        if (isH2ConsoleAllowed()) {
-            LogAPI.warn("AccountDbManager", "[H2 Console] Désactivée : définir -DT10_ALLOW_H2_CONSOLE=true pour l'activer explicitement (développement local uniquement, jamais en production).");
-            return;
-        }
-        if (h2ConsoleServer != null && h2ConsoleServer.isRunning(true)) {
-            LogAPI.info("AccountDbManager", "[H2 Console] Déjà en cours d'exécution.");
-            return;
-        }
-        try {
-            // "-webAllowOthers" is optional
-            h2ConsoleServer = Server.createWebServer("-webPort", "8082", "-webAllowOthers").start();
-            LogAPI.info("AccountDbManager", "[H2 Console] Démarrée avec succès ! URL d'accès : " + h2ConsoleServer.getURL());
-            new AccountDbManager(AccountDbConfig.h2Local()).startH2Console();
-        } catch (SQLException e) {
-            LogAPI.error("AccountDbManager", "[H2 Console] Impossible de démarrer le serveur de console", e);
-        }
-    }
-
-    /** Stops the H2 console (call on app shutdown). */
-    public static synchronized void stopH2Console() {
-        if (h2ConsoleServer != null && h2ConsoleServer.isRunning(true)) {
-            h2ConsoleServer.stop();
-            System.out.println("[H2 Console] Arrêtée.");
-        }
     }
 
     /** Whether the database has been opened — after which its target no longer changes. */
@@ -397,28 +356,4 @@ public class AccountDbManager {
         }
     }
 
-    public void printConnectionInfo() {
-        if (isH2ConsoleAllowed()) {
-            System.err.println("[H2 Info] Désactivé : définir -DT10_ALLOW_H2_CONSOLE=true pour autoriser l'affichage des informations de connexion (expose le mot de passe de la base en clair).");
-            return;
-        }
-        try {
-            // Same credential retrieval as getConnection().
-            DbCredentials credentials = generatePasswordBase(configurationT10, dbName,null);
-            String fullPassword = credentials.filePasswordHex() + " " + credentials.userPassword();
-
-            System.out.println("\n========================================================");
-            System.out.println("   INFORMATIONS DE CONNEXION À LA CONSOLE H2");
-            System.out.println("========================================================");
-            System.out.println("🌐 URL Web      : http://localhost:8082");
-            System.out.println("⚙️  Driver Class : org.h2.Driver");
-            System.out.println("🔗 JDBC URL     : " + this.h2Url);
-            System.out.println("👤 User Name    : ");
-            System.out.println("🔑 Password     : " + fullPassword);
-            System.out.println("========================================================\n");
-
-        } catch (Exception e) {
-            LogAPI.error("AccountDbManager", "[H2 Info] Impossible de générer les informations de connexion", e);
-        }
-    }
 }

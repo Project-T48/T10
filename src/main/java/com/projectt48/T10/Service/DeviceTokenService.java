@@ -53,7 +53,7 @@ public class DeviceTokenService {
         return raw;
     }
 
-    /** For GDPR account/realm deletion — see Rgpd#deleteRealm. */
+    /** For GDPR account/realm deletion — see RgpdService#deleteRealm. */
     public void deleteAll(String idUser, String idRealm) {
         repository.deleteAll(idUser, idRealm);
     }

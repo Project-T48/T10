@@ -226,14 +226,16 @@ switch (result) {
 > c'est la question à poser avant d'agir sur un realm depuis un écran qui les couvre tous. Un rôle
 > détenu sur un realm ne donne rien sur un autre.
 
-> **Données personnelles.** Un export ou un effacement `Rgpd` couvre le realm de la clé de secours
-> fournie et — avec une session — les autres realms où cette session est connectée **avec le même
-> compte**. Jamais tous les realms de l'identité : elle repose sur une adresse email que personne n'a
-> vérifiée.
+> **Données personnelles.** Un export ou un effacement se **demande** (`Orders.ask`) et s'exécute à la
+> connexion suivante sur le même realm (`Rgpd.export`, `Rgpd.eraseAccount`, `Rgpd.eraseIdentity`),
+> après l'accord de l'application (`Events.onDataExportRequested`, `Events.onAccountErasureRequested`).
+> Un effacement d'identité couvre le realm qui l'a demandé et les autres realms où cette session est
+> connectée **avec le même compte** — jamais tous les realms de l'identité : elle repose sur une
+> adresse email que personne n'a vérifiée.
 
 > **Une inscription dépose une demande.** `Accounts.registerAccount` renvoie un `AccountRequest`, pas
-> un identifiant de compte. `isCreated()` — le compte existe, `idUser()` le nomme, générez et montrez
-> ses clés de secours (`RescueKeys.regenerateRescueKeys`). `isPending()` — la demande attend :
+> un identifiant de compte. `isCreated()` — le compte existe et `idUser()` le nomme ; ses clés de secours lui
+> seront remises à sa première connexion, T10 les a commandées à la création. `isPending()` — la demande attend :
 > l'adresse appartient déjà à une identité d'un autre realm, ou le realm déclare
 > `withAccountVerification(...)`. Dites-le clairement (« compte en cours de validation ») et ne
 > promettez pas de compte.
@@ -246,8 +248,8 @@ switch (result) {
 > confirmation de l'adresse (T10 n'envoie rien), `Admin.validateAccountRequest(..., session)` pour un
 > ADMIN du realm, `Accounts.approveAccountRequest(realm, idDemande, cléDeSecours, session)` pour le
 > titulaire de l'adresse — c'est le seul chemin quand l'adresse est déjà une identité. L'écran de T10
-> correspondant est *Mon compte* → onglet *Mes realms*. Les clés de secours du compte créé se
-> génèrent à la validation, pas au dépôt.
+> correspondant est *Mon compte* → onglet *Mes realms*. Les clés de secours du compte créé lui sont
+> remises à sa première connexion sur son realm, comme à tout compte.
 >
 > Une clé de secours est consommée par **chaque ordre** sur une demande — `approveAccountRequest`,
 > `refuseAccountRequest`, `consumeAccountRequestDetails`, `reopenRefusedRequest` — et une seule : ce
@@ -258,10 +260,10 @@ switch (result) {
 > (`reopenRefusedRequest`) : un délai voudrait dire que déposer contre l'adresse de quelqu'un ne
 > coûte que de la patience. Seule une demande **en attente** est tenue par un délai.
 >
-> **Régénérer des clés depuis un écran exige de prouver le compte à nouveau** :
-> `RescueKeys.regenerateRescueKeys(realm, motDePasse, codeOtp, removeOld, session)`. La variante
-> `regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée au code — celui qui vient
-> de créer le compte, ou le vôtre agissant de sa propre autorité.
+> **Des clés se redemandent par reconnexion** : `Orders.ask(realm, PendingOrderType.addKey, session)`
+> (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante (`Orders.collectKeys`).
+> `RescueKeys.regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée à votre code
+> agissant de sa propre autorité — jamais à un écran.
 >
 > `Auth.consumePendingAccountRequestsNotice(session)` rend, une fois, le nombre de demandes en
 > attente sur l'adresse du compte qui vient de se connecter : de quoi le dire sur votre page
@@ -279,19 +281,21 @@ switch (result) {
 
 | Groupe | Ce qu'on y trouve |
 |---|---|
-| `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumePendingAccountRequestsNotice` |
-| `Accounts` | `registerAccount` · `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `approveAccountRequest` · `refuseAccountRequest` · `createAccountOnRealm` · `existsByUsername` · `isFirstRun` · `checkRegistrationAllowed` · `updatePassword` · `updateUsername` · `verifyPassword` · `getUsername` · `getCurrentUser` · `getUserInfo` · `idUserForRescue` |
+| `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumeSessionExpired` · `consumeAccountBlocked` · `consumePendingAccountRequestsNotice` |
+| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
-| `RescueKeys` | `regenerateRescueKeys` · `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` |
-| `Passkeys` | `startPasskeyRegistration` · `finishPasskeyRegistration` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `deletePasskey` |
-| `Oidc` | `listOidcProviders` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` |
+| `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
+| `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
+| `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
-| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setSessionTimeout` · `getSessionTimeout` |
+| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `setDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
-| `Rgpd` | `getDataRGPJ` · `deleteRealmData` · `deleteAllRealmData` |
+| `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
+| `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `collectKeys` · `takeOffer` |
+| `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
-| `Events` | les cinq écouteurs — voir la section suivante |
+| `Events` | les sept écouteurs — voir la section suivante |
 | `T10Menu` | `setAutomaticPlacement` · `isAutomaticPlacement` · `create` — voir ci-dessous |
 
 > **Une cérémonie reste entière.** `loginWithPasskey` et `handleOidcCallback` renvoient un
@@ -305,8 +309,8 @@ Par défaut, T10 ajoute lui-même le menu des comptes à chaque page, en superpo
 Une application qui a sa propre navigation peut le placer elle-même :
 
 ```java
-AccountMenu.setAutomaticPlacement(false);   // à côté de register()
-enTete.add(AccountMenu.create());           // là où le menu doit vivre
+T10Menu.setAutomaticPlacement(false);   // à côté de register()
+enTete.add(T10Menu.create());           // là où le menu doit vivre
 ```
 
 - **Il se tient à jour tout seul** : reconstruit à l'attachement et après chaque navigation. Un
@@ -324,8 +328,11 @@ enTete.add(AccountMenu.create());           // là où le menu doit vivre
 
 ## 5. Réagir aux événements
 
-Cinq points d'accroche, appelés de façon **asynchrone** sur des threads virtuels. Une exception
-levée par votre écouteur est journalisée et ne remonte jamais dans T10.
+Sept points d'accroche. Les cinq premiers sont appelés de façon **asynchrone** sur des threads
+virtuels : une exception levée par votre écouteur est journalisée et ne remonte jamais dans T10. Les
+deux derniers sont **synchrones**, et c'est leur raison d'être : T10 attend l'accord de l'application
+avant d'exporter ou d'effacer. Revenir sans exception vaut accord ; lever une exception refuse, rien
+n'est fait, et la demande reste proposée à la connexion suivante.
 
 ```java
 Events.onLoginSuccess((realmId, user) -> auditMetier.connexion(user.idUser()));
@@ -339,6 +346,8 @@ Events.onAccountLocked((realmId, identifiant, delai) -> alerter(identifiant, del
 | `onLoginFailure` | identifiants refusés |
 | `onAccountLocked` | seuil anti-bruteforce atteint |
 | `onRoleChanged` | rôles modifiés (avec l'état avant et après) |
+| `onDataExportRequested` | export demandé, avant que T10 le produise — **synchrone** |
+| `onAccountErasureRequested` | effacement demandé, avant que T10 efface — **synchrone**, une fois par realm couvert |
 
 ---
 

@@ -196,9 +196,7 @@ public class loginView extends Composite<VerticalLayout> implements BeforeEnterO
      */
     private void leaveForLandingPage() {
         Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
-        String landing = Realms.defaultLandingPath();
-        // Relative to the application's base URL, which Vaadin's bootstrap sets: "./" is its root.
-        UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
+        Landing.go();
     }
 
     /** The two ways in, as two tabs: sign in, or create an account. */

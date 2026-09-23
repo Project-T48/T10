@@ -48,20 +48,6 @@ public record OidcProbeResult(String realmId,
                 null, null, null, false, failure);
     }
 
-    /** Every claim name the provider sent, both sources together — what to choose names from. */
-    public List<String> allClaimNames() {
-        return java.util.stream.Stream.concat(idTokenClaims.keySet().stream(), userInfoClaims.keySet().stream())
-                .distinct()
-                .sorted()
-                .toList();
-    }
-
-    /** Whether the address was found under a name other than the first one tried. */
-    public boolean addressNeededAFallbackName() {
-        return resolvedEmail != null && !emailClaimsTried.isEmpty()
-                && !resolvedEmail.equals(valueOf(emailClaimsTried.getFirst()));
-    }
-
     /** What the provider sent under this exact name, ID token first, or {@code null}. */
     public String valueOf(String claimName) {
         String fromIdToken = idTokenClaims.get(claimName);

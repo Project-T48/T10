@@ -108,8 +108,8 @@ public class AppLifecycleObserver {
             // (ServletGuardSupport).
             ServletRealmScanner.scanIfReady();
         } finally {
-            // Dans un finally : une initialisation qui echoue doit liberer les requetes en attente,
-            // sinon chacune patiente le delai complet avant d'afficher la meme page.
+            // In a finally: a failed initialisation must still release the waiting requests, or
+            // each one waits the whole delay before showing the same page.
             StartupGate.markReady();
         }
     }
@@ -131,7 +131,7 @@ public class AppLifecycleObserver {
         // back holding T10's own realm only.
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
         if (realmCount > 0 && !hostRealmPending(configs)) {
-            LogAPI.info("AppLifecycleObserver", "Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
+            LogAPI.info("AppLifecycleObserver", "[T10] Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
                 AccountRequestPurge.start();
@@ -143,7 +143,7 @@ public class AppLifecycleObserver {
 
         // 2. Direct in-memory registrations.
         if (configs.isEmpty()) {
-            LogAPI.warn("AppLifecycleObserver", "Aucune configuration T10 trouvée.");
+            LogAPI.warn("AppLifecycleObserver", "[T10] Aucune configuration T10 trouvée.");
             return;
         }
         // Which database is decided the first time it is used, not now
@@ -160,7 +160,7 @@ public class AppLifecycleObserver {
             }
         }
 
-        LogAPI.info("AppLifecycleObserver", "T10 : " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " Realm(s) actifs.");
+        LogAPI.info("AppLifecycleObserver", "[T10] " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " Realm(s) actifs.");
 
         // Admin bootstrap: creates an ADMIN account for each newly registered realm with no users
         // yet, run after all realms on this init path are registered.
@@ -241,7 +241,7 @@ public class AppLifecycleObserver {
                 return false;
             }
 
-            LogAPI.info("AppLifecycleObserver", "T10 : " + restored + " Realm(s) sur " + realmCount
+            LogAPI.info("AppLifecycleObserver", "[T10] " + restored + " Realm(s) sur " + realmCount
                     + " initialisé(s) depuis les System Properties.");
             return true;
 

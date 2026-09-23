@@ -17,7 +17,6 @@ import java.util.*;
 // =====================================================================
 public final class Admin {
     private Admin() {
-        // groupe statique, non instanciable
     }
 
     public static void setBootstrapAdminEnabled(boolean enabled) {

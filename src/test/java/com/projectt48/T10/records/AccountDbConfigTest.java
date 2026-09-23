@@ -70,7 +70,6 @@ class AccountDbConfigTest {
 
         assertEquals(expected, withTls.withPassword("autre").parameters());
         assertEquals(expected, withTls.withPool(1, 5, 10_000L).parameters());
-        assertEquals(expected, withTls.withH2Path("/tmp").parameters());
     }
 
     @Test

@@ -89,7 +89,7 @@ public final class JdbcSupport {
             bindParams(stmt, params);
             return stmt.executeUpdate();
         } catch (SQLException e) {
-            LogAPI.error("JdbcSupport", errorMessage, e);
+            LogAPI.error("JdbcSupport", "[T10] " + errorMessage, e);
             return 0;
         }
     }
@@ -99,7 +99,7 @@ public final class JdbcSupport {
      * request.
      */
     static DatabaseAccessException failure(String message, SQLException cause) {
-        LogAPI.error("JdbcSupport", message, cause);
+        LogAPI.error("JdbcSupport", "[T10] " + message, cause);
         return new DatabaseAccessException("[T10] " + message, cause);
     }
 

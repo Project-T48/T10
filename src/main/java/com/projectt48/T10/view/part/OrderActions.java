@@ -1,7 +1,7 @@
 package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
-import com.projectt48.T10.api.Realms;
+import com.projectt48.T10.view.Landing;
 import com.projectt48.T10.api.Rgpd;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.PendingOrderType;
@@ -14,7 +14,6 @@ import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.CheckboxGroupRo
 import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.html.Anchor;
@@ -116,12 +115,9 @@ public final class OrderActions {
                 new SnackBar(translate(realmId, "T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
                 return;
             }
-            // A full load, not navigate("/"): "/" is a path and may be no route, and the load also
-            // takes down the window this button may sit in (ReadyOrdersPopup).
+            // The load also takes down the window this button may sit in (ReadyOrdersPopup).
             new SnackBar(translate(realmId, "T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-            String landing = Realms.defaultLandingPath();
-            UI.getCurrent().getPage().executeJs("setTimeout(() => window.location.assign($0), 1500)",
-                    landing.isEmpty() ? "./" : landing);
+            Landing.goAfterSnackbar();
         });
         return new ButtonRow(buttonRed, confirm, false);
     }

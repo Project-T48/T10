@@ -27,7 +27,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Auth {
     private Auth() {
-        // groupe statique, non instanciable
     }
 
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, HttpSession session) {

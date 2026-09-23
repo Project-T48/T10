@@ -79,7 +79,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
         // 1. @AccountRealm is mandatory on application views
         if (!targetClass.isAnnotationPresent(AccountRealm.class)) {
-            LogAPI.error("AccountSecurityFilter", "La vue [" + targetClass.getName() + "] n'est pas annotée @AccountRealm. Accès refusé.");
+            LogAPI.error("AccountSecurityFilter", "[T10] La vue [" + targetClass.getName() + "] n'est pas annotée @AccountRealm. Accès refusé.");
             throw new IllegalArgumentException(
                     "Configuration manquante : La vue [" + targetClass.getName() +
                             "] doit être annotée avec @AccountRealm."
@@ -144,7 +144,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                 // GUEST not special-cased: hasRole answers true for it, so a GUEST requirement is
                 // satisfied by any realm this session holds
                 if (!hasRequiredRoleOnAnyAuthenticatedRealm(httpSession, annotation.requiredRoleForNoPublicAccess())) {
-                    LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
+                    LogAPI.warn("AccountSecurityFilter", "[T10] Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                             + SecurityContext.getSharedUserId(httpSession) + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur au moins un realm authentifié.");
                     Forward.to(event, TargetUrlCache.defaultLandingPath());
                     return;
@@ -186,7 +186,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
         // 8. Role-based access control (per-realm RBAC).
         if (!Roles.hasRole(resolvedRealmId, secContext.getUserId(), annotation.requiredRoleForNoPublicAccess())) {
-            LogAPI.warn("AccountSecurityFilter", "Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
+            LogAPI.warn("AccountSecurityFilter", "[T10] Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                     + secContext.getUserId() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm [" + resolvedRealmId + "].");
             Forward.to(event, TargetUrlCache.defaultLandingPath());
             return;

@@ -98,7 +98,7 @@ public class RoleDataBase {
                     roles.add(role);
                 }
             } catch (IllegalArgumentException e) {
-                LogAPI.warn("RoleDataBase", "Rôle inconnu ignoré en base (confUserRole.listRole) : " + trimmed);
+                LogAPI.warn("RoleDataBase", "[T10] Rôle inconnu ignoré en base (confUserRole.listRole) : " + trimmed);
             }
         }
         return roles;

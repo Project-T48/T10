@@ -236,6 +236,27 @@ Règles tenues ici :
 
 ---
 
+## Ordres par reconnexion
+
+Ce qu'un compte demande pour lui-même et qui se paie par une reconnexion : clés (`addKey`,
+`resetKey`), export (`exportData`), effacement (`eraseAccount`, `eraseIdentity`). Une ligne par
+ordre dans `userPendingOrder`, jamais transitive : seul le realm qui l'a reçu l'exécute.
+
+| Élément | Rôle |
+|---|---|
+| `enums.PendingOrderType` | les cinq ordres ; `expires()` (les clés, sur la rétention du realm), `needsTheHost()` (export et effacement), `isErasure()` |
+| `Service.PendingOrders` | les règles : un même ordre une fois (premier `createdAt` gardé), un effacement seul et qui remplace les autres, `resetKey` remplace `addKey` ; `carryOut` revérifie en base avant d'agir |
+| `api.Orders` | `ask` / `withdraw` / `waiting` ; `isReady` = marqué à la connexion **et** encore en base |
+| `api.Auth` (`noteWaitingOrders`) | à chaque connexion, tous chemins confondus, relève les ordres prêts et arme la fenêtre de présentation |
+| `view.part.ReadyOrdersPopup` | sur la première page d'une connexion qui en a trouvé : clés affichées, export et effacement proposés, une fois |
+| `view.part.OrderActions` | l'export et la confirmation d'effacement, partagés par cette fenêtre et *Mon compte* |
+
+Toute création de compte commande ses premières clés (`User.firstKeysAtFirstConnection`) : aucun
+chemin ne génère de clés hors d'un ordre.
+
+---
+
+
 ## Captcha
 
 **Fichiers clés** (package `com.projectt48.T10.captcha`) :
@@ -404,6 +425,9 @@ a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas gara
 - **Ajouter un champ à `AppConfig`** veut dire le propager dans les ~13 appels au constructeur
   privé. `AppConfigTest.everyWitherPreservesEveryOtherField()` est le garde-fou : il applique
   chaque wither et vérifie que rien d'autre n'a bougé.
+- **Toute action d'un écran répond par une snackbar**, succès comme échec. `view.ViewErrorHandler`
+  rattrape ce qu'un écran T10 laisse échapper, en dernier recours seulement.
+- **Aller à l'accueil, c'est `view.Landing`** — jamais `navigate("/")`, qui n'est pas une route.
 - **Les entrées non fiables ne doivent jamais laisser échapper d'exception non attrapée** —
   JSON de navigateur, réponse d'IdP, fichier importé. Deux bugs réels de cette nature ont été
   trouvés par les tests.

@@ -29,7 +29,6 @@ import java.util.Optional;
 // =====================================================================
 public final class Accounts {
     private Accounts() {
-        // groupe statique, non instanciable
     }
 
     // ===== User account =====

@@ -200,7 +200,7 @@ le choix entre elles n'est pas une question de confort.
 ### Preuve par clé de secours — `RescueKeys`
 
 Une clé à usage unique, dépensée maintenant, pour quelque chose qui arrive maintenant : régler une
-inscription déposée sur votre adresse, révoquer un jeton, changer d'identifiant, poser ou retirer une
+inscription déposée sur votre adresse, révoquer un jeton, changer d'identifiant, poser ou révoquer une
 passkey. Chaque geste en coûte une, et les clés s'épuisent — c'est le principe, et c'est pourquoi en
 manquer doit rester sans gravité.
 
@@ -303,7 +303,7 @@ Qui valide, et quand :
 
 | Situation | Ce qui se passe |
 |---|---|
-| Realm sans validation exigée, adresse inconnue | T10 valide dans la même seconde : le compte existe à la fin du formulaire, ses clés de secours sont montrées |
+| Realm sans validation exigée, adresse inconnue | T10 valide au résumé : le compte existe à la fin de l'inscription, se connecter y est proposé sans être imposé, et ses clés de secours sont remises à la première connexion |
 | Realm déclaré `withAccountVerification(...)` | La demande attend. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis `Admin.validateAccountRequest` |
 | Adresse déjà connue sur un autre realm | La demande attend **son titulaire**, quelle que soit la configuration du realm. Ni l'hôte ni un administrateur ne décident à sa place |
 
@@ -367,26 +367,20 @@ soi-même**, avec un identifiant et un mot de passe de son choix. Cette dernièr
 de se donner un compte sur un realm de plus sans attendre personne.
 
 **Une clé de secours par demande.** Chaque ordre en consomme une, quel qu'il soit — valider,
-invalider, ouvrir le détail qui refuse de lui-même, ou lever un refus. Régler ce que quelqu'un a déposé sur votre
-adresse est une décision, et T10 demande une clé à usage unique pour une décision, comme pour un
-export ou une suppression de vos données. Ce qui suit l'ouverture d'un détail ne repaie rien :
-l'ordre a été payé en le donnant.
+invalider, ouvrir le détail qui refuse de lui-même, ou lever un refus. Régler ce que quelqu'un a
+déposé sur votre adresse est une décision, et T10 demande une clé à usage unique pour une décision.
+Un export ou une suppression de vos données, eux, passent par une reconnexion (voir plus haut). Ce
+qui suit l'ouverture d'un détail ne repaie rien : l'ordre a été payé en le donnant.
 
-Manquer de clés n'est pas un mur — on en regénère un jeu — **mais régénérer demande de prouver à
-nouveau le compte** : son mot de passe, et son code à usage unique s'il en a un
-(`RescueKeys.regenerateRescueKeys` avec une session). Sans cette demande, toutes les actions gardées
-par une clé ne tenaient à rien : qui s'assied devant une session laissée ouverte fabriquait un jeu
-neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent.
+Manquer de clés n'est pas un mur — on en redemande — **mais la demande se paie par une
+reconnexion** (`Orders`, *Mon compte* → *Sécurité* → *Demandes à la prochaine connexion*) : le jeu
+est remis à la connexion suivante, jamais dans la session qui l'a demandé. Sans cela, toutes les
+actions gardées par une clé ne tenaient à rien : qui s'assied devant une session laissée ouverte
+fabriquait un jeu neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent.
 
-Une erreur de saisie y déclenche le même délai progressif qu'à la connexion — et l'écran le **dit**
-plutôt que de le confondre avec un mot de passe faux (`TooManyAttemptsException` remonte au lieu
-d'être avalée). Une seule faute arme le délai, donc la tentative suivante est refusée si juste
-soit-elle ; appelée « refusé », elle se lit « vous ne connaissez plus votre mot de passe », et la
-réponse à cela est de le retaper — ce qui finit par verrouiller le compte pour de bon.
-
-Le code de l'hôte, lui, garde la variante sans preuve (`regenerateRescueKeys(realm, idUser)`) — c'est
-elle qu'appelle la création de compte, où la personne vient de se prouver. Un écran ne doit pas
-l'utiliser.
+Le code de l'hôte, lui, garde une variante sans preuve (`regenerateRescueKeys(realm, idUser)`), pour
+agir de sa propre autorité. Aucun écran ne doit l'utiliser, et T10 ne l'utilise plus nulle part :
+un compte, quelle que soit sa création, reçoit ses premières clés à sa première connexion.
 
 Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
 administrateur (`withAdminEmail`), et la création d'un compte par un fournisseur OIDC — voir plus
@@ -473,7 +467,8 @@ silence (journalisée), et l'écriture se poursuit.
 
 Au tout premier démarrage d'un realm sans utilisateur, T10 crée un administrateur, affiche ses
 identifiants sur la console **et les écrit en clair** dans `configAccountAdmin/<realmId>.json` —
-mot de passe et clés de secours comprises.
+mot de passe compris. Ses clés de secours lui sont remises à sa première connexion, comme à tout
+compte.
 
 **C'est le seul endroit de T10 où un secret n'est ni haché ni chiffré.** C'est délibéré : il faut
 bien un moyen d'entrer la première fois. Ce que cela implique :

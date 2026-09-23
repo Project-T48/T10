@@ -28,14 +28,6 @@ public enum AutomaticDeleteVerifiedAccount {
         this.labelKey = labelKey;
     }
 
-    public long getDuration() {
-        return duration;
-    }
-
-    public TimeUnit getUnit() {
-        return unit;
-    }
-
     /** Returns the duration converted to milliseconds, useful for epoch time calculations. */
     public long getMillis() {
         return unit.toMillis(duration);
@@ -53,19 +45,6 @@ public enum AutomaticDeleteVerifiedAccount {
 
     public String getLabelKey() {
         return labelKey;
-    }
-
-    /**
-     * Resolves a persisted millisecond duration back to its matching constant, falling back to
-     * {@link #DEFAULT} for anything unrecognized.
-     */
-    public static AutomaticDeleteVerifiedAccount fromMillis(long millis) {
-        for (AutomaticDeleteVerifiedAccount retention : values()) {
-            if (retention.getMillis() == millis) {
-                return retention;
-            }
-        }
-        return DEFAULT;
     }
 
     /**

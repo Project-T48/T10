@@ -28,15 +28,15 @@ import java.util.Optional;
 
 /**
  * The account menu, in two forms: T10's own floating menu, which AccountSecurityInitializer adds to
- * every page, and a menu the application places in its layout (AccountMenu#create — "embedded").
+ * every page, and a menu the application places in its layout (T10Menu#create — "embedded").
  */
 public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigationObserver {
 
-    // See AccountMenu#setAutomaticPlacement.
+    // See T10Menu#setAutomaticPlacement.
     private static volatile boolean automaticPlacement = true;
 
     private final MenuT10 menuT10;
-    // Placed by the application (AccountMenu#create) rather than added by T10.
+    // Placed by the application (T10Menu#create) rather than added by T10.
     private boolean embedded;
 
     public RealmSwitcherMenu() {
@@ -54,8 +54,8 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
     }
 
     /**
-     * See AccountMenu#create: placed by the application, kept in the page flow, and never doubled
-     * by T10's floating menu.
+     * See T10Menu#create: placed by the application, kept in the page flow, and never doubled by
+     * T10's floating menu.
      */
     public void setEmbedded(boolean embedded) {
         this.embedded = embedded;
@@ -245,8 +245,7 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
      * own context rather than inherit the one of the page being left (see loginView, same move).
      */
     private void leaveForLandingPage() {
-        String landing = Realms.defaultLandingPath();
-        UI.getCurrent().getPage().setLocation(landing.isEmpty() ? "./" : landing);
+        Landing.go();
     }
 
     /** Redirects to the login view for the selected realm. */

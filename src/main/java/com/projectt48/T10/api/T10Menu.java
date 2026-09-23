@@ -10,7 +10,6 @@ import com.vaadin.flow.component.Component;
 public final class T10Menu {
 
     private T10Menu() {
-        // groupe statique, non instanciable
     }
 
     /** Turns T10's own floating menu on or off. */

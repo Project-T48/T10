@@ -159,7 +159,7 @@ public class ServletSecurityFilter implements Filter {
         // API is not a way around that: a token minted before the step, or a Basic call, would
         // otherwise reach what the browser is being kept out of.
         if (!AppContext.get().getRegistrationSteps().isUsable(realmId, caller.idUser())) {
-            LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName()
+            LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName()
                     + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
                     + realmId + "].");
             deny(resp, ServletDenial.FORBIDDEN, config);
@@ -168,7 +168,7 @@ public class ServletSecurityFilter implements Filter {
 
         // GUEST not special-cased: Caller#holds answers it, for a token as for a session.
         if (!caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
-            LogAPI.warn("ServletSecurityFilter", "Accès refusé à [" + servletClass.getName() + "] pour l'idUser ["
+            LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName() + "] pour l'idUser ["
                     + caller.idUser() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm ["
                     + realmId + "]" + (caller.isToken() ? " (jeton d'API à portée réduite)." : "."));
             deny(resp, ServletDenial.FORBIDDEN, config);

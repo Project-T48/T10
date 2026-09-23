@@ -2,7 +2,6 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Admin;
-import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CommonDir;
@@ -12,7 +11,6 @@ import com.projectt48.T10.records.InfoAdminUser;
 import com.projectt48.T10.records.RecordIdUser;
 import com.projectt48.logFacility.LogAPI;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -140,16 +138,15 @@ public final class AdminAccountBootstrap {
             return;
         }
         Roles.addRole(realmId, idUser, Role.USER);
-        List<String> rescueKeys = RescueKeys.regenerateRescueKeys(realmId, idUser);
-
-        persistAdminAccountInfo(realmId, idUser, adminEmail, initialPassword, rescueKeys);
+        // No rescue keys here: the creation ordered them, and the first login hands them over.
+        persistAdminAccountInfo(realmId, idUser, adminEmail, initialPassword);
         printInitialCredentials(realmId, adminEmail, initialPassword);
     }
 
     /** Persists the bootstrap admin account info in plaintext JSON (atomic write via utilSave). */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
-                                                String initialPassword, List<String> rescueKeys) {
-        InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword, rescueKeys);
+                                                String initialPassword) {
+        InfoAdminUser info = new InfoAdminUser(idUser, realmId, adminEmail, initialPassword);
         utilSave.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
     }
 
