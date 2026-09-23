@@ -396,6 +396,20 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("The orders ready at a connection are shown once, and a connection with none shows nothing")
+    void readyOrdersAreOfferedOncePerConnection() {
+        // The new account owes its first keys: the first page after this login shows them.
+        logInOnHost();
+        assertTrue(Orders.takeOffer(HOST_REALM, session));
+        assertFalse(Orders.takeOffer(HOST_REALM, session), "Une fois par connexion, pas à chaque page");
+
+        Orders.collectKeys(HOST_REALM, session);
+        HttpSession next = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        assertFalse(Orders.takeOffer(HOST_REALM, next), "Rien n'attend : rien à montrer");
+    }
+
+    @Test
     @DisplayName("A refusal has no end date: waiting never lifts it")
     void aRefusalDoesNotExpire() {
         logInOnHost();

@@ -96,6 +96,18 @@ public final class Orders {
         return waiting(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
+    /**
+     * Whether the orders ready at this connection are still to be shown: true once per connection
+     * that found some, so the first page shows them and the next ones do not again.
+     */
+    public static boolean takeOffer(String realmId, HttpSession session) {
+        return ApiSupport.takeOrdersToOffer(session, realmId);
+    }
+
+    public static boolean takeOffer(String realmId, VaadinSession session) {
+        return takeOffer(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
     /** Whether this session may carry out an order of this type on this realm. */
     public static boolean isReady(String realmId, PendingOrderType type, HttpSession session) {
         // Marked at login, and still waiting now: it may have been replaced, erased or expired

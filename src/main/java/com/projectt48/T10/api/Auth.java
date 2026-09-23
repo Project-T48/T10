@@ -225,6 +225,7 @@ public final class Auth {
                     .map(PendingOrder::type)
                     .toList();
             ApiSupport.markOrdersReady(session, realmId, ready);
+            ApiSupport.markOrdersToOffer(session, realmId, !ready.isEmpty());
         } catch (RuntimeException failure) {
             // A login that otherwise succeeded must not fail over this: the order stays in the
             // table and the next connection offers it again.

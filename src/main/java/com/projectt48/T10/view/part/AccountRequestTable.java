@@ -83,7 +83,10 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     private final AppConfig realmConfig;
     private final String idUser;
     private final VaadinSession session;
-    private final GridTable<Line> table = new GridTable<>();
+    // Two tables, because they answer two questions: what this identity holds, and what somebody
+    // asks to hold with it.
+    private final GridTable<Line> accountsTable = new GridTable<>();
+    private final GridTable<Line> requestsTable = new GridTable<>();
     private final Div remainingKeys = new Div();
 
     public AccountRequestTable(AppConfig realmConfig, String idUser) {
@@ -105,31 +108,40 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         String usernameWidth = "150px";
         String contextWidth = "230px";
         String remainingWidth = "130px";
-        table.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName, realmWidth);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnStatus"), this::statusOf, statusWidth);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username, usernameWidth);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf, contextWidth);
-        table.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf, remainingWidth);
-        table.addComponentColumn(translate("T10AccountRequestsColumnOrder"), this::orderCell);
+        accountsTable.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName, realmWidth);
+        accountsTable.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username);
 
-        getContent().add(rule, table, remainingKeys);
+        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName, realmWidth);
+        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnStatus"), this::statusOf, statusWidth);
+        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username, usernameWidth);
+        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf, contextWidth);
+        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf, remainingWidth);
+        requestsTable.addComponentColumn(translate("T10AccountRequestsColumnOrder"), this::orderCell);
+
+        Rules accountsTitle = new Rules();
+        accountsTitle.add(accountsTitle.createTitle(translate("T10AccountRequestsAccountsTitle")));
+        Rules requestsTitle = new Rules();
+        requestsTitle.add(requestsTitle.createTitle(translate("T10AccountRequestsRequestsTitle")));
+        getContent().add(rule, accountsTitle, accountsTable, requestsTitle, requestsTable, remainingKeys);
         refresh();
     }
 
     /** Reads the accounts and the requests again — called when an order has changed something. */
     public final void refresh() {
-        List<Line> lines = new ArrayList<>();
+        List<Line> accounts = new ArrayList<>();
         // Every realm this identity holds an account on, not only those THIS session is logged
         // into: the point of the table is to show what exists next to what is being asked for, and
         // an account on a realm nobody logged into today exists just as much.
         for (String realmId : AppContext.get().getUserService().realmIds(this.idUser)) {
-            lines.add(new Line(realmId, realmNameOf(realmId), Accounts.getUsername(realmId, this.idUser), null));
+            accounts.add(new Line(realmId, realmNameOf(realmId), Accounts.getUsername(realmId, this.idUser), null));
         }
+        List<Line> requests = new ArrayList<>();
         for (AccountRequest request : Accounts.myAccountRequests(this.realmConfig.getRealmId(), this.session)) {
-            lines.add(new Line(request.realmId(), realmNameOf(request.realmId()),
+            requests.add(new Line(request.realmId(), realmNameOf(request.realmId()),
                     request.usernameRequested(), request));
         }
-        table.setItems(lines);
+        accountsTable.setItems(accounts);
+        requestsTable.setItems(requests);
         remainingKeys.setText(translate("T10AccountRequestsKeysLeft") + " "
                 + RescueKeys.countRemainingRescueKeys(this.realmConfig.getRealmId(), this.idUser));
     }
@@ -142,9 +154,6 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     // ===== Columns =====
 
     private String statusOf(Line line) {
-        if (!line.isRequest()) {
-            return translate("T10AccountRequestsStatusAccount");
-        }
         return switch (line.request().status()) {
             case noVerified -> translate("T10AccountRequestsStatusPending");
             case verified -> translate("T10AccountRequestsStatusValidated");

@@ -31,6 +31,7 @@ import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
 import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
 import com.projectt48.T10.view.part.AccountRequestTable;
+import com.projectt48.T10.view.part.OrderActions;
 import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
@@ -430,87 +431,9 @@ public class resumeAccount extends Composite<VerticalLayout> implements BeforeEn
                 collect.addClickListener(e -> showCollectedKeys(numberOfKey, refresh));
                 yield new ButtonRow(buttonGreen, collect, false);
             }
-            case exportData -> exportAction(refresh);
-            case eraseAccount, eraseIdentity -> {
-                Button confirm = new Button(translate("T10DeleteConfirmButton"));
-                confirm.addClickListener(e -> {
-                    boolean erased = type == PendingOrderType.eraseIdentity
-                            ? Rgpd.eraseIdentity(realmId, VaadinSession.getCurrent())
-                            : Rgpd.eraseAccount(realmId, VaadinSession.getCurrent());
-                    if (!erased) {
-                        new SnackBar(translate("T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
-                        return;
-                    }
-                    new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-                    UI.getCurrent().navigate("/");
-                });
-                yield new ButtonRow(buttonRed, confirm, false);
-            }
+            case exportData -> OrderActions.export(realmId, refresh);
+            case eraseAccount, eraseIdentity -> OrderActions.confirmErasure(realmId, type);
         };
-    }
-
-    /** The categories and format are chosen when the export is collected, not when it is asked. */
-    private Component exportAction(Runnable refresh) {
-        String realmId = this.realmConfig.getRealmId();
-        FormComposant exportPart = new FormComposant();
-
-        // BRUT is not a document format, and PROPERTIES (new in modelUnify 3.0.0) flattens nested
-        // structures into dotted keys: neither renders a GDPR export faithfully.
-        List<ExportFormat> exportFormats = new ArrayList<>(List.of(ExportFormat.values()));
-        exportFormats.remove(ExportFormat.BRUT);
-        exportFormats.remove(ExportFormat.PROPERTIES);
-        Select<ExportFormat> selectFormat = new Select<>();
-        selectFormat.setItems(exportFormats);
-        selectFormat.setItemLabelGenerator(Enum::name);
-        selectFormat.setValue(ExportFormat.JSON);
-
-        // Everything ticked by default: the complete export stays the path of least effort, and
-        // narrowing is the deliberate act
-        CheckboxGroup<RgpdCategory> categoryGroup = new CheckboxGroup<>();
-        categoryGroup.setItems(RgpdCategory.values());
-        categoryGroup.setItemLabelGenerator(category -> translate(category.getLabelKey()));
-        categoryGroup.setValue(RgpdCategory.all());
-
-        Anchor downloadLink = new Anchor();
-        downloadLink.getElement().setAttribute("download", true);
-        Button downloadButton = new Button(translate("T10KeyButtonDownload"), VaadinIcon.DOWNLOAD.create());
-        downloadLink.add(downloadButton);
-        downloadLink.setVisible(false);
-        downloadButton.addClickListener(v -> {
-            downloadLink.removeHref();
-            exportPart.setVisible(false);
-        });
-
-        Button collect = new Button(translate("T10RgpdExportCollectButton"));
-        collect.addClickListener(event -> {
-            Optional<String> fileContent = Rgpd.export(selectFormat.getValue(), realmId,
-                    categoryGroup.getValue(), VaadinSession.getCurrent());
-            if (fileContent.isEmpty()) {
-                new SnackBar(translate("T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
-                return;
-            }
-            byte[] fileBytes = fileContent.get().getBytes(StandardCharsets.UTF_8);
-            DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
-                    new DownloadResponse(
-                            new ByteArrayInputStream(fileBytes),
-                            "T10-rgpd." + selectFormat.getValue().name().toLowerCase(),
-                            "text/plain",
-                            fileBytes.length
-                    ));
-            new SnackBar(translate("T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
-            // Carried out: its toggle goes off, and the file stays offered until it is downloaded.
-            refresh.run();
-            exportPart.setVisible(true);
-            downloadLink.setHref(txtHandler);
-            downloadLink.setVisible(true);
-            collect.setEnabled(false);
-        });
-
-        exportPart.add(new CheckboxGroupRow<>(translate("T10RgpdCategoriesLabel"), categoryGroup, false));
-        exportPart.createMultiColumnRow(true, new SelectRow<>(null, selectFormat, false),
-                new ButtonRow(buttonGreen, collect, false),
-                new AnchorRow(downloadLink, false));
-        return exportPart;
     }
 
     private String remainingKeys() {

@@ -284,6 +284,30 @@ final class ApiSupport {
         return marked instanceof List<?> list ? List.copyOf((List<PendingOrderType>) list) : List.of();
     }
 
+    /**
+     * Set at the login that found orders ready, taken by the first page shown (ReadyOrdersPopup).
+     */
+    private static final String ORDERS_TO_OFFER = "T10_ORDERS_TO_OFFER";
+
+    static void markOrdersToOffer(HttpSession session, String realmId, boolean any) {
+        if (session == null) {
+            return;
+        }
+        if (any) {
+            session.setAttribute(ORDERS_TO_OFFER + "_" + realmId, Boolean.TRUE);
+        } else {
+            session.removeAttribute(ORDERS_TO_OFFER + "_" + realmId);
+        }
+    }
+
+    static boolean takeOrdersToOffer(HttpSession session, String realmId) {
+        if (session == null || session.getAttribute(ORDERS_TO_OFFER + "_" + realmId) == null) {
+            return false;
+        }
+        session.removeAttribute(ORDERS_TO_OFFER + "_" + realmId);
+        return true;
+    }
+
     /** Forgets one order for this session, once it has actually been carried out. */
     static void forgetOrderReady(HttpSession session, String realmId, PendingOrderType type) {
         List<PendingOrderType> left = ordersReady(session, realmId).stream()
