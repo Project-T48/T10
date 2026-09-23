@@ -20,7 +20,7 @@ public class PendingOrders {
 
     /**
      * Places an order, applying the rules that keep an account's orders consistent — at most one
-     * key order and one export, or a single erasure:
+     * key order and one export, or a single erasure.
      *
      * @return false when refused because an erasure is waiting
      */
@@ -51,6 +51,20 @@ public class PendingOrders {
      */
     public boolean isWaiting(String realmId, String idUser, PendingOrderType type) {
         return waitingFor(realmId, idUser).stream().anyMatch(order -> order.type() == type);
+    }
+
+    /**
+     * Withdraws a waiting order.
+     *
+     * @return false when that order was not waiting
+     */
+    public boolean withdraw(String realmId, String idUser, PendingOrderType type) {
+        if (!isWaiting(realmId, idUser, type)) {
+            return false;
+        }
+        repository.consume(realmId, idUser, type);
+        LogAPI.config("PendingOrders", "[T10] Ordre " + type + " retiré sur " + realmId + " pour " + idUser + ".");
+        return true;
     }
 
     /** This realm's orders only (orders are not transitive), expired ones left out. */

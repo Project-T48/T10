@@ -139,6 +139,22 @@ class PendingOrdersTest extends AppContextTestBase {
         assertTrue(orders.carryOut(HOST_REALM, idUser, PendingOrderType.addKey).isEmpty());
     }
 
+    @Test
+    @DisplayName("Any waiting order can be withdrawn; an erasure withdrawn lets new orders in again")
+    void anOrderCanBeWithdrawn() {
+        assertTrue(orders.withdraw(HOST_REALM, idUser, PendingOrderType.addKey));
+        assertFalse(orders.withdraw(HOST_REALM, idUser, PendingOrderType.addKey), "Rien à retirer");
+        orders.place(HOST_REALM, idUser, PendingOrderType.exportData);
+        orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount);
+
+        assertTrue(orders.withdraw(HOST_REALM, idUser, PendingOrderType.eraseAccount));
+
+        // What the erasure replaced does not come back.
+        assertTrue(types().isEmpty());
+        assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.exportData));
+        assertEquals(List.of(PendingOrderType.exportData), types());
+    }
+
     private List<PendingOrderType> types() {
         return orders.waitingFor(HOST_REALM, idUser).stream().map(PendingOrder::type).toList();
     }

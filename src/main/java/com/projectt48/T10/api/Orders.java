@@ -7,7 +7,9 @@ import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Proof by reconnection: an order is placed while connected and carried out at the next connection
@@ -55,6 +57,45 @@ public final class Orders {
         return askForIdentityErasure(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
+    /**
+     * Places any order — what a toggle turning on does.
+     *
+     * @return false when refused because an erasure is waiting
+     */
+    public static boolean ask(String realmId, PendingOrderType type, VaadinSession session) {
+        return place(realmId, type, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * Withdraws a waiting order, before or after the reconnection that would carry it out.
+     *
+     * @return false when that order was not waiting
+     */
+    public static boolean withdraw(String realmId, PendingOrderType type, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Retrait de l'ordre " + type);
+        ApiSupport.forgetOrderReady(session, realmId, type);
+        return AppContext.get().getPendingOrders().withdraw(realmId, idUser, type);
+    }
+
+    public static boolean withdraw(String realmId, PendingOrderType type, VaadinSession session) {
+        return withdraw(realmId, type, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** What waits for this account on this realm, whether or not this session may carry it out. */
+    public static Set<PendingOrderType> waiting(String realmId, HttpSession session) {
+        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
+        if (idUser == null) {
+            return Set.of();
+        }
+        Set<PendingOrderType> waiting = EnumSet.noneOf(PendingOrderType.class);
+        AppContext.get().getPendingOrders().waitingFor(realmId, idUser).forEach(order -> waiting.add(order.type()));
+        return waiting;
+    }
+
+    public static Set<PendingOrderType> waiting(String realmId, VaadinSession session) {
+        return waiting(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
     /** Whether this session may carry out an order of this type on this realm. */
     public static boolean isReady(String realmId, PendingOrderType type, HttpSession session) {
         // Marked at login, and still waiting now: it may have been replaced, erased or expired
@@ -91,8 +132,7 @@ public final class Orders {
     }
 
     /**
-     * @return false when refused because an erasure is waiting — at most one key order and one
-     * export, or one erasure.
+     * @return false when refused because an erasure is waiting
      */
     private static boolean place(String realmId, PendingOrderType type, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Ordre " + type);
