@@ -3,6 +3,7 @@ package com.projectt48.T10.records;
 import com.projectt48.T10.enums.SessionTimeout;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The admin override, and the one distinction it has to keep: a value the admin never set versus a
  * value the admin deliberately set to the default.
  */
+@Tag("platform")
 class RealmConfigOverrideTest {
 
     private static RealmConfigOverride with(int sessionTimeoutMinutes) {

@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The admin audit trail. */
+@Tag("administration")
 class AdminAuditLoggerTest {
 
     private static List<AdminAuditLogger.Entry> entriesTagged(String marker) {

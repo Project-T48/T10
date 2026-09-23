@@ -5,6 +5,7 @@ import com.projectt48.T10.records.UserSettingRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The difference between "chose light" and "never chose" — which decides whether the realm's own
  * {@code AppConfig.withDarkTheme()} is ever reachable.
  */
+@Tag("platform")
 class ThemePreferenceTest extends DatabaseTestBase {
 
     private final UserSetting settings = new UserSetting(dbManager);

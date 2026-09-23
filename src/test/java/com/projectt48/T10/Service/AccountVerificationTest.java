@@ -19,6 +19,7 @@ import com.projectt48.modelUnify.models.ParameterImport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -31,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A realm that validates its registrations, and what a request holds while it waits. */
+@Tag("registration")
+@Tag("slow")
 class AccountVerificationTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

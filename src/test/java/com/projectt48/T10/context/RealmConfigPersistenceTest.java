@@ -6,6 +6,7 @@ import com.projectt48.T10.realm.T12;
 import com.projectt48.T10.records.AppConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * The copy of each realm T10 keeps in the JVM's system properties, for a Quarkus dev-mode reload to
  * rebuild the realms from.
  */
+@Tag("platform")
 class RealmConfigPersistenceTest {
 
     private static final String SECRET = "secret-altcha-en-clair";

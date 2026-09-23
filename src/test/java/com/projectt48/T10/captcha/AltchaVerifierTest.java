@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * make every legitimate answer fail (safe but broken), a loose check would accept answers nobody
  * worked for.
  */
+@Tag("captcha")
 class AltchaVerifierTest {
 
     private static final String SECRET = "test-altcha-secret-key";

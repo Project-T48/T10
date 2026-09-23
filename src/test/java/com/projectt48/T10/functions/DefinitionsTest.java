@@ -5,6 +5,7 @@ import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * genuinely easy to hit: two realm classes with the same simple name in different packages silently
  * share one realmId, and therefore one set of accounts, session keys and role assignments.
  */
+@Tag("platform")
 class DefinitionsTest {
 
     /** Two distinct classes deliberately claiming the same realmId. */

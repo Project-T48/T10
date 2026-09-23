@@ -4,6 +4,7 @@ import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.records.AccountDbConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What a database target saved from the panel may carry. */
+@Tag("platform")
 class DbTargetRulesTest {
 
     private static AccountDbConfig postgres(String host) {

@@ -12,6 +12,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 /** The realm configuration checks, and the line between refusing to start and merely saying so. */
+@Tag("platform")
 class RealmConfigValidatorTest extends AppContextTestBase {
 
     private static final String UNREGISTERED_REALM = "T12";

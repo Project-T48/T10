@@ -4,6 +4,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -24,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * hashes in the hash vault (password, rescue keys, API token secrets), the key of its second
  * factor, its blocks on the realm.
  */
+@Tag("privacy")
+@Tag("slow")
 class AccountErasureTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

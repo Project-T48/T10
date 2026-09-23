@@ -9,6 +9,7 @@ import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The rule that makes the admin screen safe to expose: what an administrator saves can only ever
  * make the password rule stricter.
  */
+@Tag("credentials")
 class PasswordPolicyOverrideTest extends AppContextTestBase {
 
     /** The realm's own rule: 14, all three classes, PBKDF2 at high. */

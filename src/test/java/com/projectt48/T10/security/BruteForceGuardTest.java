@@ -3,6 +3,7 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Like IpRateLimiterTest, every case works under a freshly generated key so the class's
  * process-wide static state can't leak between tests.
  */
+@Tag("access")
 class BruteForceGuardTest {
 
     private static String uniqueKey() {

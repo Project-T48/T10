@@ -3,6 +3,7 @@ package com.projectt48.T10.policy;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -14,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The rule, and the generator that has to satisfy it — tested against policies directly rather than
  * through a realm, so each rule is exercised alone.
  */
+@Tag("credentials")
 class PasswordTest {
 
     /** T10's own rule: what every realm gets without overriding anything. */

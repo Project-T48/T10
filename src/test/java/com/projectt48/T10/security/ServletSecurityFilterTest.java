@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -42,6 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The HTTP boundary end to end, on fake requests: the session rules, the Vaadin tab check and the
  * protected-servlet guard, in the order the filter runs them.
  */
+@Tag("access")
+@Tag("slow")
 class ServletSecurityFilterTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

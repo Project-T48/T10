@@ -8,6 +8,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.apache.commons.codec.binary.Base32;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** A TOTP code completes one login. */
+@Tag("authentication")
 class OtpReplayTest extends AppContextTestBase {
 
     @Test

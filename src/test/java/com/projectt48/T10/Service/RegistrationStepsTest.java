@@ -8,6 +8,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The third stage of a registration: what a realm asks beyond the account itself. */
+@Tag("registration")
+@Tag("slow")
 class RegistrationStepsTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

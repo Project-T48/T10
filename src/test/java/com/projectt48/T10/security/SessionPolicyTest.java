@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /** The session-expiry policy: which realm's timeout actually reaches the HTTP session. */
+@Tag("access")
+@Tag("slow")
 class SessionPolicyTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

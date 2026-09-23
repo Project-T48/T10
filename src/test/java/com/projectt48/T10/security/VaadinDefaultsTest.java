@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Map;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /**
  * The Vaadin setting T10 fills in when the host left it unset, and leaves alone when it did not.
  */
+@Tag("access")
 class VaadinDefaultsTest {
 
     private static final String CLOSE = "vaadin." + InitParameters.SERVLET_PARAMETER_CLOSE_IDLE_SESSIONS;

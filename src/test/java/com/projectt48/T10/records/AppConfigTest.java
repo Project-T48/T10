@@ -6,6 +6,7 @@ import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T11;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * AppConfig is immutable: every {@code withX()} rebuilds the whole object through one private
  * constructor, so adding a field means threading it through ~10 call sites by hand.
  */
+@Tag("platform")
 class AppConfigTest {
 
     /** A config with every field set to a non-default value, so any reset is visible. */

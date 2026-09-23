@@ -5,6 +5,7 @@ import com.projectt48.T10.enums.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The RBAC layer every @AccountRealm(requiredRoleForNoPublicAccess = ...) check ultimately reads.
  */
+@Tag("administration")
 class RoleServiceTest extends DatabaseTestBase {
 
     private static final String REALM = "realm-roles";

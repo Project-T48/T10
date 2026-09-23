@@ -8,6 +8,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The admin-editable captcha configuration, stored per realm with its secret key encrypted at rest,
  * and the resolution chain that decides which realm's captcha a given view is gated by.
  */
+@Tag("captcha")
 class CaptchaConfigServiceTest extends AppContextTestBase {
 
     @AfterEach

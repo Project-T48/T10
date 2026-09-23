@@ -2,12 +2,14 @@ package com.projectt48.T10.captcha;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Where the Altcha widget comes from. */
+@Tag("captcha")
 class CaptchaWidgetTest {
 
     @Test

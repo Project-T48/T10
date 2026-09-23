@@ -5,6 +5,7 @@ import com.projectt48.T10.interfaces.DatabaseAccessException;
 import com.projectt48.T10.records.AccountDbConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -14,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** A database that fails is an error, never an answer. */
+@Tag("platform")
 class JdbcSupportTest {
 
     /** A database that answers nothing: every connection fails, as during an outage. */

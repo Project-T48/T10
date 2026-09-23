@@ -4,6 +4,7 @@ import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -14,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * What the token façade checks on top of ApiTokenService: the account behind a token, not only the
  * token itself.
  */
+@Tag("credentials")
+@Tag("slow")
 class TokensTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

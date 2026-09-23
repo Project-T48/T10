@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,6 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Per-realm idle expiry: each realm of a session ends on its own timeout, counted from its own
  * activity, and the others stay.
  */
+@Tag("access")
+@Tag("slow")
 class RealmIdleExpiryTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

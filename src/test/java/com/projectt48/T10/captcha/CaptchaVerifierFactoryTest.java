@@ -6,12 +6,14 @@ import com.projectt48.T10.interfaces.CaptchaVerifier;
 import com.projectt48.T10.records.AppConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The captcha gate's fail-open/fail-closed boundary. */
+@Tag("captcha")
 class CaptchaVerifierFactoryTest {
 
     private static AppConfig realm() {

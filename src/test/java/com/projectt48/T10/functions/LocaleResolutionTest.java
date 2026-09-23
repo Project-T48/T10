@@ -4,6 +4,7 @@ import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.LocaleSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Locale resolution — the part that was quietly wrong. */
+@Tag("platform")
 class LocaleResolutionTest {
 
     /** The four languages T10 ships. */

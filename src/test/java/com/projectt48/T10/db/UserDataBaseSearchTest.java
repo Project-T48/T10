@@ -8,6 +8,7 @@ import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * plus the exclusion of the acting admin from their own list — the guard that stops an admin from
  * blocking or demoting themselves out of the panel.
  */
+@Tag("platform")
 class UserDataBaseSearchTest extends DatabaseTestBase {
 
     private static final String RUN_ID = UUID.randomUUID().toString().substring(0, 8);

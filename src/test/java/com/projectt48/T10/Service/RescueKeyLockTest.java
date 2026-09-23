@@ -3,6 +3,7 @@ package com.projectt48.T10.Service;
 import com.projectt48.T10.db.DatabaseTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -13,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** A rescue-key check waits on its own account's lock, not on one shared by every account. */
+@Tag("credentials")
 class RescueKeyLockTest extends DatabaseTestBase {
 
     @Test

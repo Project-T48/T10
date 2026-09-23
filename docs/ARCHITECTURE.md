@@ -410,7 +410,20 @@ a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas gara
 
 ## Tests
 
-280 tests, base H2 réelle et migrations Flyway réelles — pas de mock qui donnerait raison au code.
+Environ 650 tests, base H2 réelle et migrations Flyway réelles — pas de mock qui donnerait raison
+au code. Chaque classe porte un **thème** (`@Tag`), et celles qui hachent réellement en PBKDF2 au
+niveau de production portent en plus `slow` :
+
+| Commande | Ce qui tourne | Durée indicative |
+|---|---|---|
+| `mvn install` | tout sauf `slow` (~440 tests) | ~1 min |
+| `mvn install -Pfull` | tout (~650 tests) | ~5 min |
+| `mvn test -Pfull -Dgroups=privacy` | un thème, lents compris | selon le thème |
+
+Thèmes : `registration`, `authentication`, `credentials`, `access`, `captcha`, `administration`,
+`privacy`, `platform`. **Les tests `slow` portent les invariants de sécurité** (demandes, ordres,
+étapes, RGPD, filtres) : `-Pfull` avant chaque version, et après toute modification de sécurité.
+Une nouvelle classe de test doit recevoir un thème, et `slow` si elle dépasse une dizaine de secondes.
 `DatabaseTestBase` refuse de démarrer sans `T10_DATA_DIR` : sans ce garde-fou, la suite écrirait
 dans une installation de production. Surefire le positionne sur `target/t10-test-data`.
 

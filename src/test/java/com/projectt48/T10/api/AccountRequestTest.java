@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Registering with an address that already belongs to somebody: the request waits for its owner,
  * and nothing else makes it an account.
  */
+@Tag("registration")
+@Tag("slow")
 class AccountRequestTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

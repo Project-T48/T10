@@ -7,6 +7,7 @@ import com.projectt48.T10.records.AccountDbConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * sealed on disk, refused when it carries what the panel may not save, and forgotten by "reset to
  * the host's default" — including once a start has already applied it.
  */
+@Tag("platform")
 class DbTargetConfigStoreTest {
 
     private static final String PASSWORD = "mot-de-passe-de-la-base";

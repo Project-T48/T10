@@ -14,6 +14,7 @@ import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * per-service calls and therefore the easiest thing in the codebase to leave incomplete when a new
  * user-owned table appears (it was patched twice while device tokens and user blocks were added).
  */
+@Tag("platform")
 class AppContextRealmTest extends AppContextTestBase {
 
     @Test

@@ -4,6 +4,7 @@ import com.projectt48.T10.db.DatabaseTestBase;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Rescue-key generation — the slow half of registering a realm. */
+@Tag("credentials")
+@Tag("slow")
 class RescueKeyGenerationTest extends DatabaseTestBase {
 
     private static final String RUN_ID = UUID.randomUUID().toString().substring(0, 8);

@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.Set;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The rule that decides whether splitting the panel in two means anything: only a DEV grants DEV.
  */
+@Tag("administration")
+@Tag("slow")
 class DevRoleTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

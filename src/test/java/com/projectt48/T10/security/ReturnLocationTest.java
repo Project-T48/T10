@@ -5,6 +5,7 @@ import com.vaadin.flow.router.Location;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Where a visitor lands once they have logged in — and what happens when the destination recorded
  * for them no longer leads anywhere.
  */
+@Tag("access")
 class ReturnLocationTest {
 
     private static final String REALM = "T11";

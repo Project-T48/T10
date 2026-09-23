@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -35,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * T10's own forms: a login, an account creation, a rescue-key check — for any HTTP request, unless
  * it solved the captcha or the servlet it reached declared {@code captchaExempt}.
  */
+@Tag("captcha")
+@Tag("slow")
 class CaptchaGuardTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

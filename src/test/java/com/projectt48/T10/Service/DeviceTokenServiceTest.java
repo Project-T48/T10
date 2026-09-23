@@ -4,6 +4,7 @@ import com.projectt48.T10.db.DatabaseTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -16,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Covers the header-based device-recognition tokens, in particular the single-use rotation: each
  * successful login issues a fresh token and invalidates the presented one.
  */
+@Tag("authentication")
+@Tag("slow")
 class DeviceTokenServiceTest extends DatabaseTestBase {
 
     private static final String REALM = "realm-devices";

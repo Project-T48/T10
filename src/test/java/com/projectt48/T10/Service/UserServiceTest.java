@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the cross-realm identity rule — one person, one global identity (keyed on email), with per-realm
  * usernames, passwords and roles hanging off it.
  */
+@Tag("registration")
+@Tag("slow")
 class UserServiceTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

@@ -3,12 +3,14 @@ package com.projectt48.T10.records;
 import com.projectt48.T10.enums.SessionTimeout;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The one thing that must never happen: a stored minute count reaching the HTTP session as-is. */
+@Tag("access")
 class SessionTimeoutLeakTest {
 
     private static RealmConfigOverride with(int minutes) {

@@ -6,12 +6,14 @@ import com.projectt48.T10.view.homeView;
 import com.projectt48.T10.view.loginView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The redirect decision that let unauthenticated visitors through. */
+@Tag("access")
 class LoginRedirectDecisionTest {
 
     @Test

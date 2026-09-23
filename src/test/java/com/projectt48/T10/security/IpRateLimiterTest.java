@@ -3,6 +3,7 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * freshly generated action name (uniqueAction()) as its namespace — isolation without needing to
  * expose a clear() method that only tests would ever call.
  */
+@Tag("access")
 class IpRateLimiterTest {
 
     private static final String IP = "203.0.113.7";

@@ -8,6 +8,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What an account asked to have done at its next connection. */
+@Tag("registration")
+@Tag("slow")
 class PendingOrdersTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

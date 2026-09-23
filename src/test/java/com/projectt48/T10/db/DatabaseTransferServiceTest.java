@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Covers the admin backup/migration exports, and the import that reads the data export back. */
+@Tag("platform")
 class DatabaseTransferServiceTest extends DatabaseTestBase {
 
     private static final String RUN_ID = UUID.randomUUID().toString().substring(0, 8);

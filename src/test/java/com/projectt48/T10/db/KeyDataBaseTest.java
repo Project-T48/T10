@@ -4,6 +4,7 @@ import com.projectt48.T10.policy.PasswordHasher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -15,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * Rescue keys are hashed, so they can't be compared in SQL: verifyKeyByUser fetches candidates and
  * checks each one app-side through the hash vault.
  */
+@Tag("credentials")
+@Tag("slow")
 class KeyDataBaseTest extends DatabaseTestBase {
 
     private static final String REALM = "realm-keys";

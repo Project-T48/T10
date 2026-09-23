@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * never of whichever account logged in last, never of the realm the session merely happens to be
  * on.
  */
+@Tag("administration")
+@Tag("slow")
 class RolesAcrossRealmsTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

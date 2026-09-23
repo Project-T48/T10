@@ -7,6 +7,7 @@ import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The persistent OIDC provider registry: one row per (realm, providerId), with the client secret
  * encrypted at rest.
  */
+@Tag("authentication")
 class OidcProviderRegistryTest extends AppContextTestBase {
 
     private String providerId;

@@ -7,6 +7,7 @@ import com.projectt48.modelUnify.models.ParameterExport;
 import com.projectt48.modelUnify.models.ParameterImport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Map;
 
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Connection parameters on the database description: what a target stored before they existed reads
  * back as, what the withers must not lose, and the one kind of key refused outright.
  */
+@Tag("platform")
 class AccountDbConfigTest {
 
     private static final AccountDbConfig POSTGRES = AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,

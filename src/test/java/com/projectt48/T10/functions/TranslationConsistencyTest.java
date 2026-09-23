@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * and missing one only shows up at runtime as a "[account: someKey]" placeholder in whichever
  * locale was forgotten.
  */
+@Tag("platform")
 class TranslationConsistencyTest {
 
     private static final String BASE = "account.properties";

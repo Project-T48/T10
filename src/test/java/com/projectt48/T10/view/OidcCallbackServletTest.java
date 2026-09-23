@@ -8,6 +8,7 @@ import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.util.List;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The OIDC return point as a plain servlet: every failure lands on the login page with a message
  * that says nothing about which check failed, and nothing leads outside the application.
  */
+@Tag("authentication")
 class OidcCallbackServletTest extends AppContextTestBase {
 
     private static FakeHttp.Response call(FakeHttp.Request request) throws IOException {

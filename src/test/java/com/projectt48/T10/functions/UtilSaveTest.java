@@ -6,6 +6,7 @@ import com.projectt48.T10.records.RealmConfigOverride;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The local-file persistence layer used for everything that must survive the database being
  * repointed elsewhere: realm overrides, the DB target itself, and the admin audit trail.
  */
+@Tag("platform")
 class UtilSaveTest {
 
     private String name;

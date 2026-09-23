@@ -7,6 +7,7 @@ import com.projectt48.T10.records.ApiTokenIssued;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Covers opaque API tokens — a durable bearer credential, so the tests here are mostly about what
  * must NOT work.
  */
+@Tag("credentials")
+@Tag("slow")
 class ApiTokenServiceTest extends DatabaseTestBase {
 
     private static final String REALM = "realm-api-tokens";

@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Renewing the session id when a session gains rights — session-fixation protection — from code
  * that only has the session, through the request ServletSecurityFilter holds for the thread.
  */
+@Tag("access")
 class CurrentHttpRequestTest {
 
     @AfterEach

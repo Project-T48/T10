@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * — every layer real (database, hashing, rate limiter, brute-force guard, device tokens, blocks),
  * only the servlet session faked.
  */
+@Tag("authentication")
+@Tag("slow")
 class T10ApiLoginTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

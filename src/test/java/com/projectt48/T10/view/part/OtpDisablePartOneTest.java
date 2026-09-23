@@ -4,6 +4,7 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Which account the "disable two-factor authentication" form may act on. */
+@Tag("authentication")
+@Tag("slow")
 class OtpDisablePartOneTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

@@ -14,6 +14,7 @@ import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * What an open tab requires, and whether it still holds — the check ServletSecurityFilter runs on
  * every request of a tab.
  */
+@Tag("access")
 class OpenTabsTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

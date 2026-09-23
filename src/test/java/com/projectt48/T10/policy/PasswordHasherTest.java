@@ -5,6 +5,7 @@ import com.projectt48.T10.db.HashVaultDataBase;
 import com.projectt48.globalEncryptCore.model.hashOutput;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * round-trip through modelUnify's JSON serialization of the polymorphic parameterHashAlgo, and the
  * periodic rehash cadence — all of it new, unexercised code paths.
  */
+@Tag("credentials")
+@Tag("slow")
 class PasswordHasherTest extends DatabaseTestBase {
 
     @Test

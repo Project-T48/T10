@@ -5,6 +5,7 @@ import com.projectt48.T10.db.DatabaseTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * global block (idRealm NULL) takes priority over a realm-scoped one when both exist for the same
  * user — enforced by findActive's ORDER BY, which a later query rewrite could silently drop.
  */
+@Tag("administration")
 class UserBlockServiceTest extends DatabaseTestBase {
 
     private static final String REALM_A = "realm-A";

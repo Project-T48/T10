@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.Set;
@@ -26,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The rules ServletSecurityFilter applies to a session before every request. */
+@Tag("access")
+@Tag("slow")
 class SessionRulesTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Regression tests for two bugs found and fixed by hand while wiring up a real IdP — neither had a
  * test guarding it afterwards:
  */
+@Tag("authentication")
 class OidcServiceTest {
 
     private static final Gson GSON = new Gson();

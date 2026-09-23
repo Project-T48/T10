@@ -7,6 +7,7 @@ import org.flywaydb.core.Flyway;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import javax.sql.DataSource;
 import java.lang.reflect.InvocationHandler;
@@ -29,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Where T10's database comes from: decided at first use and, when the application supplies it,
  * migrated without trampling the application's own history — and never closed by T10.
  */
+@Tag("platform")
 class AccountDbManagerTargetTest {
 
     private static String freshH2Url() {

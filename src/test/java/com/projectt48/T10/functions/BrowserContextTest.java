@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The line shown to the owner of an address about the machine that registered with it. */
+@Tag("registration")
 class BrowserContextTest {
 
     private static final String FIREFOX_WINDOWS =

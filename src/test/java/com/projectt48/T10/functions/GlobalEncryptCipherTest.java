@@ -4,6 +4,7 @@ import com.projectt48.T10.db.DatabaseTestBase;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Reversible encryption for secrets T10 must be able to read back (TOTP secrets, OIDC client
  * secrets) — as opposed to PasswordHasher's one-way hashing.
  */
+@Tag("credentials")
 class GlobalEncryptCipherTest extends DatabaseTestBase {
 
     private static final String SECRET = "JBSWY3DPEHPK3PXP"; // forme d'un secret TOTP

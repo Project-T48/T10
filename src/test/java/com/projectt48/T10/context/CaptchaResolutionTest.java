@@ -4,6 +4,7 @@ import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Resolving a realm's captcha — asked by every navigation and every password login, and answered
  * from the database — does not queue behind the context's monitor.
  */
+@Tag("captcha")
 class CaptchaResolutionTest extends AppContextTestBase {
 
     @Test

@@ -2,6 +2,7 @@ package com.projectt48.T10.records;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** Which claim carries the address, and who decides. */
+@Tag("authentication")
 class OidcClaimNamesTest {
 
     private static OidcProviderConfig provider() {

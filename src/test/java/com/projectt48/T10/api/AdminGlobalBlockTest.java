@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Who may block an account from a screen: on a realm, an administrator of that realm; on every
  * realm, an administrator of every realm the account is linked to.
  */
+@Tag("administration")
+@Tag("slow")
 class AdminGlobalBlockTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";

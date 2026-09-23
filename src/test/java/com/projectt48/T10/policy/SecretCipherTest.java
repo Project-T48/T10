@@ -2,6 +2,7 @@ package com.projectt48.T10.policy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * Encrypts the database connection password before it travels as a System Property (see
  * AppLifecycleObserver).
  */
+@Tag("credentials")
 class SecretCipherTest {
 
     private static final String PASSWORD = "MotDePasseDeLaBase2024!";

@@ -7,6 +7,7 @@ import com.projectt48.T10.realm.T10;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * How a realm class survives the trip through a system property — and which classloader is asked to
  * find it again.
  */
+@Tag("platform")
 class ClassTypeAdapterTest {
 
     private static final Gson GSON = new GsonBuilder()
