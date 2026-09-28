@@ -174,6 +174,19 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     }
 
     @Test
+    @DisplayName("A role held through a higher one counts, at issue and at each use")
+    void includedRoleCountsAsHeld() {
+        String adminOnly = "user-" + UUID.randomUUID();
+        roleService.setRoles(REALM, adminOnly, Set.of(Role.ADMIN));
+
+        // ADMIN includes USER (Role#satisfies): asking for USER is no escalation.
+        ApiTokenIssued issued = service.issue(REALM, adminOnly, "lecture", Set.of(Role.USER), -1);
+
+        assertEquals(Set.of(Role.USER), service.verify(issued.token()).orElseThrow().roles(),
+                "USER doit rester sur le jeton tant que le compte détient ADMIN");
+    }
+
+    @Test
     @DisplayName("Losing a role disarms the tokens already issued with it")
     void demotionDisarmsExistingTokens() {
         ApiTokenIssued issued = service.issue(REALM, idUser, "admin-ci", Set.of(Role.ADMIN), -1);

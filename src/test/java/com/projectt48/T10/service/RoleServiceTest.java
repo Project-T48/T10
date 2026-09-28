@@ -60,13 +60,29 @@ class RoleServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("The model is flat: ADMIN does not imply USER")
-    void adminDoesNotImplyUser() {
+    @DisplayName("ADMIN includes USER, never the reverse")
+    void adminIncludesUser() {
         roleService.setRoles(REALM, idUser, EnumSet.of(Role.ADMIN));
 
-        assertTrue(roleService.hasRole(REALM, idUser, Role.ADMIN));
-        assertFalse(roleService.hasRole(REALM, idUser, Role.USER),
-                "Modèle non hiérarchique : ADMIN ne doit pas satisfaire une exigence USER");
+        // Found on the runtime walkthrough: an ADMIN-only token was refused a USER endpoint.
+        assertTrue(roleService.hasRole(REALM, idUser, Role.USER),
+                "ADMIN doit satisfaire une exigence USER");
+
+        roleService.setRoles(REALM, idUser, EnumSet.of(Role.USER));
+        assertFalse(roleService.hasRole(REALM, idUser, Role.ADMIN),
+                "USER ne doit jamais satisfaire une exigence ADMIN");
+    }
+
+    @Test
+    @DisplayName("DEV stands apart: it neither includes nor is included by the realm roles")
+    void devStandsApart() {
+        roleService.setRoles(REALM, idUser, EnumSet.of(Role.DEV));
+        assertFalse(roleService.hasRole(REALM, idUser, Role.ADMIN));
+        assertFalse(roleService.hasRole(REALM, idUser, Role.USER));
+
+        roleService.setRoles(REALM, idUser, EnumSet.of(Role.USER, Role.ADMIN));
+        assertFalse(roleService.hasRole(REALM, idUser, Role.DEV),
+                "Administrer un realm ne donne pas la main sur l'installation");
     }
 
     @Test

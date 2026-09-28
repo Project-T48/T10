@@ -162,7 +162,9 @@ public class ServletSecurityFilter implements Filter {
             LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName()
                     + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
                     + realmId + "].");
-            deny(resp, ServletDenial.FORBIDDEN, config);
+            // Its own answer, not a missing role: the caller has proved who they are, and knowing
+            // what is still owed tells them where to go instead of what to ask an admin for.
+            deny(resp, ServletDenial.REGISTRATION_INCOMPLETE, config);
             return;
         }
 
@@ -257,7 +259,7 @@ public class ServletSecurityFilter implements Filter {
             if (required == null || required == Role.GUEST) {
                 return true;
             }
-            return isToken() ? tokenRoles.contains(required) : Roles.hasRole(realmId, idUser, required);
+            return isToken() ? Role.anySatisfies(tokenRoles, required) : Roles.hasRole(realmId, idUser, required);
         }
     }
 
@@ -284,9 +286,12 @@ public class ServletSecurityFilter implements Filter {
     private void refuseAuthentication(HttpServletResponse resp, Authentication refusal, AppConfig config)
             throws IOException {
         if (refusal.denial().getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
+            // Bearer only. Basic stays accepted when a client sends it, but announcing it makes a
+            // browser open its own login box, then replay what was typed there on every request —
+            // after a logout too.
             resp.setHeader("WWW-Authenticate", refusal.tokenRefused()
-                    ? "Bearer realm=\"T10\", error=\"invalid_token\", Basic realm=\"T10\", charset=\"UTF-8\""
-                    : "Bearer realm=\"T10\", Basic realm=\"T10\", charset=\"UTF-8\"");
+                    ? "Bearer realm=\"T10\", error=\"invalid_token\""
+                    : "Bearer realm=\"T10\"");
         }
         if (refusal.denial() == ServletDenial.TOO_MANY_ATTEMPTS) {
             resp.setHeader("Retry-After", String.valueOf(Math.max(1, refusal.retryAfterSeconds())));
@@ -340,18 +345,23 @@ public class ServletSecurityFilter implements Filter {
                     ? ServletDenial.UNAUTHORIZED : ServletDenial.INVALID_CREDENTIALS, false);
         }
 
-        // getSession(true): login() needs somewhere to record the authenticated context, and a
-        // machine client that ignores the returned cookie simply re-authenticates next call.
-        AuthResult result = Auth.login(realmId, credentials[0], credentials[1],
-                req.getRemoteAddr(), null, req.getSession(true));
+        // A session that came with the request is a visitor's, and a browser replays remembered
+        // credentials by itself: logging that session in would reopen, at the next request, a realm
+        // its owner has just left — its pages included. Such a request is authenticated alone. A
+        // session created here is a machine client's own, and is opened so the next call can skip
+        // the password; a client that ignores the cookie simply re-authenticates.
+        HttpSession sessionToOpen = (session == null) ? req.getSession(true) : null;
+        AuthResult result = Auth.authenticateRequest(realmId, credentials[0], credentials[1],
+                req.getRemoteAddr(), sessionToOpen);
 
         // No renewal here: the login itself renews the session id, as on every other path
         // (SecurityContext, through CurrentHttpRequest).
         return switch (result) {
             case AuthResult.Success success -> Authentication.of(new Caller(success.idUser(), null));
+            // Nothing recorded (Auth#authenticateRequest): the request cannot carry the code.
             case AuthResult.AwaitingOtp awaiting -> allowPending
                     ? Authentication.of(new Caller(awaiting.idUser(), null))
-                    : Authentication.refused(ServletDenial.INVALID_CREDENTIALS, false);
+                    : Authentication.refused(ServletDenial.SECOND_FACTOR_REQUIRED, false);
             // All three settled before the password is looked at (Auth#login), so naming them tells
             // nothing about the credentials.
             case AuthResult.CaptchaRequired ignored -> Authentication.refused(ServletDenial.CAPTCHA_REQUIRED, false);

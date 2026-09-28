@@ -165,9 +165,11 @@ qu'il ne sépare pas.
 > tient devant, ce sont le captcha du realm et son limiteur de débit, pas ses rôles — donc
 > `captchaExempt = true` sur un tel endpoint retire la dernière chose entre lui et un robot.
 >
-> **Le modèle reste plat** : `ADMIN` n'implique pas `USER`. Un compte créé par
-> `Admin.registerAdminAccount` ne reçoit qu'`ADMIN` — s'il doit atteindre les pages ordinaires,
-> lui accorder `USER` aussi.
+> **Les rôles s'emboîtent depuis 0.0.115** : `ADMIN` inclut `USER`, qui inclut `GUEST`
+> (`Role#satisfies`). Un compte ou un jeton qui détient `ADMIN` entre donc là où `USER` est exigé ;
+> l'inverse jamais. `DEV` reste à part : administrer l'installation n'est pas administrer un realm,
+> et il n'inclut ni n'est inclus par les deux autres. Jusqu'à 0.0.114, le modèle était plat, et un
+> jeton qui ne portait qu'`ADMIN` se voyait refuser un endpoint `USER`.
 
 La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
 servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
@@ -272,6 +274,20 @@ switch (result) {
 > **Compte bloqué.** `Blocked` est répondu avant la vérification du mot de passe et du code TOTP,
 > donc quel que soit le mot de passe. Un servlet protégé répond `403 account_blocked`, au Basic comme
 > au jeton ; `Tokens.check(jeton)` distingue `VALID`, `BLOCKED` et `INVALID`.
+
+> **HTTP Basic, depuis 0.0.115.** Un servlet protégé accepte toujours Basic, mais ne l'annonce plus :
+> son `401` porte `WWW-Authenticate: Bearer realm="T10"` seul. Annoncé, Basic faisait ouvrir au
+> navigateur sa propre fenêtre de connexion, puis rejouer ce qu'on y avait tapé à chaque requête,
+> déconnexion comprise. Un client qui envoie Basic d'emblée (curl `-u`) n'est pas concerné ; un
+> client qui attend le défi avant d'envoyer ses identifiants (l'`Authenticator` de `java.net.http`)
+> ne s'authentifie plus, qu'il passe à un jeton.
+>
+> Un appel Basic qui arrive **avec une session** n'authentifie que sa requête : la session d'un
+> visiteur n'est jamais connectée par une servlet. Sans session, il en ouvre une, comme avant
+> (`Auth.authenticateRequest`, que vous pouvez appeler de la même façon depuis vos propres points
+> d'entrée). Un compte à second facteur y reçoit `403 second_factor_required` — un appel seul ne peut
+> pas porter le code, un jeton d'API le peut — et rien n'est noté dans la session. Un compte qui doit
+> encore une étape d'inscription au realm reçoit `403 registration_incomplete`, plus `forbidden`.
 
 > **Base indisponible.** Une lecture en échec lève `DatabaseAccessException` au lieu de répondre
 > « rien », et le filtre HTTP de T10 répond 500. Ne l'interceptez pas pour continuer comme si de rien

@@ -58,7 +58,7 @@ public class ApiTokenService {
      * @param roles the subset of the owner's roles the token may use.
      * @param expiresAt epoch millis, or -1 for a token with no term
      * @throws IllegalArgumentException if roles names a role the account does not hold on this
-     * realm
+     * realm, itself or through a role that includes it (Role#satisfies)
      */
     public ApiTokenIssued issue(String realmId, String idUser, String label, Set<Role> roles, long expiresAt) {
         if (idUser == null || idUser.isBlank()) {
@@ -70,7 +70,7 @@ public class ApiTokenService {
         // GUEST is the absence of a role (RoleService#hasRole), nothing a token carries.
         granted.remove(Role.GUEST);
         Set<Role> notHeld = new LinkedHashSet<>(granted);
-        notHeld.removeAll(held);
+        notHeld.removeIf(role -> Role.anySatisfies(held, role));
         if (!notHeld.isEmpty()) {
             // Refused, no longer quietly narrowed: an account must not be able to declare a right
             // it does not have, even one that would have been dropped from the token.
@@ -193,8 +193,9 @@ public class ApiTokenService {
         if (requested == null || requested.isEmpty()) {
             return new LinkedHashSet<>();
         }
+        Set<Role> held = roleService.getRoles(realmId, idUser);
         Set<Role> effective = new LinkedHashSet<>(requested);
-        effective.retainAll(roleService.getRoles(realmId, idUser));
+        effective.removeIf(role -> !Role.anySatisfies(held, role));
         return effective;
     }
 

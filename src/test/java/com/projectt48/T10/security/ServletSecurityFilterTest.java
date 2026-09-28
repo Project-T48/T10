@@ -5,12 +5,15 @@ import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Tokens;
+import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.DatabaseAccessException;
+import com.projectt48.T10.service.UserService;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttp;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -31,6 +34,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -244,6 +248,9 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         assertEquals(401, response.status());
         assertTrue(response.body().contains("\"unauthorized\""), response.body());
         assertFalse(response.header("WWW-Authenticate").contains("invalid_token"));
+        // Found on the runtime walkthrough: announcing Basic made the browser open its own login
+        // box, then replay what was typed there after a logout.
+        assertFalse(response.header("WWW-Authenticate").contains("Basic"), response.header("WWW-Authenticate"));
     }
 
     @Test
@@ -376,5 +383,56 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertTrue(chain.reached);
         assertEquals(1, request.sessionIdChanges());
+    }
+
+    @Test
+    @DisplayName("A Basic call that comes with a session is let through alone, the session left logged out")
+    void basicCallLeavesAnExistingSessionAlone() throws Exception {
+        HttpSession visitor = new FakeHttpSession();
+        FakeHttp.Request request = basic(registerOnHost(), PASSWORD).session(visitor);
+
+        RecordingChain chain = run(request, new FakeHttp.Response());
+
+        assertTrue(chain.reached);
+        // Found on the runtime walkthrough: credentials a browser replayed reopened the realm, its
+        // pages included, right after a logout.
+        assertFalse(Auth.isAuthenticated(HOST_REALM, visitor),
+                "Un appel Basic ne doit pas connecter la session du visiteur");
+        assertEquals(0, request.sessionIdChanges());
+    }
+
+    @Test
+    @DisplayName("A Basic call for an account with a second factor is told so, and nothing is recorded")
+    void basicCallOwingASecondFactorIsTold() throws Exception {
+        UserService users = AppContext.get().getUserService();
+        String email = "filter-otp-" + UUID.randomUUID() + "@example.com";
+        users.registerNewAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD,
+                users.generateNew2FaSecret(), Role.USER);
+        HttpSession visitor = new FakeHttpSession();
+        FakeHttp.Response response = new FakeHttp.Response();
+
+        RecordingChain chain = run(basic(email, PASSWORD).session(visitor), response);
+
+        assertFalse(chain.reached);
+        assertEquals(403, response.status());
+        assertTrue(response.body().contains("\"second_factor_required\""), response.body());
+        assertTrue(Auth.getAuthenticatedRealms(visitor).isEmpty());
+        assertEquals(SecurityContext.AuthStatus.ANONYMOUS,
+                SecurityContext.getHttp(visitor, AppContext.get().getConfig(HOST_REALM), HOST_REALM).getStatus(),
+                "Aucune attente de code ne doit rester dans la session");
+    }
+
+    @Test
+    @DisplayName("A token holding ADMIN opens an endpoint that asks USER")
+    void adminTokenOpensAUserEndpoint() throws Exception {
+        String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
+        AppContext.get().getRoleService().setRoles(HOST_REALM, idUser, Set.of(Role.ADMIN));
+        String token = Tokens.issue(HOST_REALM, idUser, "admin-seul", Set.of(Role.ADMIN), null).token();
+
+        // PrivateServlet asks the default, USER.
+        RecordingChain chain = run(new FakeHttp.Request().servlet("private", PrivateServlet.class)
+                .header("Authorization", "Bearer " + token), new FakeHttp.Response());
+
+        assertTrue(chain.reached, "ADMIN inclut USER");
     }
 }

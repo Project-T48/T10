@@ -30,6 +30,31 @@ public final class Auth {
     }
 
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, HttpSession session) {
+        return authenticate(realmId, email, rawPassword, clientIp, deviceToken, session, true);
+    }
+
+    /**
+     * Credentials presented with a single request (HTTP Basic), checked exactly as {@link #login}
+     * checks them — kill switch, captcha, rate limit, block, password — without leaving anything
+     * half-open.
+     *
+     * @param sessionToOpen the session a successful login opens, or null to authenticate the request
+     * alone. Only a session created for this very request belongs here: a visitor's existing session
+     * is never logged in this way, since a browser replays remembered credentials by itself.
+     * @return as login(), except that an account owing a second factor gets AwaitingOtp with nothing
+     * recorded anywhere — a single request cannot carry the code
+     */
+    public static AuthResult authenticateRequest(String realmId, String email, String rawPassword, String clientIp,
+                                                 HttpSession sessionToOpen) {
+        return authenticate(realmId, email, rawPassword, clientIp, null, sessionToOpen, false);
+    }
+
+    /**
+     * @param interactive whether the caller can go on to a second-factor step: only then is the
+     * session marked as awaiting the code
+     */
+    private static AuthResult authenticate(String realmId, String email, String rawPassword, String clientIp,
+                                           String deviceToken, HttpSession session, boolean interactive) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "login");
         }
@@ -82,14 +107,18 @@ public final class Auth {
                 return blockedMeanwhile.get();
             }
 
-            SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-
             if (AppContext.get().getUserService().isUseOtp(realmId, connect.idUser())) {
-                secContext.setAwaiting2Fa(idUser, session);
+                if (interactive) {
+                    ApiSupport.securityContext(realmId, session).setAwaiting2Fa(idUser, session);
+                }
                 return new AuthResult.AwaitingOtp(connect.idUser());
             }
 
-            secContext.login(idUser, session);
+            if (session == null) {
+                // One request authenticated, no session opened: nothing to announce as a login.
+                return new AuthResult.Success(connect.idUser(), null);
+            }
+            ApiSupport.securityContext(realmId, session).login(idUser, session);
             String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken);
             AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
             ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, connect.idUser()));

@@ -24,12 +24,12 @@ public class RoleService {
         return roleRepository.findRoles(realmId, idUser);
     }
 
-    /** Whether idUser has the given role on this realm. */
+    /** Whether idUser holds the given role on this realm, or one that includes it (Role#satisfies). */
     public boolean hasRole(String realmId, String idUser, Role role) {
         if (role == null || role == Role.GUEST) {
             return true;
         }
-        return getRoles(realmId, idUser).contains(role);
+        return Role.anySatisfies(getRoles(realmId, idUser), role);
     }
 
     /** Replaces idUser's entire role list on this realm. */

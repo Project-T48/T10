@@ -11,12 +11,22 @@ public enum ServletDenial {
 
     /**
      * Credentials were sent and refused: an unknown, revoked or expired token, one issued on
-     * another realm, a wrong password, an unknown account, a second factor still owed.
+     * another realm, a wrong password, an unknown account.
      */
     INVALID_CREDENTIALS(401, "invalid_credentials", "Invalid, expired or revoked credentials"),
 
     /** The account is blocked by an administrator. */
     ACCOUNT_BLOCKED(403, "account_blocked", "Account blocked"),
+
+    /**
+     * A right password for an account that also asks a second factor, which a single request cannot
+     * carry: an API token is the way in. Said only once the password is known to be right — as the
+     * login screen says it by asking for the code.
+     */
+    SECOND_FACTOR_REQUIRED(403, "second_factor_required", "Second factor required: use an API token for this account"),
+
+    /** Authenticated, but the account still owes this realm a step of its registration. */
+    REGISTRATION_INCOMPLETE(403, "registration_incomplete", "Registration not completed on this realm"),
 
     /** Authenticated, but lacking the role the servlet requires. */
     FORBIDDEN(403, "forbidden", "Insufficient permissions"),
