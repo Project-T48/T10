@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -74,6 +75,23 @@ class ReturnLocationTest {
                 "Un paramètre répété garde toutes ses valeurs");
         assertEquals(List.of("/a b"), replayed.getQueryParameters().getParameters().get("suivant"),
                 "Une valeur encodée revient décodée, pas encodée deux fois");
+    }
+
+    @Test
+    @DisplayName("Peeking shows the destination and leaves it for the login to consume")
+    void peekingDoesNotConsume() {
+        // The login page tells which realm leads back to the page asked for: reading it must not
+        // spend it, or the login itself would land on the default page.
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveLocation(session, REALM, "notes");
+
+        assertEquals(Optional.of("notes"), TargetUrlCache.peekLocation(session, REALM));
+        assertEquals(Optional.of("notes"), TargetUrlCache.peekLocation(session, REALM));
+        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(session, "autre-realm"));
+        assertEquals("notes", TargetUrlCache.consumeLocation(session, REALM, FALLBACK));
+        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(session, REALM),
+                "Une fois consommée, il n'y a plus rien à montrer");
+        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(null, REALM));
     }
 
     @Test

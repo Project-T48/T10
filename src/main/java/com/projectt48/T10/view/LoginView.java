@@ -36,6 +36,10 @@ import com.projectt48.vaadinUi.components.tablayout.Tab;
 import com.projectt48.vaadinUi.components.tablayout.TabLayout;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.feedback.Callout;
+import com.projectt48.vaadinUi.components.feedback.Tone;
 import com.projectt48.T10.functions.ViewHeaderFooter;
 import com.projectt48.vaadinUi.components.playcircleanimation.PlayCircleAnimation;
 import com.projectt48.vaadinUi.components.popup.Popup;
@@ -47,6 +51,9 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.select.Select;
+import com.projectt48.T10.security.TargetUrlCache;
+import jakarta.servlet.http.HttpSession;
 import com.vaadin.flow.router.HasDynamicTitle;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
@@ -154,6 +161,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         buildCommonHeader();
         this.cardParticularDev = this.mainContainer.createCardParticularDev();
         mainContainer.add(backToIndexRow());
+        realmSwitch().ifPresent(mainContainer::add);
         this.ruleCenter.createRuleCenter(this.mainContainer);
 
         this.dynamicFormArea.setPadding(false);
@@ -190,6 +198,82 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         Button backButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LoginBackToIndex", VaadinSession.getCurrent()));
         backButton.addClickListener(e -> leaveForLandingPage());
         return new ButtonRow(buttonGrey, backButton);
+    }
+
+    /**
+     * Which realm this page signs into, and whether it is the one the requested page belongs to —
+     * shown only where there is a choice: another realm the visitor could sign into from here.
+     */
+    private Optional<Component> realmSwitch() {
+        VaadinSession session = VaadinSession.getCurrent();
+        List<AppConfig> candidates = Realms.getAllRealmIds().stream()
+                .map(Realms::getRealmConfig)
+                .flatMap(Optional::stream)
+                .filter(config -> !config.isTechnicalRealm() && config.isLoginAllowed())
+                // A realm already open needs no login; the one this page shows stays, whatever its state.
+                .filter(config -> config.getRealmId().equals(this.realmConfig.getRealmId())
+                        || !Auth.isAuthenticated(config.getRealmId(), session))
+                .toList();
+        if (candidates.size() < 2) {
+            return Optional.empty();
+        }
+
+        Select<AppConfig> select = new Select<>();
+        select.setItems(candidates);
+        select.setItemLabelGenerator(AppConfig::getAppName);
+        candidates.stream()
+                .filter(config -> config.getRealmId().equals(this.realmConfig.getRealmId()))
+                .findFirst()
+                .ifPresent(select::setValue);
+        select.addValueChangeListener(event -> {
+            AppConfig chosen = event.getValue();
+            if (chosen != null && !chosen.getRealmId().equals(this.realmConfig.getRealmId())) {
+                // A page load rather than a rebuild in place: the realm's theme, captcha and
+                // identity providers are the page's, and its navigation guard decides them.
+                Realms.setRequestedRealm(chosen.getRealmId(), session);
+                getUI().ifPresent(ui -> ui.getPage().reload());
+            }
+        });
+
+        Div box = new Div();
+        box.setWidthFull();
+        box.add(new SelectRow<AppConfig>(translate("T10LoginRealmSwitchLabel"), translate("T10LoginRealmSwitchHelp"),
+                select).setLabelPosition(LabelPosition.ASIDE));
+        box.add(redirectCallout(candidates, session));
+        return Optional.of(box);
+    }
+
+    /** Whether signing in here leads back to the page asked for, or to the landing page. */
+    private Callout redirectCallout(List<AppConfig> candidates, VaadinSession session) {
+        HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
+        Optional<String> here = TargetUrlCache.peekLocation(httpSession, this.realmConfig.getRealmId());
+        if (here.isPresent()) {
+            return Callout.builder(Tone.SUCCESS, translate("T10LoginRedirectHere") + " " + asPath(here.get()))
+                    .title(translate("T10LoginRedirectHereTitle"))
+                    .build();
+        }
+        for (AppConfig other : candidates) {
+            Optional<String> there = TargetUrlCache.peekLocation(httpSession, other.getRealmId());
+            if (there.isPresent()) {
+                return Callout.builder(Tone.WARNING, translate("T10LoginRedirectElsewhere") + " "
+                                + other.getAppName() + " (" + asPath(there.get()) + ").")
+                        .title(translate("T10LoginRedirectElsewhereTitle"))
+                        .build();
+            }
+        }
+        return Callout.builder(Tone.NEUTRAL, translate("T10LoginRedirectNone")).build();
+    }
+
+    /**
+     * A recorded destination as shown on screen: its path only, from the root of the application.
+     * Never its query — a parameter can carry a code or a token, and this is only a hint.
+     */
+    static String asPath(String location) {
+        int query = location.indexOf('?');
+        int fragment = location.indexOf('#');
+        int end = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
+        String path = end < 0 ? location : location.substring(0, end);
+        return path.startsWith("/") ? path : "/" + path;
     }
 
     /**

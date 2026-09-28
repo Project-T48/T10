@@ -94,6 +94,18 @@ public final class TargetUrlCache {
     }
 
     /**
+     * The destination recorded for this realm, left in place — where a login there would lead. For
+     * T10's own login page only: this package is not exported, and nothing outside T10 should be
+     * able to read a destination without consuming it.
+     */
+    public static Optional<String> peekLocation(HttpSession session, String realmId) {
+        if (session == null) return Optional.empty();
+        return session.getAttribute(ATTR_TARGET_PREFIX + realmId) instanceof String target && !target.isBlank()
+                ? Optional.of(target)
+                : Optional.empty();
+    }
+
+    /**
      * The destination recorded for this realm, cleared as it is read, or {@code defaultFallback}
      * when there is none — or when what was recorded no longer leads anywhere.
      */
