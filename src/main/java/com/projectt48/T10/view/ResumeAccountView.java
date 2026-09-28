@@ -20,19 +20,21 @@ import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
 import com.projectt48.T10.view.popupContent.OtpGenerate;
 import com.projectt48.modelUnify.enums.ExportFormat;
 import com.projectt48.vaadinUi.utils.T48Theme;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
-import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.ButtonClass;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.*;
+import com.projectt48.vaadinUi.components.playcircleanimation.PlayCircleAnimation;
+import com.projectt48.vaadinUi.components.popup.Popup;
 import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
 import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.tablayout.Tab;
+import com.projectt48.vaadinUi.components.tablayout.TabLayout;
 import com.projectt48.T10.view.part.AccountRequestTable;
 import com.projectt48.T10.view.part.OrderActions;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.html.Div;
@@ -59,15 +61,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.*;
 
 /** User profile and account security management view. */
 @Route("resumeAccount")
 @AccountRealm(bindsRealm = false, requiredRoleForNoPublicAccess = Role.USER, anyRealm = true)
 public class ResumeAccountView extends Composite<VerticalLayout> implements BeforeEnterObserver, HasDynamicTitle {
 
-    private final FormComposant globalPart = new FormComposant();
-    private final FormComposant selectPart = new FormComposant();
+    private final FormComponent globalPart = new FormComponent(LabelPosition.ASIDE);
+    private final FormComponent selectPart = new FormComponent();
     private AppConfig realmConfig;
     private String idUser;
     private boolean darkTheme;
@@ -152,18 +154,18 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarMAJreussite", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
         });
 
-        globalPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingTheme", VaadinSession.getCurrent()), toggleTheme, true));
+        globalPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingTheme", VaadinSession.getCurrent()), toggleTheme));
 
         // Three tabs rather than one long column: this page had grown to hold the identity, the
         // theme, the data, the keys, the tokens, the passkeys
         FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user");
         FontAwesomeIcon realmsIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "layer-group");
         FontAwesomeIcon securityIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "shield-halved");
-        TabLayout tabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
-        tabs.addTab(translate("T10TabAccount"), accountIcon, true, () -> globalPart);
-        tabs.addTab(translate("T10TabRealms"), realmsIcon, false,
-                () -> new AccountRequestTable(this.realmConfig, this.idUser));
-        tabs.addTab(translate("T10TabSecurity"), securityIcon, true, this::realmTabContent);
+        TabLayout<Tab> tabs = TabLayout.of(TabLayout.Orientation.HORIZONTAL, false,
+                Tab.of(translate("T10TabAccount"), accountIcon, globalPart).cache(true),
+                Tab.lazy(translate("T10TabRealms"), realmsIcon,
+                        () -> new AccountRequestTable(this.realmConfig, this.idUser)).cache(false),
+                Tab.lazy(translate("T10TabSecurity"), securityIcon, this::realmTabContent).cache(true));
         rule.createRuleCenter(tabs);
 
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
@@ -196,7 +198,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
         });
         content.add(new CardContainer().createCard70(
                 new SelectRow<AppConfig>(translate("T10SelectRealmLabel"), translate("T10SelectRealmHelp"),
-                        select, true)));
+                        select).setLabelPosition(LabelPosition.ASIDE)));
         content.add(tabRule.createRuleGuideLine());
 
         CardContainer realmTitleCard = new CardContainer();
@@ -249,9 +251,8 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             });
         });
 
-        selectPart.createMultiColumnRow(true,
-                new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ChangeUsernameLabel", VaadinSession.getCurrent()), usernameField, true),
-                new ButtonRow(buttonBlue, userNameButton, false)
+        selectPart.createMultiColumnRow(new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10ChangeUsernameLabel", VaadinSession.getCurrent()), usernameField).setLabelPosition(LabelPosition.ASIDE),
+                new ButtonRow(buttonBlue, userNameButton)
         );
 
         // --- 1bis. Language selection ---
@@ -269,7 +270,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             UI.getCurrent().getPage().reload();
         });
 
-        selectPart.add(new SelectRow<>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingLanguage", VaadinSession.getCurrent()), localeSelect, true));
+        selectPart.add(new SelectRow<>(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SettingLanguage", VaadinSession.getCurrent()), localeSelect).setLabelPosition(LabelPosition.ASIDE));
 
         // --- 2. Enable/disable 2FA (OTP) ---
         boolean is2FaActive = Otp.isUseOtp(this.realmConfig.getRealmId(), this.idUser);
@@ -332,7 +333,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             }
         });
 
-        selectPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtpHelp", VaadinSession.getCurrent()), toggleOtp, true));
+        selectPart.add(new ToggleButtonRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtp", VaadinSession.getCurrent()), Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountCreateOtpHelp", VaadinSession.getCurrent()), toggleOtp).setLabelPosition(LabelPosition.ASIDE));
         selectPart.add(rule.createRuleGuideLine());
 
         // Asking for keys is an order (see addOrderSection): what stays here is how many are left.
@@ -341,7 +342,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
         numberOfKey.setId("numberOfKey");
         numberOfKey.setWidthFull();
         numberOfKey.setReadOnly(true);
-        selectPart.add(new TextFieldRow(translate("T10KeyRemainingLabel"), numberOfKey, true));
+        selectPart.add(new TextFieldRow(translate("T10KeyRemainingLabel"), numberOfKey).setLabelPosition(LabelPosition.ASIDE));
         selectPart.add(rule.createRuleGuideLine());
 
         // --- 4. Passkeys (WebAuthn) ---
@@ -401,7 +402,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                 refresh.run();
             });
             toggles.put(type, toggle);
-            selectPart.add(new ToggleButtonRow(translate(orderLabel(type)), translate(orderHelp(type)), toggle, false));
+            selectPart.add(new ToggleButtonRow(translate(orderLabel(type)), translate(orderHelp(type)), toggle));
 
             Component action = orderAction(type, numberOfKey, refresh);
             actions.put(type, action);
@@ -437,7 +438,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             case resetKey, addKey -> {
                 Button collect = new Button(translate("T10KeyButtonCollect"));
                 collect.addClickListener(e -> showCollectedKeys(numberOfKey, refresh));
-                yield new ButtonRow(buttonGreen, collect, false);
+                yield new ButtonRow(buttonGreen, collect);
             }
             case exportData -> OrderActions.export(realmId, refresh);
             case eraseAccount, eraseIdentity -> OrderActions.confirmErasure(realmId, type);
@@ -507,12 +508,11 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             });
         }));
 
-        selectPart.createMultiColumnRow(true,
-                new TextFieldRow(translate("T10ApiTokenLabelLabel"), labelField, true),
-                new SelectRow<>(translate("T10ApiTokenExpiryLabel"), lifetimeSelect, false),
-                new ButtonRow(buttonGreen, createButton, false)
+        selectPart.createMultiColumnRow(new TextFieldRow(translate("T10ApiTokenLabelLabel"), labelField).setLabelPosition(LabelPosition.ASIDE),
+                new SelectRow<>(translate("T10ApiTokenExpiryLabel"), lifetimeSelect),
+                new ButtonRow(buttonGreen, createButton)
         );
-        selectPart.add(new CheckboxGroupRow<>(translate("T10ApiTokenRolesLabel"), roleGroup, false));
+        selectPart.add(new CheckboxGroupRow<>(translate("T10ApiTokenRolesLabel"), roleGroup));
 
         List<ApiTokenInfo> tokens = Tokens.list(realmId, this.idUser);
         if (tokens.isEmpty()) {
@@ -543,9 +543,8 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                     selectContent();
                 }));
 
-                selectPart.createMultiColumnRow(true,
-                        new TextFieldRow(null, summary, false),
-                        new ButtonRow(buttonRed, revokeButton, false)
+                selectPart.createMultiColumnRow(new TextFieldRow(null, summary),
+                        new ButtonRow(buttonRed, revokeButton)
                 );
             }
         }
@@ -563,7 +562,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                 new SnackBar(translate("T10ApiTokenRevokedCount") + " " + revoked, SnackBar.Type.SUCCESS).show();
                 selectContent();
             }));
-            selectPart.add(new ButtonRow(buttonRed, revokeAllButton, false));
+            selectPart.add(new ButtonRow(buttonRed, revokeAllButton));
         }
     }
 
@@ -694,9 +693,8 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             });
         }));
 
-        selectPart.createMultiColumnRow(true,
-                new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitleHelp", VaadinSession.getCurrent()), passkeyLabelField, true)
-                , new ButtonRow(buttonGreen, addPasskeyButton, false)
+        selectPart.createMultiColumnRow(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitle", VaadinSession.getCurrent()), Prefs.translate(realmId, I18nName.account.getValue(), "T10PasskeyTitleHelp", VaadinSession.getCurrent()), passkeyLabelField).setLabelPosition(LabelPosition.ASIDE)
+                , new ButtonRow(buttonGreen, addPasskeyButton)
         );
         List<WebAuthnCredentialInfo> webAuthnCredentialInfos = Passkeys.listPasskeys(realmId, this.idUser);
 
@@ -723,9 +721,8 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                     selectContent();
                 }));
 
-                selectPart.createMultiColumnRow(true,
-                        new TextFieldRow(null, labelField, false),
-                        new ButtonRow(buttonRed, deleteButton, false)
+                selectPart.createMultiColumnRow(new TextFieldRow(null, labelField),
+                        new ButtonRow(buttonRed, deleteButton)
                 );
             }
         }

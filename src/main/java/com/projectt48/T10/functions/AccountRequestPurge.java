@@ -72,7 +72,7 @@ public final class AccountRequestPurge {
         }
         // Orders waiting for a connection that never came, on the same delay and for the same
         // reason: something half-done may wait exactly as long as its realm lets a half-made
-        // registration wait (see Service.PendingOrderService).
+        // registration wait (see service.PendingOrderService).
         try {
             AppContext.get().getPendingOrderService().deleteExpired();
         } catch (RuntimeException failure) {

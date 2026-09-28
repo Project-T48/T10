@@ -9,16 +9,16 @@ import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.view.popupContent.DisplaySecureKey;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.server.VaadinSession;
 
 import java.util.List;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 /**
  * What the orders placed before this connection bring, on the first page it shows: the keys
@@ -86,7 +86,7 @@ public final class ReadyOrdersPopup {
         }
         popup.add(content);
         popup.addFooter(new ButtonRow(buttonGrey, new Button(OrderActions.translate(realmId, "T10OrderReadyClose"),
-                e -> popup.close()), false));
+                e -> popup.close())));
         popup.open();
     }
 }

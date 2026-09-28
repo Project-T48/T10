@@ -10,17 +10,25 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserSearchResult;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.CheckboxRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
+import com.projectt48.vaadinUi.components.feedback.EmptyState;
+import com.projectt48.vaadinUi.components.feedback.StatusBadge;
+import com.projectt48.vaadinUi.components.feedback.Tone;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.CheckboxRow;
+import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
+import com.projectt48.vaadinUi.components.gridtable.GridTable;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.server.VaadinSession;
@@ -30,7 +38,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /**
  * Admin user-management screen: search box (email/idUser/username) + a bounded, GridTable-paginated
@@ -53,15 +61,15 @@ public class UserManagement extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         formContainer.add(new Rules().createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementTitle", session)));
 
         searchField.setWidthFull();
         searchField.setPlaceholder(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementSearchPlaceholder", session));
-        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementSearchLabel", session), searchField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementSearchLabel", session), searchField));
 
-        formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedOnlyLabel", session), blockedOnlyCheckbox, true));
+        formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedOnlyLabel", session), blockedOnlyCheckbox));
 
         Button searchButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSearch", session));
         searchButton.addClickListener(e -> {
@@ -69,7 +77,7 @@ public class UserManagement extends Composite<VerticalLayout> {
                 new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementNoResult", VaadinSession.getCurrent()), SnackBar.Type.SUCCESS).show();
             }
         });
-        formContainer.add(new ButtonRow(buttonBlue, searchButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, searchButton));
 
         buildGrid();
         formContainer.add(grid);
@@ -84,8 +92,12 @@ public class UserManagement extends Composite<VerticalLayout> {
         grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnEmail", session), UserSearchResult::email);
         grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnUsername", session), UserSearchResult::username);
         grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnRoles", session), u -> rolesLabel(u.idUser()));
-        grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnBlockStatus", session), u -> blockStatusLabel(u.idUser()));
+        grid.addComponentColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnBlockStatus", session), u -> blockStatus(u.idUser()));
         grid.addComponentColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnAction", session), this::manageButton);
+        grid.setEmptyState(EmptyState.builder(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementNoResult", session))
+                .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-slash"))
+                .compact(true)
+                .build());
     }
 
     private String rolesLabel(String idUser) {
@@ -93,13 +105,14 @@ public class UserManagement extends Composite<VerticalLayout> {
         return roles.isEmpty() ? Role.GUEST.name() : roles.stream().map(Enum::name).collect(Collectors.joining(", "));
     }
 
-    private String blockStatusLabel(String idUser) {
+    /** A badge for a blocked account — permanent or until a date —, a dash for any other. */
+    private Component blockStatus(String idUser) {
         VaadinSession session = VaadinSession.getCurrent();
         return Admin.getActiveBlock(realmId, idUser)
-                .map(b -> b.isPermanent()
-                        ? Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedPermanent", session)
-                        : Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedUntil", session) + " " + new Date(b.timestampEnd()))
-                .orElse("—");
+                .<Component>map(b -> b.isPermanent()
+                        ? new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedPermanent", session), Tone.ERROR)
+                        : new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedUntil", session) + " " + new Date(b.timestampEnd()), Tone.WARNING))
+                .orElseGet(() -> new Span("—"));
     }
 
     private Button manageButton(UserSearchResult user) {

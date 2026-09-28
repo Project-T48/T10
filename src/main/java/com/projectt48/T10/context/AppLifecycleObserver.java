@@ -193,7 +193,7 @@ public class AppLifecycleObserver {
                     "[T10] Aucun realm par défaut déclaré. Le realm interne T10 (verrouillé) ne peut pas "
                             + "servir de repli. Déclarez votre realm applicatif comme défaut : "
                             + "new AppConfig(VotreRealm.class).withDefaultRealm(), passé à "
-                            + "AccountModuleInitializer.appPref(...) avant .register().");
+                            + "RealmRegister.appPref(...) avant .register().");
         }
     }
 

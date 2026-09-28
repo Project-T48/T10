@@ -1,10 +1,12 @@
-package com.projectt48.T10.composant;
+package com.projectt48.T10.components;
 
 import com.projectt48.T10.enums.GroupColor;
 import com.projectt48.T10.enums.GroupType;
-import com.projectt48.T10.interfaces.HasMenuT10Styles;
 import com.projectt48.T10.records.MenuItem;
-import com.vaadin.flow.component.Composite;
+import com.projectt48.vaadinUi.interfaces.HasMenuT10Style;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
+import com.projectt48.vaadinUi.utils.T48Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.dom.Style;
@@ -14,7 +16,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
+/**
+ * The accounts menu: one group per account state, one row per account, and a footer logging every
+ * realm out. Its look is vaadinUi's ({@code menuT10Rule.css}, loaded through HasMenuT10Style); the
+ * {@code menuT10*} and {@code is-*} class names below are that stylesheet's structure, not styling
+ * decided here.
+ */
+public class MenuT10 extends T48Composite<Div> implements HasMenuT10Style {
+
+    private static final FontAwesomeIcon OPEN_ICON = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "bars");
+    private static final FontAwesomeIcon CLOSE_ICON = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "xmark");
 
     private final Map<GroupType, GroupItem> groupMap = new HashMap<>();
     // Keyed by logical identity (group + name), not the MenuItem record itself: MenuItem holds
@@ -47,7 +58,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         title.addClassName("menuT10title");
 
         toggleIcon = new Span();
-        toggleIcon.addClassNames("fa-solid", "fa-bars");
+        OPEN_ICON.applyTo(toggleIcon);
         toggleIcon.setId("menuT10Icon");
 
         toggleBtn = new Button();
@@ -166,7 +177,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         logoutTotalBtn.addClassName("menuT10logout-total");
 
         Span logoutIcon = new Span();
-        logoutIcon.addClassNames("fa-solid", "fa-right-from-bracket");
+        FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-from-bracket").applyTo(logoutIcon);
 
         logoutTotalBtn.setIcon(logoutIcon);
         logoutTotalBtn.addClickListener(e -> disconnectAll.run());
@@ -177,13 +188,8 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
 
     private void toggleMenu() {
         isOpen = !isOpen;
-        if (isOpen) {
-            getContent().addClassName("is-open");
-            toggleIcon.setClassName("fa-solid fa-xmark");
-        } else {
-            getContent().removeClassName("is-open");
-            toggleIcon.setClassName("fa-solid fa-bars");
-        }
+        getContent().setClassName("is-open", isOpen);
+        (isOpen ? CLOSE_ICON : OPEN_ICON).applyTo(toggleIcon);
     }
 
     private ListItem createAccountRow(String username,boolean isActive, Runnable mainAction, Runnable subAction) {
@@ -201,13 +207,15 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
         accountBtn.addClassName("menuT10account-btn");
 
         Span userIcon = new Span();
-        userIcon.addClassNames("fa-solid", "fa-user");
+        FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user").applyTo(userIcon);
 
         accountBtn.add(userIcon, new Span(username));
 
         if (isActive) {
             Span activeBadge = new Span();
-            activeBadge.addClassNames("fa-solid", "fa-check", "menuT10active-badge");
+            // applyTo sets the whole class attribute: the stylesheet's class goes on after it.
+            FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "check").applyTo(activeBadge);
+            activeBadge.addClassName("menuT10active-badge");
             accountBtn.add(activeBadge);
         }
 
@@ -223,7 +231,7 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
             logoutBtn.getElement().setAttribute("title", translator.apply("T10MenuLogout"));
 
             Span powerIcon = new Span();
-            powerIcon.addClassNames("fa-solid", "fa-power-off");
+            FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "power-off").applyTo(powerIcon);
 
             logoutBtn.add(powerIcon);
             logoutBtn.addClickListener(e -> subAction.run());
@@ -245,7 +253,8 @@ public class MenuT10 extends Composite<Div> implements HasMenuT10Styles {
             groupTitle.addClassName("menuT10group-title");
 
             Span dot = new Span();
-            dot.addClassNames("fa-solid", "fa-circle");
+            FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "circle").applyTo(dot);
+            // The group's own colour, which only the data knows.
             dot.getStyle().set("color", colorHex.getHex()).set("font-size", "0.5rem");
 
             groupTitle.add(dot, new Span(" " + label));

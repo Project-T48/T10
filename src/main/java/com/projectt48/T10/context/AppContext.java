@@ -571,14 +571,14 @@ public class AppContext {
 
     /**
      * What a realm asks of an account beyond the account itself — see
-     * Service.RegistrationStepService.
+     * service.RegistrationStepService.
      */
     public com.projectt48.T10.service.RegistrationStepService getRegistrationStepService() {
         return registrationSteps;
     }
 
     /**
-     * What an account asked to have done at its next connection — see Service.PendingOrderService.
+     * What an account asked to have done at its next connection — see service.PendingOrderService.
      */
     public com.projectt48.T10.service.PendingOrderService getPendingOrderService() {
         return pendingOrders;

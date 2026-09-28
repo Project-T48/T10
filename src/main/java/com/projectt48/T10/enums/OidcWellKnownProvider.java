@@ -1,7 +1,7 @@
 package com.projectt48.T10.enums;
 
 /**
- * Issuer URL presets for the generic OIDC connector (see Service/OidcService#discoverProvider) —
+ * Issuer URL presets for the generic OIDC connector (see service/OidcService#discoverProvider) —
  * picking one of these skips typing the issuer by hand.
  */
 public enum OidcWellKnownProvider {

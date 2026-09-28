@@ -49,7 +49,7 @@ public class RealmRegister {
 
             PENDING.add(defaultInit);
             instance = defaultInit;
-            LogAPI.info("AccountModuleInitializer", "[T10] Realm interne T10 enregistré automatiquement.");
+            LogAPI.info("RealmRegister", "[T10] Realm interne T10 enregistré automatiquement.");
         }
     }
 
@@ -76,7 +76,7 @@ public class RealmRegister {
         }
         if (AppContext.isInitialized() && AppContext.get().getDbManager().isResolved()
                 && !Objects.equals(previous, sharedConfig)) {
-            LogAPI.warn("AccountModuleInitializer", "[T10] commonPref(...) appelé après l'ouverture de la base : sans "
+            LogAPI.warn("RealmRegister", "[T10] commonPref(...) appelé après l'ouverture de la base : sans "
                     + "effet jusqu'au prochain démarrage. Appelez-le avant le premier register().");
         }
         return this;
@@ -128,9 +128,9 @@ public class RealmRegister {
             this.realmConfigs.put(realmId, config);
             PENDING.add(this);
             instance = this;
-            LogAPI.info("AccountModuleInitializer", "[T10] Realm enregistré : " + realmId + " (RealmDefinition: " + config.getRealmClass().getSimpleName() + ")");
+            LogAPI.info("RealmRegister", "[T10] Realm enregistré : " + realmId + " (RealmDefinition: " + config.getRealmClass().getSimpleName() + ")");
         } else {
-            LogAPI.info("AccountModuleInitializer", "[T10] Realm déjà enregistré dans PENDING : " + realmId + " (Doublon ignoré).");
+            LogAPI.info("RealmRegister", "[T10] Realm déjà enregistré dans PENDING : " + realmId + " (Doublon ignoré).");
         }
     }
 

@@ -8,16 +8,17 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.UserCredentials;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.otpfield.OtpField;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
+import com.projectt48.vaadinUi.components.form.row.PasswordFieldRow;
+import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -31,8 +32,8 @@ import jakarta.annotation.Nullable;
 
 import java.util.Optional;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 public class OtpDisablePartOne extends Composite<VerticalLayout> {
 
@@ -55,7 +56,7 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
 
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         // 1. Email field
         TextField emailField = new TextField();
@@ -94,11 +95,10 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
             if (onCancel != null) onCancel.run();
         });
 
-        formContainer.createMultiColumnRow(false,
-                new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField, true),
-                new PasswordFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true),
-                new ButtonRow(buttonBlue, confirmButton, false),
-                new ButtonRow(buttonGrey, cancelButton, false));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField),
+                new PasswordFieldRow(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField),
+                new ButtonRow(buttonBlue, confirmButton),
+                new ButtonRow(buttonGrey, cancelButton));
 
         if (popup != null) {
             Div cardParticularDev = new CardContainer().createCardParticularDev();
@@ -109,7 +109,7 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
         getContent().add(formContainer);
     }
 
-    private void handleConfirm(FormComposant formContainer, TextField emailField, PasswordField passwordField, boolean enableOtpPartTwo, Runnable onCancel) {
+    private void handleConfirm(FormComponent formContainer, TextField emailField, PasswordField passwordField, boolean enableOtpPartTwo, Runnable onCancel) {
         Optional<String> confirmed = confirmedAccount(this.realmConfig.getRealmId(), emailField.getValue(),
                 passwordField.getValue(), this.accountIdUser);
 
@@ -122,8 +122,9 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
             if (!enableOtpPartTwo && this.accountIdUser != null) {
                 commonPartRemove2fa(idUser, onCancel);
             } else {
-                formContainer.clear();
-                CaseField otpInputField = new CaseField(RescueKeys.getRescueKeyLength(), 1, true);
+                // The code boxes carry no label: centred, not pushed into the field column.
+                formContainer.clear().setLabelPosition(LabelPosition.TOP);
+                OtpField otpInputField = new OtpField(RescueKeys.getRescueKeyLength(), 1, true);
 
                 Button cancelButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10accountOtpReturn", VaadinSession.getCurrent()), e -> onCancel.run());
 
@@ -145,8 +146,8 @@ public class OtpDisablePartOne extends Composite<VerticalLayout> {
                     }
                 });
                 otpInputField.focus();
-                formContainer.createMultiColumnRow(false, new OtpFieldRow(null, otpInputField, true),
-                        new ButtonRow(buttonGrey, cancelButton, false));
+                formContainer.add(new OtpFieldRow(null, otpInputField),
+                        new ButtonRow(buttonGrey, cancelButton));
 
             }
         } else {

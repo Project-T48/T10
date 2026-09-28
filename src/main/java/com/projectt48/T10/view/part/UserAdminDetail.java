@@ -9,14 +9,15 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserSearchResult;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.CheckboxGroupRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.CheckboxRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.CheckboxGroupRow;
+import com.projectt48.vaadinUi.components.form.row.CheckboxRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -29,7 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /**
  * Popup content opened per selected user (see UserManagement#openDetail) — roles (CheckboxGroup)
@@ -43,7 +44,7 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         formContainer.add(new Rules().createTitle(user.email() + " (" + user.idUser() + ")"));
 
@@ -60,7 +61,7 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
         roleGroup.setValue(Roles.getRoles(realmId, user.idUser()).stream()
                 .filter(offered::contains)
                 .collect(Collectors.toSet()));
-        formContainer.add(new CheckboxGroupRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementRolesLabel", session), roleGroup, false));
+        formContainer.add(new CheckboxGroupRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementRolesLabel", session), roleGroup));
 
         Button saveRolesButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
         saveRolesButton.addClickListener(e -> {
@@ -77,7 +78,7 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
                     "idUser=" + user.idUser() + ", roles=" + Roles.getRoles(realmId, user.idUser()));
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", session), SnackBar.Type.SUCCESS).show();
         });
-        formContainer.add(new ButtonRow(buttonBlue, saveRolesButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, saveRolesButton));
 
         formContainer.add(new Rules().createRuleGuideLine());
 
@@ -86,14 +87,14 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
         durationSelect.setItems(BlockDuration.values());
         durationSelect.setItemLabelGenerator(d -> Prefs.translate(realmId, I18nName.account.getValue(), d.getLabelKey(), session));
         durationSelect.setValue(BlockDuration.UNBLOCK);
-        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockDurationLabel", session), durationSelect, true));
+        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockDurationLabel", session), durationSelect).setLabelPosition(LabelPosition.ASIDE));
 
         // Offered only to a session holding ADMIN on every realm of the account: a global block
         // reaches all of them.
         boolean globalOffered = Admin.canBlockGlobally(user.idUser(), session);
         Checkbox globalCheckbox = new Checkbox();
         if (globalOffered) {
-            formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalHelp", session), globalCheckbox, true));
+            formContainer.add(new CheckboxRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockGlobalHelp", session), globalCheckbox).setLabelPosition(LabelPosition.ASIDE));
         }
 
         Button saveBlockButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
@@ -120,7 +121,7 @@ public class UserAdminDetail extends Composite<VerticalLayout> {
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarMAJreussite", session), SnackBar.Type.SUCCESS).show();
             popup.close();
         });
-        formContainer.add(new ButtonRow(buttonBlue, saveBlockButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, saveBlockButton));
 
         getContent().add(formContainer);
     }

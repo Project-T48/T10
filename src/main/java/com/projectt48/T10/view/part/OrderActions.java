@@ -7,12 +7,12 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.AnchorRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.CheckboxGroupRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.AnchorRow;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.CheckboxGroupRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.checkbox.CheckboxGroup;
@@ -29,8 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonRed;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonRed;
 
 /**
  * Carrying out an order this session may carry out — shared by the account page and the window
@@ -43,7 +43,7 @@ public final class OrderActions {
 
     /** The categories and format are chosen when the export is collected, not when it is asked. */
     public static Component export(String realmId, Runnable afterCollect) {
-        FormComposant exportPart = new FormComposant();
+        FormComponent exportPart = new FormComponent();
 
         // BRUT is not a document format, and PROPERTIES (new in modelUnify 3.0.0) flattens nested
         // structures into dotted keys: neither renders a GDPR export faithfully.
@@ -97,10 +97,10 @@ public final class OrderActions {
             collect.setEnabled(false);
         });
 
-        exportPart.add(new CheckboxGroupRow<>(translate(realmId, "T10RgpdCategoriesLabel"), categoryGroup, false));
-        exportPart.createMultiColumnRow(true, new SelectRow<>(null, selectFormat, false),
-                new ButtonRow(buttonGreen, collect, false),
-                new AnchorRow(downloadLink, false));
+        exportPart.add(new CheckboxGroupRow<>(translate(realmId, "T10RgpdCategoriesLabel"), categoryGroup));
+        exportPart.createMultiColumnRow(new SelectRow<>(null, selectFormat),
+                new ButtonRow(buttonGreen, collect),
+                new AnchorRow(downloadLink));
         return exportPart;
     }
 
@@ -119,7 +119,7 @@ public final class OrderActions {
             new SnackBar(translate(realmId, "T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
             Landing.goAfterSnackbar();
         });
-        return new ButtonRow(buttonRed, confirm, false);
+        return new ButtonRow(buttonRed, confirm);
     }
 
     static String translate(String realmId, String key) {

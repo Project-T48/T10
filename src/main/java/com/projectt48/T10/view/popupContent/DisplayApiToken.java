@@ -2,13 +2,13 @@ package com.projectt48.T10.view.popupContent;
 
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextAreaRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.TextAreaRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -16,8 +16,8 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.server.VaadinSession;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 
 /** Shows a freshly issued API token — the one and only time it can be shown. */
 public class DisplayApiToken extends Composite<VerticalLayout> {
@@ -28,7 +28,7 @@ public class DisplayApiToken extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         CardContainer titleCard = new CardContainer();
         titleCard.createCardParticularDev(rules.createTitle(
@@ -42,7 +42,7 @@ public class DisplayApiToken extends Composite<VerticalLayout> {
         tokenArea.setValue(token);
         tokenArea.setWidthFull();
         tokenArea.setReadOnly(true);
-        formContainer.add(new TextAreaRow(null, tokenArea, true));
+        formContainer.add(new TextAreaRow(null, tokenArea));
 
         Button copyButton = new Button(translate(realmId, "T10ApiTokenCopyButton", session));
         copyButton.addClickListener(e -> {
@@ -56,11 +56,11 @@ public class DisplayApiToken extends Composite<VerticalLayout> {
                             translate(realmId, Boolean.TRUE.equals(copied) ? "T10ApiTokenCopied" : "T10ApiTokenCopyManually", session),
                             Boolean.TRUE.equals(copied) ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show());
         });
-        formContainer.add(new ButtonRow(buttonBlue, copyButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, copyButton));
 
         Button doneButton = new Button(translate(realmId, "T10ApiTokenDoneButton", session));
         doneButton.addClickListener(e -> popup.close());
-        formContainer.add(new ButtonRow(buttonGreen, doneButton, false));
+        formContainer.add(new ButtonRow(buttonGreen, doneButton));
 
         rules.createRuleCenter(formContainer);
         getContent().add(rules);

@@ -8,13 +8,14 @@ import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.IntegerFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ToggleButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.IntegerFieldRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.form.row.ToggleButtonRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -28,7 +29,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /** The password rule, as an administrator may change it: tightening only. */
 public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
@@ -47,7 +48,7 @@ public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
         Rules rules = new Rules();
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         formContainer.add(rules.createTitle(
                 translate(realmId, "T10PasswordPolicyTitle", session) + " — " + realmId));
@@ -63,22 +64,22 @@ public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
         String minLengthHelp = translate(realmId, "T10PasswordPolicyMinLengthHelper", session)
                 .replace("{0}", String.valueOf(declared.passwordMinLength()));
         formContainer.add(new IntegerFieldRow(
-                translate(realmId, "T10PasswordPolicyMinLength", session), minLengthHelp, minLengthField, true));
+                translate(realmId, "T10PasswordPolicyMinLength", session), minLengthHelp, minLengthField));
 
         Checkbox uppercase = classToggle(declared.passwordRequiresUppercase(), effective.passwordRequiresUppercase());
         formContainer.add(new ToggleButtonRow(
                 label(realmId, "T10PasswordPolicyUppercase", declared.passwordRequiresUppercase(), session),
-                uppercase, true));
+                uppercase));
 
         Checkbox lowercase = classToggle(declared.passwordRequiresLowercase(), effective.passwordRequiresLowercase());
         formContainer.add(new ToggleButtonRow(
                 label(realmId, "T10PasswordPolicyLowercase", declared.passwordRequiresLowercase(), session),
-                lowercase, true));
+                lowercase));
 
         Checkbox digit = classToggle(declared.passwordRequiresDigit(), effective.passwordRequiresDigit());
         formContainer.add(new ToggleButtonRow(
                 label(realmId, "T10PasswordPolicyDigit", declared.passwordRequiresDigit(), session),
-                digit, true));
+                digit));
 
         // Only levels at or above the realm's own: raising costs CPU per login, lowering would
         // weaken every password written from then on, which this screen must not be able to do.
@@ -90,7 +91,7 @@ public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
         hashLevelSelect.setEmptySelectionAllowed(false);
         formContainer.add(new SelectRow<>(
                 translate(realmId, "T10PasswordPolicyHashLevel", session),
-                translate(realmId, "T10PasswordPolicyHashLevelHelper", session), hashLevelSelect, true));
+                translate(realmId, "T10PasswordPolicyHashLevelHelper", session), hashLevelSelect));
 
         // Shown, not offered
         String specials = effective.passwordSpecialCharacters();
@@ -130,8 +131,8 @@ public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
             UI.getCurrent().refreshCurrentRoute(true);
         });
 
-        formContainer.add(new ButtonRow(buttonBlue, saveButton, false));
-        formContainer.add(new ButtonRow(buttonBlue, resetButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, saveButton));
+        formContainer.add(new ButtonRow(buttonBlue, resetButton));
 
         rules.createRuleCenter(formContainer);
         getContent().add(rules);

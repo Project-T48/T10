@@ -39,7 +39,7 @@ un realm ne déclare donc que ce qu'il veut changer :
 ## 2. Enregistrer
 
 ```java
-new AccountModuleInitializer()
+new RealmRegister()
         .appPref(new AppConfig(MonRealm.class)
                 .withAppName("Mon Application")
                 .withDefaultRealm())
@@ -97,7 +97,7 @@ C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour pas
 Par défaut : H2 local chiffré, dans le répertoire de données. Pour autre chose :
 
 ```java
-new AccountModuleInitializer()
+new RealmRegister()
         .commonPref(new SharedConfig(
                 AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "db.interne", 5432, "t10", "motdepasse", 2, 10, 30_000L)))

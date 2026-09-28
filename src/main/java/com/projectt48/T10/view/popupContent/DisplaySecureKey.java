@@ -3,14 +3,14 @@ package com.projectt48.T10.view.popupContent;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.AnchorRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextAreaRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.AnchorRow;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.TextAreaRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -29,8 +29,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 
 /** Displays and exports recovery keys. */
 public class DisplaySecureKey extends Composite<VerticalLayout> {
@@ -51,7 +51,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
 
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         Rules ruleCenter = new Rules();
 
@@ -64,7 +64,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
         area.setWidthFull();
         area.setReadOnly(true);
         area.setMaxRows(this.keysUser.size());
-        formContainer.add(new TextAreaRow(null, area, false));
+        formContainer.add(new TextAreaRow(null, area));
 
         String fileContent = String.join("\r\n", this.keysUser);
         byte[] fileBytes = fileContent.getBytes(StandardCharsets.UTF_8);
@@ -79,7 +79,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
         downloadLink.getElement().setAttribute("download", true);
 
         Button downloadButton = new Button(Prefs.translate(this.idRealm, I18nName.account.getValue(), "T10KeyButtonDownload", VaadinSession.getCurrent()), VaadinIcon.DOWNLOAD.create());
-        downloadLink.add(new ButtonRow(buttonBlue, downloadButton, false));
+        downloadLink.add(new ButtonRow(buttonBlue, downloadButton));
 
         Button copyButton = new Button(Prefs.translate(this.idRealm, I18nName.account.getValue(), "T10KeyButtonCopy", VaadinSession.getCurrent()), new Icon(VaadinIcon.COPY));
         copyButton.addClickListener(e -> {
@@ -93,14 +93,14 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
         if (this.popup != null) {
             popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
             popup.addFooter(
-                    new AnchorRow(downloadLink, true),
-                    new ButtonRow(buttonGreen, copyButton, true));
+                    new AnchorRow(downloadLink),
+                    new ButtonRow(buttonGreen, copyButton));
         } else {
             // Shown as a step of a panel rather than in a popup (see LoginView): the title and the
             // two buttons have nowhere else to go, and they are not decoration
             ruleCenter.createRuleCenter(cardParticularDev);
-            formContainer.add(new AnchorRow(downloadLink, true));
-            formContainer.add(new ButtonRow(buttonGreen, copyButton, true));
+            formContainer.add(new AnchorRow(downloadLink));
+            formContainer.add(new ButtonRow(buttonGreen, copyButton));
         }
 
         ruleCenter.createRuleCenter(formContainer);

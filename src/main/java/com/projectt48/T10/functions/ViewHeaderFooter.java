@@ -3,7 +3,7 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.vaadinUi.vaadinComposant.maincontent.MainContent;
+import com.projectt48.vaadinUi.components.maincontent.MainContent;
 import com.vaadin.flow.component.Component;
 
 /**

@@ -6,11 +6,11 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ExportRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ImportRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.components.form.ButtonClass;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ExportRow;
+import com.projectt48.vaadinUi.components.form.row.ImportRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.HttpStatusCode;
@@ -24,7 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /**
  * Admin screen for backing up T10's data and migrating it between engines: an H2 dump (schema +
@@ -41,7 +41,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferTitle")));
 
@@ -53,15 +53,14 @@ public class DbTransfer extends Composite<VerticalLayout> {
         formContainer.add(ExportRow.builder(ButtonClass.buttonGreen, translate("T10DataBaseTransferExportH2"),
                         DownloadHandler.fromInputStream(event -> export("t10-export-h2.sql",
                                 target -> AppContext.get().getDatabaseTransferService().exportH2Script(target))))
-                .horizontal(true)
-                .available(isH2, "T10DataBaseTransferH2Only").build());
+                .available(isH2, translate("T10DataBaseTransferH2Only")).build());
 
         // Every engine: the export reads with plain JDBC, and on PostgreSQL it is a data dump in
         // its own right.
         formContainer.add(ExportRow.builder(buttonBlue, translate("T10DataBaseTransferExportPostgres"),
                         DownloadHandler.fromInputStream(event -> export("t10-export-postgres.sql",
                                 target -> AppContext.get().getDatabaseTransferService().exportPostgresData(target))))
-                .available(true, null).horizontal(true).build());
+                .available(true, null).build());
 
         formContainer.add(new Rules().createRuleGuideLine());
 
@@ -88,8 +87,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 .messages(
                         translate("T10DataBaseTransferImportDone"),
                         translate("T10DataBaseTransferImportFailed"),
-                        null)
-                .horizontal(true).build());
+                        null).build());
 
         getContent().add(formContainer);
     }

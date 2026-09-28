@@ -2,7 +2,7 @@ package com.projectt48.T10.testingView;
 
 import com.projectt48.T10.enums.Role;
 import com.projectt48.vaadinUi.records.NavMenuItem;
-import com.projectt48.vaadinUi.vaadinComposant.navigation.Navigation;
+import com.projectt48.vaadinUi.components.navigation.Navigation;
 
 import java.util.ArrayList;
 import java.util.HashSet;

@@ -8,7 +8,7 @@ secours, passkeys, fédération OIDC — plus un panel d'administration complet,
 l'application hôte en une ligne. L'hôte garde son serveur, ses routes et son thème.
 
 ```java
-new AccountModuleInitializer()
+new RealmRegister()
         .appPref(new AppConfig(MonRealm.class)
                 .withAppName("Mon Application")
                 .withDefaultRealm())
@@ -45,6 +45,9 @@ La même documentation est consultable depuis le panel d'administration, onglet
 
 - **Java 21** (JPMS — T10 est un module nommé, `com.projectt48.T10`)
 - **Vaadin Flow 25**
+- **vaadinUi 3.0** (`com.projectt48:vaadinUi`), fourni par l'application hôte : T10 le déclare
+  `provided`. Une 2.x ne convient pas — onglets, panneaux d'étapes et lignes de formulaire n'y ont
+  pas la même API, et l'écart ne se voit qu'à l'exécution.
 - Une base **H2** (locale, chiffrée) ou **PostgreSQL**. Le schéma est créé par Flyway au premier
   démarrage : rien à installer à la main.
 

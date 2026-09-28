@@ -13,12 +13,12 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.CaptchaVerifier;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
 import com.projectt48.T10.functions.ViewHeaderFooter;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -31,7 +31,7 @@ import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 
 /**
  * Blocking CAPTCHA gate — AccountSecurityFilter forwards here (before the PUBLIC/login bypass, so
@@ -106,11 +106,11 @@ public class CaptchaChallengeView extends Composite<VerticalLayout> implements B
             proceed(httpSession);
         });
 
-        FormComposant formComposant = new FormComposant();
-        formComposant.createMultiColumnRow(false, captchaWidget, new ButtonRow(buttonGreen, continueButton, false));
+        FormComponent form = new FormComponent();
+        form.add(captchaWidget, new ButtonRow(buttonGreen, continueButton));
 
         cardContainer = new CardContainer();
-        cardContainer.createCard45(formComposant);
+        cardContainer.createCard45(form);
         ruleCenter.createRuleCenter(cardContainer);
 
         getContent().add(ViewHeaderFooter.mainContent(Realms.getRealmConfig(this.targetRealmId).orElse(null), ruleCenter));

@@ -4,14 +4,14 @@ import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.I18nName;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.otpfield.OtpField;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
@@ -20,7 +20,7 @@ import com.vaadin.flow.server.VaadinSession;
 
 import java.util.function.Consumer;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
 
@@ -39,16 +39,16 @@ public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
 
-        FormComposant otpContainer = new FormComposant();
-        CaseField otpInputField = new CaseField(RescueKeys.getRescueKeyLength(), 1, true);
+        FormComponent otpContainer = new FormComponent();
+        OtpField otpInputField = new OtpField(RescueKeys.getRescueKeyLength(), 1, true);
 
         Button backBtn = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpReturn", VaadinSession.getCurrent()), e -> {
             if (onCancel != null) {
                 onCancel.run();
             }
         });
-        otpContainer.add(new OtpFieldRow(null, otpInputField, false));
-        otpContainer.add(new ButtonRow(buttonBlue, backBtn, false));
+        otpContainer.add(new OtpFieldRow(null, otpInputField));
+        otpContainer.add(new ButtonRow(buttonBlue, backBtn));
         getContent().add(otpContainer);
 
         otpInputField.onComplete(code -> {

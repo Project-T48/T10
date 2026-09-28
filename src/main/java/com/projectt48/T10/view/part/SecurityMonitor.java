@@ -6,17 +6,20 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.IpRateLimiter;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
+import com.projectt48.vaadinUi.components.feedback.EmptyState;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.gridtable.GridTable;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.VaadinSession;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /**
  * Read-only (plus a per-key manual unlock) view into the two in-memory protections that previously
@@ -36,13 +39,13 @@ public class SecurityMonitor extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         formContainer.add(new Rules().createTitle(translate("T10SecurityMonitorTitle")));
 
         Button refreshButton = new Button(translate("T10ButtonRefresh"));
         refreshButton.addClickListener(e -> refresh());
-        formContainer.add(new ButtonRow(buttonBlue, refreshButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, refreshButton));
 
         formContainer.add(new Rules().createRuleGuideLine());
         formContainer.add(new Rules().createTitle(translate("T10SecurityMonitorLockoutsTitle")));
@@ -65,11 +68,20 @@ public class SecurityMonitor extends Composite<VerticalLayout> {
         lockoutGrid.addDynamicColumn(translate("T10SecurityMonitorColumnFailureCount"), BruteForceGuard.ActiveLockout::failureCount);
         lockoutGrid.addDynamicColumn(translate("T10SecurityMonitorColumnRetryAfter"), l -> l.retryAfterSeconds() + "s");
         lockoutGrid.addComponentColumn(translate("T10SecurityMonitorColumnAction"), this::unlockButton);
+        // Empty is the healthy state here, and should read as one.
+        lockoutGrid.setEmptyState(EmptyState.builder(translate("T10SecurityMonitorLockoutsEmpty"))
+                .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "lock-open"))
+                .compact(true)
+                .build());
     }
 
     private void buildRateLimitGrid() {
         rateLimitGrid.addDynamicColumn(translate("T10SecurityMonitorColumnKey"), IpRateLimiter.ActiveWindow::key);
         rateLimitGrid.addDynamicColumn(translate("T10SecurityMonitorColumnCount"), IpRateLimiter.ActiveWindow::count);
+        rateLimitGrid.setEmptyState(EmptyState.builder(translate("T10SecurityMonitorRateLimitEmpty"))
+                .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "gauge-high"))
+                .compact(true)
+                .build());
     }
 
     private Button unlockButton(BruteForceGuard.ActiveLockout lockout) {

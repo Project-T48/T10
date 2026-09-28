@@ -9,21 +9,21 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
-import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.otpfield.OtpField;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
+import com.projectt48.vaadinUi.components.form.row.PasswordConfirmationRow;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
-import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.server.VaadinSession;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 public class RescuePartTwo extends Composite<VerticalLayout> {
 
@@ -37,49 +37,36 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
         UserUpdateAccount updateAccount = new UserUpdateAccount();
         updateAccount.setIdUser(idUser.idUser());
 
-        FormComposant otpContainer = new FormComposant();
-        CaseField otpInputField = new CaseField(RescueKeys.getRescueKeyLength(), 1, true);
+        FormComponent otpContainer = new FormComponent();
+        OtpField otpInputField = new OtpField(RescueKeys.getRescueKeyLength(), 1, true);
 
         Button backBtn = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpReturn", VaadinSession.getCurrent()), e -> {
             if (onProcessComplete != null) {
                 onProcessComplete.run();
             }
         });
-        otpContainer.add(new OtpFieldRow(null, otpInputField, false));
-        otpContainer.add(new ButtonRow(buttonBlue, backBtn, false));
+        otpContainer.add(new OtpFieldRow(null, otpInputField));
+        otpContainer.add(new ButtonRow(buttonBlue, backBtn));
         getContent().add(otpContainer);
 
         otpInputField.onComplete(code -> {
             try {
                 if (RescueKeys.verifyRescueKey(this.realmId, idUser.idUser(), code,true)) {
-                    otpContainer.clear();
+                    otpContainer.clear().setLabelPosition(LabelPosition.ASIDE);
 
-                    PasswordField passwordField = new PasswordField();
-                    passwordField.setId("password");
-                    passwordField.setWidthFull();
-                    passwordField.setRequired(true);
-                    // Same rule as the creation form, from the same live policy
-                    passwordField.setHelperText(Accounts.getPasswordRequirements(this.realmId, VaadinSession.getCurrent()));
-                    otpContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true));
-
-                    PasswordField comfirmField = new PasswordField();
-                    comfirmField.setId("verifyPassword");
-                    comfirmField.setWidthFull();
-                    comfirmField.setRequired(true);
-                    otpContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountCreateVerifyPassword", VaadinSession.getCurrent()), comfirmField, true));
+                    // Same component and rule as the creation form, from the same live policy
+                    PasswordConfirmationRow passwordRow = PasswordEntry.create(this.realmId, VaadinSession.getCurrent());
+                    otpContainer.add(passwordRow);
 
                     Binder<UserUpdateAccount> binder = new Binder<>();
-                    binder.forField(passwordField)
-                            .asRequired()
+                    binder.forField(passwordRow)
+                            .asRequired(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ErrorPasswordRequired", VaadinSession.getCurrent()))
                             .withValidator(password -> Accounts.isPasswordValid(this.realmId, password),
                                     Accounts.getPasswordRequirements(this.realmId, VaadinSession.getCurrent()))
-                            .bind(UserUpdateAccount::getPassword, UserUpdateAccount::setPassword);
-
-                    binder.forField(comfirmField)
-                            .asRequired()
-                            .withValidator(confirm -> confirm.equals(passwordField.getValue()),
-                                    Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountCreateErrorVerifyAndPassword", VaadinSession.getCurrent()))
-                            .bind(UserUpdateAccount::getConfirmPassword, UserUpdateAccount::setConfirmPassword);
+                            .bind(UserUpdateAccount::getPassword, (account, password) -> {
+                                account.setPassword(password);
+                                account.setConfirmPassword(password);
+                            });
 
                     binder.readBean(updateAccount);
 
@@ -98,7 +85,7 @@ public class RescuePartTwo extends Composite<VerticalLayout> {
                             onProcessComplete.run();
                         }
                     });
-                    otpContainer.add(new ButtonRow(buttonBlue, submitButton, false));
+                    otpContainer.add(new ButtonRow(buttonBlue, submitButton));
                 } else {
                     otpInputField.clearAndFocus();
                     new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RestoryKeyNoValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();

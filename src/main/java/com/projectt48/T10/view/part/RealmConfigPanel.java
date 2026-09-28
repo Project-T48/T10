@@ -6,13 +6,14 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ToggleButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
+import com.projectt48.vaadinUi.components.form.row.ToggleButtonRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -23,7 +24,7 @@ import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.server.VaadinSession;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 public class RealmConfigPanel extends Composite<VerticalLayout> {
 
@@ -34,7 +35,7 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
         Rules rules = new Rules();
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         formContainer.add(rules.createTitle(
                 Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigTitle", session) + " — " + realmId));
@@ -44,11 +45,11 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
         appNameField.setValue(realmConfig.getAppName());
         appNameField.setWidthFull();
         appNameField.setRequired(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigAppNameLabel", session), appNameField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigAppNameLabel", session), appNameField));
 
         Checkbox darkThemeCheckbox = new Checkbox();
         darkThemeCheckbox.setValue(realmConfig.isDarkTheme());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeHelp", session), darkThemeCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDarkThemeHelp", session), darkThemeCheckbox));
 
         Checkbox defaultRealmCheckbox = new Checkbox();
         defaultRealmCheckbox.setValue(realmConfig.isDefaultRealm());
@@ -80,15 +81,15 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
                         ? Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigIsDefaultLabel", session)
                         : Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSetDefaultLabel", session),
                 Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigDefaultRealmHelp", session),
-                defaultRealmCheckbox, true));
+                defaultRealmCheckbox));
 
         Checkbox selfRegistrationCheckbox = new Checkbox();
         selfRegistrationCheckbox.setValue(realmConfig.isSelfRegistrationAllowed());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegHelp", session), selfRegistrationCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegHelp", session), selfRegistrationCheckbox));
 
         Checkbox loginEnabledCheckbox = new Checkbox();
         loginEnabledCheckbox.setValue(realmConfig.isLoginAllowed());
-        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledHelp", session), loginEnabledCheckbox, true));
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledHelp", session), loginEnabledCheckbox));
 
         // Closed set of durations rather than a free field
         Select<SessionTimeout> sessionTimeoutSelect = new Select<>();
@@ -96,7 +97,7 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
         sessionTimeoutSelect.setItemLabelGenerator(t -> Prefs.translate(realmId, I18nName.account.getValue(), t.getLabelKey(), session));
         sessionTimeoutSelect.setValue(realmConfig.getSessionTimeout());
         sessionTimeoutSelect.setEmptySelectionAllowed(false);
-        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutHelp", session), sessionTimeoutSelect, true));
+        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSessionTimeoutHelp", session), sessionTimeoutSelect));
 
         Button saveButton = new Button(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonSave", session));
         saveButton.addClickListener(event -> {
@@ -113,7 +114,7 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSaved", session), SnackBar.Type.SUCCESS).show();
             UI.getCurrent().refreshCurrentRoute(true);
         });
-        formContainer.add(new ButtonRow(buttonBlue, saveButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, saveButton));
 
         rules.createRuleCenter(formContainer);
         getContent().add(rules);

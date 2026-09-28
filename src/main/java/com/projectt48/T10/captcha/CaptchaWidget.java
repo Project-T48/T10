@@ -25,7 +25,6 @@ public class CaptchaWidget extends Div {
     private volatile String token;
 
     public CaptchaWidget(AppConfig config) {
-        addClassName("captcha-widget");
         CaptchaProvider provider = config.getCaptchaProvider();
         if (provider == null) {
             provider = CaptchaProvider.NONE;

@@ -13,16 +13,16 @@ données partagée par tous les realms (pas d'isolation par tenant) — voir [Ba
 ```mermaid
 sequenceDiagram
     participant Host as Code hôte
-    participant AMI as AccountModuleInitializer
+    participant RR as RealmRegister
     participant ALO as AppLifecycleObserver
     participant AC as AppContext
 
-    Host->>AMI: appPref(config).register()
-    AMI->>ALO: initialize() (1er appel)
+    Host->>RR: appPref(config).register()
+    RR->>ALO: initialize() (1er appel)
     ALO->>ALO: DbTargetConfigStore.load()<br/>(override admin > config hôte)
     ALO->>AC: new AppContext(dbManager, keyService)
     AC->>AC: mergeRealmOverride(config)<br/>par realm (XML > statique)
-    AMI->>AC: registerRealm(config) (appels suivants)
+    RR->>AC: registerRealm(config) (appels suivants)
 ```
 
 - **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
@@ -297,12 +297,12 @@ sequenceDiagram
 ## OIDC
 
 **Fichiers clés** :
-- `Service/OidcService` — découverte (`.well-known/openid-configuration`), échange de code (PKCE), vérification du ID token (RS256/JWKS)
+- `service/OidcService` — découverte (`.well-known/openid-configuration`), échange de code (PKCE), vérification du ID token (RS256/JWKS)
 - `records/OidcProviderConfig` — config résolue d'un provider
-- `db/OidcProviderDataBase` + `Service/OidcProviderService` — persistance (`confOidcProvider`)
+- `db/OidcProviderDataBase` + `service/OidcProviderService` — persistance (`confOidcProvider`)
 - `view/part/OidcConnector` — formulaire admin (test → connect)
 - `view/OidcCallbackServlet` — servlet `/oidc-callback` : vérifie le retour, ouvre la session, redirige
-- `Service/OidcConnectivityTester` — vérifie clientId/clientSecret contre le `token_endpoint`, sans solve réel
+- `service/OidcConnectivityTester` — vérifie clientId/clientSecret contre le `token_endpoint`, sans solve réel
 
 ### Configuration admin
 

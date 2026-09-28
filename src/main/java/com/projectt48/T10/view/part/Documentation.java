@@ -6,9 +6,10 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.markdown.Markdown;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -32,7 +33,7 @@ public class Documentation extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
         Rules rules = new Rules();
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         formContainer.add(rules.createTitle(translate("T10AdminDocumentationTitle") + " — " + T10Version.version()));
 
@@ -44,7 +45,7 @@ public class Documentation extends Composite<VerticalLayout> {
         pageSelect.setItemLabelGenerator(page -> translate(page.getLabelKey()));
         pageSelect.setEmptySelectionAllowed(false);
         pageSelect.addValueChangeListener(event -> content.setContent(read(event.getValue())));
-        formContainer.add(new SelectRow<>(translate("T10AdminDocumentationPageLabel"), pageSelect, true));
+        formContainer.add(new SelectRow<>(translate("T10AdminDocumentationPageLabel"), pageSelect));
 
         formContainer.add(rules.createRuleGuideLine());
 

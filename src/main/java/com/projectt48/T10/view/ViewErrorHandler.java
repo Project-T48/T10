@@ -5,7 +5,7 @@ import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.DefaultErrorHandler;

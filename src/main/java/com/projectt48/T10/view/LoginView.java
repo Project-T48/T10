@@ -28,17 +28,19 @@ import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.utils.T48Theme;
 import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
 import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.DynamicPanel;
-import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.StepBreadcrumb;
-import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.dynamicpanel.DynamicPanel;
+import com.projectt48.vaadinUi.components.dynamicpanel.PanelStep;
+import com.projectt48.vaadinUi.components.dynamicpanel.StepBreadcrumb;
+import com.projectt48.vaadinUi.components.tablayout.Tab;
+import com.projectt48.vaadinUi.components.tablayout.TabLayout;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
 import com.projectt48.T10.functions.ViewHeaderFooter;
-import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.playcircleanimation.PlayCircleAnimation;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
@@ -60,9 +62,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 /** Login and initial registration view. */
 @Route("login")
@@ -96,7 +98,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
      */
     private String filedIdRequest;
     private String filedEmail;
-    private TabLayout entryTabs;
+    private TabLayout<Tab> entryTabs;
     private int createAccountTabIndex = -1;
 
     public LoginView() {
@@ -187,7 +189,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     private ButtonRow backToIndexRow() {
         Button backButton = new Button(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10LoginBackToIndex", VaadinSession.getCurrent()));
         backButton.addClickListener(e -> leaveForLandingPage());
-        return new ButtonRow(buttonGrey, backButton, false);
+        return new ButtonRow(buttonGrey, backButton);
     }
 
     /**
@@ -207,15 +209,15 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         FontAwesomeIcon loginIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-to-bracket");
         FontAwesomeIcon createIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user-plus");
-        this.entryTabs = new TabLayout(TabLayout.Orientation.HORIZONTAL, false);
+        this.entryTabs = TabLayout.of(TabLayout.Orientation.HORIZONTAL, false);
         this.createAccountTabIndex = -1;
         // Built when first opened, and KEPT.
         if (this.realmConfig.isLoginAllowed()) {
-            this.entryTabs.addTab(translate("T10TabLogin"), loginIcon, true, this::loginTab);
+            this.entryTabs.add(Tab.lazy(translate("T10TabLogin"), loginIcon, this::loginTab).cache(true));
         }
         if (this.realmConfig.isSelfRegistrationAllowed()) {
-            this.createAccountTabIndex = this.entryTabs.getTabCount();
-            this.entryTabs.addTab(translate("T10TabCreateAccount"), createIcon, true, this::createAccountTab);
+            this.createAccountTabIndex = this.entryTabs.size();
+            this.entryTabs.add(Tab.lazy(translate("T10TabCreateAccount"), createIcon, this::createAccountTab).cache(true));
         }
         this.dynamicFormArea.add(this.entryTabs);
     }
@@ -430,11 +432,11 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         // Three steps, three answers on caching, because they do not hold the same thing.
         FontAwesomeIcon statusIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "clipboard-check");
 
-        DynamicPanel panel = new DynamicPanel(breadcrumb);
-        panel.addView(translate("T10StepAccount"), accountIcon, true, () -> accountFormStep(panel));
-        panel.addView(translate("T10StepOtp"), otpIcon, false, () -> otpStep(panel));
+        DynamicPanel<PanelStep> panel = DynamicPanel.of(breadcrumb);
+        panel.add(PanelStep.lazy(translate("T10StepAccount"), accountIcon, () -> accountFormStep(panel)).cache(true));
+        panel.add(PanelStep.lazy(translate("T10StepOtp"), otpIcon, () -> otpStep(panel)).cache(false));
         // Three steps, not four: the keys have left the registration.
-        panel.addView(translate("T10StepStatus"), statusIcon, false, () -> statusStep(panel));
+        panel.add(PanelStep.lazy(translate("T10StepStatus"), statusIcon, () -> statusStep(panel)).cache(false));
 
         // Only what has been reached may be opened.
         panel.setNavigationGuard((from, to) -> switch (to) {
@@ -451,7 +453,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /** Step 1 — what the account will be. */
-    private Component accountFormStep(DynamicPanel panel) {
+    private Component accountFormStep(DynamicPanel<PanelStep> panel) {
         // withOtpStep: the toggle is offered, and starts on
         return new AccountCreateForm(this.realmConfig, null, true, user -> {
             this.pendingRegistration = user;
@@ -475,7 +477,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /** Step 2 — the second factor, when one was asked for. */
-    private Component otpStep(DynamicPanel panel) {
+    private Component otpStep(DynamicPanel<PanelStep> panel) {
         UserRegister user = this.pendingRegistration;
         if (user == null) {
             return new Div();
@@ -553,7 +555,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /** Step 4 — where the registration stands, and what is left of it. */
-    private Component statusStep(DynamicPanel panel) {
+    private Component statusStep(DynamicPanel<PanelStep> panel) {
         Div step = new Div();
         step.setWidthFull();
         Rules rules = new Rules();
@@ -571,8 +573,8 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
                 step.add(rules.createRuleLabelLeft(translate("T10AccountRequestRetryAfter")
                         + " " + RETRY_WHEN.format(Instant.ofEpochMilli(this.filedRequest.expiresAt()))));
             }
-            step.add(new FormComposant().add(new ButtonRow(buttonBlue,
-                    new Button(translate("T10ConnectAccountButton"), e -> showLoginStep()), false)));
+            step.add(new FormComponent().add(new ButtonRow(buttonBlue,
+                    new Button(translate("T10ConnectAccountButton"), e -> showLoginStep()))));
             return step;
         }
 
@@ -594,9 +596,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
                     afterAccountCreated();
                 }
             });
-            step.add(new FormComposant()
-                    .add(new ButtonRow(buttonGrey, later, false))
-                    .add(new ButtonRow(buttonGreen, now, false)));
+            step.add(new FormComponent()
+                    .add(new ButtonRow(buttonGrey, later))
+                    .add(new ButtonRow(buttonGreen, now)));
             return step;
         }
 
@@ -610,9 +612,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         Button leave = new Button(translate("T10StepStatusInterrupt"), e -> leaveForLandingPage());
         Button carryOn = new Button(translate("T10StepStatusCarryOn"), e -> goToHostSteps());
-        step.add(new FormComposant()
-                .add(new ButtonRow(buttonGrey, leave, false))
-                .add(new ButtonRow(buttonGreen, carryOn, false)));
+        step.add(new FormComponent()
+                .add(new ButtonRow(buttonGrey, leave))
+                .add(new ButtonRow(buttonGreen, carryOn)));
         return step;
     }
 

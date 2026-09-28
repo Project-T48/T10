@@ -11,10 +11,11 @@ import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.records.AccountDbConfig;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.*;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
@@ -33,7 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.*;
 
 /**
  * Admin/diagnostic form: changes WHERE T10 stores its database — a local H2 file directory, a
@@ -57,7 +58,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
         Rules rules = new Rules();
 
         formContainer.add(rules.createTitle(translate("T10DataBaseConfigTitle")));
@@ -74,7 +75,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         Select<DatabaseType> typeSelect = new Select<>();
         typeSelect.setItems(DatabaseType.values());
         typeSelect.setValue(current.type());
-        formContainer.add(new SelectRow<>(translate("T10DataBaseTypeLabel"), translate("T10DataBaseTypeHelp"), typeSelect, true));
+        formContainer.add(new SelectRow<>(translate("T10DataBaseTypeLabel"), translate("T10DataBaseTypeHelp"), typeSelect));
 
         // --- H2_REMOTE / POSTGRESQL_REMOTE fields (shared) ---
         TextField hostField = new TextField();
@@ -82,37 +83,37 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         hostField.setWidthFull();
         hostField.setPlaceholder(translate("T10DataBaseHostPlaceholder"));
         hostField.setValue(current.host() != null ? current.host() : "");
-        TextFieldRow hostRow = new TextFieldRow(translate("T10DataBaseHostLabel"), hostField, true);
+        TextFieldRow hostRow = new TextFieldRow(translate("T10DataBaseHostLabel"), hostField);
 
         NumberField portField = new NumberField();
         portField.setId("dbPort");
         portField.setValue((double) current.port());
         portField.setWidthFull();
-        NumberFieldRow portRow = new NumberFieldRow(translate("T10DataBasePortLabel"), portField, true);
+        NumberFieldRow portRow = new NumberFieldRow(translate("T10DataBasePortLabel"), portField);
 
         TextField userField = new TextField();
         userField.setId("dbUser");
         userField.setValue(current.user() != null ? current.user() : "");
         userField.setWidthFull();
-        TextFieldRow userRow = new TextFieldRow(translate("T10DataBaseUserLabel"), userField, true);
+        TextFieldRow userRow = new TextFieldRow(translate("T10DataBaseUserLabel"), userField);
 
         // Starts empty: pre-filling it sent the database password to the browser.
         PasswordField passwordField = new PasswordField();
         passwordField.setId("dbPassword");
         passwordField.setWidthFull();
-        PasswordFieldRow passwordRow = new PasswordFieldRow(translate("T10DataBasePasswordLabel"), translate("T10DataBasePasswordKeepHelp"), passwordField, true);
+        PasswordFieldRow passwordRow = new PasswordFieldRow(translate("T10DataBasePasswordLabel"), translate("T10DataBasePasswordKeepHelp"), passwordField);
 
         TextArea parametersArea = new TextArea();
         parametersArea.setId("dbParameters");
         parametersArea.setWidthFull();
         parametersArea.setValue(formatParameters(current.parameters()));
-        TextAreaRow parametersRow = new TextAreaRow(translate("T10DataBaseParametersLabel"), translate("T10DataBaseParametersHelp"), parametersArea, true);
+        TextAreaRow parametersRow = new TextAreaRow(translate("T10DataBaseParametersLabel"), translate("T10DataBaseParametersHelp"), parametersArea);
 
         IntegerSlider poolMaximum = new IntegerSlider(1, POOL_SIZE_MAX);
         poolMaximum.setId("poolMaximum");
         poolMaximum.setWidthFull();
         poolMaximum.setValue(clamp(current.poolMaximumSize(), 1, POOL_SIZE_MAX));
-        AnonymousRow poolMaximumRow = new AnonymousRow(translate("T10DataBasePoolMaximumLabel"), poolMaximum, true);
+        AnonymousRow poolMaximumRow = new AnonymousRow(translate("T10DataBasePoolMaximumLabel"), poolMaximum);
 
         // From 0: the default keeps 2 connections open, which a slider starting at 5 could not
         // show.
@@ -120,13 +121,13 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         poolMinimumIdle.setId("poolMinimumIdle");
         poolMinimumIdle.setWidthFull();
         poolMinimumIdle.setValue(clamp(current.poolMinimumIdle(), 0, POOL_SIZE_MAX));
-        AnonymousRow poolMinimumIdleRow = new AnonymousRow(translate("T10DataBasePoolMinimumIdleLabel"), poolMinimumIdle, true);
+        AnonymousRow poolMinimumIdleRow = new AnonymousRow(translate("T10DataBasePoolMinimumIdleLabel"), poolMinimumIdle);
 
         IntegerSlider poolTimeout = new IntegerSlider(POOL_TIMEOUT_MIN_MS, POOL_TIMEOUT_MAX_MS);
         poolTimeout.setId("poolTimeout");
         poolTimeout.setWidthFull();
         poolTimeout.setValue(clamp(current.poolConnectionTimeoutMs(), POOL_TIMEOUT_MIN_MS, POOL_TIMEOUT_MAX_MS));
-        AnonymousRow poolTimeoutRow = new AnonymousRow(translate("T10DataBasePoolTimeoutLabel"), poolTimeout, true);
+        AnonymousRow poolTimeoutRow = new AnonymousRow(translate("T10DataBasePoolTimeoutLabel"), poolTimeout);
 
         setVisible(current.type() != DatabaseType.H2_LOCAL, hostRow, portRow, userRow, passwordRow, parametersRow);
 
@@ -186,7 +187,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
             new SnackBar(result.message(), result.success() ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show();
             saveButton.setEnabled(result.success());
         });
-        formContainer.add(new ButtonRow(buttonBlue, testButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, testButton));
 
         saveButton.addClickListener(event -> {
             boolean remote = typeSelect.getValue() != DatabaseType.H2_LOCAL;
@@ -233,8 +234,8 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), null, "db.reset", "reverted to host default");
             new SnackBar(translate("T10DataBaseClearedRestart"), SnackBar.Type.SUCCESS).show();
         });
-        formContainer.add(new ButtonRow(buttonRed, saveButton, false));
-        formContainer.add(new ButtonRow(buttonGrey, resetButton, false));
+        formContainer.add(new ButtonRow(buttonRed, saveButton));
+        formContainer.add(new ButtonRow(buttonGrey, resetButton));
 
         getContent().add(formContainer);
     }

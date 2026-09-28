@@ -5,7 +5,7 @@ import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Roles;
-import com.projectt48.T10.composant.MenuT10;
+import com.projectt48.T10.components.MenuT10;
 import com.projectt48.T10.context.StartupGate;
 import com.projectt48.T10.enums.GroupColor;
 import com.projectt48.T10.enums.GroupType;

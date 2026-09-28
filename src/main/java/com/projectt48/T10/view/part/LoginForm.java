@@ -13,12 +13,13 @@ import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.UserCredentials;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.PasswordFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.PasswordFieldRow;
+import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -30,7 +31,7 @@ import com.vaadin.flow.server.VaadinSession;
 
 import java.util.function.Consumer;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.*;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.*;
 
 /** Login form. */
 public class LoginForm extends Composite<VerticalLayout> {
@@ -43,21 +44,21 @@ public class LoginForm extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
 
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         // 1. Email field
         TextField emailField = new TextField();
         emailField.setId("email");
         emailField.setWidthFull();
         emailField.setRequired(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField));
 
         // 2. Password field
         PasswordField passwordField = new PasswordField();
         passwordField.setId("password");
         passwordField.setWidthFull();
         passwordField.setRequired(true);
-        formContainer.add(new PasswordFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField, true));
+        formContainer.add(new PasswordFieldRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10Password", VaadinSession.getCurrent()), passwordField));
 
         // 3. Binder
         Binder<UserCredentials> binder = new Binder<>();
@@ -159,15 +160,15 @@ public class LoginForm extends Composite<VerticalLayout> {
             }
         });
 
-        formContainer.add(new ButtonRow(buttonGreen, submitButton, false));
+        formContainer.add(new ButtonRow(buttonGreen, submitButton));
 
         formContainer.add(new Rules().createRuleGuideLine());
         // Offered only once a passkey exists on this realm (Passkeys#isPasskeyLoginAvailable).
         if (Passkeys.isPasskeyLoginAvailable(realmId)) {
-            formContainer.createMultiColumnRow(true, new ButtonRow(buttonBlue, rescueAccount, false),
-                    new ButtonRow(buttonRed, passkeyButton, false));
+            formContainer.createMultiColumnRow(new ButtonRow(buttonBlue, rescueAccount),
+                    new ButtonRow(buttonRed, passkeyButton));
         } else {
-            formContainer.add(new ButtonRow(buttonBlue, rescueAccount, false));
+            formContainer.add(new ButtonRow(buttonBlue, rescueAccount));
         }
 
         getContent().add(formContainer);

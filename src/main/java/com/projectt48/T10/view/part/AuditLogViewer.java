@@ -8,10 +8,13 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
+import com.projectt48.vaadinUi.components.feedback.EmptyState;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.gridtable.GridTable;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -42,7 +45,7 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
         formContainer.add(new Rules().createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogTitle", session)));
 
         List<AdminAuditLogger.Entry> entries = new ArrayList<>(AdminAuditLogger.readForRealm(realmId,
@@ -60,6 +63,10 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
         grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogColumnAction", session), AdminAuditLogger.Entry::action);
         grid.addDynamicColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogColumnDetails", session), AdminAuditLogger.Entry::details);
         grid.addComponentColumn(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementColumnAction", session), this::detailButton);
+        grid.setEmptyState(EmptyState.builder(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogEmpty", session))
+                .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "clipboard-list"))
+                .compact(true)
+                .build());
         grid.setItems(entries);
 
         formContainer.add(grid);
@@ -83,7 +90,7 @@ public class AuditLogViewer extends Composite<VerticalLayout> {
         VerticalLayout content = new VerticalLayout();
         content.setPadding(false);
         Rules rules = new Rules();
-        FormComposant detailForm = new FormComposant();
+        FormComponent detailForm = new FormComponent();
         detailForm.add(rules.createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogDetailTitle", session)));
         detailForm.add(
                 rules.createRuleLabelLeft(Prefs.translate(realmId, I18nName.account.getValue(), "T10AuditLogColumnTimestamp", session)),

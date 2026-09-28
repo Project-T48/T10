@@ -14,12 +14,15 @@ import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.gridtable.GridTable;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.feedback.EmptyState;
+import com.projectt48.vaadinUi.components.feedback.StatusBadge;
+import com.projectt48.vaadinUi.components.feedback.Tone;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.gridtable.GridTable;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -37,8 +40,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGreen;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 
 /**
  * What this identity holds, and what somebody has asked for on its address: the accounts on each
@@ -94,9 +97,9 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         // A width per column, because the default is 150px for every one of them and six columns of
         // the same width fit none of them: the header "Identifiant demandé" and the value "Firefox
         // · Windows · fr-FR" were both cut off by an ellipsis, in a table whose whole job is to let
-        // somebody recognise their own registration before deciding on it.
+        // somebody recognise their own registration before deciding on it. The status is a badge,
+        // which sizes its own column.
         String realmWidth = "150px";
-        String statusWidth = "160px";
         String usernameWidth = "150px";
         String contextWidth = "230px";
         String remainingWidth = "130px";
@@ -104,11 +107,16 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         accountsTable.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username);
 
         requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnRealm"), Line::realmName, realmWidth);
-        requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnStatus"), this::statusOf, statusWidth);
+        requestsTable.addComponentColumn(translate("T10AccountRequestsColumnStatus"), this::statusBadge);
         requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnUsername"), Line::username, usernameWidth);
         requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf, contextWidth);
         requestsTable.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf, remainingWidth);
         requestsTable.addComponentColumn(translate("T10AccountRequestsColumnOrder"), this::orderCell);
+        // The usual case: nobody has asked for anything with this address.
+        requestsTable.setEmptyState(EmptyState.builder(translate("T10AccountRequestsEmptyTitle"))
+                .message(translate("T10AccountRequestsEmptyMessage"))
+                .compact(true)
+                .build());
 
         Rules accountsTitle = new Rules();
         accountsTitle.add(accountsTitle.createTitle(translate("T10AccountRequestsAccountsTitle")));
@@ -145,13 +153,25 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     // ===== Columns =====
 
-    private String statusOf(Line line) {
-        return switch (line.request().status()) {
+    /** The request's state: the word, with a colour that only repeats it. */
+    private StatusBadge statusBadge(Line line) {
+        StatusAccountInVerify status = line.request().status();
+        String label = switch (status) {
             case noVerified -> translate("T10AccountRequestsStatusPending");
             case verified -> translate("T10AccountRequestsStatusValidated");
             case rejected -> translate("T10AccountRequestsStatusRefused");
             case reopened -> translate("T10AccountRequestsStatusReopened");
         };
+        Tone tone = switch (status) {
+            // Waiting on this person's decision.
+            case noVerified -> Tone.WARNING;
+            case verified -> Tone.SUCCESS;
+            // Holds the address out of that realm until lifted.
+            case rejected -> Tone.ERROR;
+            // A trace: the refusal no longer blocks anything.
+            case reopened -> Tone.NEUTRAL;
+        };
+        return new StatusBadge(label, tone);
     }
 
     private String contextOf(Line line) {
@@ -292,7 +312,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
         Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         Rules rule = new Rules();
-        FormComposant detail = new FormComposant();
+        FormComponent detail = new FormComponent();
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsDetailIntro")));
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnRealm") + " : " + line.realmName()));
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnUsername") + " : "
@@ -339,9 +359,9 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             popup.add(createOwnAccountView(popup, consumed));
         });
 
-        detail.add(new ButtonRow(buttonGreen, validate, false));
-        detail.add(new ButtonRow(buttonBlue, refuseAndCreate, false));
-        detail.add(new ButtonRow(buttonBlue, refuse, false));
+        detail.add(new ButtonRow(buttonGreen, validate));
+        detail.add(new ButtonRow(buttonBlue, refuseAndCreate));
+        detail.add(new ButtonRow(buttonBlue, refuse));
         popup.add(detail);
         popup.setPopupStateListener(new Popup.PopupStateListener() {
             @Override

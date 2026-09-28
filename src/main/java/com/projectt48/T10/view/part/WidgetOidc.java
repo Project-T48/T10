@@ -1,7 +1,6 @@
 package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Oidc;
-import com.projectt48.T10.api.Oidc;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
@@ -10,10 +9,10 @@ import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.OidcProviderConfig;
-import com.projectt48.vaadinUi.vaadinComposant.composantlist.ComposantList;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.widget.Widget;
+import com.projectt48.vaadinUi.components.componentlist.ComponentList;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.widget.Widget;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
@@ -27,7 +26,8 @@ public class WidgetOidc extends Composite<VerticalLayout> {
 
     private final AppConfig appConfig;
     private final String realmId;
-    private final ComposantList composantList;
+    /** One widget per provider, rendered from the provider itself (see providerWidget). */
+    private final ComponentList<OidcProviderConfig> componentList;
     private boolean adminAction = false;
     private boolean connected = false;
 
@@ -36,79 +36,81 @@ public class WidgetOidc extends Composite<VerticalLayout> {
         this.realmId = realmConfig.getRealmId();
         getContent().setPadding(false);
         getContent().setMargin(false);
-        composantList = new ComposantList();
+        componentList = new ComponentList<>(ComponentList.Orientation.HORIZONTAL, this::providerWidget);
 
         displayForm();
-        if (composantList.isVisible()) getContent().add(new FormComposant().add(composantList));
+        if (componentList.isVisible()) getContent().add(new FormComponent().add(componentList));
     }
 
+    /** Re-renders every provider, with the actions the current flags allow. */
     private void displayForm() {
-        composantList.clear();
-        composantList.setVisible(false);
-
         List<OidcProviderConfig> oidc = getOidc(this.realmId);
-        if (!oidc.isEmpty()) {
-            for (OidcProviderConfig providerConfig : oidc) {
-                Widget item = new Widget(adminAction, connected);
-                item.setTitle(providerConfig.displayName());
-                if (adminAction) {
-                    item.setOnDelete(() -> {
-                        ConfirmDialog confirmDialog = new ConfirmDialog();
-                        confirmDialog.setHeader(Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcDeleteConfirmTitle", VaadinSession.getCurrent()));
-                        confirmDialog.setText("\"" + providerConfig.displayName() + "\" — " + Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcDeleteConfirmText", VaadinSession.getCurrent()));
-                        confirmDialog.setConfirmText(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonConfirm", VaadinSession.getCurrent()));
-                        confirmDialog.setCancelText(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonCancel", VaadinSession.getCurrent()));
-                        confirmDialog.setCancelable(true);
-                        confirmDialog.addConfirmListener(confirmEvent -> {
-                            Oidc.unregisterOidcProvider(realmId, providerConfig.providerId());
-                            AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.delete", "providerId=" + providerConfig.providerId());
-                            displayForm();
-                        });
-                        confirmDialog.open();
-                    });
-                    item.setOnEdit(() -> {
-                        Popup pup = new Popup(false, RandomText.generate(Length.idShort));
-                        pup.add(new OidcConnector(appConfig, providerConfig, false, pup));
-                        pup.open();
-                        pup.setPopupStateListener(new Popup.PopupStateListener() {
-                            @Override
-                            public void onOpen() {
+        componentList.setItems(oidc);
+        componentList.setVisible(!oidc.isEmpty());
+    }
 
-                            }
-
-                            @Override
-                            public void onCloseByButton() {
-                                displayForm();
-                            }
-
-                            @Override
-                            public void onClose() {
-                                displayForm();
-                            }
-                        });
-
-                    });
-                } else {
-                    item.setOnDelete(() -> {
-                    });
-                    item.setOnEdit(() -> {
-                    });
-                }
-                if (connected) {
-                    item.setOnAction(() -> {
-                        String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")
-                                + "?realmId=" + java.net.URLEncoder.encode(this.realmId, java.nio.charset.StandardCharsets.UTF_8)
-                                + "&providerId=" + java.net.URLEncoder.encode(providerConfig.providerId(), java.nio.charset.StandardCharsets.UTF_8);
-                        String authorizationUrl = Oidc.buildOidcAuthorizationUrl(
-                                realmId, providerConfig.providerId(), redirectUri, VaadinSession.getCurrent());
-                        UI.getCurrent().getPage().setLocation(authorizationUrl);
-                    });
-                } else item.setOnAction(() -> {
+    private Widget providerWidget(OidcProviderConfig providerConfig) {
+        Widget item = new Widget(adminAction, connected);
+        item.setTitle(providerConfig.displayName());
+        // vaadinUi ships these in English: the visitor's language comes from the realm's bundle.
+        item.setActionText(Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcSignIn", VaadinSession.getCurrent()));
+        item.setModifyText(" " + Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonEdit", VaadinSession.getCurrent()));
+        item.setDeleteText(" " + Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonDelete", VaadinSession.getCurrent()));
+        if (adminAction) {
+            item.setOnDelete(() -> {
+                ConfirmDialog confirmDialog = new ConfirmDialog();
+                confirmDialog.setHeader(Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcDeleteConfirmTitle", VaadinSession.getCurrent()));
+                confirmDialog.setText("\"" + providerConfig.displayName() + "\" — " + Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcDeleteConfirmText", VaadinSession.getCurrent()));
+                confirmDialog.setConfirmText(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonConfirm", VaadinSession.getCurrent()));
+                confirmDialog.setCancelText(Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonCancel", VaadinSession.getCurrent()));
+                confirmDialog.setCancelable(true);
+                confirmDialog.addConfirmListener(confirmEvent -> {
+                    Oidc.unregisterOidcProvider(realmId, providerConfig.providerId());
+                    AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.delete", "providerId=" + providerConfig.providerId());
+                    displayForm();
                 });
-                composantList.add(item);
-            }
-            composantList.setVisible(true);
+                confirmDialog.open();
+            });
+            item.setOnEdit(() -> {
+                Popup pup = new Popup(false, RandomText.generate(Length.idShort));
+                pup.add(new OidcConnector(appConfig, providerConfig, false, pup));
+                pup.open();
+                pup.setPopupStateListener(new Popup.PopupStateListener() {
+                    @Override
+                    public void onOpen() {
+
+                    }
+
+                    @Override
+                    public void onCloseByButton() {
+                        displayForm();
+                    }
+
+                    @Override
+                    public void onClose() {
+                        displayForm();
+                    }
+                });
+
+            });
+        } else {
+            item.setOnDelete(() -> {
+            });
+            item.setOnEdit(() -> {
+            });
         }
+        if (connected) {
+            item.setOnAction(() -> {
+                String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")
+                        + "?realmId=" + java.net.URLEncoder.encode(this.realmId, java.nio.charset.StandardCharsets.UTF_8)
+                        + "&providerId=" + java.net.URLEncoder.encode(providerConfig.providerId(), java.nio.charset.StandardCharsets.UTF_8);
+                String authorizationUrl = Oidc.buildOidcAuthorizationUrl(
+                        realmId, providerConfig.providerId(), redirectUri, VaadinSession.getCurrent());
+                UI.getCurrent().getPage().setLocation(authorizationUrl);
+            });
+        } else item.setOnAction(() -> {
+        });
+        return item;
     }
 
     public void adminAction(boolean adminAction) {

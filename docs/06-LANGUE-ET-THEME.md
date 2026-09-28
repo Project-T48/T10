@@ -22,7 +22,7 @@ qui le suivent sur tous les realms où il est connu. Voir [Pourquoi global](#pou
 
 ## Langue : la chaîne de résolution
 
-`i18n.getLocale(session)` répond en quatre temps :
+`I18n.getLocale(session)` répond en quatre temps :
 
 1. **Normalisation.** Toute locale est réduite à sa langue seule : `fr_FR`, `fr_CA` et `fr`
    deviennent `fr`. Sans cela, trois sources qui ne peuvent pas s'accorder — ce que le navigateur

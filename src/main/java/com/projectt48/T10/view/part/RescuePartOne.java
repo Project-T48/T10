@@ -7,10 +7,11 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.TextFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
@@ -19,8 +20,8 @@ import com.vaadin.flow.server.VaadinSession;
 
 import java.util.function.Consumer;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 public class RescuePartOne extends Composite<VerticalLayout> {
 
@@ -31,14 +32,14 @@ public class RescuePartOne extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         // Email is the account's unique identity
         TextField emailField = new TextField();
         emailField.setId("email");
         emailField.setWidthFull();
         emailField.setRequired(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10Email", VaadinSession.getCurrent()), emailField));
 
         Button submitButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10RestoryButton", VaadinSession.getCurrent()));
         submitButton.addClickListener(event -> {
@@ -61,8 +62,8 @@ public class RescuePartOne extends Composite<VerticalLayout> {
             }
         });
 
-        formContainer.add(new ButtonRow(buttonBlue, submitButton, false));
-        formContainer.add(new ButtonRow(buttonGrey, backBtn, false));
+        formContainer.add(new ButtonRow(buttonBlue, submitButton));
+        formContainer.add(new ButtonRow(buttonGrey, backBtn));
         getContent().add(formContainer);
     }
 }

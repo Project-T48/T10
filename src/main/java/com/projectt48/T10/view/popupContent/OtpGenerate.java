@@ -4,13 +4,13 @@ import com.projectt48.T10.api.Otp;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.otpfield.OtpField;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.html.Div;
@@ -45,7 +45,7 @@ public class OtpGenerate extends Composite<VerticalLayout> {
     }
 
     private void init() {
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
         Rules ruleCenter = new Rules();
 
         byte[] qrCodeBytes = Otp.generateOtpQrCode(realmId, this.username, this.secret);
@@ -63,7 +63,7 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         qrCodeComponent.setWidth("250px");
         qrCodeComponent.setHeight("250px");
 
-        CaseField opt = new CaseField(6, 1, false);
+        OtpField opt = new OtpField(6, 1, false);
         opt.focus();
         opt.onComplete(value -> {
             if (Otp.verifyTemporaryOtp(this.secret, value)) {
@@ -76,10 +76,8 @@ public class OtpGenerate extends Composite<VerticalLayout> {
             }
         });
 
-        formContainer.createMultiColumnRow(
-                false,
-                qrCodeComponent,
-                new OtpFieldRow(null, opt, true));
+        formContainer.add(qrCodeComponent,
+                new OtpFieldRow(null, opt));
 
         Div cardParticularDev = new CardContainer().createCardParticularDev();
         cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));

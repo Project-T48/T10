@@ -299,7 +299,7 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 ### Fournir sa propre `DataSource`
 
 ```java
-new AccountModuleInitializer()
+new RealmRegister()
         .commonPref(SharedConfig.of(libertyDbApi.dataSource("T10")))
         .appPref(config)
         .register();

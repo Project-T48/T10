@@ -14,12 +14,13 @@ import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.OidcProbeResult;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.functions.RequestOrigin;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.*;
-import com.projectt48.vaadinUi.vaadinComposant.popup.Popup;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.*;
+import com.projectt48.vaadinUi.components.popup.Popup;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
@@ -37,7 +38,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonBlue;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 
 /**
  * Admin/setup form for the generic OIDC connector — picking a well-known provider (or CUSTOM)
@@ -56,7 +57,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
         Rules rules = new Rules();
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent(LabelPosition.ASIDE);
 
         TextField issuerUrlField = new TextField();
         issuerUrlField.setReadOnly(false);
@@ -93,7 +94,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
             Select<OidcWellKnownProvider> providerSelect = new Select<>();
             providerSelect.setItems(OidcWellKnownProvider.values());
             providerSelect.setValue(OidcWellKnownProvider.CUSTOM);
-            formContainer.add(new SelectRow<>(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ProviderLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderHelp", session), providerSelect, true));
+            formContainer.add(new SelectRow<>(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ProviderLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderHelp", session), providerSelect));
 
             providerSelect.addValueChangeListener(event -> {
                 OidcWellKnownProvider selected = event.getValue();
@@ -107,7 +108,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         issuerUrlField.setRequired(true);
         if (oidcConfig != null) issuerUrlField.setValue(oidcConfig.issuer());
         issuerUrlField.setPlaceholder(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlPlaceholder", session));
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlHelp", session), issuerUrlField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcIssuerUrlHelp", session), issuerUrlField));
 
         // Preset providers: issuer is fixed and known, no point letting it be edited/mistyped.
 
@@ -118,7 +119,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         providerIdField.setWidthFull();
         providerIdField.setRequired(true);
         providerIdField.setReadOnly(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdHelp", session), providerIdField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcProviderIdHelp", session), providerIdField));
 
         TextField displayNameField = new TextField();
         displayNameField.setId("displayName");
@@ -126,28 +127,28 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         displayNameField.setWidthFull();
         displayNameField.setPlaceholder(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDisplayNamePlaceholder", session));
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDisplayNameLabel", session), displayNameField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDisplayNameLabel", session), displayNameField));
 
         TextField clientIdField = new TextField();
         clientIdField.setId("clientId");
         if (oidcConfig != null) clientIdField.setValue(oidcConfig.clientId());
         clientIdField.setWidthFull();
         clientIdField.setRequired(true);
-        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdHelp", session), clientIdField, true));
+        formContainer.add(new TextFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientIdHelp", session), clientIdField));
 
         PasswordField clientSecretField = new PasswordField();
         clientSecretField.setId("clientSecret");
         if (oidcConfig != null) clientSecretField.setValue(oidcConfig.clientSecret());
         clientSecretField.setWidthFull();
         clientSecretField.setRequired(true);
-        formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretHelp", session), clientSecretField, true));
+        formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretHelp", session), clientSecretField));
 
         // Not all conformant OIDC providers emit email_verified
         Checkbox requireEmailVerifiedCheckbox = new Checkbox();
         requireEmailVerifiedCheckbox.setValue(oidcConfig == null || oidcConfig.requireEmailVerified());
         formContainer.add(new ToggleButtonRow(
                 Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcRequireEmailVerifiedHelp", session),
-                requireEmailVerifiedCheckbox, true));
+                requireEmailVerifiedCheckbox));
 
         // What the provider is asked at each sign-in.
         Select<OidcPrompt> promptSelect = new Select<>();
@@ -156,7 +157,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         promptSelect.setValue(oidcConfig != null ? oidcConfig.prompt() : OidcPrompt.DEFAULT);
         formContainer.add(new SelectRow<>(
                 Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptHelp", session),
-                promptSelect, true));
+                promptSelect));
 
         // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect"
         Button testButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonTest", session));
@@ -187,7 +188,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 connectButton.setEnabled(false);
             }
         });
-        formContainer.add(new ButtonRow(buttonBlue, testButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, testButton));
 
         connectButton.addClickListener(event -> {
             if (issuerUrlField.isEmpty() || providerIdField.isEmpty() || clientIdField.isEmpty() || clientSecretField.isEmpty()) {
@@ -211,7 +212,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDiscoveryFailed", session) + " " + e.getMessage(), SnackBar.Type.ERROR).show();
             }
         });
-        formContainer.add(new ButtonRow(buttonBlue, connectButton, false));
+        formContainer.add(new ButtonRow(buttonBlue, connectButton));
 
         rules.createRuleCenter(formContainer);
         getContent().add(rules);
@@ -219,7 +220,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
     /** Launches a real sign-in that stops before signing anybody in. */
     private Component probeLauncher(Rules rules, VaadinSession session) {
-        FormComposant container = new FormComposant();
+        FormComponent container = new FormComponent();
         container.add(rules.createTitle(translate("T10OidcProbeTitle", session)));
         container.add(rules.createRuleLabelLeft(translate("T10OidcProbeHelp", session)));
 
@@ -247,15 +248,14 @@ public class OidcConnector extends Composite<VerticalLayout> {
             }
         });
 
-        container.createMultiColumnRow(true,
-                new SelectRow<>(translate("T10ProviderLabel", session), providerSelect, false),
-                new ButtonRow(buttonBlue, probeButton, false));
+        container.createMultiColumnRow(new SelectRow<>(translate("T10ProviderLabel", session), providerSelect),
+                new ButtonRow(buttonBlue, probeButton));
         return container;
     }
 
     /** What the provider answered, and what T10 read in it. */
     private Component probeReport(OidcProbeResult probe, Rules rules, VaadinSession session) {
-        FormComposant report = new FormComposant();
+        FormComponent report = new FormComponent();
         report.add(rules.createTitle(translate("T10OidcProbeResultTitle", session) + " — " + probe.providerId()));
 
         if (!probe.succeeded()) {

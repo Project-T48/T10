@@ -11,9 +11,13 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.security.KillSwitch;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.feedback.Callout;
+import com.projectt48.vaadinUi.components.feedback.EmptyState;
+import com.projectt48.vaadinUi.components.feedback.StatusBadge;
+import com.projectt48.vaadinUi.components.feedback.Tone;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.rules.Rules;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.VaadinSession;
@@ -40,8 +44,16 @@ public class AdminDashboard extends Composite<VerticalLayout> {
 
         getContent().setPadding(false);
         getContent().setMargin(false);
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
         formContainer.add(rules.createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardTitle", session)));
+
+        // Said first and for as long as it lasts: every login is refused while the switch is on, and
+        // one word in the stats card below was easy to read past.
+        if (KillSwitch.isEngaged()) {
+            formContainer.add(Callout.builder(Tone.ERROR, KillSwitch.reason())
+                    .title(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemDisabled", session))
+                    .build());
+        }
 
         int realmCount = Auth.getAuthenticatedRealms(session).size();
         int userCount = Admin.countUsers(realmId);
@@ -60,7 +72,7 @@ public class AdminDashboard extends Composite<VerticalLayout> {
                 rules.createRuleLabelLeft(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardVersion", session)),
                 rules.createBoldSpan(T10Version.version()),
                 rules.createRuleLabelLeft(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemStatus", session)),
-                rules.createBoldSpan(systemStatus(realmId, session))
+                systemStatus(realmId, session)
         );
         rules.createRuleCenter(statsCard);
         formContainer.add(statsCard);
@@ -86,16 +98,20 @@ public class AdminDashboard extends Composite<VerticalLayout> {
             formContainer.add(entryCard);
             shown++;
         }
+        if (shown == 0) {
+            formContainer.add(EmptyState.builder(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardRecentAuditEmpty", session))
+                    .compact(true)
+                    .build());
+        }
 
         getContent().add(formContainer);
     }
 
-    /** "Active", or the disabled marker followed by the operator's own reason. */
-    private static String systemStatus(String realmId, VaadinSession session) {
+    /** "Active", or the disabled marker — the operator's reason is in the banner above. */
+    private static StatusBadge systemStatus(String realmId, VaadinSession session) {
         if (!KillSwitch.isEngaged()) {
-            return Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemActive", session);
+            return new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemActive", session), Tone.SUCCESS);
         }
-        return Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemDisabled", session)
-                + " — " + KillSwitch.reason();
+        return new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemDisabled", session), Tone.ERROR);
     }
 }

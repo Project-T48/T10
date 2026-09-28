@@ -20,13 +20,14 @@ import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.utils.T48Theme;
 import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
 import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.DynamicPanel;
-import com.projectt48.vaadinUi.vaadinComposant.dynamicpanel.StepBreadcrumb;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.snackbar.SnackBar;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.dynamicpanel.DynamicPanel;
+import com.projectt48.vaadinUi.components.dynamicpanel.PanelStep;
+import com.projectt48.vaadinUi.components.dynamicpanel.StepBreadcrumb;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
@@ -40,11 +41,11 @@ import com.vaadin.flow.server.VaadinSession;
 import java.util.List;
 import java.util.Optional;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 /**
  * Where an account finishes what its realm asks of it — the third stage of a registration (see
- * Service.RegistrationStepService).
+ * service.RegistrationStepService).
  */
 @Route("completeAccount")
 @AccountRealm(bindsRealm = false, anyRealm = true, requiredRoleForNoPublicAccess = Role.USER)
@@ -107,12 +108,12 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
                 .stepNumbers(true)
                 .captionProvider(index -> captionFor(declared, index))
                 .build();
-        DynamicPanel panel = new DynamicPanel(breadcrumb);
+        DynamicPanel<PanelStep> panel = DynamicPanel.of(breadcrumb);
         // Built once and kept: the host's form is the host's, and rebuilding it under somebody
         // filling it in would empty it.
         for (RegistrationStep step : declared) {
-            panel.addView(labelOf(step), FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "list-check"),
-                    true, () -> build(step, panel));
+            panel.add(PanelStep.lazy(labelOf(step), FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "list-check"),
+                    () -> build(step, panel)).cache(true));
         }
         // Only what is owed may be opened: a step already answered is not a page to go back to, and
         // one further along has not been reached.
@@ -121,7 +122,7 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
         panel.forceNavigate(Math.max(current, 0));
 
         rule.add(panel);
-        rule.add(new FormComposant().add(new ButtonRow(buttonGrey, logoutButton(), false)));
+        rule.add(new FormComponent().add(new ButtonRow(buttonGrey, logoutButton())));
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
     }
 
@@ -149,7 +150,7 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
     }
 
     /** Builds the step's view and hands it the account. */
-    private Component build(RegistrationStep step, DynamicPanel panel) {
+    private Component build(RegistrationStep step, DynamicPanel<PanelStep> panel) {
         try {
             Component view = step.view().getDeclaredConstructor().newInstance();
             if (!(view instanceof RegistrationStepView stepView)) {

@@ -2,17 +2,17 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.enums.I18nName;
-import com.projectt48.vaadinUi.vaadinComposant.casefield.CaseField;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.FormComposant;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.ButtonRow;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.OtpFieldRow;
+import com.projectt48.vaadinUi.components.otpfield.OtpField;
+import com.projectt48.vaadinUi.components.form.FormComponent;
+import com.projectt48.vaadinUi.components.form.row.ButtonRow;
+import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 
 import java.util.function.Consumer;
 
-import static com.projectt48.vaadinUi.vaadinComposant.formcomposant.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 public class OtpStep extends Composite<VerticalLayout> {
 
@@ -26,16 +26,16 @@ public class OtpStep extends Composite<VerticalLayout> {
         getContent().setPadding(false);
         getContent().setMargin(false);
 
-        FormComposant formContainer = new FormComposant();
+        FormComponent formContainer = new FormComponent();
 
         // 1. OTP input (6 digits)
-        CaseField otpInputField = new CaseField(6, 1, true);
+        OtpField otpInputField = new OtpField(6, 1, true);
         otpInputField.onComplete(code -> {
             if (onOtpComplete != null) {
                 onOtpComplete.accept(code);
             }
         });
-        formContainer.add(new OtpFieldRow(null, otpInputField, true));
+        formContainer.add(new OtpFieldRow(null, otpInputField));
 
         // 2. Recovery key button
         if (onRescueRequested != null) {
@@ -44,7 +44,7 @@ public class OtpStep extends Composite<VerticalLayout> {
                     e -> onRescueRequested.run()
             );
 
-            formContainer.add(new ButtonRow(buttonGrey, rescueButton, false));
+            formContainer.add(new ButtonRow(buttonGrey, rescueButton));
         }
 
         // 3. Back button
@@ -54,7 +54,7 @@ public class OtpStep extends Composite<VerticalLayout> {
                     e -> onBackRequested.run()
             );
 
-            formContainer.add(new ButtonRow(buttonGrey, backButton, false));
+            formContainer.add(new ButtonRow(buttonGrey, backButton));
         }
 
         getContent().add(formContainer);

@@ -12,12 +12,14 @@ import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.view.part.*;
 import com.projectt48.vaadinUi.utils.T48Theme;
-import com.projectt48.vaadinUi.vaadinComposant.cardcontainer.CardContainer;
-import com.projectt48.vaadinUi.vaadinComposant.formcomposant.row.SelectRow;
-import com.projectt48.vaadinUi.vaadinComposant.maincontent.MainContent;
-import com.projectt48.vaadinUi.vaadinComposant.playcircleanimation.PlayCircleAnimation;
-import com.projectt48.vaadinUi.vaadinComposant.rules.Rules;
-import com.projectt48.vaadinUi.vaadinComposant.tablayout.TabLayout;
+import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
+import com.projectt48.vaadinUi.components.form.LabelPosition;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
+import com.projectt48.vaadinUi.components.maincontent.MainContent;
+import com.projectt48.vaadinUi.components.playcircleanimation.PlayCircleAnimation;
+import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.components.tablayout.Tab;
+import com.projectt48.vaadinUi.components.tablayout.TabLayout;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.UI;
@@ -42,9 +44,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     protected AppConfig config;
     protected VaadinSession vaadinSession;
 
-    private TabLayout tabLayout;
-    /** The pages actually displayed, in tab order. */
-    private List<AdminPageDisplay> pages = List.of();
+    /** One tab per page actually displayed, in tab order. */
+    private TabLayout<AdminPageDisplay> tabLayout;
 
     protected AdminPanelBase() {
         getContent().setPadding(false);
@@ -77,15 +78,12 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
             rules.createRuleGuideLine();
         });
 
-        this.pages = AdminPageDisplay.forRole(panelRole());
-        tabLayout = new TabLayout(TabLayout.Orientation.VERTICAL, false); // cache=false partout
-        for (AdminPageDisplay pageDisplay : this.pages) {
-            tabLayout.addTab(
-                    Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(), pageDisplay.getValue(), this.vaadinSession),
-                    null,
-                    () -> buildPageContent(pageDisplay)   // Supplier
-            );
-        }
+        tabLayout = new TabLayout<>(TabLayout.Orientation.VERTICAL, false, // cache=false partout
+                pageDisplay -> Tab.lazy(
+                        Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(), pageDisplay.getValue(), this.vaadinSession),
+                        null,
+                        () -> buildPageContent(pageDisplay)));
+        tabLayout.add(AdminPageDisplay.forRole(panelRole()));
 
         rules.createRuleCenter(tabLayout);
         getContent().add(ViewHeaderFooter.mainContent(this.config,rules));
@@ -177,7 +175,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
             String selectRealmLabel = Prefs.translate(this.config.getRealmId(), I18nName.account.getValue(), "T10SelectRealmLabel", this.vaadinSession);
 
             rule.createRuleGuideLine();
-            rule.createRuleCenter(new CardContainer().createCard70(new SelectRow<>(selectRealmLabel, selectRealm, true)));
+            rule.createRuleCenter(new CardContainer().createCard70(new SelectRow<>(selectRealmLabel, selectRealm).setLabelPosition(LabelPosition.ASIDE)));
         }
     }
 
@@ -214,8 +212,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
 
         // Chaque onglet reconstruit son contenu tout seul via son Supplier au prochain clic
         int activeIndex = tabLayout.getActiveIndex();
-        if (activeIndex >= 0 && activeIndex < this.pages.size()) {
-            tabLayout.setTabContent(activeIndex, buildPageContent(this.pages.get(activeIndex)));
+        if (activeIndex >= 0) {
+            tabLayout.setTabContent(activeIndex, buildPageContent(tabLayout.get(activeIndex)));
         }
     }
 
