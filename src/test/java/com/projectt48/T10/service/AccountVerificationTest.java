@@ -61,7 +61,8 @@ class AccountVerificationTest extends AppContextTestBase {
 
         assertTrue(request.isPending());
         assertNull(request.idUser());
-        assertInstanceOf(AuthResult.InvalidCredentials.class,
+        // No session opened — and, since 0.0.116, said so to whoever typed the password filed.
+        assertInstanceOf(AuthResult.AwaitingValidation.class,
                 Auth.login(VERIFYING_REALM, email, PASSWORD, null, null, new FakeHttpSession()),
                 "Tant que la demande attend, il n'y a pas de compte à ouvrir");
     }

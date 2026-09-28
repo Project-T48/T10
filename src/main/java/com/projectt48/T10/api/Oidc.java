@@ -246,13 +246,20 @@ public final class Oidc {
                 return new AuthResult.InvalidCredentials();
             }
 
-            Optional<String> idUser = ApiSupport.resolveOrCreateFederatedAccount(realmId, email, claims, config);
-            if (idUser.isEmpty()) {
+            Optional<ApiSupport.FederatedArrival> arrival =
+                    ApiSupport.resolveOrCreateFederatedAccount(realmId, email, claims, config);
+            if (arrival.isEmpty()) {
                 LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
                         + " : impossible de résoudre/créer le compte pour " + email + " (inscription libre désactivée ?)");
                 ApiSupport.fireLoginFailure(realmId, providerId);
                 return new AuthResult.InvalidCredentials();
             }
+            if (arrival.get().waiting()) {
+                LogAPI.info("Oidc", "[T10] Arrivée OIDC sur " + realmId + " via " + providerId
+                        + " : inscription déposée, en attente de validation — aucune session ouverte.");
+                return new AuthResult.AwaitingValidation();
+            }
+            Optional<String> idUser = Optional.of(arrival.get().idUser());
 
             Optional<AccountBlock> block = AppContext.get().getUserBlockService()
                     .getActiveBlock(idUser.get(), realmId);

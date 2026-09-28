@@ -211,11 +211,18 @@ final class ApiSupport {
         return !saysAnythingAboutVerification(config, claims) || isEmailVerified(config, claims);
     }
 
-    static Optional<String> resolveOrCreateFederatedAccount(String realmId, String email, Map<String, Object> claims,
-                                                            OidcProviderConfig config) {
+    /**
+     * What an identity provider's address comes to on this realm: its account, found or just
+     * created, or a registration left waiting (Accounts#registerFederatedAccount).
+     *
+     * @return empty if the realm takes no sign-ups or the installation is switched off
+     */
+    static Optional<FederatedArrival> resolveOrCreateFederatedAccount(String realmId, String email,
+                                                                      Map<String, Object> claims,
+                                                                      OidcProviderConfig config) {
         Optional<UserId> existing = Accounts.idUserForRescue(realmId, email);
         if (existing.isPresent()) {
-            return Optional.of(existing.get().idUser());
+            return Optional.of(new FederatedArrival(existing.get().idUser()));
         }
 
         String baseUsername = deriveUsername(email, claims, config);
@@ -225,7 +232,17 @@ final class ApiSupport {
             username = baseUsername + (++suffix);
         }
 
-        return Accounts.registerFederatedAccount(realmId, email, username, RandomText.password(realmId, 32));
+        return Accounts.registerFederatedAccount(realmId, email, username, RandomText.password(realmId, 32))
+                // A refusal still standing on this address keeps it out, provider or not.
+                .filter(request -> !request.isRejected())
+                .map(request -> new FederatedArrival(request.idUserIfCreated().orElse(null)));
+    }
+
+    /** @param idUser the account, or {@code null} while its registration waits */
+    record FederatedArrival(String idUser) {
+        boolean waiting() {
+            return idUser == null;
+        }
     }
 
     /** The name the provider sent, under whichever claim it uses; the address otherwise. */

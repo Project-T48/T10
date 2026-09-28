@@ -14,6 +14,8 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.RandomText;
+import com.projectt48.T10.interfaces.AccountAwaitingValidationException;
+import com.projectt48.T10.interfaces.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -199,6 +201,23 @@ public class UserService {
             // findByIdUserRealmAndPassword, rather than short-circuiting on an unknown email
             String resolvedIdUser = userRepository.findIdUserByEmail(email)
                     .orElse(UserDataBase.UNKNOWN_EMAIL_SENTINEL_ID_USER);
+
+            // No account here, perhaps a registration waiting for one: its password is answered
+            // "waiting" rather than "wrong", to whoever knows it only. Its hash pass stands in for
+            // the dummy one an unknown account costs, so both answers take the same time.
+            if (!userRepository.isRegisteredOnRealm(config.getRealmId(), resolvedIdUser)) {
+                Optional<Boolean> waiting = AppContext.get().getAccountVerifiedService()
+                        .waitingRequestFiledWith(config.getRealmId(), email, rawPassword);
+                if (waiting.isPresent()) {
+                    if (!waiting.get()) {
+                        BruteForceGuard.recordFailure(guardKey);
+                        return Optional.empty();
+                    }
+                    BruteForceGuard.recordSuccess(guardKey);
+                    throw new AccountAwaitingValidationException("L'inscription de ce compte attend sa validation.");
+                }
+            }
+
             Optional<UserCredentials> result = userRepository.findByIdUserRealmAndPassword(config.getRealmId(), resolvedIdUser, rawPassword);
 
             if (result.isPresent()) {
@@ -301,41 +320,68 @@ public class UserService {
     }
 
     /**
-     * Registers an account on a realm: a new global identity for a new email, and an address
-     * already known on another realm joins the identity it already has.
+     * Registers an account on a realm under a new identity. An address that already belongs to an
+     * identity is refused: joining that identity is its owner's decision, taken through a request
+     * (AccountVerifiedService) or by the owner in person ({@link #addRealmToIdentity}) — never
+     * decided from an address, whoever vouches for it.
      *
      * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not
      * an ADMIN
-     * @throws IllegalArgumentException a username taken on this realm, a password the realm
-     * refuses, or an address that already has an account there
+     * @throws AddressHasIdentityException the address already belongs to an identity
+     * @throws IllegalArgumentException a username taken on this realm, or a password the realm
+     * refuses
      */
     public String registerNewAccount(String realmId, String email, String username, String rawPassword,
                                      @Nullable String verifiedSecret, @Nullable Role role) {
+        AppConfig config = requireRegistrable(realmId, username, rawPassword, role);
+        if (userRepository.findIdUserByEmail(email).isPresent()) {
+            throw new AddressHasIdentityException("Cette adresse appartient déjà à une identité : un compte ne s'y "
+                    + "rattache que par une demande validée par son titulaire, ou par le titulaire lui-même.");
+        }
+        String idUser = RandomText.generate(Length.idLong);
+        userRepository.createGlobalUser(idUser, email);
+        return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+    }
+
+    /**
+     * Gives an identity its caller has already proven — its owner, logged in and having spent a
+     * rescue key — an account on one more realm. Keyed on the identity, never on an address.
+     *
+     * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not
+     * an ADMIN
+     * @throws IllegalArgumentException an unknown identity, one that already has an account there, a
+     * username taken on this realm, or a password the realm refuses
+     */
+    public String addRealmToIdentity(String realmId, String idUser, String username, String rawPassword,
+                                     @Nullable String verifiedSecret, @Nullable Role role) {
+        AppConfig config = requireRegistrable(realmId, username, rawPassword, role);
+        if (idUser == null || email(idUser).isEmpty()) {
+            throw new IllegalArgumentException("Identité inconnue.");
+        }
+        if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
+            throw new IllegalArgumentException("Cette identité a déjà un compte sur ce realm.");
+        }
+        return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+    }
+
+    /** What any new account on this realm must pass, before anything is written. */
+    private AppConfig requireRegistrable(String realmId, String username, String rawPassword, @Nullable Role role) {
         AppConfig config = getConfig(realmId);
-        if (role == null) role = Role.USER;
-        if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN)
+        Role effectiveRole = (role != null) ? role : Role.USER;
+        if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN)
             throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
         if (existsByUsername(realmId, username)) {
             throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
         }
-
         if (!Password.isValid(config.getRealmId(), rawPassword)) {
             throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
         }
+        return config;
+    }
 
-        Optional<String> existingIdUser = userRepository.findIdUserByEmail(email);
-        String idUser;
-
-        if (existingIdUser.isPresent()) {
-            idUser = existingIdUser.get();
-            if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
-                throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
-            }
-        } else {
-            idUser = RandomText.generate(Length.idLong);
-            userRepository.createGlobalUser(idUser, email);
-        }
-
+    private String linkToRealm(AppConfig config, String idUser, String username, String rawPassword,
+                               @Nullable String verifiedSecret, @Nullable Role role) {
+        if (role == null) role = Role.USER;
         // Hash parameters from the realm's own policy, not T10's constants: every stored hash
         // carries the level and algorithm it was made with, so a realm can raise them without
         // invalidating a single existing password (see PasswordPolicySupport).

@@ -263,17 +263,25 @@ public final class Accounts {
     }
 
     /**
-     * The account of somebody arriving through an identity provider (see Oidc#handleOidcCallback).
+     * The registration of somebody arriving through an identity provider (see
+     * Oidc#handleOidcCallback), settled as any other: created at once, or left waiting when the
+     * address already belongs to an identity elsewhere, or when the realm validates its sign-ups. A
+     * provider vouches for an address, not for the right to join the identity behind it. No captcha:
+     * there is no guessable secret here.
+     *
+     * @return empty if the installation is switched off (KillSwitch) or the realm takes no sign-ups
      */
-    static Optional<String> registerFederatedAccount(String realmId, String email, String username, String rawPassword) {
+    static Optional<AccountRequest> registerFederatedAccount(String realmId, String email, String username,
+                                                             String rawPassword) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
         try {
-            String idUser = AppContext.get().getUserService()
-                    .registerNewAccount(realmId, email, username, rawPassword, null, null);
-            ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
-            return Optional.of(idUser);
+            AccountRequest request = AppContext.get().getAccountVerifiedService()
+                    .submit(realmId, email, username, rawPassword, null, null, BrowserContext.current());
+            request.idUserIfCreated().ifPresent(idUser ->
+                    ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
+            return Optional.of(request);
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();
         }
@@ -291,15 +299,24 @@ public final class Accounts {
 
     /**
      * Turns a waiting request into the account it describes, and returns the identity that account
-     * belongs to.
+     * belongs to — for a realm that validates its sign-ups. A request on an address that already
+     * belongs to an identity is not yours to validate, whoever calls: only its owner may
+     * (approveAccountRequest).
      *
      * @return empty if the installation is switched off (KillSwitch)
+     * @throws AddressHasIdentityException the address belongs to an identity
      * @throws IllegalArgumentException no such request, one already handled, one past the delay its
      * realm allows, a username taken while it waited, or a realm that stopped taking sign-ups
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
+        }
+        if (AppContext.get().getUserService().idUserByEmail(email).isPresent()) {
+            LogAPI.warn("Accounts", "[T10] Validation refusée pour la demande " + idRequest
+                    + " : l'adresse appartient déjà à une identité, seul son propriétaire peut valider.");
+            throw new AddressHasIdentityException("[T10] Cette adresse appartient déjà à un compte : "
+                    + "seule la personne qui le détient peut valider cette demande.");
         }
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
@@ -449,7 +466,8 @@ public final class Accounts {
         if (consumed == null || !email.equals(consumed.email())) {
             throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
         }
-        return createAccountFor(consumed.realmId(), email, username, password, null, realmId);
+        return createAccountFor(consumed.realmId(), requireOwnIdentity(realmId, session), username, password,
+                null, realmId);
     }
 
     /**
@@ -464,13 +482,16 @@ public final class Accounts {
     public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
                                                         String twoFactorSecret, String realmId, String rescueKey,
                                                         HttpSession session) {
-        String email = requireOwnEmail(realmId, session);
+        String idUser = requireOwnIdentity(realmId, session);
         requireRescueKey(realmId, session, rescueKey);
-        return createAccountFor(targetRealmId, email, username, password, twoFactorSecret, realmId);
+        return createAccountFor(targetRealmId, idUser, username, password, twoFactorSecret, realmId);
     }
 
-    /** The account itself, once the caller has established who is asking and what it costs them. */
-    private static Optional<String> createAccountFor(String targetRealmId, String email, String username,
+    /**
+     * The account itself, once the caller has established who is asking and what it costs them —
+     * on the identity the session proved, not on an address.
+     */
+    private static Optional<String> createAccountFor(String targetRealmId, String ownIdUser, String username,
                                                      String password, String twoFactorSecret, String fromRealmId) {
         if (refusedByKillSwitch(targetRealmId)) {
             return Optional.empty();
@@ -480,7 +501,7 @@ public final class Accounts {
         }
         try {
             String idUser = AppContext.get().getUserService()
-                    .registerNewAccount(targetRealmId, email, username, password, twoFactorSecret, null);
+                    .addRealmToIdentity(targetRealmId, ownIdUser, username, password, twoFactorSecret, null);
             LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + targetRealmId
                     + " à sa propre demande, depuis " + fromRealmId + ".");
             ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));
@@ -488,6 +509,12 @@ public final class Accounts {
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();
         }
+    }
+
+    /** The identity of the account this session is logged into on this realm. */
+    private static String requireOwnIdentity(String realmId, HttpSession session) {
+        requireOwnEmail(realmId, session);
+        return ApiSupport.securityContext(realmId, session).getUserId();
     }
 
     /** The address of the account this session is logged into on this realm. */

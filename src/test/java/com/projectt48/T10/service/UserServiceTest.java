@@ -1,8 +1,12 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.StartupWindowTesting;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.enums.StatusAccountInVerify;
+import com.projectt48.T10.interfaces.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
 import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
 import com.projectt48.T10.testing.AppContextTestBase;
@@ -118,31 +122,64 @@ class UserServiceTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An admin account provisioned by code joins the identity its email already has")
+    @DisplayName("An admin provisioned at startup joins the identity its address has, through a request validated silently")
     void provisionedAdminJoinsTheExistingIdentity() {
         String first = register();
-        // Code provisioning an administrator (the host's bootstrap): the global identity (confUser)
-        // is reused, so cross-realm features (shared session identity, GDPR export) see one person.
-        String second = userService.registerNewAccount(TECHNICAL_REALM, email,
-                "u-" + UUID.randomUUID(), PASSWORD, null, Role.ADMIN);
+        // The host's bootstrap: nobody is there to approve at startup, but the registration's
+        // checks still run and the request stays as the trace of the join.
+        StartupWindowTesting.starting();
+        String second = Admin.registerAdminAccount(TECHNICAL_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow();
 
         assertEquals(first, second, "Un même email doit conserver un idUser unique");
         assertEquals(2, userService.realmIds(first).size(), "Les deux liaisons de realm doivent exister");
+        assertTrue(AppContext.get().getRoleService().hasRole(TECHNICAL_REALM, second, Role.ADMIN));
+        assertTrue(AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
+                        .anyMatch(request -> request.realmId().equals(TECHNICAL_REALM)
+                                && request.statusRequest() == StatusAccountInVerify.verified),
+                "La demande validée doit rester comme trace du rattachement");
     }
 
     @Test
-    @DisplayName("This method joins the identity an address already has — which is why a visitor never reaches it")
-    void registeringAKnownAddressJoinsItsIdentity() {
+    @DisplayName("Once the application serves requests, provisioning on a known address waits for its owner")
+    void provisioningAfterStartupWaitsForTheOwner() {
+        String first = register();
+        StartupWindowTesting.serving();
+
+        assertTrue(Admin.registerAdminAccount(TECHNICAL_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).isEmpty(),
+                "Hors démarrage, rien ne doit être rattaché sans le titulaire");
+        assertEquals(1, userService.realmIds(first).size());
+        assertTrue(AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
+                        .anyMatch(request -> request.realmId().equals(TECHNICAL_REALM) && request.isPending()),
+                "La demande doit attendre le titulaire, comme toute autre");
+    }
+
+    @Test
+    @DisplayName("An admin provisioned on a new address is created at once, startup or not")
+    void provisioningANewAddressIsCreated() {
+        StartupWindowTesting.serving();
+
+        String idUser = Admin.registerAdminAccount(TECHNICAL_REALM, email, username, PASSWORD).orElseThrow();
+
+        assertTrue(AppContext.get().getRoleService().hasRole(TECHNICAL_REALM, idUser, Role.ADMIN));
+    }
+
+    @Test
+    @DisplayName("An address that already has an identity is refused: only its owner joins it, by identity")
+    void aKnownAddressIsNeverJoinedByAddress() {
         String first = register();
 
-        // No check on who is asking here, on purpose: the callers of this method have each
-        // established the address their own way (a provider asserted it, a rescue key was spent,
-        // the host provisioned it).
-        String second = userService.registerNewAccount(SECOND_HOST_REALM, email,
-                "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER);
+        // Found on the runtime walkthrough: a provider's return joined an identity through this
+        // method, its owner never asked. An address vouched for is not the owner's consent.
+        assertThrows(AddressHasIdentityException.class, () -> userService.registerNewAccount(SECOND_HOST_REALM,
+                email, "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER));
+        assertEquals(1, userService.realmIds(first).size(), "Rien ne doit avoir été rattaché");
 
-        assertEquals(first, second, "Un même email doit conserver un idUser unique");
-        assertEquals(2, userService.realmIds(first).size(), "Les deux liaisons de realm doivent exister");
+        // The owner, proven by the caller, joins by identity.
+        String second = userService.addRealmToIdentity(SECOND_HOST_REALM, first, "u-" + UUID.randomUUID(),
+                PASSWORD, null, Role.USER);
+        assertEquals(first, second);
+        assertEquals(2, userService.realmIds(first).size());
     }
 
     @Test

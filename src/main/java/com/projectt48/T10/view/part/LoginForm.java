@@ -99,6 +99,9 @@ public class LoginForm extends Composite<VerticalLayout> {
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarTooManyAttempts", VaadinSession.getCurrent()) + " (" + l.retryAfterSeconds() + "s)", SnackBar.Type.ERROR).show();
                     case AuthResult.InvalidCredentials ignored ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                    // Said only to whoever typed the password the registration was filed with.
+                    case AuthResult.AwaitingValidation ignored ->
+                            new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10LoginAwaitingValidation", VaadinSession.getCurrent()), null).show();
                     case AuthResult.LoginDisabled ignored ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarAccountLoginError", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
                     case AuthResult.Blocked b ->

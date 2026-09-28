@@ -28,6 +28,9 @@ public class OidcCallbackServlet extends HttpServlet {
     /** The message for a known realm whose OIDC return failed — deliberately undetailed. */
     private static final String LOGIN_ERROR = "T10SnackbarAccountLoginError";
 
+    /** The message for an arrival whose account waits for its registration to be validated. */
+    private static final String AWAITING_VALIDATION = "T10LoginAwaitingValidation";
+
     /** The message when the return does not even name its realm. */
     private static final String CANCELLED = "T10OidcCallbackCancelled";
 
@@ -81,6 +84,10 @@ public class OidcCallbackServlet extends HttpServlet {
             // page picks the session up where it stands and shows the code step (see LoginView).
             Realms.setRequestedRealm(realmId, session);
             redirect(req, resp, "login");
+        } else if (result instanceof AuthResult.AwaitingValidation) {
+            // A registration was filed on the provider's address and waits, as any other would.
+            Realms.setRequestedRealm(realmId, session);
+            fail(req, resp, AWAITING_VALIDATION);
         } else {
             fail(req, resp, LOGIN_ERROR);
         }

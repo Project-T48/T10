@@ -382,9 +382,15 @@ Le code de l'hôte, lui, garde une variante sans preuve (`regenerateRescueKeys(r
 agir de sa propre autorité. Aucun écran ne doit l'utiliser, et T10 ne l'utilise plus nulle part :
 un compte, quelle que soit sa création, reçoit ses premières clés à sa première connexion.
 
-Deux rattachements par l'adresse restent décidés ailleurs : le code de l'hôte qui provisionne un
-administrateur (`withAdminEmail`), et la création d'un compte par un fournisseur OIDC — voir plus
-bas.
+**Depuis 0.0.116, plus rien ne rattache une adresse sans son titulaire**, à une exception près. Une
+arrivée par un fournisseur OIDC dépose une demande comme une inscription (un fournisseur se porte
+garant d'une adresse, pas du droit de rejoindre l'identité qui la porte) ; `Accounts.validateAccountRequest`,
+l'API du code de l'hôte, refuse une demande de rattachement ; `UserService.registerNewAccount` refuse
+une adresse déjà connue, et le titulaire qui se crée lui-même un compte ailleurs est rattaché par son
+identité prouvée, jamais par son adresse. L'exception : l'administrateur que le code de l'hôte
+provisionne **au démarrage** (`withAdminEmail`, `Admin.registerAdminAccount`) — sa demande est validée
+silencieusement tant qu'aucune requête HTTP n'a atteint T10, et reste comme trace. Après, elle attend
+son titulaire.
 
 ---
 
@@ -397,8 +403,10 @@ qu'un realm accepte — ou n'importe qui capable de lui faire affirmer une adres
 
 Depuis 0.0.74, le partage est explicite :
 
-- **Création** : inchangée. Un compte créé au retour du fournisseur n'a pas de second facteur, donc
-  rien à demander ; la correspondance se fait toujours par l'adresse.
+- **Création** : un compte créé au retour du fournisseur n'a pas de second facteur, donc rien à
+  demander. Depuis 0.0.116, elle passe par une demande : immédiate pour une adresse inconnue, en
+  attente du titulaire pour une adresse qui porte déjà une identité (ou de la validation du realm),
+  et le retour répond alors `AwaitingValidation` sans ouvrir de session.
 - **Connexion** : si le compte atteint a un second facteur, le retour ne connecte pas. Il répond
   `AuthResult.AwaitingOtp`, comme après un mot de passe correct, et la page de connexion reprend la
   session à l'étape du code (`OidcCallbackServlet` → `LoginView`).

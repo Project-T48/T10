@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
+import com.projectt48.T10.interfaces.AccountAwaitingValidationException;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.RealmLoginDisabledException;
@@ -127,6 +128,8 @@ public final class Auth {
 
         } catch (RealmLoginDisabledException e) {
             return new AuthResult.LoginDisabled();
+        } catch (AccountAwaitingValidationException e) {
+            return new AuthResult.AwaitingValidation();
         } catch (TooManyAttemptsException e) {
             ApiSupport.fireAccountLocked(realmId, email, e.getRetryAfterSeconds());
             return new AuthResult.Locked(e.getRetryAfterSeconds());

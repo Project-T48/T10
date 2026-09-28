@@ -132,16 +132,21 @@ Sans cette valeur, l'adresse du compte administrateur initial est **dérivée du
 `admin-<realmid>@t10.local`. Chaque realm obtient donc une identité globale distincte.
 
 Pour qu'**une même personne** administre plusieurs realms, configurez la **même adresse** sur
-chacun : T10 réutilise alors l'identité globale existante et se contente de la rattacher au nouveau
-realm.
+chacun : T10 réutilise alors l'identité globale existante et la rattache au nouveau realm. Ce
+rattachement passe par une demande, avec tous ses contrôles, validée **silencieusement et seulement
+au démarrage** — tant qu'aucune requête HTTP n'a atteint T10 (`StartupWindow`). Personne n'est là
+pour l'approuver, et aucun visiteur ne peut l'avoir provoqué ; la demande validée reste comme trace.
+Après le démarrage, le même appel à `Admin.registerAdminAccount` laisse la demande attendre son
+titulaire.
 
 > Attention : identité partagée ne veut pas dire identifiants partagés. Le mot de passe est stocké
 > par realm ; chaque realm génère le sien au bootstrap. Une seule personne, une seule adresse, mais
 > un mot de passe initial différent par realm.
 
-Ce rattachement par l'adresse est une décision du **code de l'hôte**. Une inscription publique ne
-rattache jamais une adresse déjà connue : elle dépose une demande que seul le titulaire de l'adresse
-valide — voir
+Hors de ce provisionnement au démarrage, rien ne rattache une adresse déjà connue sans son
+titulaire : ni une inscription publique, ni une arrivée par un fournisseur OIDC, ni le code de
+l'hôte (`Accounts.validateAccountRequest` refuse une telle demande). Elles déposent une demande que
+seul le titulaire de l'adresse valide — voir
 [Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
 
 ### Validation des inscriptions

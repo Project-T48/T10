@@ -427,6 +427,26 @@ public class AccountVerifiedService {
         return accountVerifiedRepository.findAllRealmIds();
     }
 
+    /**
+     * Whether the registration still waiting on this realm under this address was filed with this
+     * password — so a login can answer "waiting" rather than "wrong", and only to whoever knows it.
+     * One hash pass, as a login on an unknown address costs.
+     *
+     * @return empty when nothing waits there
+     */
+    public Optional<Boolean> waitingRequestFiledWith(String realmId, String email, String rawPassword) {
+        String normalizedEmail = normalizeEmail(email);
+        if (normalizedEmail == null || normalizedEmail.isBlank()) {
+            return Optional.empty();
+        }
+        return accountVerifiedRepository.findLatestForRealmAndEmail(config(realmId).getRealmId(), normalizedEmail)
+                .filter(StoredAccountRequest::isPending)
+                .filter(this::stillExists)
+                .filter(request -> request.passwordHashRef() != null)
+                .map(request -> PasswordHasher.verify(dbManager, rawPassword != null ? rawPassword : "",
+                        request.passwordHashRef()));
+    }
+
     /** When a waiting request is deleted — epoch millis. */
     public long expiryOf(StoredAccountRequest request) {
         return expiryOf(config(request.realmId()), request.createdAt());

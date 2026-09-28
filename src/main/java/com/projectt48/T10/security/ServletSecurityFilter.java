@@ -5,6 +5,7 @@ import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Tokens;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.context.UserSessionContext;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
@@ -46,6 +47,10 @@ public class ServletSecurityFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+
+        // Any request at all, before anything can refuse it: from here on, a visitor may be behind
+        // what runs, and what only a startup may do is over (StartupWindow).
+        StartupWindow.closeOnFirstRequest();
 
         if (!(request instanceof HttpServletRequest req) || !(response instanceof HttpServletResponse resp)) {
             chain.doFilter(request, response);

@@ -197,6 +197,7 @@ switch (result) {
     case AuthResult.Locked l           -> tropDeTentatives(l.retryAfterSeconds());
     case AuthResult.Blocked b          -> compteBloque(b.unblockAtEpochMs());
     case AuthResult.InvalidCredentials i -> identifiantsInvalides();
+    case AuthResult.AwaitingValidation w -> inscriptionEnAttente();
     case AuthResult.LoginDisabled d    -> connexionFermeeSurCeRealm();
     case AuthResult.SystemDisabled d   -> installationDesactivee();
     case AuthResult.CaptchaRequired c  -> passerParLeCaptcha();
@@ -205,6 +206,12 @@ switch (result) {
 
 `AuthResult` est une **interface scellée** : ajouter un cas casse la compilation de tous les
 `switch`, ce qui est exactement l'effet recherché sur un type qui décide d'accorder une session.
+
+> **`AwaitingValidation`, depuis 0.0.116.** Pas encore de compte : une inscription attend sa
+> validation, par le titulaire de l'identité ou par le realm. Après un mot de passe, il n'est répondu
+> qu'à qui tape le mot de passe déposé avec l'inscription — les autres reçoivent
+> `InvalidCredentials`, dans le même temps. Le retour d'un fournisseur OIDC le répond aussi quand son
+> arrivée a déposé une demande.
 
 > **Captcha.** Si le realm a un captcha, `Auth.login` répond `CaptchaRequired` tant que la session
 > ne l'a pas résolu — avant même de regarder les identifiants —, et `Accounts.registerAccount` comme

@@ -26,6 +26,14 @@ public sealed interface AuthResult {
     record InvalidCredentials() implements AuthResult {
     }
 
+    /**
+     * No account yet: a registration on this address waits for its validation — by the owner of
+     * the identity, or by the realm. After a password login, said only when the password is the
+     * one the registration was filed with.
+     */
+    record AwaitingValidation() implements AuthResult {
+    }
+
     /** Login is disabled on this realm (AppConfig.isLoginAllowed() == false). */
     record LoginDisabled() implements AuthResult {
     }

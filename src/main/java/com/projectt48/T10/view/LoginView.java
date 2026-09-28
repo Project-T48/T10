@@ -274,6 +274,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             case AuthResult.InvalidCredentials ignored -> {
                 // Already reported by LoginForm (dedicated snackbar)
             }
+            case AuthResult.AwaitingValidation ignored -> {
+                // Already reported by LoginForm (dedicated snackbar)
+            }
             case AuthResult.LoginDisabled ignored -> {
                 // Already reported by LoginForm (dedicated snackbar)
             }
@@ -352,6 +355,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             }
             case AuthResult.CaptchaRequired ignored -> {
                 // Never happens: verifyOtp() follows the password step, which checked the captcha.
+            }
+            case AuthResult.AwaitingValidation ignored -> {
+                // Never happens: a code step only follows an account that exists.
             }
             case AuthResult.LoginDisabled ignored ->
                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();

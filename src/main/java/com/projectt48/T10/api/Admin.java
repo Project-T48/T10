@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.VaadinSessionBridge;
@@ -8,6 +9,7 @@ import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.KillSwitch;
+import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -27,14 +29,48 @@ public final class Admin {
         return AdminAccountBootstrap.isEnabled();
     }
 
+    /**
+     * Provisions an administrator account — your code's bootstrap, not a screen.
+     * <p>
+     * It goes through a registration like any other, every check included (identifier, password
+     * policy, an account already there, a refusal standing on the address), and that registration
+     * is then validated at once: a provisioned administrator does not wait for the realm's own
+     * validation.
+     * <p>
+     * An address that already belongs to an identity is the exception. Joining it is its owner's
+     * decision, and only a startup may take it in their place — nobody is there yet to approve, and
+     * no visitor can have caused the call (StartupWindow). Then the request is validated silently and
+     * stays as the trace of the join. Once the application serves requests, the same call leaves the
+     * request waiting for the owner, as any other, and returns empty.
+     *
+     * @return the account, or empty when the installation is switched off or the request waits for
+     * the owner of the identity
+     * @throws IllegalArgumentException what a registration is refused for, or a request or refusal
+     * already standing on this address here
+     */
     public static Optional<String> registerAdminAccount(String realmId, String email, String username, String rawPassword) {
         if (KillSwitch.isEngaged()) {
             LogAPI.warn("Admin", "[T10] Bootstrap admin refusé sur " + realmId
                     + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY + ").");
             return Optional.empty();
         }
-        String idUser = AppContext.get().getUserService()
-                .registerNewAccount(realmId, email, username, rawPassword, null, Role.ADMIN);
+        AccountVerifiedService requests = AppContext.get().getAccountVerifiedService();
+        // Read before filing, which does not create the identity: whether this call joins one.
+        boolean joins = AppContext.get().getUserService().idUserByEmail(email).isPresent();
+        AccountRequest filed = requests.file(realmId, email, username, rawPassword, null, Role.ADMIN, null);
+        if (filed.alreadyFiled()) {
+            throw new IllegalArgumentException("Une demande ou un refus se tient déjà sur cette adresse pour ce realm.");
+        }
+        if (joins && !StartupWindow.isOpen()) {
+            LogAPI.warn("Admin", "[T10] Compte administrateur demandé sur " + realmId + " pour une adresse qui "
+                    + "appartient déjà à une identité, après le démarrage : demande " + filed.idRequest()
+                    + " laissée en attente de son titulaire.");
+            return Optional.empty();
+        }
+        String idUser = requests.validate(filed.idRequest(), filed.email());
+        LogAPI.info("Admin", "[T10] Compte administrateur provisionné sur " + realmId + " : demande "
+                + filed.idRequest() + " validée"
+                + (joins ? " silencieusement au démarrage, rattachée à l'identité existante " + idUser + "." : "."));
         ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
         Set<Role> after = AppContext.get().getRoleService().getRoles(realmId, idUser);
         ApiSupport.fireRoleChanged(realmId, idUser, EnumSet.noneOf(Role.class), after);
