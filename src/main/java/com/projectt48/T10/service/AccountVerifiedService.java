@@ -422,6 +422,11 @@ public class AccountVerifiedService {
         return alive(accountVerifiedRepository.findPendingForRealm(realmId));
     }
 
+    /** The refusals holding an address out of one realm — they never expire on their own. */
+    public List<StoredAccountRequest> getRefusedForRealm(String realmId) {
+        return accountVerifiedRepository.findRefusedForRealm(realmId);
+    }
+
     /** Every realm a request was ever filed for — including realms no longer registered. */
     public List<String> realmIdsWithRequests() {
         return accountVerifiedRepository.findAllRealmIds();

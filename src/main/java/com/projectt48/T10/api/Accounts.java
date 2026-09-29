@@ -346,6 +346,18 @@ public final class Accounts {
                 .toList();
     }
 
+    /** Every refusal still holding an address out of this realm, most recent first. */
+    public static List<AccountRequest> listRefusedAccountRequests(String realmId) {
+        return AppContext.get().getAccountVerifiedService().getRefusedForRealm(realmId).stream()
+                .map(Accounts::describe)
+                .toList();
+    }
+
+    /** Lifts a refusal on this realm: the address may register there again. */
+    static void reopenAccountRequest(String idRequest, String email) {
+        AppContext.get().getAccountVerifiedService().reopen(idRequest, email);
+    }
+
     /**
      * The requests waiting on the address of the account this session is logged into — the ones
      * only its owner can settle.

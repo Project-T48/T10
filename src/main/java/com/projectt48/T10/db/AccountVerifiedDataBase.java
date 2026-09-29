@@ -115,6 +115,15 @@ public class AccountVerifiedDataBase {
     }
 
     /**
+     * The refusals still holding an address out of one realm, most recent first — what its
+     * administrator may lift.
+     */
+    public List<StoredAccountRequest> findRefusedForRealm(String realmId) {
+        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest = ? ORDER BY createdAt DESC",
+                AccountVerifiedDataBase::toInfoNoBlob, realmId, StatusAccountInVerify.rejected.name());
+    }
+
+    /**
      * The last request this address filed on this realm, whatever became of it — what decides
      * whether it may file another one (see AccountVerifiedService#submit).
      */

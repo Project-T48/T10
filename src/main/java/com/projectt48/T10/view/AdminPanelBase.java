@@ -143,6 +143,10 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
                 listRealm(rule);
                 rule.createRuleCenter(new UserManagement(this.config));
             }
+            case accountRequests -> {
+                listRealm(rule);
+                rule.createRuleCenter(new AccountRequestAdmin(this.config));
+            }
             case auditLog -> {
                 listRealm(rule);
                 rule.createRuleCenter(new AuditLogViewer(this.config));

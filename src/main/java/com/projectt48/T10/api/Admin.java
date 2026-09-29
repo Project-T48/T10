@@ -165,6 +165,28 @@ public final class Admin {
     }
 
     /**
+     * The refusals holding an address out of this realm, most recent first — for an administrator
+     * of that realm, who may lift them.
+     */
+    public static List<AccountRequest> listRefusedAccountRequests(String realmId, HttpSession session) {
+        requireRealmAdmin(realmId, session, "consulter les demandes refusées");
+        return Accounts.listRefusedAccountRequests(realmId);
+    }
+
+    /**
+     * Lifts a refusal on this realm: the address may register there again. Nothing is created — a
+     * new registration starts from the beginning, and waits again if the realm or the address asks.
+     *
+     * @throws IllegalArgumentException the session is not ADMIN here, no such request, one filed on
+     * another realm, or one that was not refused
+     */
+    public static void reopenAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
+        requireRealmAdmin(realmId, session, "lever le refus d'une demande de création de compte");
+        requireRequestOnRealm(realmId, email, idRequest);
+        Accounts.reopenAccountRequest(idRequest, email);
+    }
+
+    /**
      * The request, provided it was filed on this realm — the one this session is administrator of,
      * and the only one it is administrator of.
      */
@@ -204,6 +226,18 @@ public final class Admin {
      */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, VaadinSession session) {
         rejectAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** VaadinSession overload of {@link #listRefusedAccountRequests(String, HttpSession)}. */
+    public static List<AccountRequest> listRefusedAccountRequests(String realmId, VaadinSession session) {
+        return listRefusedAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * VaadinSession overload of {@link #reopenAccountRequest(String, String, String, HttpSession)}.
+     */
+    public static void reopenAccountRequest(String realmId, String email, String idRequest, VaadinSession session) {
+        reopenAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**

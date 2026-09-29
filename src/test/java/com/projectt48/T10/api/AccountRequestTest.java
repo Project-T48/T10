@@ -351,6 +351,48 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A realm's administrator refuses a sign-up, and lifts the refusal, there and nowhere else")
+    void anAdministratorRefusesThenLiftsOnTheirRealm() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        joinRealmAsOwner(VERIFYING_REALM, email, "adm-" + UUID.randomUUID(), OTHER_PASSWORD, HOST_REALM, session);
+        Roles.addRole(VERIFYING_REALM, idUser, Role.ADMIN);
+        assertInstanceOf(AuthResult.Success.class, Auth.login(VERIFYING_REALM, email, OTHER_PASSWORD, null, null, session));
+
+        String unknown = "refus-admin-" + UUID.randomUUID() + "@example.com";
+        AccountRequest filed = Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow();
+        assertTrue(Admin.listAccountRequests(VERIFYING_REALM, session).stream()
+                .anyMatch(request -> request.idRequest().equals(filed.idRequest())));
+
+        Admin.rejectAccountRequest(VERIFYING_REALM, unknown, filed.idRequest(), session);
+        assertTrue(Admin.listRefusedAccountRequests(VERIFYING_REALM, session).stream()
+                .anyMatch(request -> request.idRequest().equals(filed.idRequest())));
+        assertTrue(Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow().isRejected(), "Refusée, l'adresse ne redépose pas");
+
+        // Not an administrator anywhere: nothing to read, nothing to lift.
+        HttpSession stranger = new FakeHttpSession();
+        assertThrows(IllegalArgumentException.class, () -> Admin.listRefusedAccountRequests(VERIFYING_REALM, stranger));
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.reopenAccountRequest(VERIFYING_REALM, unknown, filed.idRequest(), stranger));
+        // Administrator of the host realm, naming it for a request filed elsewhere: refused too.
+        Roles.addRole(HOST_REALM, idUser, Role.ADMIN);
+        IllegalArgumentException elsewhere = assertThrows(IllegalArgumentException.class,
+                () -> Admin.reopenAccountRequest(HOST_REALM, unknown, filed.idRequest(), session));
+        assertTrue(elsewhere.getMessage().contains("n'a pas été déposée sur ce realm"), elsewhere.getMessage());
+
+        Admin.reopenAccountRequest(VERIFYING_REALM, unknown, filed.idRequest(), session);
+
+        assertTrue(Admin.listRefusedAccountRequests(VERIFYING_REALM, session).stream()
+                .noneMatch(request -> request.idRequest().equals(filed.idRequest())));
+        AccountRequest again = Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow();
+        assertTrue(again.isPending(), "Le refus levé, une nouvelle inscription attend de nouveau");
+        assertFalse(filed.idRequest().equals(again.idRequest()));
+    }
+
+    @Test
     @DisplayName("Only a verified registration opens a session; a filed request stays two stages")
     void onlyACreatedAccountOpensItsSession() {
         // Created outright: the credentials were just given, in this session, and the account
