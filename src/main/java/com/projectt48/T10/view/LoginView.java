@@ -170,6 +170,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         buildCommonHeader();
         this.cardParticularDev = this.mainContainer.createCardParticularDev();
         mainContainer.add(backToIndexRow());
+        systemDisabledCallout().ifPresent(mainContainer::add);
         realmSwitch().ifPresent(mainContainer::add);
         this.ruleCenter.createRuleCenter(this.mainContainer);
 
@@ -249,6 +250,22 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         box.add(new SelectRow<AppConfig>(translate("T10LoginRealmSwitchLabel"), translate("T10LoginRealmSwitchHelp"),
                 select).setLabelPosition(LabelPosition.ASIDE));
         box.add(redirectCallout(candidates));
+        return Optional.of(box);
+    }
+
+    /**
+     * Said before anything is typed when the operator switched the installation off (-Dt10.disabled):
+     * no login and no sign-up can succeed, and the visitor should not have to find out by failing.
+     */
+    private Optional<Component> systemDisabledCallout() {
+        if (!KillSwitch.isEngaged()) {
+            return Optional.empty();
+        }
+        Div box = new Div();
+        box.setWidthFull();
+        box.add(Callout.builder(Tone.ERROR, translate("T10LoginSystemDisabled"))
+                .title(translate("T10LoginSystemDisabledTitle"))
+                .build());
         return Optional.of(box);
     }
 
