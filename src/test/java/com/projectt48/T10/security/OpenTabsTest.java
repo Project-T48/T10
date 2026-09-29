@@ -166,6 +166,25 @@ class OpenTabsTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A page spanning realms counts for its tab's realm, and follows it when switched in place")
+    void anyRealmPageCountsForItsTabsRealm() {
+        HttpSession session = new FakeHttpSession();
+        OpenTabs.declare(session, SERVLET, 0, OpenTabs.Requirement.anyRealm(Role.GUEST, SECOND_HOST_REALM));
+        OpenTabs.declare(session, SERVLET, 1, OpenTabs.Requirement.realm(HOST_REALM, Role.GUEST));
+        // Another tab moved the session: this one is not concerned.
+        TargetUrlCache.saveRequestedRealmClass(session, T11.class);
+
+        assertEquals(SECOND_HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 0));
+
+        // Mon compte switches realm without navigating.
+        OpenTabs.followRealm(session, SERVLET, 0, HOST_REALM);
+        OpenTabs.followRealm(session, SERVLET, 1, SECOND_HOST_REALM);
+
+        assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 0));
+        assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 1), "Une page d'un realm reste à son realm");
+    }
+
+    @Test
     @DisplayName("A forgotten tab is refused")
     void forgottenTabIsRefused() {
         HttpSession session = new FakeHttpSession();

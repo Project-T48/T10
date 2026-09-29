@@ -5,6 +5,7 @@ import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.security.TabRealm;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -52,6 +53,8 @@ public final class Realms {
         AppConfig config = getRealmConfig(realmId)
                 .orElseThrow(() -> new IllegalArgumentException("[T10] Realm inconnu : " + realmId));
         TargetUrlCache.saveRequestedRealmClass(session, config.getRealmClass());
+        // Chosen on purpose: the tab doing it follows it, whatever it followed before
+        TabRealm.choose(session, config.getRealmId());
     }
 
     public static void setReturnLocation(String realmId, String path, HttpSession session) {

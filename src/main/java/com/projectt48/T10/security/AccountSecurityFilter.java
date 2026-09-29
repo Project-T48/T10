@@ -26,6 +26,7 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterListener;
 import com.vaadin.flow.router.HasErrorParameter;
 import com.vaadin.flow.server.VaadinSession;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -37,11 +38,43 @@ public class AccountSecurityFilter implements BeforeEnterListener {
     // default-realm question once every startup observer has run
     private static volatile boolean configurationValidated = false;
 
-    private static void transContext(AccountRealm annotation, HttpSession session, Class<? extends FullRealmDefinition> realmClass) {
-        if (session != null && annotation != null) {
-            if (annotation.bindsRealm()) TargetUrlCache.saveRequestedRealmClass(session, realmClass);
-            else
-                TargetUrlCache.saveRequestedRealmClass(session, TargetUrlCache.displayRequestRealmConfig(session).getRealmClass());
+    /**
+     * The realm the tab now follows: the page's own when it binds its tab, otherwise the one the tab
+     * already followed (TabRealm) — never whatever another tab did meanwhile.
+     */
+    private static String settleTabRealm(AccountRealm annotation, UI ui, @Nullable HttpSession session,
+                                         String resolvedRealmId) {
+        String bound = annotation.bindsRealm() ? resolvedRealmId : null;
+        if (session == null || ui == null) {
+            return bound != null ? bound : resolvedRealmId;
+        }
+        return TabRealm.settle(ui, session, bound, TargetUrlCache.sessionRealmConfig(session).getRealmId());
+    }
+
+    /**
+     * The session's own realm, what a tab seen for the first time starts from: moved only by a page
+     * actually shown, never by one that sends its visitor to a login. An expired realm's tab reloaded
+     * in the background lands on its login, and must not take the other tabs' realm with it.
+     */
+    private static void rememberForNewTabs(@Nullable HttpSession session, String realmId) {
+        if (session == null) {
+            return;
+        }
+        try {
+            TargetUrlCache.saveRequestedRealmClass(session, AppContext.get().getConfig(realmId).getRealmClass());
+        } catch (IllegalStateException invalidated) {
+            // Invalidated meanwhile: no tab will start from it.
+        }
+    }
+
+    private static @Nullable HttpSession httpSessionOf(VaadinSession session) {
+        if (session == null || session.getSession() == null) {
+            return null;
+        }
+        try {
+            return VaadinSessionBridge.toHttpSession(session);
+        } catch (IllegalStateException unavailable) {
+            return null;
         }
     }
 
@@ -87,15 +120,17 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         }
 
         AccountRealm annotation = targetClass.getAnnotation(AccountRealm.class);
-        // Resolved before transContext(): a view with bindsRealm()=true (the default) has
-        // transContext persist this class to the session.
         Class<? extends FullRealmDefinition> realmClass = AppContext.get().resolveAnnotationDefaultRealmClass(annotation.valueRealm());
         AppConfig config = AppContext.get().getConfigByRealmClass(realmClass);
         String resolvedRealmId = config.getRealmId();
 
         // Update session context
         UserSessionContext.setCurrentRealm(resolvedRealmId);
-        transContext(annotation, VaadinSessionBridge.toHttpSession(session), realmClass);
+        HttpSession tabSession = httpSessionOf(session);
+        String tabRealmId = settleTabRealm(annotation, ui, tabSession, resolvedRealmId);
+        // Pages the visitor is sent to, not ones they went to: they leave the session's realm alone.
+        boolean sentHere = LoginView.class.isAssignableFrom(targetClass)
+                || CaptchaChallengeView.class.isAssignableFrom(targetClass);
 
         // Reapply the user's saved locale on every navigation
         applyPreferredLocale(session, ui);
@@ -109,7 +144,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                 && session.getService() != null && session.getSession() != null) {
             HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
             // The realm whose captcha this page stands behind is the one it displays.
-            AppConfig gatedRealm = annotation.bindsRealm() ? config : TargetUrlCache.displayRequestRealmConfig(httpSession);
+            AppConfig gatedRealm = annotation.bindsRealm() ? config : AppContext.get().getConfig(tabRealmId);
             String gatedRealmId = gatedRealm.getRealmId();
             // That realm's own captcha, never another's.
             AppConfig captchaConfig = AppContext.get().resolveCaptchaConfig(gatedRealm, false);
@@ -125,7 +160,10 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
         // 3. Public route or Login view (target).
         if (annotation.access() == RouteAccess.PUBLIC || LoginView.class.isAssignableFrom(targetClass)) {
-            OpenTabs.declare(ui, OpenTabs.Requirement.publicPage(displayedRealmId(annotation, session, resolvedRealmId)));
+            if (!sentHere) {
+                rememberForNewTabs(tabSession, tabRealmId);
+            }
+            OpenTabs.declare(ui, OpenTabs.Requirement.publicPage(tabRealmId));
             return;
         }
 
@@ -149,7 +187,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                     Forward.to(event, TargetUrlCache.defaultLandingPath());
                     return;
                 }
-                OpenTabs.declare(ui, OpenTabs.Requirement.anyRealm(annotation.requiredRoleForNoPublicAccess()));
+                rememberForNewTabs(tabSession, tabRealmId);
+                OpenTabs.declare(ui, OpenTabs.Requirement.anyRealm(annotation.requiredRoleForNoPublicAccess(), tabRealmId));
                 return;
             }
             saveLocationSafely(session, resolvedRealmId, event);
@@ -180,6 +219,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             LogAPI.config("AccountSecurityFilter", "[T10] Accès à [" + targetClass.getName()
                     + "] différé pour l'idUser [" + secContext.getUserId() + "] : inscription non terminée sur ["
                     + resolvedRealmId + "].");
+            // Logged in there, and sent on to finish: the realm is the visitor's to work in.
+            rememberForNewTabs(tabSession, resolvedRealmId);
             Forward.to(event, "completeAccount");
             return;
         }
@@ -193,22 +234,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         }
 
         // Let through.
+        rememberForNewTabs(tabSession, resolvedRealmId);
         OpenTabs.declare(ui, OpenTabs.Requirement.realm(resolvedRealmId, annotation.requiredRoleForNoPublicAccess()));
-    }
-
-    /**
-     * The realm a page shows: its own for a page that moves the session to it, the session's for
-     * one that does not (bindsRealm = false) — transContext has just recorded it either way.
-     */
-    private static String displayedRealmId(AccountRealm annotation, VaadinSession session, String resolvedRealmId) {
-        if (annotation.bindsRealm() || session == null || session.getSession() == null) {
-            return resolvedRealmId;
-        }
-        try {
-            return TargetUrlCache.displayRequestRealmConfig(VaadinSessionBridge.toHttpSession(session)).getRealmId();
-        } catch (IllegalStateException unavailable) {
-            return resolvedRealmId;
-        }
     }
 
     /**

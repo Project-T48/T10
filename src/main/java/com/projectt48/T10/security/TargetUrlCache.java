@@ -444,8 +444,27 @@ public final class TargetUrlCache {
         return context.getConfigByRealmClass(DefaultRealm.class);
     }
 
-    /** Resolves the Realm config to apply via a deterministic fallback cascade. */
+    /**
+     * Resolves the Realm config to apply via a deterministic fallback cascade: the realm of the
+     * browser tab making the request first (TabRealm), so that another tab cannot move it, then
+     * the session's.
+     */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
+        Optional<String> tabRealm = TabRealm.current(session);
+        if (tabRealm.isPresent()) {
+            AppConfig config = AppContext.get().getConfig(tabRealm.get());
+            if (config != null && config.getRealmClass() != T10.class) {
+                return config;
+            }
+        }
+        return sessionRealmConfig(session);
+    }
+
+    /**
+     * The session's realm, whatever tab asks: the last realm a page was granted in, or chosen on
+     * purpose — what a tab seen for the first time starts from.
+     */
+    static AppConfig sessionRealmConfig(HttpSession session) {
         AppContext context = AppContext.get();
 
         // 1. try the class registered in session

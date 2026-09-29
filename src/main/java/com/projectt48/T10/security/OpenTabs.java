@@ -48,7 +48,15 @@ final class OpenTabs {
 
         /** Any realm logged in, and the role on one of them unless GUEST. */
         static Requirement anyRealm(Role role) {
-            return new Requirement(null, true, orGuest(role), null);
+            return anyRealm(role, null);
+        }
+
+        /**
+         * Same, shown for the realm its tab follows (TabRealm): activity on it counts for that realm,
+         * not for whichever realm the session last went to.
+         */
+        static Requirement anyRealm(Role role, @Nullable String tabRealmId) {
+            return new Requirement(null, true, orGuest(role), tabRealmId);
         }
 
         /**
@@ -87,6 +95,26 @@ final class OpenTabs {
             return;
         }
         declare(session, servletName, ui.getUIId(), requirement);
+    }
+
+    /**
+     * The tab now shows another realm without navigating (Mon compte, the panels switch in place): a
+     * page of no realm of its own counts for that realm from now on.
+     */
+    static void followRealm(UI ui, String realmId) {
+        String servletName = servletNameOf(ui);
+        HttpSession session = httpSessionOf(ui.getSession());
+        if (servletName != null && session != null) {
+            followRealm(session, servletName, ui.getUIId(), realmId);
+        }
+    }
+
+    static void followRealm(HttpSession session, String servletName, int tabId, String realmId) {
+        // A realm page stays its realm's: only a page that requires no given realm follows.
+        tabs(session).computeIfPresent(key(servletName, tabId), (key, requirement) ->
+                requirement.realmId() == null && requirement.pageRealmId() != null
+                        ? new Requirement(null, requirement.anyRealm(), requirement.role(), realmId)
+                        : requirement);
     }
 
     /** Drops the tab's declaration when Vaadin closes the tab. */
@@ -134,7 +162,7 @@ final class OpenTabs {
         if (requirement == null) {
             return null;
         }
-        if (requirement.anyRealm()) {
+        if (requirement.anyRealm() && requirement.pageRealmId() == null) {
             AppConfig current = TargetUrlCache.requestedRealmConfig(session);
             return current != null ? current.getRealmId() : null;
         }
