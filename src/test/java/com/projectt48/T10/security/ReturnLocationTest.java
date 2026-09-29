@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -78,20 +78,51 @@ class ReturnLocationTest {
     }
 
     @Test
-    @DisplayName("Peeking shows the destination and leaves it for the login to consume")
-    void peekingDoesNotConsume() {
+    @DisplayName("The paths shown on the login page leave the destinations for the login to consume")
+    void displayDoesNotConsume() {
         // The login page tells which realm leads back to the page asked for: reading it must not
         // spend it, or the login itself would land on the default page.
         HttpSession session = new FakeHttpSession();
         TargetUrlCache.saveLocation(session, REALM, "notes");
+        session.setAttribute("T10_AUTRE_CHOSE", "sans rapport");
 
-        assertEquals(Optional.of("notes"), TargetUrlCache.peekLocation(session, REALM));
-        assertEquals(Optional.of("notes"), TargetUrlCache.peekLocation(session, REALM));
-        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(session, "autre-realm"));
+        assertEquals(Map.of(REALM, "/notes"), TargetUrlCache.pendingPathsForDisplay(session));
+        assertEquals(Map.of(REALM, "/notes"), TargetUrlCache.pendingPathsForDisplay(session));
         assertEquals("notes", TargetUrlCache.consumeLocation(session, REALM, FALLBACK));
-        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(session, REALM),
+        assertEquals(Map.of(), TargetUrlCache.pendingPathsForDisplay(session),
                 "Une fois consommée, il n'y a plus rien à montrer");
-        assertEquals(Optional.empty(), TargetUrlCache.peekLocation(null, REALM));
+        assertEquals(Map.of(), TargetUrlCache.pendingPathsForDisplay(null));
+    }
+
+    @Test
+    @DisplayName("What the login page shows is a path: no query, no fragment, nothing to replay")
+    void onlyThePathIsShown() {
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveLocation(session, "Alpha", "files?essai=oidc");
+        // A parameter can carry a code or a token: it never reaches the screen.
+        TargetUrlCache.saveLocation(session, "Beta", "retour?code=abc&token=xyz#fin");
+
+        assertEquals(Map.of("Alpha", "/files", "Beta", "/retour"), TargetUrlCache.pendingPathsForDisplay(session));
+        assertEquals("/page", TargetUrlCache.pathOnly("/page#section"));
+        assertEquals("/notes", TargetUrlCache.pathOnly("notes"));
+    }
+
+    @Test
+    @DisplayName("Giving up on the page asked for forgets it under every realm, not only the one shown")
+    void forgettingClearsEveryRealm() {
+        // /notes asked for under Alpha, the visitor switches to Beta's login, then goes back home:
+        // Alpha's next login must not bring /notes back.
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveLocation(session, "Alpha", "notes");
+        TargetUrlCache.saveLocation(session, "Beta", "beta");
+        session.setAttribute("T10_AUTRE_CHOSE", "sans rapport");
+
+        TargetUrlCache.forgetAllLocations(session);
+
+        assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Alpha", FALLBACK));
+        assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Beta", FALLBACK));
+        assertEquals("sans rapport", session.getAttribute("T10_AUTRE_CHOSE"), "Le reste de la session n'est pas touché");
+        TargetUrlCache.forgetAllLocations(null);
     }
 
     @Test

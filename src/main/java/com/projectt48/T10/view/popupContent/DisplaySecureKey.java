@@ -1,8 +1,10 @@
 package com.projectt48.T10.view.popupContent;
 
+import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.VaadinSessionBridge;
+import com.projectt48.T10.records.PublicUserInfo;
 import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.row.AnchorRow;
@@ -23,6 +25,7 @@ import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
+import jakarta.annotation.Nullable;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -68,10 +71,13 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
 
         String fileContent = String.join("\r\n", this.keysUser);
         byte[] fileBytes = fileContent.getBytes(StandardCharsets.UTF_8);
+        String downloadName = fileName(this.idRealm, Accounts.getCurrentUser(this.idRealm,
+                        VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()))
+                .map(PublicUserInfo::username).orElse(null));
         DownloadHandler txtHander = DownloadHandler.fromInputStream(event ->
                 new DownloadResponse(
                         new ByteArrayInputStream(fileBytes),
-                        this.idRealm + "-key.txt",
+                        downloadName,
                         "text/plain",
                         fileBytes.length
                 ));
@@ -105,5 +111,17 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
 
         ruleCenter.createRuleCenter(formContainer);
         getContent().add(ruleCenter);
+    }
+
+    /**
+     * The downloaded file's name: realm and account, so that the keys of two accounts on one realm
+     * don't overwrite each other in the downloads folder. Anything a file system could read as a
+     * path or refuse becomes '_'.
+     */
+    static String fileName(String realmId, @Nullable String username) {
+        String owner = username == null || username.isBlank()
+                ? ""
+                : "-" + username.strip().replaceAll("[^\\p{L}\\p{N}._-]", "_");
+        return realmId + owner + "-key.txt";
     }
 }

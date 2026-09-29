@@ -66,6 +66,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
@@ -91,6 +92,12 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     private Div cardParticularDev;
     private String previousUserIdBeforeLogin;
     private String stashedDeviceToken;
+    /**
+     * The page each realm would lead back to, read once as the page is entered and shown from here:
+     * paths only, by realm id. Never the destinations themselves, which stay where the login consumes
+     * them.
+     */
+    private Map<String, String> requestedPaths = Map.of();
     private boolean postRegistrationHandled;
     /** What the creation form was filled with, while the panel walks its steps. */
     private UserRegister pendingRegistration;
@@ -122,6 +129,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         // Captured here, not at click time, because this is the one point GUARANTEED to run on a
         // real top-level HTTP request
         this.stashedDeviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
+        this.requestedPaths = TargetUrlCache.pendingPathsForDisplay(VaadinSessionBridge.toHttpSession(session));
 
         this.darkTheme = isDarkTheme(VaadinSessionBridge.toHttpSession(session));
         T48Theme.apply(this.darkTheme);
@@ -239,24 +247,23 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         box.setWidthFull();
         box.add(new SelectRow<AppConfig>(translate("T10LoginRealmSwitchLabel"), translate("T10LoginRealmSwitchHelp"),
                 select).setLabelPosition(LabelPosition.ASIDE));
-        box.add(redirectCallout(candidates, session));
+        box.add(redirectCallout(candidates));
         return Optional.of(box);
     }
 
     /** Whether signing in here leads back to the page asked for, or to the landing page. */
-    private Callout redirectCallout(List<AppConfig> candidates, VaadinSession session) {
-        HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
-        Optional<String> here = TargetUrlCache.peekLocation(httpSession, this.realmConfig.getRealmId());
-        if (here.isPresent()) {
-            return Callout.builder(Tone.SUCCESS, translate("T10LoginRedirectHere") + " " + asPath(here.get()))
+    private Callout redirectCallout(List<AppConfig> candidates) {
+        String here = this.requestedPaths.get(this.realmConfig.getRealmId());
+        if (here != null) {
+            return Callout.builder(Tone.SUCCESS, translate("T10LoginRedirectHere") + " " + here)
                     .title(translate("T10LoginRedirectHereTitle"))
                     .build();
         }
         for (AppConfig other : candidates) {
-            Optional<String> there = TargetUrlCache.peekLocation(httpSession, other.getRealmId());
-            if (there.isPresent()) {
+            String there = this.requestedPaths.get(other.getRealmId());
+            if (there != null) {
                 return Callout.builder(Tone.WARNING, translate("T10LoginRedirectElsewhere") + " "
-                                + other.getAppName() + " (" + asPath(there.get()) + ").")
+                                + other.getAppName() + " (" + there + ").")
                         .title(translate("T10LoginRedirectElsewhereTitle"))
                         .build();
             }
@@ -265,23 +272,13 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * A recorded destination as shown on screen: its path only, from the root of the application.
-     * Never its query — a parameter can carry a code or a token, and this is only a hint.
-     */
-    static String asPath(String location) {
-        int query = location.indexOf('?');
-        int fragment = location.indexOf('#');
-        int end = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
-        String path = end < 0 ? location : location.substring(0, end);
-        return path.startsWith("/") ? path : "/" + path;
-    }
-
-    /**
      * Leaves the login flow for the landing page with a page load, not a navigation inside this
      * tab.
      */
     private void leaveForLandingPage() {
-        Realms.consumeReturnLocation(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+        // Every realm's, not only the one shown: after a realm switch the page asked for stays under
+        // the realm it belongs to, and would otherwise come back at that realm's next login.
+        TargetUrlCache.forgetAllLocations(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()));
         Landing.go();
     }
 

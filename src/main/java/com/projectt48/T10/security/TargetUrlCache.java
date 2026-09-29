@@ -21,6 +21,9 @@ import com.vaadin.flow.server.startup.ApplicationRouteRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 public final class TargetUrlCache {
@@ -94,15 +97,42 @@ public final class TargetUrlCache {
     }
 
     /**
-     * The destination recorded for this realm, left in place — where a login there would lead. For
-     * T10's own login page only: this package is not exported, and nothing outside T10 should be
-     * able to read a destination without consuming it.
+     * The page each realm would lead back to, by realm id — its path only, to be shown, never
+     * followed. The one read that leaves destinations in place, for T10's login page: what it
+     * returns cannot be replayed as a redirect nor carry a parameter (a code, a token) to the screen.
      */
-    public static Optional<String> peekLocation(HttpSession session, String realmId) {
-        if (session == null) return Optional.empty();
-        return session.getAttribute(ATTR_TARGET_PREFIX + realmId) instanceof String target && !target.isBlank()
-                ? Optional.of(target)
-                : Optional.empty();
+    public static Map<String, String> pendingPathsForDisplay(HttpSession session) {
+        if (session == null) return Map.of();
+        Map<String, String> paths = new HashMap<>();
+        for (String name : Collections.list(session.getAttributeNames())) {
+            if (name.startsWith(ATTR_TARGET_PREFIX)
+                    && session.getAttribute(name) instanceof String target && !target.isBlank()) {
+                paths.put(name.substring(ATTR_TARGET_PREFIX.length()), pathOnly(target));
+            }
+        }
+        return Map.copyOf(paths);
+    }
+
+    /** A recorded destination as it may be shown: its path from the root, without query nor fragment. */
+    static String pathOnly(String location) {
+        int query = location.indexOf('?');
+        int fragment = location.indexOf('#');
+        int end = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
+        String path = end < 0 ? location : location.substring(0, end);
+        return path.startsWith("/") ? path : "/" + path;
+    }
+
+    /**
+     * Drops the destination of every realm: the visitor gave up on the page they asked for, whichever
+     * realm's login they were looking at when they did.
+     */
+    public static void forgetAllLocations(HttpSession session) {
+        if (session == null) return;
+        for (String name : Collections.list(session.getAttributeNames())) {
+            if (name.startsWith(ATTR_TARGET_PREFIX)) {
+                session.removeAttribute(name);
+            }
+        }
     }
 
     /**
