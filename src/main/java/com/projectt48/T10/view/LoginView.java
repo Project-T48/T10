@@ -52,6 +52,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.select.Select;
+import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.TargetUrlCache;
 import jakarta.servlet.http.HttpSession;
 import com.vaadin.flow.router.HasDynamicTitle;
@@ -583,7 +584,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             Optional<AccountRequest> filed = Accounts.fileRegistration(this.realmConfig.getRealmId(),
                     user.getEmail(), user.getUsername(), user.getPassword(), verifiedSecret);
             if (filed.isEmpty()) {
-                new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+                // Switched off by its operator: said as the login says it, not as wrong credentials.
+                new SnackBar(translate(KillSwitch.isEngaged() ? "T10SnackbarSystemDisabled" : "T10SnackbarAccountLoginError"),
+                        SnackBar.Type.ERROR).show();
                 return false;
             }
             this.filedIdRequest = filed.get().idRequest();
@@ -614,7 +617,8 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         }
         this.filedIdRequest = null;
         this.filedEmail = null;
-        if (settled.isEmpty() || !accountCameOutOfIt(settled)) {
+        // An empty answer is said too (accountCameOutOfIt): a switched-off installation, for one.
+        if (!accountCameOutOfIt(settled)) {
             return;
         }
         new SnackBar(translate("T10SnackbarAccountUserCreated"), SnackBar.Type.SUCCESS).show();
@@ -717,7 +721,8 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
      */
     private boolean accountCameOutOfIt(Optional<AccountRequest> request) {
         if (request.isEmpty()) {
-            new SnackBar(translate("T10SnackbarAccountLoginError"), SnackBar.Type.ERROR).show();
+            new SnackBar(translate(KillSwitch.isEngaged() ? "T10SnackbarSystemDisabled" : "T10SnackbarAccountLoginError"),
+                    SnackBar.Type.ERROR).show();
             return false;
         }
         if (!request.get().isCreated()) {

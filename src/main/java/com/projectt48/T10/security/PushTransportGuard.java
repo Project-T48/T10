@@ -33,21 +33,32 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
 
     @Override
     public void requestStart(VaadinRequest request, VaadinResponse response) {
-        VaadinSession session = VaadinSession.getCurrent();
+        // Nothing to do yet: Vaadin calls this before it has even found the request's session.
+    }
+
+    /**
+     * Closes the tab if this request left it on pure websocket: its next messages would travel
+     * through the websocket, which the HTTP filter never sees — waiting for its next HTTP request (a
+     * heartbeat, up to a minute later) would let them all through.
+     */
+    static void closeIfPureWebsocket(VaadinRequest request, VaadinSession session) {
         Integer tabId = VaadinProtocol.tabId(request);
         if (session == null || tabId == null) {
             return;
         }
-        UI ui = session.getUIById(tabId);
-        if (ui == null || ui.getPushConfiguration().getTransport() != Transport.WEBSOCKET) {
-            return;
-        }
-        LogAPI.error("PushTransportGuard", "[T10] Onglet " + tabId + " fermé : le code de l'application a"
-                + " passé son push en Transport.WEBSOCKET, ce qui ferait passer ses messages hors du filtre de"
-                + " sécurité HTTP. Utilisez WEBSOCKET_XHR (défaut de Vaadin) ou LONG_POLLING.");
-        // Vaadin's own way of dropping a tab (VaadinService#removeClosedUIs): removeUI expects that
-        // tab to be current, which accessSynchronously arranges.
-        ui.accessSynchronously(() -> session.removeUI(ui));
+        // Tabs are read under the session's lock, which the request has released by now.
+        session.accessSynchronously(() -> {
+            UI ui = session.getUIById(tabId);
+            if (ui == null || ui.getPushConfiguration().getTransport() != Transport.WEBSOCKET) {
+                return;
+            }
+            LogAPI.error("PushTransportGuard", "[T10] Onglet " + tabId + " fermé : le code de l'application a"
+                    + " passé son push en Transport.WEBSOCKET, ce qui ferait passer ses messages hors du filtre de"
+                    + " sécurité HTTP. Utilisez WEBSOCKET_XHR (défaut de Vaadin) ou LONG_POLLING.");
+            // Vaadin's own way of dropping a tab (VaadinService#removeClosedUIs): removeUI expects
+            // that tab to be current, which accessSynchronously arranges.
+            ui.accessSynchronously(() -> session.removeUI(ui));
+        });
     }
 
     @Override
@@ -58,6 +69,8 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
 
     @Override
     public void requestEnd(VaadinRequest request, VaadinResponse response, VaadinSession session) {
-        // Everything happens before the request is handled.
+        // The request that switched the tab was HTTP: closed now, the tab sends nothing more by the
+        // websocket — its next message finds no tab, and the browser reloads the page.
+        closeIfPureWebsocket(request, session);
     }
 }
