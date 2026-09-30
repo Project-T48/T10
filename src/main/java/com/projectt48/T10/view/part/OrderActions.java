@@ -27,6 +27,7 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
@@ -64,36 +65,43 @@ public final class OrderActions {
 
         Anchor downloadLink = new Anchor();
         downloadLink.getElement().setAttribute("download", true);
-        Button downloadButton = new Button(translate(realmId, "T10KeyButtonDownload"), VaadinIcon.DOWNLOAD.create());
+        Button downloadButton = new Button(translate(realmId, "T10RgpdExportDownloadButton"), VaadinIcon.DOWNLOAD.create());
         downloadLink.add(downloadButton);
         downloadLink.setVisible(false);
-        downloadButton.addClickListener(v -> {
-            downloadLink.removeHref();
-            exportPart.setVisible(false);
-        });
 
         Button collect = new Button(translate(realmId, "T10RgpdExportCollectButton"));
+        // An empty selection means everything (RgpdService): the button waits for a choice rather
+        // than export what nobody ticked.
+        categoryGroup.addValueChangeListener(change -> collect.setEnabled(!change.getValue().isEmpty()));
         collect.addClickListener(event -> {
-            Optional<String> fileContent = Rgpd.export(selectFormat.getValue(), realmId,
+            ExportFormat format = selectFormat.getValue();
+            Optional<String> fileContent = Rgpd.export(format, realmId,
                     categoryGroup.getValue(), VaadinSession.getCurrent());
             if (fileContent.isEmpty()) {
                 new SnackBar(translate(realmId, "T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
                 return;
             }
             byte[] fileBytes = fileContent.get().getBytes(StandardCharsets.UTF_8);
-            DownloadHandler txtHandler = DownloadHandler.fromInputStream(e ->
-                    new DownloadResponse(
-                            new ByteArrayInputStream(fileBytes),
-                            "T10-rgpd." + selectFormat.getValue().name().toLowerCase(),
-                            "text/plain",
-                            fileBytes.length
-                    ));
+            String fileName = "T10-rgpd." + format.name().toLowerCase(Locale.ROOT);
+            // Withdrawn once the file has been sent, not at the click: the click reaches the server
+            // before the browser's request for the file, which then found nothing left (404). And
+            // only where push takes the change to the browser: without it the link would stay on
+            // screen with nothing behind it, and a second click would fail.
+            DownloadHandler fileHandler = DownloadHandler.fromInputStream(e ->
+                            new DownloadResponse(new ByteArrayInputStream(fileBytes), fileName, "text/plain",
+                                    fileBytes.length))
+                    .whenComplete(sent -> exportPart.getUI()
+                            .filter(ui -> sent && ui.getPushConfiguration().getPushMode().isEnabled())
+                            .ifPresent(ui -> exportPart.setVisible(false)));
             new SnackBar(translate(realmId, "T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
             // Carried out: the file stays offered until it is downloaded.
             afterCollect.run();
             exportPart.setVisible(true);
-            downloadLink.setHref(txtHandler);
+            downloadLink.setHref(fileHandler);
             downloadLink.setVisible(true);
+            // What the file holds is settled: the choices shown are the ones it was made with.
+            categoryGroup.setReadOnly(true);
+            selectFormat.setReadOnly(true);
             collect.setEnabled(false);
         });
 

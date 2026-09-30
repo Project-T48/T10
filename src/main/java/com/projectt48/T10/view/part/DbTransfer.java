@@ -11,6 +11,8 @@ import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.row.ExportRow;
 import com.projectt48.vaadinUi.components.form.row.ImportRow;
 import com.projectt48.vaadinUi.components.rules.Rules;
+import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
+import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.HttpStatusCode;
@@ -83,6 +85,10 @@ public class DbTransfer extends Composite<VerticalLayout> {
 
                             }
                         })
+                // Said beside the button and drawn on it: the row gives its button no text of its
+                // own, and an empty button does not read as one.
+                .label(translate("T10DataBaseTransferImportFile"))
+                .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "upload"))
                 .confirm(
                         translate("T10DataBaseTransferImportConfirmTitle"),
                         translate("T10DataBaseTransferImportConfirmText"),
