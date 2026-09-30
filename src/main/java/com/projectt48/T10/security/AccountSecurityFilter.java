@@ -11,7 +11,6 @@ import com.projectt48.T10.context.StartupGate;
 import com.projectt48.T10.context.UserSessionContext;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.RouteAccess;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
@@ -40,15 +39,49 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
     /**
      * The realm the tab now follows: the page's own when it binds its tab, otherwise the one the tab
-     * already followed (TabRealm) — never whatever another tab did meanwhile.
+     * already followed (TabRealm) — never whatever another tab did meanwhile. A page spanning realms
+     * moves its tab to a realm it can be used on, when the tab's own is not one (anyRealmShown).
+     *
+     * @param usableRealms for a page spanning realms, the realms this session is logged into with
+     * the page's role; empty otherwise
      */
-    private static String settleTabRealm(AccountRealm annotation, UI ui, @Nullable HttpSession session,
-                                         String resolvedRealmId) {
+    static String settleTabRealm(AccountRealm annotation, UI ui, @Nullable HttpSession session,
+                                 String resolvedRealmId, List<String> usableRealms) {
         String bound = annotation.bindsRealm() ? resolvedRealmId : null;
         if (session == null || ui == null) {
             return bound != null ? bound : resolvedRealmId;
         }
-        return TabRealm.settle(ui, session, bound, TargetUrlCache.sessionRealmConfig(session).getRealmId());
+        String sessionRealmId = TargetUrlCache.sessionRealmConfig(session).getRealmId();
+        String settled = TabRealm.settle(ui, session, bound, sessionRealmId);
+        if (bound != null || !annotation.anyRealm()) {
+            return settled;
+        }
+        String shown = anyRealmShown(settled, sessionRealmId, usableRealms);
+        if (!shown.equals(settled)) {
+            TabRealm.follow(ui, session, shown);
+        }
+        return shown;
+    }
+
+    /**
+     * The realm a page spanning realms opens on (Mon compte, the panels): the tab's own when the
+     * page can be used there, otherwise the session's, otherwise the first that can — an application
+     * realm before the technical one. Never a realm this session is not logged into while it is
+     * logged into another: the page shows its realm's account, and there all it could show is a
+     * login — the tab only followed that realm to be sent to its login. With no realm to use it on,
+     * the tab keeps its own, whose login the page leads to.
+     */
+    static String anyRealmShown(String tabRealmId, @Nullable String sessionRealmId, List<String> usableRealms) {
+        if (usableRealms.contains(tabRealmId)) {
+            return tabRealmId;
+        }
+        if (sessionRealmId != null && usableRealms.contains(sessionRealmId)) {
+            return sessionRealmId;
+        }
+        return usableRealms.stream()
+                .filter(realmId -> !AppContext.get().getConfig(realmId).isTechnicalRealm())
+                .findFirst()
+                .orElse(usableRealms.isEmpty() ? tabRealmId : usableRealms.getFirst());
     }
 
     /**
@@ -127,7 +160,12 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // Update session context
         UserSessionContext.setCurrentRealm(resolvedRealmId);
         HttpSession tabSession = httpSessionOf(session);
-        String tabRealmId = settleTabRealm(annotation, ui, tabSession, resolvedRealmId);
+        // The realms a page spanning realms can be used on: logged into, with its role there. GUEST
+        // not special-cased: hasRole answers true for it, so any realm this session holds counts.
+        List<String> usableRealms = annotation.anyRealm() && tabSession != null
+                ? Roles.authenticatedRealmsWithRole(tabSession, annotation.requiredRoleForNoPublicAccess())
+                : List.of();
+        String tabRealmId = settleTabRealm(annotation, ui, tabSession, resolvedRealmId, usableRealms);
         // Pages the visitor is sent to, not ones they went to: they leave the session's realm alone.
         boolean sentHere = LoginView.class.isAssignableFrom(targetClass)
                 || CaptchaChallengeView.class.isAssignableFrom(targetClass);
@@ -179,9 +217,9 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         if (annotation.anyRealm()) {
             HttpSession httpSession = VaadinSessionBridge.toHttpSession(session);
             if (SecurityContext.isAnyRealmAuthenticated(httpSession)) {
-                // GUEST not special-cased: hasRole answers true for it, so a GUEST requirement is
-                // satisfied by any realm this session holds
-                if (!hasRequiredRoleOnAnyAuthenticatedRealm(httpSession, annotation.requiredRoleForNoPublicAccess())) {
+                // The role on at least one realm it is logged into, each realm asked about its own
+                // account (Roles#authenticatedRealmsWithRole)
+                if (usableRealms.isEmpty()) {
                     LogAPI.warn("AccountSecurityFilter", "[T10] Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
                             + SecurityContext.getSharedUserId(httpSession) + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur au moins un realm authentifié.");
                     Forward.to(event, TargetUrlCache.defaultLandingPath());
@@ -236,15 +274,6 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // Let through.
         rememberForNewTabs(tabSession, resolvedRealmId);
         OpenTabs.declare(ui, OpenTabs.Requirement.realm(resolvedRealmId, annotation.requiredRoleForNoPublicAccess()));
-    }
-
-    /**
-     * requiredRole check for anyRealm views: granted if the session holds the role on at least one
-     * realm it is authenticated on, each realm asked about its own account
-     * (Roles#hasRoleOnAnyAuthenticatedRealm).
-     */
-    private static boolean hasRequiredRoleOnAnyAuthenticatedRealm(HttpSession session, Role requiredRole) {
-        return Roles.hasRoleOnAnyAuthenticatedRealm(session, requiredRole);
     }
 
     /** Applies the user's saved locale (via PreferenceByContext.getLocale) to the current UI. */

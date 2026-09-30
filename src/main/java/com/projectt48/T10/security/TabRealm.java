@@ -101,15 +101,25 @@ public final class TabRealm {
         UI ui = UI.getCurrent();
         synchronized (session) {
             if (ui != null) {
-                Map<String, String> tabs = tabs(session);
-                String key = keyOf(ui);
-                tabs.remove(key);
-                tabs.put(key, realmId);
-                session.setAttribute(ATTR_TABS, tabs);
+                follow(ui, session, realmId);
                 OpenTabs.followRealm(ui, realmId);
             } else {
                 session.setAttribute(ATTR_PENDING, realmId);
             }
+        }
+    }
+
+    /**
+     * The tab of this UI follows this realm from now on — a page spanning realms opened on another
+     * realm than the tab's (AccountSecurityFilter), or a realm chosen in it.
+     */
+    static void follow(UI ui, HttpSession session, String realmId) {
+        synchronized (session) {
+            Map<String, String> tabs = tabs(session);
+            String key = keyOf(ui);
+            tabs.remove(key);
+            tabs.put(key, realmId);
+            session.setAttribute(ATTR_TABS, tabs);
         }
     }
 

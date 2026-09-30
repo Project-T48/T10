@@ -134,7 +134,7 @@ public class FacturesView extends Composite<VerticalLayout> { }
 | `valueRealm` | `DefaultRealm.class` | classe du realm ; omis, c'est le **realm par défaut** de l'application, résolu à chaque requête |
 | `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
 | `requiredRoleForNoPublicAccess` | `USER` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
-| `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées) |
+| `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées). La vue s'ouvre sur le realm que suit l'onglet si la session y est connectée avec le rôle exigé, sinon sur un realm où elle l'est — l'onglet suit alors celui-là |
 | `bindsRealm` | `true` | persiste la classe du realm dans la session |
 | `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
 | `captchaExempt` | `false` | `true` = les connexions, créations de compte et vérifications de clé de secours faites par ce servlet ne passent pas par le captcha du realm ; sans effet sur une vue |
