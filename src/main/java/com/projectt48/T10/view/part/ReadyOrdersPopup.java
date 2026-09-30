@@ -2,11 +2,9 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Orders;
-import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.functions.RandomText;
-import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.view.popupContent.DisplaySecureKey;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.vaadinUi.components.form.row.ButtonRow;
@@ -35,12 +33,18 @@ public final class ReadyOrdersPopup {
      */
     public static void offer(UI ui) {
         VaadinSession session = ui.getSession();
-        AppConfig realm = Realms.getCurrentRealmConfig(session);
-        if (realm == null) {
+        if (session == null) {
             return;
         }
-        String realmId = realm.getRealmId();
-        if (!Auth.isAuthenticated(realmId, session) || !Orders.takeOffer(realmId, session)) {
+        // Every realm this session is logged into, not the one of the page shown: a login on Beta
+        // may land on a host page of Alpha, and Beta's keys must not wait for a T10 screen.
+        for (String realmId : Auth.getAuthenticatedRealms(session)) {
+            offer(realmId, session);
+        }
+    }
+
+    private static void offer(String realmId, VaadinSession session) {
+        if (!Orders.takeOffer(realmId, session)) {
             return;
         }
 
