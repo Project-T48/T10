@@ -304,8 +304,17 @@ Qui valide, et quand :
 | Situation | Ce qui se passe |
 |---|---|
 | Realm sans validation exigée, adresse inconnue | T10 valide au résumé : le compte existe à la fin de l'inscription, se connecter y est proposé sans être imposé, et ses clés de secours sont remises à la première connexion |
-| Realm déclaré `withAccountVerification(...)` | La demande attend. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis `Admin.validateAccountRequest` |
-| Adresse déjà connue sur un autre realm | La demande attend **son titulaire**, quelle que soit la configuration du realm. Ni l'hôte ni un administrateur ne décident à sa place |
+| Realm déclaré `withAccountVerification(...)` | La demande attend **l'accord du realm**. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis le panneau (*Inscriptions en attente*) ou `Admin.validateAccountRequest` |
+| Adresse déjà connue sur un autre realm | La demande attend **son titulaire**. Ni l'hôte ni un administrateur ne décident à sa place |
+| Les deux à la fois | La demande attend **les deux accords**, dans n'importe quel ordre ; le dernier crée le compte. Le titulaire ne fait pas entrer son identité sur un realm qui valide ses inscriptions, et le realm ne rattache pas une adresse sans son titulaire |
+
+**Un accord par partie, une colonne chacun.** `requestApprovalUser` porte la décision du titulaire,
+`requestApprovalAdmin` celle du realm, toutes deux en `StatusAccountInVerify` : `noVerified` tant
+qu'elle est attendue, `verified` une fois donnée — ou d'office au dépôt quand elle n'est pas requise
+—, `rejected` pour un refus, `reopened` pour un refus levé. Chaque partie ne touche que sa colonne.
+L'état de la demande n'est plus stocké : elle attend tant qu'elle détient son document, et une fois
+réglée, ses deux colonnes disent si elle a été acceptée, refusée — **et par qui** — ou si le refus a
+été levé. Rien ne peut donc les contredire.
 
 **Une seule inscription par adresse et par realm.** Une deuxième tentative ne dépose rien : elle
 répond avec la demande déjà là — « validation en cours » ou « refusée ». Personne ne réessaie avec un
@@ -314,9 +323,16 @@ personne dont c'est l'adresse n'est sollicitée qu'une fois.
 
 Ce qui bloque dépend de **qui a décidé quoi**. Une demande en attente bloque jusqu'à son délai :
 personne n'a tranché, c'est donc le temps qui tranche. Une demande **refusée bloque sans date de
-fin**, et seul le titulaire de l'adresse lève ce refus (`Accounts.reopenRefusedRequest`, depuis
-*Mon compte* → *Mes realms*). Une demande validée ne bloque rien, puisque ce qui empêche de
-s'inscrire est alors le compte lui-même : un compte supprimé ne condamne pas son adresse.
+fin**, et seul **celui qui a refusé** lève ce refus : le titulaire de l'adresse
+(`Accounts.reopenRefusedRequest`, depuis *Mon compte* → *Mes realms*), ou un ADMIN du realm pour un
+refus du realm (`Admin.reopenAccountRequest`, depuis *Inscriptions en attente*). Une demande validée
+ne bloque rien, puisque ce qui empêche de s'inscrire est alors le compte lui-même : un compte
+supprimé ne condamne pas son adresse.
+
+Un compte qui ne peut plus être créé au dernier accord — son identifiant a été pris pendant
+l'attente — ne refuse personne : la demande est supprimée avec ses entrées de coffre, et l'adresse
+peut déposer de nouveau. En faire un refus aurait tenu l'adresse hors du realm sans que personne
+n'ait rien refusé.
 
 > **Pourquoi le refus n'expire pas.** Il a expiré, jusqu'en 0.0.91, au bout du même délai qu'une
 > demande en attente. Celui qui déposait contre l'adresse de quelqu'un n'avait donc qu'à attendre la
@@ -385,9 +401,10 @@ un compte, quelle que soit sa création, reçoit ses premières clés à sa prem
 **Depuis 0.0.116, plus rien ne rattache une adresse sans son titulaire**, à une exception près. Une
 arrivée par un fournisseur OIDC dépose une demande comme une inscription (un fournisseur se porte
 garant d'une adresse, pas du droit de rejoindre l'identité qui la porte) ; `Accounts.validateAccountRequest`,
-l'API du code de l'hôte, refuse une demande de rattachement ; `UserService.registerNewAccount` refuse
-une adresse déjà connue, et le titulaire qui se crée lui-même un compte ailleurs est rattaché par son
-identité prouvée, jamais par son adresse. L'exception : l'administrateur que le code de l'hôte
+l'API du code de l'hôte, ne donne que l'accord du realm et refuse une demande qui n'attend que le
+titulaire ; `UserService.registerNewAccount` refuse une adresse déjà connue, et le titulaire qui se
+crée lui-même un compte ailleurs est rattaché par son identité prouvée, jamais par son adresse — sur
+un realm qui valide ses inscriptions, cette création devient une demande qui attend le realm. L'exception : l'administrateur que le code de l'hôte
 provisionne **au démarrage** (`withAdminEmail`, `Admin.registerAdminAccount`) — sa demande est validée
 silencieusement tant qu'aucune requête HTTP n'a atteint T10, et reste comme trace. Après, elle attend
 son titulaire.

@@ -14,17 +14,27 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  * confAccountBlobVerif — the account creations waiting for their validation, and the trace of those
  * already settled (see AccountVerifiedService, which owns the rules; this layer only reads and
  * writes rows).
+ * <p>
+ * A request waits while it holds its document ({@code blobAccount IS NOT NULL}); the two agreement
+ * columns say whose agreement it still waits for, or who refused it (see StoredAccountRequest).
  */
 public class AccountVerifiedDataBase {
 
     private static final String FIELDS_NO_BLOB =
-            "idRequest, realmId, email, statusRequest, usernameRequested, browserContext,"
-                    + " passwordHashRef, secretVaultRef, createdAt, lastModif";
+            "idRequest, realmId, email, requestApprovalUser, requestApprovalAdmin,"
+                    + " CASE WHEN blobAccount IS NULL THEN 0 ELSE 1 END AS documentHeld,"
+                    + " usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt, lastModif";
 
     private static final String COLUMNS_NO_BLOB = "SELECT " + FIELDS_NO_BLOB + " FROM confAccountBlobVerif";
 
     private static final String COLUMNS_WITH_BLOB =
             "SELECT " + FIELDS_NO_BLOB + ", blobAccount FROM confAccountBlobVerif";
+
+    /** Still waiting: it holds its document. */
+    private static final String WAITING = "blobAccount IS NOT NULL";
+
+    private static final String USER_COLUMN = "requestApprovalUser";
+    private static final String ADMIN_COLUMN = "requestApprovalAdmin";
 
     private final AccountDbManager dbManager;
 
@@ -50,7 +60,9 @@ public class AccountVerifiedDataBase {
                 rs.getString("realmId"),
                 rs.getString("email"),
                 blob,
-                status(rs.getString("statusRequest")),
+                approval(rs.getString(USER_COLUMN)),
+                approval(rs.getString(ADMIN_COLUMN)),
+                rs.getInt("documentHeld") == 1,
                 rs.getString("usernameRequested"),
                 rs.getString("browserContext"),
                 rs.getString("passwordHashRef"),
@@ -60,11 +72,11 @@ public class AccountVerifiedDataBase {
     }
 
     /**
-     * A status written by a version that knew a name this one does not reads as
-     * {@link StatusAccountInVerify#rejected}: a request nobody here can interpret must not stay
-     * validatable, and the row is kept as every settled request is.
+     * An agreement written by a version that knew a name this one does not reads as
+     * {@link StatusAccountInVerify#rejected}: a request nobody here can interpret must not become an
+     * account, and the row is kept as every settled request is.
      */
-    private static StatusAccountInVerify status(String stored) {
+    private static StatusAccountInVerify approval(String stored) {
         try {
             return StatusAccountInVerify.valueOf(stored);
         } catch (IllegalArgumentException | NullPointerException unknown) {
@@ -74,14 +86,15 @@ public class AccountVerifiedDataBase {
 
     public void insert(StoredAccountRequest record) {
         executeUpdate(dbManager,
-                "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, statusRequest, blobAccount,"
-                        + " usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt, lastModif)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, requestApprovalUser, requestApprovalAdmin,"
+                        + " blobAccount, usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt,"
+                        + " lastModif) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 "Erreur lors de l'enregistrement de la demande de création de compte pour l'email : " + record.email(),
                 record.idRequest(),
                 record.realmId(),
                 record.email(),
-                record.statusRequest().name(),
+                record.requestApprovalUser().name(),
+                record.requestApprovalAdmin().name(),
                 record.blobAccount(),
                 record.usernameRequested(),
                 record.browserContext(),
@@ -102,24 +115,33 @@ public class AccountVerifiedDataBase {
                 AccountVerifiedDataBase::toInfoNoBlob, email);
     }
 
-    /** The requests of this address still waiting, newest first. */
-    public List<StoredAccountRequest> findPendingForEmail(String email) {
-        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? AND statusRequest = ? ORDER BY createdAt DESC",
+    /** The requests on this address waiting for its owner's agreement, newest first. */
+    public List<StoredAccountRequest> findAwaitingUserForEmail(String email) {
+        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE email = ? AND " + WAITING + " AND " + USER_COLUMN
+                        + " = ? ORDER BY createdAt DESC",
                 AccountVerifiedDataBase::toInfoNoBlob, email, StatusAccountInVerify.noVerified.name());
     }
 
-    /** The requests still waiting on one realm, oldest first — the administrator's list. */
+    /** The requests still waiting on one realm, for whoever they wait, oldest first. */
     public List<StoredAccountRequest> findPendingForRealm(String realmId) {
-        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest = ? ORDER BY createdAt",
+        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND " + WAITING + " ORDER BY createdAt",
+                AccountVerifiedDataBase::toInfoNoBlob, realmId);
+    }
+
+    /** The requests of one realm waiting for an administrator's agreement, oldest first. */
+    public List<StoredAccountRequest> findAwaitingAdminForRealm(String realmId) {
+        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND " + WAITING + " AND " + ADMIN_COLUMN
+                        + " = ? ORDER BY createdAt",
                 AccountVerifiedDataBase::toInfoNoBlob, realmId, StatusAccountInVerify.noVerified.name());
     }
 
     /**
-     * The refusals still holding an address out of one realm, most recent first — what its
-     * administrator may lift.
+     * The refusals an administrator of one realm wrote and has not taken back, most recent first —
+     * the ones an administrator may lift.
      */
-    public List<StoredAccountRequest> findRefusedForRealm(String realmId) {
-        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest = ? ORDER BY createdAt DESC",
+    public List<StoredAccountRequest> findRefusedByAdminForRealm(String realmId) {
+        return queryList(dbManager, COLUMNS_NO_BLOB + " WHERE realmId = ? AND " + ADMIN_COLUMN
+                        + " = ? ORDER BY createdAt DESC",
                 AccountVerifiedDataBase::toInfoNoBlob, realmId, StatusAccountInVerify.rejected.name());
     }
 
@@ -144,9 +166,8 @@ public class AccountVerifiedDataBase {
      */
     public List<StoredAccountRequest> findExpiredPending(String realmId, long createdBefore) {
         return queryList(dbManager,
-                COLUMNS_WITH_BLOB + " WHERE realmId = ? AND statusRequest = ? AND createdAt < ? ORDER BY createdAt",
-                AccountVerifiedDataBase::toInfoWithBlob, realmId, StatusAccountInVerify.noVerified.name(),
-                createdBefore);
+                COLUMNS_WITH_BLOB + " WHERE realmId = ? AND " + WAITING + " AND createdAt < ? ORDER BY createdAt",
+                AccountVerifiedDataBase::toInfoWithBlob, realmId, createdBefore);
     }
 
     /**
@@ -155,11 +176,10 @@ public class AccountVerifiedDataBase {
      */
     public List<StoredAccountRequest> findAbandonedVaultMaterial(String realmId, long changedBefore) {
         return queryList(dbManager,
-                COLUMNS_NO_BLOB + " WHERE realmId = ? AND statusRequest <> ?"
+                COLUMNS_NO_BLOB + " WHERE realmId = ? AND blobAccount IS NULL"
                         + " AND (passwordHashRef IS NOT NULL OR secretVaultRef IS NOT NULL)"
                         + " AND COALESCE(lastModif, createdAt) < ?",
-                AccountVerifiedDataBase::toInfoNoBlob, realmId, StatusAccountInVerify.noVerified.name(),
-                changedBefore);
+                AccountVerifiedDataBase::toInfoNoBlob, realmId, changedBefore);
     }
 
     /** Every realm a request was filed for — so the sweep covers realms no longer registered. */
@@ -168,11 +188,21 @@ public class AccountVerifiedDataBase {
                 rs -> rs.getString("realmId"));
     }
 
-    public void updateStatut(String idRequest, String email, StatusAccountInVerify statusAccountInVerify) {
+    /** The owner of the address decided: {@code requestApprovalUser} takes {@code decision}. */
+    public void updateApprovalUser(String idRequest, String email, StatusAccountInVerify decision) {
+        updateApproval(USER_COLUMN, idRequest, email, decision);
+    }
+
+    /** An administrator of the realm decided: {@code requestApprovalAdmin} takes {@code decision}. */
+    public void updateApprovalAdmin(String idRequest, String email, StatusAccountInVerify decision) {
+        updateApproval(ADMIN_COLUMN, idRequest, email, decision);
+    }
+
+    private void updateApproval(String column, String idRequest, String email, StatusAccountInVerify decision) {
         executeUpdate(dbManager,
-                "UPDATE confAccountBlobVerif SET statusRequest = ?, lastModif = ? WHERE idRequest = ? AND email = ?",
-                "Erreur lors de la mise à jour de l'état de la demande : " + email + " - " + idRequest,
-                statusAccountInVerify.name(), System.currentTimeMillis(), idRequest, email);
+                "UPDATE confAccountBlobVerif SET " + column + " = ?, lastModif = ? WHERE idRequest = ? AND email = ?",
+                "Erreur lors de l'enregistrement d'une décision sur la demande : " + email + " - " + idRequest,
+                decision.name(), System.currentTimeMillis(), idRequest, email);
     }
 
     /**
@@ -183,12 +213,15 @@ public class AccountVerifiedDataBase {
         return takeBlob(idRequest, email, null);
     }
 
-    /** The same, settling the request to {@code settledAs} in the same statement. */
-    public Optional<String> selectAndSettleBlob(String idRequest, String email, StatusAccountInVerify settledAs) {
-        return takeBlob(idRequest, email, settledAs);
+    /**
+     * The same, writing the owner's refusal in the same statement — what reading a request's detail
+     * does (see AccountVerifiedService#consumeDetails).
+     */
+    public Optional<String> selectAndRefuseByUser(String idRequest, String email) {
+        return takeBlob(idRequest, email, USER_COLUMN);
     }
 
-    private Optional<String> takeBlob(String idRequest, String email, StatusAccountInVerify settledAs) {
+    private Optional<String> takeBlob(String idRequest, String email, String refusingColumn) {
         Optional<String> blob = querySingle(dbManager,
                 "SELECT blobAccount FROM confAccountBlobVerif WHERE idRequest = ? AND email = ?",
                 rs -> rs.getString("blobAccount"), idRequest, email);
@@ -196,17 +229,29 @@ public class AccountVerifiedDataBase {
             return Optional.empty();
         }
         String failure = "Erreur lors de la suppression du document de la demande : " + email + " - " + idRequest;
-        int cleared = (settledAs == null)
+        int cleared = (refusingColumn == null)
                 ? executeUpdate(dbManager,
                         "UPDATE confAccountBlobVerif SET blobAccount = NULL, lastModif = ?"
                                 + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
                         failure, System.currentTimeMillis(), idRequest, email)
                 : executeUpdate(dbManager,
-                        "UPDATE confAccountBlobVerif SET blobAccount = NULL, statusRequest = ?, lastModif = ?"
+                        "UPDATE confAccountBlobVerif SET blobAccount = NULL, " + refusingColumn + " = ?, lastModif = ?"
                                 + " WHERE idRequest = ? AND email = ? AND blobAccount IS NOT NULL",
-                        failure, settledAs.name(), System.currentTimeMillis(), idRequest, email);
+                        failure, StatusAccountInVerify.rejected.name(), System.currentTimeMillis(), idRequest, email);
         // Lost the race against another reader of the same request: that one has the document.
         return cleared == 1 ? blob : Optional.empty();
+    }
+
+    /**
+     * Puts the document back, with the owner's agreement — for a request whose detail its owner read
+     * (which refused it) and then approved, while an administrator of the realm has still to agree.
+     */
+    public void restoreApprovedByUser(String idRequest, String email, String blob) {
+        executeUpdate(dbManager,
+                "UPDATE confAccountBlobVerif SET blobAccount = ?, " + USER_COLUMN + " = ?, lastModif = ?"
+                        + " WHERE idRequest = ? AND email = ?",
+                "Erreur lors de la remise en attente de la demande : " + email + " - " + idRequest,
+                blob, StatusAccountInVerify.verified.name(), System.currentTimeMillis(), idRequest, email);
     }
 
     /**

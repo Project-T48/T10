@@ -253,21 +253,35 @@ switch (result) {
 > avec la demande déjà là (`alreadyFiled()`, `isRejected()`). L'adresse redevient libre quand cette
 > demande est supprimée — au plus tard au bout de la durée maximale de conservation du realm.
 >
-> Pour valider : `Accounts.validateAccountRequest(realm, adresse, idDemande)` après votre propre
-> confirmation de l'adresse (T10 n'envoie rien), `Admin.validateAccountRequest(..., session)` pour un
-> ADMIN du realm, `Accounts.approveAccountRequest(realm, idDemande, cléDeSecours, session)` pour le
-> titulaire de l'adresse — c'est le seul chemin quand l'adresse est déjà une identité. L'écran de T10
-> correspondant est *Mon compte* → onglet *Mes realms*. Les clés de secours du compte créé lui sont
-> remises à sa première connexion sur son realm, comme à tout compte.
+> **Deux accords possibles, un par partie.** Une demande attend l'accord du **titulaire de
+> l'adresse** quand celle-ci appartient déjà à une identité (`awaitsUser()`), et celui **du realm**
+> quand il déclare `withAccountVerification(...)` (`awaitsAdmin()`) — les deux à la fois pour une
+> adresse connue sur un realm qui valide. Chaque accord a sa colonne (`requestApprovalUser`,
+> `requestApprovalAdmin`) ; celui qui n'est pas requis est donné d'office au dépôt, et c'est le
+> **dernier** accord attendu, d'où qu'il vienne, qui crée le compte.
+>
+> Accord du realm : `Accounts.validateAccountRequest(realm, adresse, idDemande)` après votre propre
+> confirmation de l'adresse (T10 n'envoie rien), ou `Admin.validateAccountRequest(..., session)` pour
+> un ADMIN du realm — l'écran de T10 est l'onglet *Inscriptions en attente* du panneau
+> d'administration. Accord du titulaire : `Accounts.approveAccountRequest(realm, idDemande,
+> cléDeSecours, session)`, depuis *Mon compte* → onglet *Mes realms*. Les deux renvoient l'identité
+> quand le compte est créé, et **vide tant que l'autre accord manque**. Les clés de secours du compte
+> créé lui sont remises à sa première connexion sur son realm, comme à tout compte.
 >
 > Une clé de secours est consommée par **chaque ordre** sur une demande — `approveAccountRequest`,
 > `refuseAccountRequest`, `consumeAccountRequestDetails`, `reopenRefusedRequest` — et une seule : ce
 > qui suit l'ouverture d'un détail (`approveConsumedAccountRequest`,
 > `createAccountForConsumedRequest`) ne repaie rien.
 >
-> **Un refus n'expire pas.** Il tient l'adresse hors du realm jusqu'à ce que son titulaire le lève
-> (`reopenRefusedRequest`) : un délai voudrait dire que déposer contre l'adresse de quelqu'un ne
-> coûte que de la patience. Seule une demande **en attente** est tenue par un délai.
+> **Un refus n'expire pas, et on sait qui l'a écrit** (`refusedByUser()`, `refusedByAdmin()`). Il
+> tient l'adresse hors du realm jusqu'à ce que **celui qui l'a écrit** le lève — le titulaire par
+> `reopenRefusedRequest`, un ADMIN du realm par `Admin.reopenAccountRequest` : un délai voudrait dire
+> que déposer contre l'adresse de quelqu'un ne coûte que de la patience. Seule une demande **en
+> attente** est tenue par un délai.
+>
+> Un compte qui ne peut plus être créé au dernier accord (son identifiant a été pris pendant
+> l'attente) ne refuse personne : la demande est **supprimée**, l'erreur est remontée à celui qui a
+> donné cet accord, et l'adresse peut déposer de nouveau avec un autre identifiant.
 >
 > **Des clés se redemandent par reconnexion** : `Orders.ask(realm, PendingOrderType.addKey, session)`
 > (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante (`Orders.collectKeys`).
@@ -305,14 +319,14 @@ switch (result) {
 | Groupe | Ce qu'on y trouve |
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumeSessionExpired` · `consumeAccountBlocked` · `consumePendingAccountRequestsNotice` |
-| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
+| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
 | `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
 | `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
 | `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `setDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
-| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
+| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `collectKeys` · `takeOffer` |

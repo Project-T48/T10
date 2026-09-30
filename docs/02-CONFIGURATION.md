@@ -145,8 +145,9 @@ titulaire.
 
 Hors de ce provisionnement au démarrage, rien ne rattache une adresse déjà connue sans son
 titulaire : ni une inscription publique, ni une arrivée par un fournisseur OIDC, ni le code de
-l'hôte (`Accounts.validateAccountRequest` refuse une telle demande). Elles déposent une demande que
-seul le titulaire de l'adresse valide — voir
+l'hôte (`Accounts.validateAccountRequest` ne donne que l'accord **du realm**, et refuse une demande
+qui n'attend que le titulaire). Elles déposent une demande qui attend l'accord du titulaire de
+l'adresse — et aussi celui du realm s'il valide ses inscriptions — voir
 [Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
 
 ### Validation des inscriptions
@@ -159,7 +160,15 @@ new AppConfig(MonRealm.class)
 Avec ce réglage, une inscription sur ce realm **dépose une demande** au lieu de créer un compte :
 c'est à l'hôte de confirmer l'adresse à sa façon, puis d'appeler
 `Accounts.validateAccountRequest(realm, adresse, idDemande)` — T10 n'envoie aucun message. Un ADMIN
-du realm peut aussi valider depuis l'API `Admin`.
+du realm peut aussi valider depuis le panneau d'administration (onglet *Inscriptions en attente*)
+ou l'API `Admin`.
+
+Aucun compte n'arrive sur ce realm sans son accord, **pas même celui d'une identité déjà connue** :
+l'inscription d'une adresse qui a déjà un compte ailleurs attend alors deux accords, celui de son
+titulaire et celui du realm, et le dernier des deux crée le compte. De même, une identité qui
+demande depuis *Mon compte* un compte sur ce realm dépose une demande qui n'attend plus que le
+realm. La règle s'applique au dépôt : un realm qui se met à valider ne retient pas les demandes déjà
+déposées.
 
 L'argument est la **durée maximale de conservation d'une demande en attente**. Passé ce délai, la
 ligne est supprimée avec ses entrées de coffre et ne peut plus devenir un compte. Valeurs possibles :
@@ -169,10 +178,10 @@ s'applique de toute façon, puisqu'une inscription sur une adresse déjà connue
 sur n'importe quel realm.
 
 Une demande **réglée** — validée ou refusée — n'est pas supprimée : elle reste comme trace de ce qui
-est arrivé à une adresse sur ce realm, et ne contient plus rien d'exploitable. Le délai lui sert
-d'autre chose : c'est aussi la durée pendant laquelle un refus empêche un nouveau dépôt sur la même
-adresse, le temps qu'il faut pour qu'un tiers ne redépose pas dans la seconde. Seul un effacement
-RGPD de l'adresse emporte ces traces.
+est arrivé à une adresse sur ce realm, et ne contient plus rien d'exploitable. Un refus, lui, ne
+s'efface pas avec le délai : il tient l'adresse hors du realm jusqu'à ce que celui qui l'a écrit —
+le titulaire ou un ADMIN du realm — le lève. Seul un effacement RGPD de l'adresse emporte ces
+traces.
 
 ### `SessionTimeout` — jeu fermé
 

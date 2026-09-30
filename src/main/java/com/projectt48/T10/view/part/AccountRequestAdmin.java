@@ -5,6 +5,7 @@ import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.vaadinUi.components.feedback.EmptyState;
 import com.projectt48.vaadinUi.components.gridtable.GridTable;
@@ -59,6 +60,7 @@ public class AccountRequestAdmin extends Composite<VerticalLayout> {
         pendingTable.addDynamicColumn(translate("T10AccountRequestsColumnContext"), this::contextOf, contextWidth);
         pendingTable.addDynamicColumn(translate("T10AdminRequestsColumnFiled"), request -> WHEN.format(Instant.ofEpochMilli(request.createdAt())), filedWidth);
         pendingTable.addDynamicColumn(translate("T10AccountRequestsColumnRemaining"), this::remainingOf, remainingWidth);
+        pendingTable.addDynamicColumn(translate("T10AdminRequestsColumnAlsoAwaiting"), this::alsoAwaitingOf, usernameWidth);
         pendingTable.addComponentColumn(translate("T10AdminRequestsColumnActions"), this::pendingActions);
         pendingTable.setEmptyState(EmptyState.builder(translate("T10AdminRequestsPendingEmptyTitle"))
                 .message(translate("T10AdminRequestsPendingEmptyMessage"))
@@ -99,6 +101,14 @@ public class AccountRequestAdmin extends Composite<VerticalLayout> {
         return request.browserContext() != null ? request.browserContext() : "";
     }
 
+    /**
+     * The other agreement still awaited, if any: the owner of the address, when it already belonged
+     * to an account — the request then needs both, whichever comes first.
+     */
+    private String alsoAwaitingOf(AccountRequest request) {
+        return request.awaitsUser() ? translate("T10AdminRequestsAwaitingOwner") : "—";
+    }
+
     /** How long is left before the request is deleted unanswered. */
     private String remainingOf(AccountRequest request) {
         long left = request.expiresAt() - System.currentTimeMillis();
@@ -120,19 +130,23 @@ public class AccountRequestAdmin extends Composite<VerticalLayout> {
     }
 
     private void validate(AccountRequest request) {
+        boolean created;
         try {
-            if (Admin.validateAccountRequest(this.config.getRealmId(), request.email(), request.idRequest(),
-                    this.session).isEmpty()) {
-                new SnackBar(translate("T10SnackbarSystemDisabled"), SnackBar.Type.ERROR).show();
-                return;
-            }
+            created = Admin.validateAccountRequest(this.config.getRealmId(), request.email(), request.idRequest(),
+                    this.session).isPresent();
         } catch (IllegalArgumentException refused) {
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
             refresh();
             return;
         }
+        if (!created && KillSwitch.isEngaged()) {
+            new SnackBar(translate("T10SnackbarSystemDisabled"), SnackBar.Type.ERROR).show();
+            return;
+        }
         audit("account.request.validate", request);
-        new SnackBar(translate("T10AdminRequestsValidated"), SnackBar.Type.SUCCESS).show();
+        // No account yet: the owner of the address has still to agree.
+        new SnackBar(translate(created ? "T10AdminRequestsValidated" : "T10AdminRequestsWaitingOwner"),
+                SnackBar.Type.SUCCESS).show();
         refresh();
     }
 

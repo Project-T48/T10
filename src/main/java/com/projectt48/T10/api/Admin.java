@@ -61,13 +61,16 @@ public final class Admin {
         if (filed.alreadyFiled()) {
             throw new IllegalArgumentException("Une demande ou un refus se tient déjà sur cette adresse pour ce realm.");
         }
-        if (joins && !StartupWindow.isOpen()) {
+        // The realm's agreement is the host's own, given by this very call; the owner's, only while
+        // T10 starts.
+        Optional<String> created = requests.approveByHost(filed.idRequest(), filed.email(), !joins || StartupWindow.isOpen());
+        if (created.isEmpty()) {
             LogAPI.warn("Admin", "[T10] Compte administrateur demandé sur " + realmId + " pour une adresse qui "
                     + "appartient déjà à une identité, après le démarrage : demande " + filed.idRequest()
                     + " laissée en attente de son titulaire.");
             return Optional.empty();
         }
-        String idUser = requests.validate(filed.idRequest(), filed.email());
+        String idUser = created.get();
         LogAPI.info("Admin", "[T10] Compte administrateur provisionné sur " + realmId + " : demande "
                 + filed.idRequest() + " validée"
                 + (joins ? " silencieusement au démarrage, rattachée à l'identité existante " + idUser + "." : "."));
@@ -130,34 +133,36 @@ public final class Admin {
     }
 
     /**
-     * The registrations waiting on this realm, oldest first — for an administrator of that realm.
+     * The registrations of this realm waiting for an administrator's agreement, oldest first — for
+     * an administrator of that realm. Those waiting for the owner of their address alone are not
+     * the realm's to decide, and are not listed.
      */
     public static List<AccountRequest> listAccountRequests(String realmId, HttpSession session) {
         requireRealmAdmin(realmId, session, "consulter les demandes de création de compte");
-        return Accounts.listAccountRequests(realmId);
+        return Accounts.listAccountRequestsAwaitingAdmin(realmId);
     }
 
     /**
-     * Validates a registration waiting on this realm: the account is created, and the identity it
-     * belongs to is returned.
+     * The realm's agreement to a registration waiting on it (requestApprovalAdmin). The account is
+     * created when that was the last agreement awaited; a request on an address that already belongs
+     * to an identity also needs its owner's, whichever of the two comes first.
      *
-     * @throws IllegalArgumentException the session is not ADMIN here, no such request, or one whose
-     * address belongs to an identity of another realm
+     * @return the identity the account belongs to, or empty while the owner of the address has still
+     * to agree
+     * @throws IllegalArgumentException the session is not ADMIN here, no such request, one filed on
+     * another realm, or one that does not wait for the realm
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
                                                           HttpSession session) {
         requireRealmAdmin(realmId, session, "valider une demande de création de compte");
         requireRequestOnRealm(realmId, email, idRequest);
-        if (AppContext.get().getUserService().idUserByEmail(email).isPresent()) {
-            LogAPI.warn("Admin", "[T10] Validation administrative refusée pour la demande " + idRequest
-                    + " sur " + realmId + " : l'adresse appartient déjà à une identité, seul son propriétaire peut valider.");
-            throw new IllegalArgumentException("[T10] Cette adresse appartient déjà à un compte : "
-                    + "seule la personne qui le détient peut valider cette demande.");
-        }
         return Accounts.validateAccountRequest(realmId, email, idRequest);
     }
 
-    /** Refuses a registration waiting on this realm — see {@link #validateAccountRequest}. */
+    /**
+     * The realm's refusal of a registration waiting for it — see {@link #validateAccountRequest}.
+     * One waiting for the owner of its address alone is theirs to refuse, not the realm's.
+     */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requireRealmAdmin(realmId, session, "refuser une demande de création de compte");
         requireRequestOnRealm(realmId, email, idRequest);
@@ -165,8 +170,8 @@ public final class Admin {
     }
 
     /**
-     * The refusals holding an address out of this realm, most recent first — for an administrator
-     * of that realm, who may lift them.
+     * The refusals an administrator of this realm wrote and has not taken back, most recent first —
+     * the ones an administrator may lift. The owner's refusals are the owner's to lift.
      */
     public static List<AccountRequest> listRefusedAccountRequests(String realmId, HttpSession session) {
         requireRealmAdmin(realmId, session, "consulter les demandes refusées");
@@ -174,11 +179,12 @@ public final class Admin {
     }
 
     /**
-     * Lifts a refusal on this realm: the address may register there again. Nothing is created — a
-     * new registration starts from the beginning, and waits again if the realm or the address asks.
+     * Lifts a refusal an administrator of this realm wrote: the address may register there again.
+     * Nothing is created — a new registration starts from the beginning, and waits again if the realm
+     * or the address asks.
      *
      * @throws IllegalArgumentException the session is not ADMIN here, no such request, one filed on
-     * another realm, or one that was not refused
+     * another realm, or one no administrator refused
      */
     public static void reopenAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requireRealmAdmin(realmId, session, "lever le refus d'une demande de création de compte");

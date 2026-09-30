@@ -298,39 +298,48 @@ public final class Accounts {
     }
 
     /**
-     * Turns a waiting request into the account it describes, and returns the identity that account
-     * belongs to — for a realm that validates its sign-ups. A request on an address that already
-     * belongs to an identity is not yours to validate, whoever calls: only its owner may
-     * (approveAccountRequest).
+     * The realm's agreement to a waiting request (requestApprovalAdmin) — for a realm that validates
+     * its sign-ups. The account is created when that was the last agreement awaited: a request on an
+     * address that already belongs to an identity also waits for its owner (approveAccountRequest),
+     * whichever of the two agrees first.
      *
-     * @return empty if the installation is switched off (KillSwitch)
-     * @throws AddressHasIdentityException the address belongs to an identity
+     * @return the identity the account belongs to; empty while the owner of the address has still to
+     * agree, or if the installation is switched off (KillSwitch)
+     * @throws AddressHasIdentityException the request waits for the owner of its address alone: the
+     * realm has no say in it
      * @throws IllegalArgumentException no such request, one already handled, one past the delay its
-     * realm allows, a username taken while it waited, or a realm that stopped taking sign-ups
+     * realm allows, a username taken while it waited (the request is then deleted), or one that does
+     * not wait for the realm
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
-        if (AppContext.get().getUserService().idUserByEmail(email).isPresent()) {
+        StoredAccountRequest request = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Demande de création de compte introuvable."));
+        if (request.awaitsUser() && !request.awaitsAdmin()) {
             LogAPI.warn("Accounts", "[T10] Validation refusée pour la demande " + idRequest
-                    + " : l'adresse appartient déjà à une identité, seul son propriétaire peut valider.");
+                    + " : elle n'attend que le propriétaire de l'identité.");
             throw new AddressHasIdentityException("[T10] Cette adresse appartient déjà à un compte : "
                     + "seule la personne qui le détient peut valider cette demande.");
         }
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
-        String targetRealm = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .map(StoredAccountRequest::realmId)
-                .orElse(realmId);
-        String idUser = AppContext.get().getAccountVerifiedService().validate(idRequest, email);
-        ApiSupport.fireUserRegistered(targetRealm, ApiSupport.buildPublicUserInfo(targetRealm, idUser));
-        return Optional.of(idUser);
+        Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByAdmin(idRequest, email);
+        idUser.ifPresent(created -> ApiSupport.fireUserRegistered(request.realmId(),
+                ApiSupport.buildPublicUserInfo(request.realmId(), created)));
+        return idUser;
     }
 
-    /** Refuses a waiting request. */
+    /**
+     * The realm's refusal of a waiting request (requestApprovalAdmin) — see
+     * {@link #validateAccountRequest}.
+     *
+     * @throws IllegalArgumentException no such request, one already handled, or one that does not
+     * wait for the realm
+     */
     public static void rejectAccountRequest(String idRequest, String email) {
-        AppContext.get().getAccountVerifiedService().reject(idRequest, email);
+        AppContext.get().getAccountVerifiedService().refuseByAdmin(idRequest, email);
     }
 
     /** One request as it stands, empty once its delay has passed (it no longer exists). */
@@ -346,27 +355,37 @@ public final class Accounts {
                 .toList();
     }
 
-    /** Every refusal still holding an address out of this realm, most recent first. */
-    public static List<AccountRequest> listRefusedAccountRequests(String realmId) {
-        return AppContext.get().getAccountVerifiedService().getRefusedForRealm(realmId).stream()
+    /**
+     * The requests of this realm waiting for the realm's agreement, oldest first — what its
+     * administrators have to decide.
+     */
+    public static List<AccountRequest> listAccountRequestsAwaitingAdmin(String realmId) {
+        return AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(realmId).stream()
                 .map(Accounts::describe)
                 .toList();
     }
 
-    /** Lifts a refusal on this realm: the address may register there again. */
+    /** Every refusal the realm wrote and has not taken back, most recent first. */
+    public static List<AccountRequest> listRefusedAccountRequests(String realmId) {
+        return AppContext.get().getAccountVerifiedService().getRefusedByAdminForRealm(realmId).stream()
+                .map(Accounts::describe)
+                .toList();
+    }
+
+    /** Lifts a refusal the realm wrote: the address may register there again. */
     static void reopenAccountRequest(String idRequest, String email) {
-        AppContext.get().getAccountVerifiedService().reopen(idRequest, email);
+        AppContext.get().getAccountVerifiedService().reopenByAdmin(idRequest, email);
     }
 
     /**
-     * The requests waiting on the address of the account this session is logged into — the ones
-     * only its owner can settle.
+     * The requests on the address of the account this session is logged into that wait for its
+     * owner's agreement — the ones only that person can settle.
      *
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static List<AccountRequest> myPendingAccountRequests(String realmId, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
-        return AppContext.get().getAccountVerifiedService().getPendingForEmail(email).stream()
+        return AppContext.get().getAccountVerifiedService().getAwaitingUserForEmail(email).stream()
                 .map(Accounts::describe)
                 .toList();
     }
@@ -397,9 +416,13 @@ public final class Accounts {
     }
 
     /**
-     * Creates the account a request asked for, from its detail you have just read — the one move
-     * that undoes the refusal {@link #consumeAccountRequestDetails} wrote.
+     * Agrees, after all, to the request whose detail you have just read — the one move that undoes
+     * the refusal {@link #consumeAccountRequestDetails} wrote. The account is created now, unless the
+     * realm validates its sign-ups and has not agreed yet: the request then waits for it again, with
+     * your agreement (see AccountRequest#awaitsAdmin).
      *
+     * @return the identity; empty while the realm has still to agree, or if the installation is
+     * switched off
      * @throws IllegalArgumentException the account can no longer be created (its identifier was
      * taken while the request waited)
      */
@@ -412,11 +435,13 @@ public final class Accounts {
         if (refusedByKillSwitch(consumed.realmId())) {
             return Optional.empty();
         }
-        String idUser = AppContext.get().getAccountVerifiedService().validateConsumed(consumed);
-        LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + consumed.realmId()
-                + " à la demande de son propriétaire, validée depuis " + realmId + ".");
-        ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), idUser));
-        return Optional.of(idUser);
+        Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveConsumed(consumed);
+        idUser.ifPresent(created -> {
+            LogAPI.info("Accounts", "[T10] Identité [" + created + "] présente sur " + consumed.realmId()
+                    + " à la demande de son propriétaire, validée depuis " + realmId + ".");
+            ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), created));
+        });
+        return idUser;
     }
 
     /**
@@ -431,9 +456,14 @@ public final class Accounts {
     }
 
     /**
-     * Approves a request filed on your address without reading its detail first — the same outcome
+     * Agrees to a request filed on your address without reading its detail first — the same outcome
      * as reading it and approving, in one call, for a caller that has shown enough of it to decide
-     * (the identifier it asks for, the realm, when it was filed).
+     * (the identifier it asks for, the realm, when it was filed). Your agreement is recorded
+     * (requestApprovalUser); the account is created unless the realm validates its sign-ups and has
+     * not agreed yet.
+     *
+     * @return the identity; empty while the realm has still to agree, or if the installation is
+     * switched off
      */
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
@@ -443,27 +473,32 @@ public final class Accounts {
             return Optional.empty();
         }
         requireRescueKey(realmId, session, rescueKey);
-        String idUser = AppContext.get().getAccountVerifiedService().validate(idRequest, email);
-        LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + request.realmId()
-                + " à la demande de son propriétaire, validée depuis " + realmId + ".");
-        ApiSupport.fireUserRegistered(request.realmId(), ApiSupport.buildPublicUserInfo(request.realmId(), idUser));
-        return Optional.of(idUser);
+        Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByUser(idRequest, email);
+        idUser.ifPresent(created -> {
+            LogAPI.info("Accounts", "[T10] Identité [" + created + "] présente sur " + request.realmId()
+                    + " à la demande de son propriétaire, validée depuis " + realmId + ".");
+            ApiSupport.fireUserRegistered(request.realmId(), ApiSupport.buildPublicUserInfo(request.realmId(), created));
+        });
+        return idUser;
     }
 
-    /** Refuses a request filed on your address, for good. */
+    /** Refuses a request filed on your address, for good (requestApprovalUser). */
     public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        AppContext.get().getAccountVerifiedService().reject(idRequest, email);
+        AppContext.get().getAccountVerifiedService().refuseByUser(idRequest, email);
     }
 
-    /** Takes back a refusal you wrote, so that address may register on that realm again. */
+    /**
+     * Takes back a refusal you wrote, so that address may register on that realm again — never one
+     * the realm wrote.
+     */
     public static void reopenRefusedRequest(String realmId, String idRequest, String rescueKey, HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         requireOwnRefusedRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        AppContext.get().getAccountVerifiedService().reopen(idRequest, email);
+        AppContext.get().getAccountVerifiedService().reopenByUser(idRequest, email);
     }
 
     /**
@@ -510,6 +545,23 @@ public final class Accounts {
         }
         if (!Realms.isRealmRegistered(targetRealmId)) {
             throw new IllegalArgumentException("[T10] Création refusée : realm inconnu.");
+        }
+        if (AppContext.get().getConfig(targetRealmId).isAccountVerificationRequired()) {
+            // A realm that validates its sign-ups lets nobody in without its agreement, a known
+            // identity included: the request is filed with the owner's agreement, and waits for the
+            // realm's.
+            try {
+                AccountRequest filed = AppContext.get().getAccountVerifiedService().fileApprovedByUser(targetRealmId,
+                        AppContext.get().getUserService().email(ownIdUser), username, password, twoFactorSecret,
+                        BrowserContext.current());
+                LogAPI.info("Accounts", "[T10] Identité [" + ownIdUser + "] : demande " + filed.idRequest()
+                        + " déposée sur " + targetRealmId + " depuis " + fromRealmId
+                        + ", en attente de l'accord d'un administrateur du realm.");
+            } catch (SelfRegistrationDisabledException e) {
+                return Optional.empty();
+            }
+            throw new AccountAwaitingValidationException("[T10] Ce realm valide ses inscriptions : la demande attend"
+                    + " l'accord d'un de ses administrateurs.");
         }
         try {
             String idUser = AppContext.get().getUserService()
@@ -577,22 +629,23 @@ public final class Accounts {
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
     private static StoredAccountRequest requireOwnRequest(String email, String idRequest) {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .filter(StoredAccountRequest::isPending)
+                .filter(StoredAccountRequest::awaitsUser)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "[T10] Aucune demande en attente sur cette adresse pour cet identifiant."));
+                        "[T10] Aucune demande n'attend votre accord sur cette adresse pour cet identifiant."));
     }
 
     /** The same, for the one order that applies to a request already settled — see reopen. */
     private static StoredAccountRequest requireOwnRefusedRequest(String email, String idRequest) {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .filter(StoredAccountRequest::isRejected)
+                .filter(StoredAccountRequest::refusedByUser)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "[T10] Aucune demande refusée sur cette adresse pour cet identifiant."));
+                        "[T10] Aucune demande refusée par vous sur cette adresse pour cet identifiant."));
     }
 
     private static AccountRequest describe(StoredAccountRequest request) {
         return new AccountRequest(request.idRequest(), request.realmId(), request.email(),
-                request.statusRequest(), null, request.usernameRequested(), request.browserContext(),
+                request.statusRequest(), request.requestApprovalUser(), request.requestApprovalAdmin(),
+                null, request.usernameRequested(), request.browserContext(),
                 request.createdAt(), AppContext.get().getAccountVerifiedService().blockedUntil(request), true);
     }
 

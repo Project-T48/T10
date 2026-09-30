@@ -193,9 +193,19 @@ requête suivante, dans la minute, avec un message dédié.
 
 ### Demandes de création de compte
 
-Pas encore d'écran : l'API existe, la vue viendra. `Admin.listAccountRequests(realm, session)`,
-`Admin.validateAccountRequest(realm, adresse, idDemande, session)` et
-`Admin.rejectAccountRequest(...)` exigent le rôle ADMIN **sur ce realm**.
+L'onglet **Inscriptions en attente** montre, pour le realm administré, les inscriptions qui
+attendent **l'accord du realm** — celles d'un realm déclaré `withAccountVerification(...)` —, avec
+l'adresse, l'identifiant demandé, le navigateur déclaré, la date de dépôt, le délai restant et la
+colonne *Attend aussi*, qui dit quand il faut encore l'accord du titulaire de l'adresse. **Valider**
+donne l'accord du realm : le compte est créé si c'était le dernier accord attendu, sinon la demande
+attend le titulaire. **Refuser** tient l'adresse hors du realm. Le second tableau, **Refusées**,
+liste les refus écrits par un administrateur, avec **Lever le refus**. Chaque action passe au journal
+d'audit, par identifiant de demande.
+
+Derrière l'écran, `Admin.listAccountRequests(realm, session)`,
+`Admin.validateAccountRequest(realm, adresse, idDemande, session)`,
+`Admin.rejectAccountRequest(...)`, `Admin.listRefusedAccountRequests(...)` et
+`Admin.reopenAccountRequest(...)` exigent le rôle ADMIN **sur ce realm**.
 
 Deux limites sont tenues par le serveur, et vérifiées séparément.
 
@@ -203,10 +213,13 @@ La première : la demande doit avoir été **déposée sur ce realm**. Le rôle 
 demande dit sur quoi — ce sont deux realms différents dès qu'ils divergent, et administrer l'un ne
 donne pas voix sur l'autre.
 
-La seconde : un administrateur ne valide **pas** une demande déposée sur
-une adresse qui appartient déjà à une identité. Administrer un realm ne rend personne fondé à
-décider qu'une adresse est celle de quelqu'un — ces demandes-là n'appartiennent qu'à leur titulaire
-(*Mon compte* → onglet *Mes realms*). Voir
+La seconde : un administrateur ne décide **jamais à la place du titulaire** d'une adresse qui
+appartient déjà à une identité. Administrer un realm ne rend personne fondé à décider qu'une adresse
+est celle de quelqu'un : sur un realm qui ne valide pas ses inscriptions, ces demandes
+n'appartiennent qu'à leur titulaire (*Mon compte* → onglet *Mes realms*) et n'apparaissent pas ici ;
+sur un realm qui valide, l'accord de l'administrateur s'ajoute à celui du titulaire, il ne le
+remplace pas. De même, l'administrateur ne lève que les refus d'un administrateur, jamais ceux du
+titulaire. Voir
 [Sécurité](03-SECURITE.md#une-inscription-dépose-une-demande-elle-ne-crée-pas-un-compte).
 
 ---

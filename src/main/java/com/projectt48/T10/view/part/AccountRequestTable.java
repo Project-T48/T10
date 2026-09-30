@@ -9,10 +9,12 @@ import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.RandomText;
+import com.projectt48.T10.interfaces.AccountAwaitingValidationException;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
+import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.view.popupContent.EnterRescueKeyForOperation;
 import com.projectt48.vaadinUi.components.feedback.EmptyState;
 import com.projectt48.vaadinUi.components.feedback.StatusBadge;
@@ -153,18 +155,24 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     // ===== Columns =====
 
-    /** The request's state: the word, with a colour that only repeats it. */
+    /**
+     * The request's state, naming who it waits for or who refused it: the word, with a colour that
+     * only repeats it.
+     */
     private StatusBadge statusBadge(Line line) {
-        StatusAccountInVerify status = line.request().status();
+        AccountRequest request = line.request();
+        StatusAccountInVerify status = request.status();
         String label = switch (status) {
-            case noVerified -> translate("T10AccountRequestsStatusPending");
+            case noVerified -> translate(request.awaitsUser() && request.awaitsAdmin() ? "T10AccountRequestsStatusAwaitingBoth"
+                    : request.awaitsUser() ? "T10AccountRequestsStatusAwaitingYou" : "T10AccountRequestsStatusAwaitingAdmin");
             case verified -> translate("T10AccountRequestsStatusValidated");
-            case rejected -> translate("T10AccountRequestsStatusRefused");
+            case rejected -> translate(request.refusedByAdmin() ? "T10AccountRequestsStatusRefusedByAdmin"
+                    : "T10AccountRequestsStatusRefusedByYou");
             case reopened -> translate("T10AccountRequestsStatusReopened");
         };
         Tone tone = switch (status) {
-            // Waiting on this person's decision.
-            case noVerified -> Tone.WARNING;
+            // Waiting on this person's decision — or only on the realm's, nothing for them to do.
+            case noVerified -> request.awaitsUser() ? Tone.WARNING : Tone.INFO;
             case verified -> Tone.SUCCESS;
             // Holds the address out of that realm until lifted.
             case rejected -> Tone.ERROR;
@@ -199,15 +207,17 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     /** The order cell: a choice and a button, on the rows that still have something to decide. */
     private Div orderCell(Line line) {
         Div cell = new Div();
-        // A refused row has one thing left to decide, and it is the opposite of the other three:
-        // letting that address register here again.
-        if (line.request().isRejected()) {
+        // A row this person refused has one thing left to decide, and it is the opposite of the
+        // other three: letting that address register here again. A refusal the realm wrote is the
+        // realm's to lift.
+        if (line.request().refusedByUser()) {
             Button reopen = new Button(translate("T10AccountRequestsOrderReopen"));
             reopen.addClickListener(event -> askKeyThen(key -> reopen(line, key)));
             cell.add(reopen);
             return cell;
         }
-        if (!line.request().isPending()) {
+        // Settled, or waiting for the realm alone: nothing here is this person's to decide.
+        if (!line.request().awaitsUser()) {
             return cell;
         }
         Select<Order> order = new Select<>();
@@ -287,10 +297,23 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             return;
         }
         if (created.isEmpty()) {
-            new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
+            agreementRecorded();
             return;
         }
         accountCreated(line.realmId());
+    }
+
+    /**
+     * No account yet after this person agreed: the realm validates its sign-ups and has still to
+     * agree — or the installation is switched off, which says so instead.
+     */
+    private void agreementRecorded() {
+        if (KillSwitch.isEngaged()) {
+            new SnackBar(translate("T10SnackbarSystemDisabled"), SnackBar.Type.ERROR).show();
+        } else {
+            new SnackBar(translate("T10AccountRequestsWaitingAdmin"), SnackBar.Type.SUCCESS).show();
+        }
+        refresh();
     }
 
     /** The detail of a request — and its refusal, written before this screen opens. */
@@ -336,8 +359,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             }
             popup.close();
             if (created.isEmpty()) {
-                new SnackBar(translate("T10SnackbarConfEditError"), SnackBar.Type.ERROR).show();
-                refresh();
+                agreementRecorded();
                 return;
             }
             accountCreated(consumed.realmId());
@@ -392,6 +414,12 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
                     try {
                         created = Accounts.createAccountForConsumedRequest(consumed, registration.getUsername(),
                                 registration.getPassword(), this.realmConfig.getRealmId(), this.session);
+                    } catch (AccountAwaitingValidationException waitsForTheRealm) {
+                        // A realm that validates its sign-ups: filed with this person's agreement.
+                        popup.close();
+                        new SnackBar(translate("T10AccountRequestsFiledForAdmin"), SnackBar.Type.SUCCESS).show();
+                        refresh();
+                        return;
                     } catch (IllegalArgumentException refused) {
                         new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
                         return;

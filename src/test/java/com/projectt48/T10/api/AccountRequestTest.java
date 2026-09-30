@@ -4,6 +4,8 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
+import com.projectt48.T10.interfaces.AccountAwaitingValidationException;
+import com.projectt48.T10.interfaces.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
@@ -67,6 +69,21 @@ class AccountRequestTest extends AppContextTestBase {
         return Accounts.registerAccount(SECOND_HOST_REALM, email, username, OTHER_PASSWORD).orElseThrow();
     }
 
+    /**
+     * Gives this identity an account on the realm that validates its sign-ups: it takes both
+     * agreements, the owner's and the realm's.
+     */
+    private void joinVerifyingRealm(String username) {
+        AccountRequest request = Accounts.registerAccount(VERIFYING_REALM, email, username, OTHER_PASSWORD).orElseThrow();
+        assertTrue(Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session),
+                session).isEmpty(), "L'accord du titulaire seul ne suffit pas sur un realm qui valide ses inscriptions");
+        assertTrue(Accounts.validateAccountRequest(VERIFYING_REALM, email, request.idRequest()).isPresent());
+    }
+
+    private AccountRequest current(AccountRequest request) {
+        return Accounts.getAccountRequest(request.email(), request.idRequest()).orElseThrow();
+    }
+
     @Test
     @DisplayName("A registration on an address known elsewhere files a request and creates nothing")
     void registrationOnAKnownAddressCreatesNothing() {
@@ -87,7 +104,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(second.alreadyFiled(), "La deuxième inscription ne dépose rien");
         assertEquals(first.idRequest(), second.idRequest());
         assertEquals(StatusAccountInVerify.noVerified, second.status());
-        assertEquals(1, AppContext.get().getAccountVerifiedService().getPendingForEmail(email).size());
+        assertEquals(1, AppContext.get().getAccountVerifiedService().getAwaitingUserForEmail(email).size());
     }
 
     @Test
@@ -355,7 +372,7 @@ class AccountRequestTest extends AppContextTestBase {
     void anAdministratorRefusesThenLiftsOnTheirRealm() {
         registerVerifyingHostRealm();
         logInOnHost();
-        joinRealmAsOwner(VERIFYING_REALM, email, "adm-" + UUID.randomUUID(), OTHER_PASSWORD, HOST_REALM, session);
+        joinVerifyingRealm("adm-" + UUID.randomUUID());
         Roles.addRole(VERIFYING_REALM, idUser, Role.ADMIN);
         assertInstanceOf(AuthResult.Success.class, Auth.login(VERIFYING_REALM, email, OTHER_PASSWORD, null, null, session));
 
@@ -501,6 +518,149 @@ class AccountRequestTest extends AppContextTestBase {
         assertEquals(StatusAccountInVerify.rejected,
                 Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
                 "Une clé refusée ne lève rien");
+    }
+
+    @Test
+    @DisplayName("A known address on a realm that validates waits for both agreements: owner first, realm last")
+    void bothAgreementsOwnerFirst() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        AccountRequest request = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
+                .orElseThrow();
+        assertTrue(request.awaitsUser() && request.awaitsAdmin(), "Les deux accords sont attendus");
+
+        assertTrue(Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session),
+                session).isEmpty(), "Pas de compte sans l'accord du realm");
+        AccountRequest halfway = current(request);
+        assertTrue(halfway.isPending());
+        assertFalse(halfway.awaitsUser(), "L'accord du titulaire est enregistré");
+        assertTrue(halfway.awaitsAdmin());
+        assertFalse(realms().contains(VERIFYING_REALM));
+
+        assertTrue(Accounts.validateAccountRequest(VERIFYING_REALM, email, request.idRequest()).isPresent());
+        assertTrue(realms().contains(VERIFYING_REALM), "Le dernier accord crée le compte");
+        assertEquals(StatusAccountInVerify.verified, current(request).status());
+    }
+
+    @Test
+    @DisplayName("The same, realm first: whichever agrees last creates the account")
+    void bothAgreementsRealmFirst() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        AccountRequest request = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
+                .orElseThrow();
+
+        assertTrue(Accounts.validateAccountRequest(VERIFYING_REALM, email, request.idRequest()).isEmpty(),
+                "Pas de compte sans l'accord du titulaire");
+        assertTrue(current(request).awaitsUser());
+        assertFalse(current(request).awaitsAdmin());
+        assertFalse(realms().contains(VERIFYING_REALM));
+
+        assertTrue(Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session),
+                session).isPresent());
+        assertTrue(realms().contains(VERIFYING_REALM));
+    }
+
+    @Test
+    @DisplayName("Who refused is known, and only they lift their refusal")
+    void eachPartyLiftsOnlyItsOwnRefusal() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        AccountRequest byOwner = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
+                .orElseThrow();
+        Accounts.refuseAccountRequest(HOST_REALM, byOwner.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+
+        assertTrue(current(byOwner).refusedByUser());
+        assertFalse(current(byOwner).refusedByAdmin());
+        assertThrows(IllegalArgumentException.class, () -> Accounts.reopenAccountRequest(byOwner.idRequest(), email),
+                "Le realm ne lève pas le refus du titulaire");
+        Accounts.reopenRefusedRequest(HOST_REALM, byOwner.idRequest(), rescueKeyOf(HOST_REALM, session), session);
+        assertEquals(StatusAccountInVerify.reopened, current(byOwner).status());
+
+        AccountRequest byRealm = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
+                .orElseThrow();
+        Accounts.rejectAccountRequest(byRealm.idRequest(), email);
+
+        assertTrue(current(byRealm).refusedByAdmin());
+        assertFalse(current(byRealm).refusedByUser());
+        assertThrows(IllegalArgumentException.class, () -> Accounts.reopenRefusedRequest(HOST_REALM,
+                byRealm.idRequest(), rescueKeyOf(HOST_REALM, session), session), "Le titulaire ne lève pas le refus du realm");
+        Accounts.reopenAccountRequest(byRealm.idRequest(), email);
+        assertEquals(StatusAccountInVerify.reopened, current(byRealm).status());
+    }
+
+    @Test
+    @DisplayName("A realm that does not validate its sign-ups has no say in a request on a known address")
+    void anOpenRealmLeavesTheOwnerAlone() {
+        logInOnHost();
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        assertTrue(request.awaitsUser());
+        assertFalse(request.awaitsAdmin(), "Accord du realm non requis : donné au dépôt");
+
+        assertThrows(AddressHasIdentityException.class,
+                () -> Accounts.validateAccountRequest(SECOND_HOST_REALM, email, request.idRequest()));
+        assertThrows(IllegalArgumentException.class, () -> Accounts.rejectAccountRequest(request.idRequest(), email));
+        assertTrue(current(request).isPending(), "Rien n'a été écrit");
+    }
+
+    @Test
+    @DisplayName("An account asked for from 'Mon compte' on a realm that validates waits for the realm alone")
+    void ownAccountOnAVerifyingRealmWaitsForTheRealm() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        String username = "moi-" + UUID.randomUUID();
+
+        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.createAccountOnRealm(VERIFYING_REALM,
+                username, OTHER_PASSWORD, null, HOST_REALM, rescueKeyOf(HOST_REALM, session), session));
+        assertFalse(realms().contains(VERIFYING_REALM));
+        AccountRequest filed = AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(VERIFYING_REALM)
+                .stream().filter(request -> request.email().equals(email)).findFirst()
+                .map(request -> Accounts.getAccountRequest(email, request.idRequest()).orElseThrow())
+                .orElseThrow();
+        assertFalse(filed.awaitsUser(), "Le titulaire a déjà donné son accord en le demandant");
+
+        String created = Accounts.validateAccountRequest(VERIFYING_REALM, email, filed.idRequest()).orElseThrow();
+        assertEquals(idUser, created, "Le compte rejoint l'identité qui l'a demandé");
+        assertEquals(username, Accounts.getUsername(VERIFYING_REALM, idUser));
+    }
+
+    @Test
+    @DisplayName("Approved after its detail was read, a request waits again for the realm, with the owner's agreement")
+    void aDetailApprovedWaitsForTheRealm() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        AccountRequest request = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
+                .orElseThrow();
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(),
+                rescueKeyOf(HOST_REALM, session), session);
+        assertTrue(current(request).refusedByUser(), "Lire le détail refuse");
+
+        assertTrue(Accounts.approveConsumedAccountRequest(HOST_REALM, consumed, session).isEmpty());
+        AccountRequest waiting = current(request);
+        assertTrue(waiting.isPending(), "La demande attend de nouveau");
+        assertFalse(waiting.refusedByUser());
+        assertFalse(waiting.awaitsUser());
+        assertTrue(waiting.awaitsAdmin());
+
+        assertTrue(Accounts.validateAccountRequest(VERIFYING_REALM, email, request.idRequest()).isPresent());
+        assertTrue(realms().contains(VERIFYING_REALM));
+    }
+
+    @Test
+    @DisplayName("An account that can no longer be created takes its request away, refusing nobody")
+    void aCreationThatFailsDeletesTheRequest() {
+        logInOnHost();
+        String taken = "pris-" + UUID.randomUUID();
+        AccountRequest request = registerOnSecondRealm(taken);
+        // Somebody else takes that identifier on the realm while the request waits.
+        Accounts.registerAccount(SECOND_HOST_REALM, "autre-" + UUID.randomUUID() + "@example.com", taken, PASSWORD)
+                .orElseThrow();
+
+        assertThrows(IllegalArgumentException.class, () -> Accounts.approveAccountRequest(HOST_REALM,
+                request.idRequest(), rescueKeyOf(HOST_REALM, session), session));
+
+        assertTrue(Accounts.getAccountRequest(email, request.idRequest()).isEmpty(), "Supprimée, pas refusée");
+        assertTrue(registerOnSecondRealm("u-" + UUID.randomUUID()).isPending(), "L'adresse peut déposer de nouveau");
     }
 
     @Test
