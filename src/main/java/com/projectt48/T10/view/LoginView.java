@@ -271,7 +271,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
 
     /** Whether signing in here leads back to the page asked for, or to the landing page. */
     private Callout redirectCallout(List<AppConfig> candidates) {
-        String here = this.requestedPaths.get(this.realmConfig.getRealmId());
+        // A page spanning realms (the panels, Mon compte) is reached from a login on any of them.
+        String here = Optional.ofNullable(this.requestedPaths.get(this.realmConfig.getRealmId()))
+                .orElse(this.requestedPaths.get(TargetUrlCache.ANY_REALM));
         if (here != null) {
             return Callout.builder(Tone.SUCCESS, translate("T10LoginRedirectHere") + " " + here)
                     .title(translate("T10LoginRedirectHereTitle"))

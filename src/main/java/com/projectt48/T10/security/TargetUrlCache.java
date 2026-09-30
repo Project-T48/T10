@@ -88,6 +88,13 @@ public final class TargetUrlCache {
     // (VaadinSession, Location) in the signatures
 
     /**
+     * The realm id a destination is recorded under when the page asked for spans realms
+     * (@AccountRealm(anyRealm = true), the panels, Mon compte): a login on any realm leads back to
+     * it, after that realm's own destination if it has one.
+     */
+    public static final String ANY_REALM = "*";
+
+    /**
      * @param location a route path with its query string, as
      * {@code Location#getPathWithQueryParameters} gives it
      */
@@ -145,6 +152,14 @@ public final class TargetUrlCache {
         String key = ATTR_TARGET_PREFIX + realmId;
         String target = (String) session.getAttribute(key);
         session.removeAttribute(key);
+        // A page of every realm waits for whichever login comes first; this one answers it either
+        // way, so it does not come back at the next.
+        String anyRealmKey = ATTR_TARGET_PREFIX + ANY_REALM;
+        String anyRealmTarget = (String) session.getAttribute(anyRealmKey);
+        session.removeAttribute(anyRealmKey);
+        if (target == null) {
+            target = anyRealmTarget;
+        }
 
         if (target == null) {
             return defaultFallback;

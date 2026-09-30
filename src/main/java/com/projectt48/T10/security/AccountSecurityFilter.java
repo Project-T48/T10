@@ -170,7 +170,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // 4. Expired / non-existent session check
         if (session.getService() == null || session.getSession() == null) {
             TargetUrlCache.markSessionExpired(VaadinSessionBridge.toHttpSession(session), resolvedRealmId);
-            saveLocationSafely(session, resolvedRealmId, event);
+            saveLocationSafely(session, destinationRealm(annotation, resolvedRealmId), event);
             redirectToLogin(event, targetClass, ui);
             return;
         }
@@ -191,7 +191,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                 OpenTabs.declare(ui, OpenTabs.Requirement.anyRealm(annotation.requiredRoleForNoPublicAccess(), tabRealmId));
                 return;
             }
-            saveLocationSafely(session, resolvedRealmId, event);
+            saveLocationSafely(session, TargetUrlCache.ANY_REALM, event);
             redirectToLogin(event, targetClass, ui);
             return;
         }
@@ -288,6 +288,14 @@ public class AccountSecurityFilter implements BeforeEnterListener {
      */
     static boolean mustRedirectToLogin(Class<?> targetClass) {
         return !LoginView.class.isAssignableFrom(targetClass);
+    }
+
+    /**
+     * Where a destination is recorded: under its realm for a page of one realm, under every realm
+     * for a page that spans them — a login on any of them may lead back to it.
+     */
+    private static String destinationRealm(AccountRealm annotation, String resolvedRealmId) {
+        return annotation.anyRealm() ? TargetUrlCache.ANY_REALM : resolvedRealmId;
     }
 
     /** Remembers where the visitor was trying to go, so login can send them there afterwards. */

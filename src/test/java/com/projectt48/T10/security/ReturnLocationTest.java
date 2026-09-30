@@ -126,6 +126,29 @@ class ReturnLocationTest {
     }
 
     @Test
+    @DisplayName("A page spanning realms is reached from a login on any realm, after that realm's own")
+    void anyRealmDestinationFollowsAnyLogin() {
+        HttpSession session = new FakeHttpSession();
+        TargetUrlCache.saveLocation(session, TargetUrlCache.ANY_REALM, "adminCenter");
+
+        assertEquals(Map.of(TargetUrlCache.ANY_REALM, "/adminCenter"), TargetUrlCache.pendingPathsForDisplay(session));
+        // Asked from Alpha's login, answered by Beta's: it leads there all the same.
+        assertEquals("adminCenter", TargetUrlCache.consumeLocation(session, "Beta", FALLBACK));
+        assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Alpha", FALLBACK),
+                "Une fois suivie, elle ne revient pas à la connexion suivante");
+
+        // The realm's own destination comes first, and the one spanning realms is answered with it.
+        TargetUrlCache.saveLocation(session, TargetUrlCache.ANY_REALM, "adminCenter");
+        TargetUrlCache.saveLocation(session, "Alpha", "notes");
+        assertEquals("notes", TargetUrlCache.consumeLocation(session, "Alpha", FALLBACK));
+        assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Beta", FALLBACK));
+
+        TargetUrlCache.saveLocation(session, TargetUrlCache.ANY_REALM, "adminCenter");
+        TargetUrlCache.forgetAllLocations(session);
+        assertEquals(Map.of(), TargetUrlCache.pendingPathsForDisplay(session));
+    }
+
+    @Test
     @DisplayName("No session, no destination, no exception")
     void noSessionIsNoDestination() {
         assertEquals(FALLBACK, TargetUrlCache.consumeLocation(null, REALM, FALLBACK));
