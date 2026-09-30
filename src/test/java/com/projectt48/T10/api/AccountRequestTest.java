@@ -647,6 +647,32 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("Refusing a request to create one's own account keeps the refusal as written, on a realm that validates too")
+    void refuseAndCreateKeepsTheRefusal() {
+        registerVerifyingHostRealm();
+        logInOnHost();
+        AccountRequest intruder = Accounts.registerAccount(VERIFYING_REALM, email, "intrus-" + UUID.randomUUID(),
+                OTHER_PASSWORD).orElseThrow();
+        ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, intruder.idRequest(),
+                rescueKeyOf(HOST_REALM, session), session);
+        Accounts.dismissConsumedAccountRequest(consumed);
+        String username = "moi-" + UUID.randomUUID();
+
+        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.createAccountForConsumedRequest(
+                consumed, username, OTHER_PASSWORD, HOST_REALM, session));
+
+        assertTrue(current(intruder).refusedByUser(), "Le refus écrit contre l'intrus tient : personne ne l'a levé");
+        assertEquals(StatusAccountInVerify.rejected, current(intruder).status());
+        List<AccountRequest> own = AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(VERIFYING_REALM)
+                .stream().filter(request -> request.email().equals(email))
+                .map(request -> Accounts.getAccountRequest(email, request.idRequest()).orElseThrow())
+                .toList();
+        assertEquals(1, own.size(), "Une demande à soi, qui n'attend que le realm");
+        assertEquals(username, own.getFirst().usernameRequested());
+        assertFalse(own.getFirst().awaitsUser());
+    }
+
+    @Test
     @DisplayName("An account that can no longer be created takes its request away, refusing nobody")
     void aCreationThatFailsDeletesTheRequest() {
         logInOnHost();

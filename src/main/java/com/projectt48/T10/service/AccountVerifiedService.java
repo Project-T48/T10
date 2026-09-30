@@ -68,6 +68,16 @@ public class AccountVerifiedService {
     public AccountRequest file(String realmId, String email, String username, String rawPassword,
                                @Nullable String verifiedSecret, @Nullable Role role,
                                @Nullable String browserContext) {
+        return file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext, false);
+    }
+
+    /**
+     * @param byOwner filed by the owner of the address, proven: a refusal they wrote on that realm
+     * answered somebody else's request and never holds them out — it stays as written
+     */
+    private AccountRequest file(String realmId, String email, String username, String rawPassword,
+                                @Nullable String verifiedSecret, @Nullable Role role,
+                                @Nullable String browserContext, boolean byOwner) {
         AppConfig config = config(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN) {
@@ -87,7 +97,8 @@ public class AccountVerifiedService {
 
         Optional<StoredAccountRequest> blocking = accountVerifiedRepository
                 .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
-                .filter(this::blocksNewRequest);
+                .filter(this::blocksNewRequest)
+                .filter(latest -> !(byOwner && latest.refusedByUser() && !latest.refusedByAdmin()));
         if (blocking.isPresent()) {
             StoredAccountRequest previous = blocking.get();
             // blockedUntil, not expiryOf: what the visitor is owed is the date they may file again,
@@ -157,21 +168,15 @@ public class AccountVerifiedService {
     /**
      * Files a registration its owner has already agreed to — an identity asking, from a realm it is
      * logged into, for an account on a realm that validates its registrations: only an administrator
-     * of that realm is then awaited. A refusal the owner wrote there earlier is lifted first: asking
-     * for the account is taking it back.
+     * of that realm is then awaited. A refusal the owner wrote there — against somebody else's
+     * request — does not stand in the way, and stays as written.
      *
      * @throws IllegalArgumentException as {@link #file}, or another request of this address waits on
      * that realm, or an administrator refused it there
      */
     public AccountRequest fileApprovedByUser(String realmId, String email, String username, String rawPassword,
                                              @Nullable String verifiedSecret, @Nullable String browserContext) {
-        String normalizedEmail = normalizeEmail(email);
-        accountVerifiedRepository.findLatestForRealmAndEmail(config(realmId).getRealmId(), normalizedEmail)
-                .filter(StoredAccountRequest::refusedByUser)
-                .filter(latest -> !latest.refusedByAdmin())
-                .ifPresent(ownRefusal -> reopenByUser(ownRefusal.idRequest(), ownRefusal.email()));
-
-        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, null, browserContext);
+        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, null, browserContext, true);
         if (filed.alreadyFiled()) {
             throw new IllegalArgumentException(filed.refusedByAdmin()
                     ? "Un administrateur de ce realm a refusé cette adresse : lui seul peut lever ce refus."

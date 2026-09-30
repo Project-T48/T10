@@ -84,11 +84,14 @@ public class OidcConnector extends Composite<VerticalLayout> {
             formContainer.add(probeLauncher(rules, session));
         }
 
-        WidgetOidc oidcWidget = new WidgetOidc(realmConfig);
-        oidcWidget.adminAction(true);
-
         formContainer.add(rules.createTitle(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectTitle", session)));
-        formContainer.add(oidcWidget);
+        // The providers already connected, with their edit and delete actions: listed on the tab,
+        // not again in the popup that edits one of them, over the same list.
+        if (displayListOidc) {
+            WidgetOidc oidcWidget = new WidgetOidc(realmConfig);
+            oidcWidget.adminAction(true);
+            formContainer.add(oidcWidget);
+        }
 
         if (oidcConfig == null) {
             Select<OidcWellKnownProvider> providerSelect = new Select<>();
