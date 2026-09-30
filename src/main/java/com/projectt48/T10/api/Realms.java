@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.RealmConfigValidator;
+import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AppConfig;
@@ -96,6 +97,20 @@ public final class Realms {
                                               SessionTimeout sessionTimeout) {
         AppContext.get().setRealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration,
                 loginDisabled, sessionTimeout);
+    }
+
+    /**
+     * The same, with registration validation: whether a registration waits for an administrator of
+     * the realm, and the longest a waiting request is kept — what AppConfig#withAccountVerification
+     * declares in code. Applies to registrations filed from now on; one already waiting keeps the
+     * agreements it was filed with.
+     */
+    public static void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
+                                              boolean allowSelfRegistration, boolean loginDisabled,
+                                              SessionTimeout sessionTimeout, boolean accountVerification,
+                                              AutomaticDeleteVerifiedAccount accountRequestMaxKeep) {
+        AppContext.get().setRealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration,
+                loginDisabled, sessionTimeout, accountVerification, accountRequestMaxKeep);
     }
 
     public static void resetRealmConfigOverride(String realmId) {

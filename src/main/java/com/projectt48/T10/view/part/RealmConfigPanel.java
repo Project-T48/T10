@@ -2,6 +2,7 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
+import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.AdminAuditLogger;
@@ -87,6 +88,20 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
         selfRegistrationCheckbox.setValue(realmConfig.isSelfRegistrationAllowed());
         formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSelfRegHelp", session), selfRegistrationCheckbox));
 
+        // What AppConfig#withAccountVerification declares in code: registrations wait for an
+        // administrator of the realm.
+        Checkbox accountVerificationCheckbox = new Checkbox();
+        accountVerificationCheckbox.setValue(realmConfig.isAccountVerificationRequired());
+        formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigAccountVerificationLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigAccountVerificationHelp", session), accountVerificationCheckbox));
+
+        // Closed set of durations, as the code declares them
+        Select<AutomaticDeleteVerifiedAccount> requestMaxKeepSelect = new Select<>();
+        requestMaxKeepSelect.setItems(AutomaticDeleteVerifiedAccount.values());
+        requestMaxKeepSelect.setItemLabelGenerator(d -> Prefs.translate(realmId, I18nName.account.getValue(), d.getLabelKey(), session));
+        requestMaxKeepSelect.setValue(realmConfig.getAccountRequestMaxKeep());
+        requestMaxKeepSelect.setEmptySelectionAllowed(false);
+        formContainer.add(new SelectRow<>(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigRequestMaxKeepLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigRequestMaxKeepHelp", session), requestMaxKeepSelect));
+
         Checkbox loginEnabledCheckbox = new Checkbox();
         loginEnabledCheckbox.setValue(realmConfig.isLoginAllowed());
         formContainer.add(new ToggleButtonRow(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledLabel", session), Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigLoginEnabledHelp", session), loginEnabledCheckbox));
@@ -106,11 +121,14 @@ public class RealmConfigPanel extends Composite<VerticalLayout> {
                 return;
             }
             Realms.setRealmConfigOverride(realmId, appNameField.getValue(), darkThemeCheckbox.getValue(),
-                    selfRegistrationCheckbox.getValue(), !loginEnabledCheckbox.getValue(), sessionTimeoutSelect.getValue());
+                    selfRegistrationCheckbox.getValue(), !loginEnabledCheckbox.getValue(), sessionTimeoutSelect.getValue(),
+                    accountVerificationCheckbox.getValue(), requestMaxKeepSelect.getValue());
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "realm.save",
                     "appName=" + appNameField.getValue() + ", darkTheme=" + darkThemeCheckbox.getValue()
                             + ", selfRegistration=" + selfRegistrationCheckbox.getValue() + ", loginEnabled=" + loginEnabledCheckbox.getValue()
-                            + ", sessionTimeout=" + sessionTimeoutSelect.getValue().getMinutes() + "min");
+                            + ", sessionTimeout=" + sessionTimeoutSelect.getValue().getMinutes() + "min"
+                            + ", accountVerification=" + accountVerificationCheckbox.getValue()
+                            + ", accountRequestMaxKeep=" + requestMaxKeepSelect.getValue().getMinutes() + "min");
             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10RealmConfigSaved", session), SnackBar.Type.SUCCESS).show();
             UI.getCurrent().refreshCurrentRoute(true);
         });

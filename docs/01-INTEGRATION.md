@@ -88,7 +88,8 @@ ensuite sur le code (c'est ce qui rend les écrans d'administration durables). C
 
 `withDeleteOldConfig()` efface la configuration persistée de ce realm **à chaque enregistrement**,
 avant la fusion : tant qu'il est dans le code, chaque démarrage écrase ce qu'un administrateur a
-changé (nom, thème, auto-inscription, connexion désactivée, realm par défaut, durée de session).
+changé (nom, thème, création de compte, validation des inscriptions et conservation des demandes,
+connexion désactivée, realm par défaut, durée de session).
 C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour passée. Les clés captcha
 (saisies par un administrateur, stockage distinct) et les données de comptes ne sont pas touchées.
 

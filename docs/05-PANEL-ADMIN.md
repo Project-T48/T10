@@ -76,8 +76,17 @@ délibéré et ce qu'elle attend.
 
 ## Configuration realm
 
-Nom de l'application, thème sombre, inscription publique, connexion activée, **expiration de
-session**, et le drapeau realm par défaut.
+Nom de l'application, thème sombre, **création de compte autorisée** (l'inscription publique),
+**inscriptions validées par un administrateur** et **conservation d'une demande en attente**,
+connexion activée, **expiration de session**, et le drapeau realm par défaut.
+
+Les deux réglages d'inscription reprennent ce que le code déclare avec
+`withAccountVerification(délai)`. Validées par un administrateur, les inscriptions attendent son
+accord dans l'onglet *Inscriptions en attente* du panneau d'administration — et aussi celui du
+titulaire quand l'adresse a déjà un compte ailleurs. Le changement vaut pour les inscriptions
+déposées ensuite : une demande déjà en attente garde les accords avec lesquels elle a été déposée.
+La conservation est la durée au-delà de laquelle une demande que personne n'a acceptée est
+supprimée ; elle vaut aussi pour une inscription qui attend le titulaire de l'adresse.
 
 Le drapeau realm par défaut est en lecture seule sur le realm qui le porte déjà, et demande une
 confirmation explicite pour être déplacé : il ne peut appartenir qu'à un realm à la fois, et le

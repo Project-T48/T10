@@ -170,6 +170,12 @@ demande depuis *Mon compte* un compte sur ce realm dépose une demande qui n'att
 realm. La règle s'applique au dépôt : un realm qui se met à valider ne retient pas les demandes déjà
 déposées.
 
+Un compte `DEV` peut changer ce réglage et ce délai depuis le DevCenter (*Configuration realm* :
+« Inscriptions validées par un administrateur », « Conservation d'une demande en attente »). Comme
+les autres réglages du realm, ce qu'il enregistre l'emporte ensuite sur le code, jusqu'à
+`withDeleteOldConfig()`. Une configuration enregistrée avant que ces réglages existent les laisse au
+code.
+
 L'argument est la **durée maximale de conservation d'une demande en attente**. Passé ce délai, la
 ligne est supprimée avec ses entrées de coffre et ne peut plus devenir un compte. Valeurs possibles :
 `FIFTEEN_MINUTES`, `THIRTY_MINUTES`, `ONE_HOUR`, `FIVE_HOURS`, `TWELVE_HOURS`, `ONE_DAY` (défaut),

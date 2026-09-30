@@ -10,6 +10,7 @@ import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.security.UnguardedServlets;
+import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
@@ -199,6 +200,16 @@ public class AppContext {
         // Only when an administrator actually chose one.
         if (override.hasSessionTimeout()) {
             merged = merged.withSessionTimeout(override.sessionTimeout());
+        }
+        // Same for registration validation: a file written before it could be set here leaves
+        // the code's declaration in place.
+        if (override.hasAccountRequestMaxKeep()) {
+            merged = merged.withAccountRequestMaxKeep(override.accountRequestMaxKeep());
+        }
+        if (override.hasAccountVerification()) {
+            merged = override.isAccountVerificationRequired()
+                    ? merged.withAccountVerification(merged.getAccountRequestMaxKeep())
+                    : merged.withAccountVerificationCleared();
         }
         return merged;
     }
@@ -401,11 +412,29 @@ public class AppContext {
                                                      boolean allowSelfRegistration, boolean loginDisabled,
                                                      SessionTimeout sessionTimeout) {
         AppConfig current = getConfig(realmId);
+        setRealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, sessionTimeout,
+                current.isAccountVerificationRequired(), current.getAccountRequestMaxKeep());
+    }
+
+    /**
+     * The same, with registration validation: whether a registration waits for an administrator of
+     * the realm (AppConfig#withAccountVerification), and the longest a waiting request is kept.
+     * Applies to registrations filed from now on — one already waiting keeps the agreements it was
+     * filed with.
+     */
+    public synchronized void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
+                                                     boolean allowSelfRegistration, boolean loginDisabled,
+                                                     SessionTimeout sessionTimeout, boolean accountVerification,
+                                                     AutomaticDeleteVerifiedAccount accountRequestMaxKeep) {
+        AppConfig current = getConfig(realmId);
         SessionTimeout effective = (sessionTimeout != null) ? sessionTimeout : current.getSessionTimeout();
+        AutomaticDeleteVerifiedAccount maxKeep = (accountRequestMaxKeep != null)
+                ? accountRequestMaxKeep : current.getAccountRequestMaxKeep();
         realmConfigOverrideService.setOverride(new RealmConfigOverride(
                 realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, current.isDefaultRealm(),
-                effective.getMinutes()));
-        // registerAppConfig re-runs mergeRealmOverride, so the new timeout is live on the
+                effective.getMinutes(), RealmConfigOverride.accountVerificationOf(accountVerification),
+                (int) maxKeep.getMinutes()));
+        // registerAppConfig re-runs mergeRealmOverride, so the new values are live on the
         // registered AppConfig immediately
         registerAppConfig(current);
     }
@@ -457,7 +486,9 @@ public class AppContext {
     private static RealmConfigOverride toOverride(AppConfig config, boolean defaultRealm) {
         return new RealmConfigOverride(config.getRealmId(), config.getAppName(), config.isDarkTheme(),
                 config.isSelfRegistrationAllowed(), !config.isLoginAllowed(), defaultRealm,
-                config.getSessionTimeout().getMinutes());
+                config.getSessionTimeout().getMinutes(),
+                RealmConfigOverride.accountVerificationOf(config.isAccountVerificationRequired()),
+                (int) config.getAccountRequestMaxKeep().getMinutes());
     }
 
     public AccountDbManager getDbManager() {
