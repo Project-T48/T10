@@ -69,7 +69,11 @@ public class DbTransfer extends Composite<VerticalLayout> {
         // could only read files on an H2 in this JVM
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferImportTitle")));
         formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseTransferImportWarning")));
-        formContainer.add(ImportRow.builder(new String[]{".sql", "application/sql", "text/plain"},
+        // By its extension only: Vaadin wants the extension AND one of the MIME types when both are
+        // listed, and the browser sends the type the system registered for the file — none for .sql
+        // on most Windows machines, hence application/octet-stream, and every export of this screen
+        // was refused ("Upload forbidden"). The content is parsed and checked anyway.
+        formContainer.add(ImportRow.builder(new String[]{".sql"},
                         (file, fileName) -> {
                             if (file != null) {
                                 Path uploaded = file.toPath();
