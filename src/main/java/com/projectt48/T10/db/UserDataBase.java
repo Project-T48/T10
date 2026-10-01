@@ -25,9 +25,12 @@ public class UserDataBase {
     public static final String UNKNOWN_EMAIL_SENTINEL_ID_USER = "T10-unknown-email-sentinel";
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public UserDataBase(AccountDbManager dbManager) {
+    public UserDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     public Optional<String> findIdUserByEmail(String email) {
@@ -70,14 +73,14 @@ public class UserDataBase {
         Optional<UserCredentials> result = querySingle(dbManager, sql, rs -> {
             rowFound.set(true);
             String storedIdHash = rs.getString("password");
-            if (!PasswordHasher.verify(dbManager, rawPassword, storedIdHash)) {
+            if (!PasswordHasher.verify(vault, rawPassword, storedIdHash)) {
                 return null;
             }
             return new UserCredentials(
                     idUser,
                     rs.getString("username"),
                     rawPassword,
-                    GlobalEncryptCipher.decrypt(dbManager, rs.getString("twoFactorSecret"))
+                    GlobalEncryptCipher.decrypt(vault, rs.getString("twoFactorSecret"))
             );
         }, realmId, idUser);
 
@@ -92,7 +95,7 @@ public class UserDataBase {
     public Optional<String> findTwoFactorByIdUser(String realmId, String idUser) {
         String sql = "SELECT twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         return querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecret"), realmId, idUser)
-                .map(secret -> GlobalEncryptCipher.decrypt(dbManager, secret));
+                .map(secret -> GlobalEncryptCipher.decrypt(vault, secret));
     }
     public List<String> findAllRealmByIdUser(String idUser) {
         String sql = "SELECT realmId FROM confUserRealm WHERE  idUser = ?";
@@ -142,7 +145,7 @@ public class UserDataBase {
 
     private Optional<hashOutput> findPasswordHashOutput(String realmId, String idUser) {
         return findPasswordIdHash(realmId, idUser)
-                .flatMap(idHash -> new HashVaultDataBase(dbManager).load(idHash));
+                .flatMap(idHash -> new HashVaultDataBase(vault).load(idHash));
     }
 
     private Optional<String> findPasswordIdHash(String realmId, String idUser) {
@@ -158,8 +161,8 @@ public class UserDataBase {
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
                                  enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        String passwordIdHash = PasswordHasher.hash(dbManager, user.password(), passwordLevel, passwordTypeHash);
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, user.twoFactorSecret(), secretLevel, secretAlgo);
+        String passwordIdHash = PasswordHasher.hash(vault, user.password(), passwordLevel, passwordTypeHash);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, user.twoFactorSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la liaison realm pour l'idUser : " + user.idUser(),
                 realmId, user.idUser(), user.username(), passwordIdHash,
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null);
@@ -183,17 +186,17 @@ public class UserDataBase {
     /** password is stored as an idHash — see PasswordHasher/HashVaultDataBase. */
     public void updatePasswordUser(String realmId, String idUser, String password, enumLevel level, enumTypeHash typeHash) {
         Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
-        String newIdHash = PasswordHasher.hash(dbManager, password, level, typeHash);
+        String newIdHash = PasswordHasher.hash(vault, password, level, typeHash);
         String sql = "UPDATE confUserRealm SET password = ? WHERE realmId = ? AND idUser = ?";
         int updated = executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du mot de passe",
                 newIdHash, realmId, idUser);
 
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         if (updated == 0) {
             // No such link: the hash just stored belongs to nothing.
-            vault.delete(newIdHash);
+            hashVault.delete(newIdHash);
         } else {
-            previousIdHash.ifPresent(vault::delete);
+            previousIdHash.ifPresent(hashVault::delete);
         }
     }
 
@@ -211,12 +214,12 @@ public class UserDataBase {
         Optional<String> previousSecret = querySingle(dbManager, selectSecretSql, rs -> rs.getString("twoFactorSecret"), realmId, idUser);
 
         String sql = "UPDATE confUserRealm SET twoFactorSecret = ?, twoFactorSecretLevel = ?, twoFactorSecretAlgo = ? WHERE realmId = ? AND idUser = ?";
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, secret, level, algo);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, secret, level, algo);
         executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du secret 2FA",
                 encryptedSecret, encryptedSecret != null ? level.name() : null, encryptedSecret != null ? algo.name() : null,
                 realmId, idUser);
 
-        previousSecret.ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
+        previousSecret.ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
     }
 
     private record LinkSecrets(@Nullable String twoFactorSecret, @Nullable String passwordIdHash) {
@@ -232,13 +235,13 @@ public class UserDataBase {
         Optional<LinkSecrets> secrets = querySingle(dbManager, selectSql,
                 rs -> new LinkSecrets(rs.getString("twoFactorSecret"), rs.getString("password")), realmId, idUser);
         secrets.map(LinkSecrets::twoFactorSecret)
-                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
+                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
 
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
                 realmId, idUser);
 
-        secrets.map(LinkSecrets::passwordIdHash).ifPresent(new HashVaultDataBase(dbManager)::delete);
+        secrets.map(LinkSecrets::passwordIdHash).ifPresent(new HashVaultDataBase(vault)::delete);
     }
 
     /**

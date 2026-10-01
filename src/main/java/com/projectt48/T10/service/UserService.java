@@ -63,8 +63,8 @@ public class UserService {
     private final UserDataBase userRepository;
 
     /** Config is fetched dynamically per call to support Multi-Realm safely. */
-    public UserService(AccountDbManager dbManager) {
-        this.userRepository = new UserDataBase(dbManager);
+    public UserService(AccountDbManager dbManager, AccountDbManager vault) {
+        this.userRepository = new UserDataBase(dbManager, vault);
     }
 
     // --- Internal utility ---

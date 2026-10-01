@@ -4,7 +4,7 @@ import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.RealmConfigValidator;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AccountDbConfig;
@@ -146,10 +146,10 @@ public class RealmRegister {
                 AppLifecycleObserver.initialize();
             } else if (!this.realmConfigs.isEmpty()) {
 
-                AccountDbManager dbManager = AppContext.get().getDbManager();
+                T10Databases databases = AppContext.get().getDatabases();
                 KeyService keyService = AppContext.get().getKeyService();
                 for (AppConfig config : this.realmConfigs.values()) {
-                    AppContext.registerRealm(config, dbManager, keyService);
+                    AppContext.registerRealm(config, databases, keyService);
                 }
                 AdminAccountBootstrap.ensureAdminAccounts();
             }

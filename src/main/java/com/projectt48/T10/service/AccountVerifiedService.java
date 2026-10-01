@@ -37,10 +37,13 @@ public class AccountVerifiedService {
     public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
     private final AccountDbManager dbManager;
+    // The coffre: the password hash and second-factor key a request holds until it becomes an account
+    private final AccountDbManager vault;
     private final AccountVerifiedDataBase accountVerifiedRepository;
 
-    public AccountVerifiedService(AccountDbManager dbManager) {
+    public AccountVerifiedService(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
         this.accountVerifiedRepository = new AccountVerifiedDataBase(dbManager);
     }
 
@@ -88,7 +91,7 @@ public class AccountVerifiedService {
             throw new IllegalArgumentException("Une adresse e-mail est requise.");
         }
 
-        UserDataBase users = new UserDataBase(dbManager);
+        UserDataBase users = new UserDataBase(dbManager, vault);
         Optional<String> existingIdUser = users.findIdUserByEmail(normalizedEmail);
         if (existingIdUser.isPresent() && users.isRegisteredOnRealm(config.getRealmId(), existingIdUser.get())) {
             throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
@@ -129,9 +132,9 @@ public class AccountVerifiedService {
         // Hashed here, exactly as an existing account's password is, and the password is not kept:
         // what travels in the document is the vault's reference to the hash (see PendingAccount).
         PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
-        String passwordIdHash = PasswordHasher.hash(dbManager, rawPassword,
+        String passwordIdHash = PasswordHasher.hash(vault, rawPassword,
                 policy.passwordHashLevel(), policy.passwordHashType());
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, verifiedSecret,
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, verifiedSecret,
                 GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
 
         PendingAccount pending = new PendingAccount(config.getRealmId(), normalizedEmail, username,
@@ -315,7 +318,7 @@ public class AccountVerifiedService {
             // Both agreed at the same moment and the other one created the account: it is there.
             Optional<StoredAccountRequest> settled = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest);
             if (settled.isPresent() && settled.get().statusRequest() == StatusAccountInVerify.verified) {
-                return new UserDataBase(dbManager).findIdUserByEmail(normalizedEmail);
+                return new UserDataBase(dbManager, vault).findIdUserByEmail(normalizedEmail);
             }
             throw alreadySettled;
         }
@@ -535,16 +538,16 @@ public class AccountVerifiedService {
     /** The row and its vault material, whatever its status — the callers above decide who may. */
     private void deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
-        document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(dbManager, account.twoFactorSecret()));
+        document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(vault, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
             // Document already consumed: the reference on the row is what is left to find the key
             // by.
-            GlobalEncryptCipher.deleteVaultKey(dbManager, row.secretVaultRef());
+            GlobalEncryptCipher.deleteVaultKey(vault, row.secretVaultRef());
         }
         accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
         String idHash = document.map(PendingAccount::passwordIdHash).orElse(row.passwordHashRef());
         if (idHash != null) {
-            new HashVaultDataBase(dbManager).delete(idHash);
+            new HashVaultDataBase(vault).delete(idHash);
         }
     }
 
@@ -578,10 +581,10 @@ public class AccountVerifiedService {
                 .findAbandonedVaultMaterial(config.getRealmId(), threshold);
         for (StoredAccountRequest request : abandoned) {
             if (request.passwordHashRef() != null) {
-                new HashVaultDataBase(dbManager).delete(request.passwordHashRef());
+                new HashVaultDataBase(vault).delete(request.passwordHashRef());
             }
             if (request.secretVaultRef() != null) {
-                GlobalEncryptCipher.deleteVaultKey(dbManager, request.secretVaultRef());
+                GlobalEncryptCipher.deleteVaultKey(vault, request.secretVaultRef());
             }
             accountVerifiedRepository.clearVaultRefs(request.idRequest(), request.email());
         }
@@ -660,7 +663,7 @@ public class AccountVerifiedService {
                 .filter(StoredAccountRequest::isPending)
                 .filter(this::stillExists)
                 .filter(request -> request.passwordHashRef() != null)
-                .map(request -> PasswordHasher.verify(dbManager, rawPassword != null ? rawPassword : "",
+                .map(request -> PasswordHasher.verify(vault, rawPassword != null ? rawPassword : "",
                         request.passwordHashRef()));
     }
 
@@ -720,9 +723,9 @@ public class AccountVerifiedService {
      * second factor, and the password's hash.
      */
     private void releaseVaultEntries(PendingAccount pending) {
-        GlobalEncryptCipher.deleteVaultEntry(dbManager, pending.twoFactorSecret());
+        GlobalEncryptCipher.deleteVaultEntry(vault, pending.twoFactorSecret());
         if (pending.passwordIdHash() != null) {
-            new HashVaultDataBase(dbManager).delete(pending.passwordIdHash());
+            new HashVaultDataBase(vault).delete(pending.passwordIdHash());
         }
     }
 

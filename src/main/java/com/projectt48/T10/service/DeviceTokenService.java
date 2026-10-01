@@ -18,13 +18,13 @@ public class DeviceTokenService {
     private final DeviceTokenDataBase repository;
     private final int maxDevices;
 
-    public DeviceTokenService(AccountDbManager dbManager) {
-        this(dbManager, MAX_DEVICES);
+    public DeviceTokenService(AccountDbManager dbManager, AccountDbManager vault) {
+        this(dbManager, vault, MAX_DEVICES);
     }
 
     /** With another cap — for a test to reach it in a few issuances. */
-    DeviceTokenService(AccountDbManager dbManager, int maxDevices) {
-        this.repository = new DeviceTokenDataBase(dbManager);
+    DeviceTokenService(AccountDbManager dbManager, AccountDbManager vault, int maxDevices) {
+        this.repository = new DeviceTokenDataBase(dbManager, vault);
         this.maxDevices = maxDevices;
     }
 

@@ -27,9 +27,12 @@ public class DeviceTokenDataBase {
     private static final int MAX_PARALLEL_VERIFICATIONS = 8;
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public DeviceTokenDataBase(AccountDbManager dbManager) {
+    public DeviceTokenDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     private record TokenCandidate(long id, String tokenHash) {
@@ -67,7 +70,7 @@ public class DeviceTokenDataBase {
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
         if (candidates.size() == 1 || parallelism == 1) {
             for (TokenCandidate candidate : candidates) {
-                if (PasswordHasher.verify(dbManager, presentedToken, candidate.tokenHash())) {
+                if (PasswordHasher.verify(vault, presentedToken, candidate.tokenHash())) {
                     return Optional.of(candidate.id());
                 }
             }
@@ -77,7 +80,7 @@ public class DeviceTokenDataBase {
         try (ExecutorService pool = Executors.newFixedThreadPool(parallelism)) {
             List<Future<Boolean>> matches = new ArrayList<>(candidates.size());
             for (TokenCandidate candidate : candidates) {
-                matches.add(pool.submit(() -> PasswordHasher.verify(dbManager, presentedToken, candidate.tokenHash())));
+                matches.add(pool.submit(() -> PasswordHasher.verify(vault, presentedToken, candidate.tokenHash())));
             }
             for (int i = 0; i < matches.size(); i++) {
                 try {
@@ -100,7 +103,7 @@ public class DeviceTokenDataBase {
     /** Inserts a new device token row. */
     public void insert(String idUser, String idRealm, String rawToken, enumLevel level, enumTypeHash typeHash) {
         String sql = "INSERT INTO userDeviceToken (idUser, idRealm, tokenHash, createdAt, lastUsedAt) VALUES (?, ?, ?, ?, ?)";
-        String tokenIdHash = PasswordHasher.hash(dbManager, rawToken, level, typeHash);
+        String tokenIdHash = PasswordHasher.hash(vault, rawToken, level, typeHash);
         long now = System.currentTimeMillis();
         executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du device token pour l'idUser : " + idUser,
                 idUser, idRealm, tokenIdHash, now, now);
@@ -139,6 +142,6 @@ public class DeviceTokenDataBase {
     private void deleteRow(String idUser, String idRealm, TokenCandidate row) {
         executeUpdate(dbManager, "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ? AND id = ?",
                 "Erreur lors de la suppression du device token : " + row.id(), idUser, idRealm, row.id());
-        new HashVaultDataBase(dbManager).delete(row.tokenHash());
+        new HashVaultDataBase(vault).delete(row.tokenHash());
     }
 }

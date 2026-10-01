@@ -20,16 +20,19 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class OidcProviderDataBase {
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public OidcProviderDataBase(AccountDbManager dbManager) {
+    public OidcProviderDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     public void add(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confOidcProvider (realmId, providerId, displayName, clientId, clientSecret, "
                 + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.clientSecret(), secretLevel, secretAlgo);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du fournisseur OIDC : " + config.providerId(),
                 realmId, config.providerId(), config.displayName(), config.clientId(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
@@ -45,7 +48,7 @@ public class OidcProviderDataBase {
         String sql = "UPDATE confOidcProvider SET displayName = ?, clientId = ?, clientSecret = ?, clientSecretLevel = ?, "
                 + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ? "
                 + "WHERE realmId = ? AND providerId = ?";
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.clientSecret(), secretLevel, secretAlgo);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du fournisseur OIDC : " + config.providerId(),
                 config.displayName(), config.clientId(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
@@ -62,7 +65,7 @@ public class OidcProviderDataBase {
     public void remove(String realmId, String providerId) {
         String selectSecretSql = "SELECT clientSecret FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
         querySingle(dbManager, selectSecretSql, rs -> rs.getString("clientSecret"), realmId, providerId)
-                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
+                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
 
         String deleteSql = "DELETE FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression du fournisseur OIDC : " + providerId,
@@ -86,7 +89,7 @@ public class OidcProviderDataBase {
     }
 
     private OidcProviderConfig mapRow(ResultSet rs) throws SQLException {
-        String decryptedSecret = GlobalEncryptCipher.decrypt(dbManager, rs.getString("clientSecret"));
+        String decryptedSecret = GlobalEncryptCipher.decrypt(vault, rs.getString("clientSecret"));
         return new OidcProviderConfig(
                 rs.getString("providerId"), rs.getString("displayName"), rs.getString("clientId"), decryptedSecret,
                 rs.getString("authorizationEndpoint"), rs.getString("tokenEndpoint"), rs.getString("jwksUri"),

@@ -20,8 +20,8 @@ public class CaptchaConfigService {
 
     private final CaptchaConfigDataBase captchaConfigRepository;
 
-    public CaptchaConfigService(AccountDbManager dbManager) {
-        this.captchaConfigRepository = new CaptchaConfigDataBase(dbManager);
+    public CaptchaConfigService(AccountDbManager dbManager, AccountDbManager vault) {
+        this.captchaConfigRepository = new CaptchaConfigDataBase(dbManager, vault);
     }
 
     /**

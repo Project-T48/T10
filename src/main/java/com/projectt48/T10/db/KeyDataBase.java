@@ -23,9 +23,12 @@ public class KeyDataBase {
     private static final int MAX_PARALLEL_VERIFICATIONS = 8;
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public KeyDataBase(AccountDbManager dbManager) {
+    public KeyDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     public int countKeysByUser(String idUser, String idRealm) {
@@ -36,7 +39,7 @@ public class KeyDataBase {
     /** Inserts a new backup key. */
     public void generateKey(String idUser, String idRealm, String valueKey, enumLevel level, enumTypeHash typeHash) {
         String insertSQL = "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)";
-        String valueKeyIdHash = PasswordHasher.hash(dbManager, valueKey, level, typeHash);
+        String valueKeyIdHash = PasswordHasher.hash(vault, valueKey, level, typeHash);
         executeUpdate(dbManager, insertSQL, "Erreur lors de la génération d'une clé de secours pour l'idUser : " + idUser,
                 idUser, idRealm, RandomText.generate(Length.idShort), valueKeyIdHash);
     }
@@ -64,7 +67,7 @@ public class KeyDataBase {
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
         if (candidates.size() == 1 || parallelism == 1) {
             for (KeyCandidate candidate : candidates) {
-                if (PasswordHasher.verify(dbManager, valueKey, candidate.valueKey())) {
+                if (PasswordHasher.verify(vault, valueKey, candidate.valueKey())) {
                     return candidate.idKey();
                 }
             }
@@ -74,7 +77,7 @@ public class KeyDataBase {
         try (ExecutorService pool = Executors.newFixedThreadPool(parallelism)) {
             List<Future<Boolean>> matches = new ArrayList<>(candidates.size());
             for (KeyCandidate candidate : candidates) {
-                matches.add(pool.submit(() -> PasswordHasher.verify(dbManager, valueKey, candidate.valueKey())));
+                matches.add(pool.submit(() -> PasswordHasher.verify(vault, valueKey, candidate.valueKey())));
             }
             for (int i = 0; i < matches.size(); i++) {
                 try {
@@ -101,7 +104,7 @@ public class KeyDataBase {
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ? AND idKey = ?";
         executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression de la clé de secours : " + idKey,
                 idUser, idRealm, idKey);
-        hash.ifPresent(new HashVaultDataBase(dbManager)::delete);
+        hash.ifPresent(new HashVaultDataBase(vault)::delete);
     }
 
     /**
@@ -114,7 +117,7 @@ public class KeyDataBase {
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ?";
         executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des clés de secours pour l'idUser : " + idUser,
                 idUser, idRealm);
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        hashes.forEach(vault::delete);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        hashes.forEach(hashVault::delete);
     }
 }

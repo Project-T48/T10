@@ -37,8 +37,8 @@ public class KeyService {
 
     private final KeyDataBase keyDataBase;
 
-    public KeyService(AccountDbManager dbManager) {
-        this.keyDataBase = new KeyDataBase(dbManager);
+    public KeyService(AccountDbManager dbManager, AccountDbManager vault) {
+        this.keyDataBase = new KeyDataBase(dbManager, vault);
     }
 
     /**

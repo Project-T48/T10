@@ -18,7 +18,6 @@ Décisions du 1ᵉʳ octobre 2026 :
 
 ### Ce qui change
 
-- **Le hash d'un jeton d'API part au coffre.** `userApiToken.secretHash` est aujourd'hui le seul hash rangé à côté de son propriétaire. Les mots de passe, les clés de secours et les appareils passent déjà par `confHashValueVault`. Le jeton fera comme eux.
 - **Les surcharges de realm et de politique de mot de passe entrent dans la base de configuration.** Elles vivent aujourd'hui en XML sur la machine de l'application (`RealmConfigOverrideStore`, `PasswordPolicyOverrideStore`). La table `confRealmConfigOverride` existe déjà, mais seul l'export la lit encore. À la fin, toute la configuration est au même endroit.
 
 ### Ce qui ne change pas
@@ -92,7 +91,7 @@ Une version et des tests verts à chaque étape :
 
 1. **Trois gestionnaires dans `AppContext`** : chaque service reçoit le sien. Les trois visent encore la même base, donc le comportement ne change pas.
 2. **Trois arborescences Flyway** et les trois fichiers H2 par défaut.
-3. **Les déplacements** : hash des jetons d'API au coffre, surcharges de realm et de politique en base de configuration.
+3. **Le déplacement** : surcharges de realm et de politique de mot de passe en base de configuration. (Les jetons d'API passent déjà par le coffre : leur colonne `secretHash` n'en garde que la référence.)
 4. **Ordre des écritures et ramassage des orphelins.**
 5. **Contrat de l'hôte** (`register`), contrôle des identifiants au démarrage, et écran « Configuration base » à trois blocs.
 6. **Export et import par base.**

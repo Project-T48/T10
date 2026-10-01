@@ -6,6 +6,7 @@ import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.captcha.CaptchaConfigService;
 import com.projectt48.T10.db.AccountDbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
+import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
@@ -38,7 +39,7 @@ public class AppContext {
     // Central registry of configs by realm (key: realmId String).
     private final Map<String, AppConfig> realmConfigs = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<Class<? extends FullRealmDefinition>, AppConfig> realmDefinitionConfigs = new ConcurrentHashMap<>();
-    private final AccountDbManager dbManager;
+    private final T10Databases databases;
     private final KeyService keyService;
     private final UserService userService;
     private final AccountVerifiedService userVerifiedService;
@@ -65,7 +66,17 @@ public class AppContext {
             AccountDbManager dbManager,
             KeyService keyService
     ) {
-        this.dbManager = dbManager;
+        this(defaultRealmId, realmConfigs, T10Databases.single(dbManager), keyService);
+    }
+
+    /** Multi-realm constructor on T10's three databases (T10Databases). */
+    public AppContext(
+            String defaultRealmId,
+            Map<String, AppConfig> realmConfigs,
+            T10Databases databases,
+            KeyService keyService
+    ) {
+        this.databases = databases;
         this.keyService = keyService;
         this.defaultRealmIdOverride = (defaultRealmId != null && !defaultRealmId.isBlank()) ? defaultRealmId : null;
 
@@ -84,20 +95,24 @@ public class AppContext {
             }
         }
 
-        this.userService = new UserService(dbManager);
-        this.userSetting = new UserSettingService(dbManager);
-        this.userVerifiedService = new AccountVerifiedService(dbManager);
-        this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(dbManager);
-        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(dbManager);
-        this.roleService = new RoleService(dbManager);
-        this.webAuthnService = new WebAuthnService(dbManager);
+        AccountDbManager comptes = databases.comptes();
+        AccountDbManager coffre = databases.coffre();
+        AccountDbManager configuration = databases.configuration();
+        this.userService = new UserService(comptes, coffre);
+        this.userSetting = new UserSettingService(comptes);
+        this.userVerifiedService = new AccountVerifiedService(comptes, coffre);
+        this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(comptes);
+        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(comptes);
+        this.roleService = new RoleService(comptes);
+        this.webAuthnService = new WebAuthnService(comptes);
         this.oidcService = new OidcService();
-        this.oidcProviderService = new OidcProviderService(dbManager);
-        this.deviceTokenService = new DeviceTokenService(dbManager);
-        this.databaseTransferService = new DatabaseTransferService(dbManager);
-        this.userBlockService = new UserBlockService(dbManager);
-        this.apiTokenService = new ApiTokenService(dbManager, this.roleService);
-        this.captchaConfigService = new CaptchaConfigService(dbManager);
+        this.oidcProviderService = new OidcProviderService(configuration, coffre);
+        this.deviceTokenService = new DeviceTokenService(comptes, coffre);
+        // Still one export of one database: per database in the plan's step 6.
+        this.databaseTransferService = new DatabaseTransferService(comptes);
+        this.userBlockService = new UserBlockService(comptes);
+        this.apiTokenService = new ApiTokenService(comptes, coffre, this.roleService);
+        this.captchaConfigService = new CaptchaConfigService(configuration, coffre);
     }
 
     /**
@@ -115,12 +130,18 @@ public class AppContext {
     public static synchronized void registerRealm(AppConfig config,
                                                   AccountDbManager dbManager,
                                                   KeyService keyService) {
+        registerRealm(config, T10Databases.single(dbManager), keyService);
+    }
+
+    public static synchronized void registerRealm(AppConfig config,
+                                                  T10Databases databases,
+                                                  KeyService keyService) {
         // First call creates the instance.
         if (instance == null) {
-            instance = new AppContext(new HashMap<>(), dbManager, keyService);
-        } else if (dbManager != instance.dbManager || keyService != instance.keyService) {
-            // Every call after the first silently ignores its own dbManager/keyService
-            LogAPI.warn("AppContext", "[T10] registerRealm() appelé avec un dbManager/keyService différent de "
+            instance = new AppContext(null, new HashMap<>(), databases, keyService);
+        } else if (!databases.equals(instance.databases) || keyService != instance.keyService) {
+            // Every call after the first silently ignores its own databases/keyService
+            LogAPI.warn("AppContext", "[T10] registerRealm() appelé avec des bases/keyService différents de "
                     + "celui déjà en place — ignoré : AppContext reste sur la première "
                     + "configuration enregistrée. Vérifiez l'ordre d'initialisation.");
         }
@@ -491,8 +512,20 @@ public class AppContext {
                 (int) config.getAccountRequestMaxKeep().getMinutes());
     }
 
+    /** T10's three databases: comptes, coffre, configuration. */
+    public T10Databases getDatabases() {
+        return databases;
+    }
+
+    /**
+     * The comptes database.
+     *
+     * @deprecated one database no longer holds everything: {@link #getDatabases()} names the one
+     * wanted
+     */
+    @Deprecated
     public AccountDbManager getDbManager() {
-        return dbManager;
+        return databases.comptes();
     }
 
     public UserService getUserService() {

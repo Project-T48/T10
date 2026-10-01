@@ -43,13 +43,14 @@ public class ApiTokenService {
     public static final long DEFAULT_LIFETIME_DAYS = 90;
 
     private final ApiTokenDataBase repository;
-    private final AccountDbManager dbManager;
+    // The coffre, where the hash of each token secret lives
+    private final AccountDbManager vault;
     private final RoleService roleService;
 
-    public ApiTokenService(AccountDbManager dbManager, RoleService roleService) {
-        this.dbManager = dbManager;
+    public ApiTokenService(AccountDbManager dbManager, AccountDbManager vault, RoleService roleService) {
+        this.vault = vault;
         this.roleService = roleService;
-        this.repository = new ApiTokenDataBase(dbManager);
+        this.repository = new ApiTokenDataBase(dbManager, vault);
     }
 
     /**
@@ -82,7 +83,7 @@ public class ApiTokenService {
 
         String publicId = globalEncrypt.generateToken(PUBLIC_ID_SHAPE);
         String secret = globalEncrypt.generateToken(SECRET_SHAPE);
-        String secretHash = PasswordHasher.hash(dbManager, secret,
+        String secretHash = PasswordHasher.hash(vault, secret,
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
         ApiTokenInfo info = new ApiTokenInfo(publicId, idUser, realmId, label, granted,
@@ -113,7 +114,7 @@ public class ApiTokenService {
             PasswordHasher.verifyDummy(secret);
             return Optional.empty();
         }
-        if (!PasswordHasher.verify(dbManager, secret, storedHash.get())) {
+        if (!PasswordHasher.verify(vault, secret, storedHash.get())) {
             return Optional.empty();
         }
 

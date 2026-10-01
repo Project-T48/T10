@@ -19,8 +19,8 @@ public class OidcProviderService {
 
     private final OidcProviderDataBase oidcProviderRepository;
 
-    public OidcProviderService(AccountDbManager dbManager) {
-        this.oidcProviderRepository = new OidcProviderDataBase(dbManager);
+    public OidcProviderService(AccountDbManager dbManager, AccountDbManager vault) {
+        this.oidcProviderRepository = new OidcProviderDataBase(dbManager, vault);
     }
 
     public void addProvider(String realmId, OidcProviderConfig config) {

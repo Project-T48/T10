@@ -28,7 +28,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
 
     @BeforeEach
     void setUp() {
-        service = new DeviceTokenService(dbManager);
+        service = new DeviceTokenService(dbManager, dbManager);
         idUser = "user-" + UUID.randomUUID();
     }
 
@@ -135,7 +135,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
     @DisplayName("Past the cap, the oldest devices are forgotten")
     void oldestDevicesAreForgottenPastTheCap() {
         // Without a cap, every login of a client not keeping its token added a row
-        DeviceTokenService capped = new DeviceTokenService(dbManager, 2);
+        DeviceTokenService capped = new DeviceTokenService(dbManager, dbManager, 2);
         String first = capped.verifyAndRotate(idUser, REALM, null);
         String second = capped.verifyAndRotate(idUser, REALM, null);
         String third = capped.verifyAndRotate(idUser, REALM, null);

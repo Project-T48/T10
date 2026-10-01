@@ -63,7 +63,8 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
 
         formContainer.add(rules.createTitle(translate("T10DataBaseConfigTitle")));
 
-        AccountDbManager dbManager = AppContext.get().getDbManager();
+        // One screen for one database until the plan's step 5 gives each its own block.
+        AccountDbManager dbManager = AppContext.get().getDatabases().comptes();
         if (dbManager.isSuppliedByApplication()) {
             formContainer.add(rules.createRuleLabelLeft(translate("T10DataBaseSuppliedByApplication")),
                     rules.createBoldSpan(dbManager.engineDescription()));

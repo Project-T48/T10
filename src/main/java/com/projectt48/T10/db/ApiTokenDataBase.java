@@ -14,9 +14,12 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class ApiTokenDataBase {
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public ApiTokenDataBase(AccountDbManager dbManager) {
+    public ApiTokenDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     /** The stored secret hash for a publicId, or empty if no such token. */
@@ -92,8 +95,8 @@ public class ApiTokenDataBase {
                 rs -> rs.getString("secretHash"), params);
         executeUpdate(dbManager, "DELETE FROM userApiToken" + where,
                 "Erreur lors de la suppression des jetons de l'idUser : " + idUser, params);
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        hashes.forEach(vault::delete);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        hashes.forEach(hashVault::delete);
     }
 
     private static String selectColumns() {

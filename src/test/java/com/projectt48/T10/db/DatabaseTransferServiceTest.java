@@ -48,7 +48,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @BeforeAll
     static void seed() {
         transferService = new DatabaseTransferService(dbManager);
-        userDataBase = new UserDataBase(dbManager);
+        userDataBase = new UserDataBase(dbManager, dbManager);
 
         createUser("dump-" + RUN_ID, EMAIL);
         createUser("quoted-" + RUN_ID, QUOTED_EMAIL);

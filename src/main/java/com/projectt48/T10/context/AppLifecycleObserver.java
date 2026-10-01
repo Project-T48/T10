@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Version;
@@ -148,12 +149,13 @@ public class AppLifecycleObserver {
         }
         // Which database is decided the first time it is used, not now
         AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-        KeyService keyService = new KeyService(dbManager);
+        T10Databases databases = T10Databases.single(dbManager);
+        KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
         for (RealmRegister cfg : configs) {
             for (AppConfig realmConfig : cfg.getRealmConfigs().values()) {
                 try {
-                    AppContext.registerRealm(realmConfig, dbManager, keyService);
+                    AppContext.registerRealm(realmConfig, databases, keyService);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
@@ -206,7 +208,8 @@ public class AppLifecycleObserver {
         try {
             // 1-2. The database, decided at first use
             AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-            KeyService keyService = new KeyService(dbManager);
+            T10Databases databases = T10Databases.single(dbManager);
+            KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
             // 3. Restore each AppConfig from "t10.cfg.initialiseApp.{i}" JSON.
             int restored = 0;
@@ -222,7 +225,7 @@ public class AppLifecycleObserver {
                     // record.
                     AppConfig config = unsealed(GSON.fromJson(appConfigJson, AppConfig.class));
 
-                    AppContext.registerRealm(config, dbManager, keyService);
+                    AppContext.registerRealm(config, databases, keyService);
                     restored++;
                     LogAPI.info("AppLifecycleObserver", "[T10] Realm restauré depuis System Properties : " + config.getRealmId()
                             + " (RealmDefinition: " + (config.getRealmClass() != null ? config.getRealmClass().getSimpleName() : "DefaultRealm") + ")");

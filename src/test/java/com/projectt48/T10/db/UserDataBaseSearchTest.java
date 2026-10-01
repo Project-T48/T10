@@ -39,7 +39,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
 
     @BeforeAll
     static void seedUsers() {
-        userDataBase = new UserDataBase(dbManager);
+        userDataBase = new UserDataBase(dbManager, dbManager);
 
         aliceId = createUser("alice-" + RUN_ID, ALICE_EMAIL, REALM);
         bobId = createUser("bob-" + RUN_ID, BOB_EMAIL, REALM);

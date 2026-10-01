@@ -35,7 +35,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             if (realmsRegistered) {
                 return;
             }
-            KeyService keyService = new KeyService(dbManager);
+            KeyService keyService = new KeyService(dbManager, dbManager);
 
             AppContext.registerRealm(new AppConfig(T10.class)
                     .withSelfRegistrationDisabled()

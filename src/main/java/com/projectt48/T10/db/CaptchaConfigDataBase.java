@@ -21,15 +21,18 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class CaptchaConfigDataBase {
 
     private final AccountDbManager dbManager;
+    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    private final AccountDbManager vault;
 
-    public CaptchaConfigDataBase(AccountDbManager dbManager) {
+    public CaptchaConfigDataBase(AccountDbManager dbManager, AccountDbManager vault) {
         this.dbManager = dbManager;
+        this.vault = vault;
     }
 
     public void add(CaptchaConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confCaptchaConfig (realmId, captchaProvider, captchaSiteKey, captchaSecretKey, "
                 + "captchaSecretKeyLevel, captchaSecretKeyAlgo) VALUES (?, ?, ?, ?, ?, ?)";
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.secretKey(), secretLevel, secretAlgo);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.secretKey(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la config captcha pour le realm : " + config.realmId(),
                 config.realmId(), config.provider().name(), config.siteKey(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null);
@@ -42,7 +45,7 @@ public class CaptchaConfigDataBase {
     public void update(CaptchaConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confCaptchaConfig SET captchaProvider = ?, captchaSiteKey = ?, captchaSecretKey = ?, "
                 + "captchaSecretKeyLevel = ?, captchaSecretKeyAlgo = ? WHERE realmId = ?";
-        String encryptedSecret = GlobalEncryptCipher.encrypt(dbManager, config.secretKey(), secretLevel, secretAlgo);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.secretKey(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Erreur lors de la mise à jour de la config captcha pour le realm : " + config.realmId(),
                 config.provider().name(), config.siteKey(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
@@ -57,7 +60,7 @@ public class CaptchaConfigDataBase {
     public void remove(String realmId) {
         String selectSecretSql = "SELECT captchaSecretKey FROM confCaptchaConfig WHERE realmId = ?";
         querySingle(dbManager, selectSecretSql, rs -> rs.getString("captchaSecretKey"), realmId)
-                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(dbManager, rawSecret));
+                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
 
         String deleteSql = "DELETE FROM confCaptchaConfig WHERE realmId = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la config captcha pour le realm : " + realmId, realmId);
@@ -78,7 +81,7 @@ public class CaptchaConfigDataBase {
     }
 
     private CaptchaConfig mapRow(ResultSet rs) throws SQLException {
-        String decryptedSecret = GlobalEncryptCipher.decrypt(dbManager, rs.getString("captchaSecretKey"));
+        String decryptedSecret = GlobalEncryptCipher.decrypt(vault, rs.getString("captchaSecretKey"));
         return new CaptchaConfig(rs.getString("realmId"), CaptchaProvider.valueOf(rs.getString("captchaProvider")),
                 rs.getString("captchaSiteKey"), decryptedSecret);
     }
