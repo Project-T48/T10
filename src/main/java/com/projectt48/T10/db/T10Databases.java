@@ -39,7 +39,7 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
             "classpath:db/migration/T10/configuration", List.of(
             "confCaptchaConfig",
             "confOidcProvider",
-            "confRealmConfigOverride"));
+            "confRealmSetting"));
 
     /** The file of the single local H2 database T10 ran on before its three. */
     private static final String LEGACY_H2_FILE = "dbConfiguration.mv.db";

@@ -104,6 +104,12 @@ public class ServletSecurityFilter implements Filter {
     private void filterHttp(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)
             throws IOException, ServletException {
 
+        // A request means startup is over: the host's databases are known, and what administrators
+        // stored applies from the first one, whatever path the startup took.
+        if (AppContext.isInitialized()) {
+            AppContext.get().applyStoredSettings();
+        }
+
         // Before anything reads the session, whatever the request is for.
         HttpSession session = req.getSession(false);
         long now = System.currentTimeMillis();

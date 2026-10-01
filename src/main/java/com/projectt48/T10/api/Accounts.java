@@ -3,7 +3,6 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
-import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.models.UserUpdateAccount;
@@ -110,17 +109,17 @@ public final class Accounts {
                     + declared.passwordHashLevel() + ".");
         }
 
-        PasswordPolicyOverrideStore.save(new PasswordPolicyOverride(realmId, minLength,
+        AppContext.get().getPasswordPolicyOverrideService().save(new PasswordPolicyOverride(realmId, minLength,
                 requireUppercase, requireLowercase, requireDigit,
                 hashLevel != null ? hashLevel.name() : null));
     }
 
     public static void resetPasswordPolicyOverride(String realmId) {
-        PasswordPolicyOverrideStore.remove(realmId);
+        AppContext.get().getPasswordPolicyOverrideService().remove(realmId);
     }
 
     public static Optional<PasswordPolicyOverride> getPasswordPolicyOverride(String realmId) {
-        return PasswordPolicyOverrideStore.load(realmId).filter(override -> !override.isEmpty());
+        return AppContext.get().getPasswordPolicyOverrideService().load(realmId).filter(override -> !override.isEmpty());
     }
 
     public static Optional<PublicUserInfo> getUserInfo(String realmId, String idUser) {

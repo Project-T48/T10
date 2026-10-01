@@ -4,7 +4,6 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.RandomText;
-import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -32,7 +31,7 @@ public final class Password {
      */
     public static PasswordPolicySupport policyOf(String realmId) {
         PasswordPolicySupport declared = declaredPolicyOf(realmId);
-        return PasswordPolicyOverrideStore.load(realmId)
+        return AppContext.get().getPasswordPolicyOverrideService().load(realmId)
                 .filter(override -> !override.isEmpty())
                 .<PasswordPolicySupport>map(override -> new EffectivePasswordPolicy(declared, override))
                 .orElse(declared);

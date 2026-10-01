@@ -9,7 +9,6 @@ public enum CommonDir {
     realmConfName("realmConfiguration"),
     adminAccountConf("configAccountAdmin"),
     dbTargetConf("dbTargetConfig"),
-    realmConfigConf("realmConfig"),
     adminAuditLog("adminAudit");
 
     private final String value;

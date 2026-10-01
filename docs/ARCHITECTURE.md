@@ -21,8 +21,8 @@ sequenceDiagram
     RR->>ALO: initialize() (1er appel)
     ALO->>ALO: DbTargetConfigStore.load()<br/>(override admin > config hôte)
     ALO->>AC: new AppContext(dbManager, keyService)
-    AC->>AC: mergeRealmOverride(config)<br/>par realm (XML > statique)
     RR->>AC: registerRealm(config) (appels suivants)
+    RR->>AC: applyStoredSettings()<br/>réglages stockés > statique
 ```
 
 - **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
@@ -81,9 +81,9 @@ flowchart TD
 `AppConfig` est **immuable** (record-like, withers). Deux sources se combinent à l'enregistrement :
 
 1. Valeur statique fournie par le code hôte (`new AppConfig(...).withCaptcha(...)`, etc.)
-2. Override admin persistant (`RealmConfigOverride`, fichier XML local) — **prioritaire**, fusionné dans `AppContext.mergeRealmOverride()` à chaque `registerAppConfig()`.
+2. Override admin persistant (`RealmConfigOverride`, table `confRealmSetting` de la base de configuration) — **prioritaire**, fusionné dans `AppContext.mergeRealmOverride()`. Il ne s'applique qu'une fois la cible de cette base connue (`AppContext.applyStoredSettings()` : fin du `register()` de l'hôte, dernier observateur de démarrage sous Quarkus, première requête, première modification admin) ; avant, un realm garde les valeurs de son code. Lue plus tôt, cette base serait ouverte sur la cible par défaut, avant que l'hôte ait donné la sienne.
 
-Si aucun override n'existe encore pour un realm, il est **créé automatiquement** au premier enregistrement (pré-rempli avec les valeurs statiques) — pas besoin d'une première modif admin pour que le fichier existe.
+Si aucun override n'existe encore pour un realm, il est **créé automatiquement** au premier enregistrement (pré-rempli avec les valeurs statiques) — pas besoin d'une première modif admin pour que le réglage existe.
 
 Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`, `loginDisabled`, `defaultRealm`.
 `defaultRealm` a un traitement spécial : `AppContext.setDefaultRealm(realmId)` bascule atomiquement le flag (retire l'ancien, pose le nouveau) — jamais deux realms par défaut à la fois (`resolveDefaultRealm()` lève sinon).
@@ -97,7 +97,7 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | Comptes, mots de passe, clés, rôles | DB (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
 | `confOidcProvider` (clientId/clientSecret) | DB, `clientSecret` chiffré (coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | DB, `secretKey` chiffré (coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
-| `RealmConfigOverride` (appName, thème, etc.) | Fichier XML local (`LocalFiles`) | Intrinsèque au realm, doit **survivre** un changement de base cible |
+| `RealmConfigOverride` (appName, thème, etc.), règle de mot de passe ajoutée | Base de configuration, table `confRealmSetting` (JSON) | Intrinsèque au realm : vit dans la base de configuration, séparée des comptes et du coffre |
 | `DbTargetConfigStore` (où se connecter) | Fichier XML local, mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 

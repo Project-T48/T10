@@ -10,7 +10,6 @@ import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
-import com.projectt48.T10.functions.PasswordPolicyOverrideStore;
 import com.projectt48.T10.security.UnguardedServlets;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
@@ -26,11 +25,13 @@ import jakarta.annotation.Nonnull;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Global application context (App Scope). */
@@ -59,6 +60,15 @@ public class AppContext {
     private final ApiTokenService apiTokenService;
     private final CaptchaConfigService captchaConfigService;
     private final RealmConfigOverrideService realmConfigOverrideService;
+    private final PasswordPolicyOverrideService passwordPolicyOverrideService;
+    /**
+     * Whether the settings stored in the configuration database have been applied to the realms
+     * (applyStoredSettings). Until then a realm keeps its code's values: reading that database
+     * earlier would decide its target before the host has given it.
+     */
+    private volatile boolean storedSettingsApplied;
+    /** Realms registered withDeleteOldConfig() before the stored settings could be read. */
+    private final Set<String> storedSettingsToForget = new LinkedHashSet<>();
     private final String defaultRealmIdOverride;
     private  volatile String defaultRealmIdCache;
 
@@ -73,24 +83,11 @@ public class AppContext {
         this.keyService = keyService;
         this.defaultRealmIdOverride = (defaultRealmId != null && !defaultRealmId.isBlank()) ? defaultRealmId : null;
 
-        this.realmConfigOverrideService = new RealmConfigOverrideService();
-
-        if (realmConfigs != null && !realmConfigs.isEmpty()) {
-            for (AppConfig config : realmConfigs.values()) {
-                AppConfig merged = mergeRealmOverride(config);
-                this.realmConfigs.put(merged.getRealmId(), merged);
-                if (merged.getRealmClass() != null) {
-                    this.realmDefinitionConfigs.put(merged.getRealmClass(), merged);
-                    // Same contribution as registerAppConfig: this constructor is a second way in,
-                    // and a realm arriving through it must declare its exemptions too.
-                    UnguardedServlets.contribute(Definitions.of(merged.getRealmClass()), merged.getRealmId());
-                }
-            }
-        }
-
         DbManager comptes = databases.comptes();
         DbManager coffre = databases.coffre();
         DbManager configuration = databases.configuration();
+        this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
+        this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
         this.userService = new UserService(comptes, coffre);
         this.userSetting = new UserSettingService(comptes);
         this.userVerifiedService = new AccountVerifiedService(comptes, coffre);
@@ -108,6 +105,12 @@ public class AppContext {
         this.userBlockService = new UserBlockService(comptes);
         this.apiTokenService = new ApiTokenService(comptes, coffre, this.roleService);
         this.captchaConfigService = new CaptchaConfigService(configuration, coffre);
+
+        // Registered as any other realm, once every service exists: this constructor is a second
+        // way in, and a realm arriving through it must go through the same funnel.
+        if (realmConfigs != null) {
+            realmConfigs.values().forEach(this::registerAppConfig);
+        }
     }
 
     /**
@@ -156,18 +159,22 @@ public class AppContext {
     // invalidation with a stale result
     public synchronized void registerAppConfig(AppConfig config) {
         if (config != null && config.getRealmId() != null) {
-            // Declared "my code is the source of truth": drop the stored override BEFORE the merge
-            // below, so this registration's own values win and are re-seeded.
-            if (config.isDeleteOldConfig()) {
-                realmConfigOverrideService.removeOverride(config.getRealmId());
-                // The password rule an administrator tightened is configuration too, and stored the
-                // same way.
-                PasswordPolicyOverrideStore.remove(config.getRealmId());
-                LogAPI.info("AppContext", "[T10] Realm [" + config.getRealmId() + "] : configuration persistée "
-                        + "effacée à l'enregistrement (withDeleteOldConfig) — les valeurs du code font foi.");
+            AppConfig merged;
+            if (storedSettingsApplied) {
+                // Declared "my code is the source of truth": drop the stored settings BEFORE the
+                // merge below, so this registration's own values win and are re-seeded.
+                if (config.isDeleteOldConfig()) {
+                    forgetStoredSettings(config.getRealmId());
+                }
+                // Persisted admin override (if any) takes priority over the value being registered
+                merged = mergeRealmOverride(config);
+            } else {
+                // The code's values until the stored settings can be read (applyStoredSettings).
+                if (config.isDeleteOldConfig()) {
+                    storedSettingsToForget.add(config.getRealmId());
+                }
+                merged = config;
             }
-            // Persisted admin override (if any) takes priority over the value being registered
-            AppConfig merged = mergeRealmOverride(config);
             // Spend the directive here: the copy kept below is the one the admin screens
             // re-register after writing an override, and keeping it armed would delete every save
             // as it was made.
@@ -185,6 +192,49 @@ public class AppContext {
             // No default-realm decision here
             this.defaultRealmIdCache = null;
         }
+    }
+
+    /**
+     * Applies the settings administrators stored in the configuration database to every realm
+     * registered so far, then to each one as it registers — once, at the first moment the host's
+     * database target is known: the end of RealmRegister#register, the last startup observer under
+     * Quarkus, the first request, an administrator's first change. Read earlier — while T10
+     * registers its own realm, before the host has said where its databases are — that database
+     * would be opened on the default target (DbManager#decidedAtFirstUse).
+     */
+    public void applyStoredSettings() {
+        // Read on every request once applied (ServletSecurityFilter): the volatile read alone, no lock.
+        if (storedSettingsApplied) {
+            return;
+        }
+        applyStoredSettingsOnce();
+    }
+
+    private synchronized void applyStoredSettingsOnce() {
+        if (storedSettingsApplied) {
+            return;
+        }
+        storedSettingsApplied = true;
+        storedSettingsToForget.forEach(this::forgetStoredSettings);
+        storedSettingsToForget.clear();
+        for (AppConfig declared : List.copyOf(realmConfigs.values())) {
+            AppConfig merged = mergeRealmOverride(declared);
+            this.realmConfigs.put(merged.getRealmId(), merged);
+            if (merged.getRealmClass() != null) {
+                this.realmDefinitionConfigs.put(merged.getRealmClass(), merged);
+            }
+        }
+        this.defaultRealmIdCache = null;
+    }
+
+    /** Drops what administrators stored for this realm: its code decides again. */
+    private void forgetStoredSettings(String realmId) {
+        realmConfigOverrideService.removeOverride(realmId);
+        // The password rule an administrator tightened is configuration too, and stored the same
+        // way.
+        passwordPolicyOverrideService.remove(realmId);
+        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "] : configuration persistée "
+                + "effacée à l'enregistrement (withDeleteOldConfig) — les valeurs du code font foi.");
     }
 
     /**
@@ -436,6 +486,7 @@ public class AppContext {
                                                      boolean allowSelfRegistration, boolean loginDisabled,
                                                      SessionTimeout sessionTimeout, boolean accountVerification,
                                                      AutomaticDeleteVerifiedAccount accountRequestMaxKeep) {
+        applyStoredSettings();
         AppConfig current = getConfig(realmId);
         SessionTimeout effective = (sessionTimeout != null) ? sessionTimeout : current.getSessionTimeout();
         AutomaticDeleteVerifiedAccount maxKeep = (accountRequestMaxKeep != null)
@@ -451,13 +502,14 @@ public class AppContext {
 
     /**
      * Admin-facing: removes what the panel stored for realmId — its configuration override, and the
-     * password rule an administrator tightened (PasswordPolicyOverrideStore): the scope
+     * password rule an administrator tightened (PasswordPolicyOverrideService): the scope
      * AppConfig#withDeleteOldConfig documents, which Realms#resetRealmConfigOverride promised and
      * this did not keep for the password rule.
      */
     public synchronized void resetRealmConfigOverride(String realmId) {
+        applyStoredSettings();
         realmConfigOverrideService.removeOverride(realmId);
-        PasswordPolicyOverrideStore.remove(realmId);
+        passwordPolicyOverrideService.remove(realmId);
     }
 
     /**
@@ -467,6 +519,7 @@ public class AppContext {
      * otherwise).
      */
     public synchronized void setDefaultRealm(String realmId) {
+        applyStoredSettings();
         AppConfig target = getConfig(realmId);
         if (target.isTechnicalRealm()) {
             // A technical realm (see AppConfig#isTechnicalRealm) has login disabled and owns no
@@ -541,6 +594,21 @@ public class AppContext {
 
     public ApiTokenService getApiTokenService() {
         return apiTokenService;
+    }
+
+    /**
+     * The password rules administrators added, in the configuration database: reached only once its
+     * target is known, so asking for it applies the stored settings first (applyStoredSettings).
+     */
+    public PasswordPolicyOverrideService getPasswordPolicyOverrideService() {
+        applyStoredSettings();
+        return passwordPolicyOverrideService;
+    }
+
+    /** The realm settings administrators stored — same condition as the password rules. */
+    public RealmConfigOverrideService getRealmConfigOverrideService() {
+        applyStoredSettings();
+        return realmConfigOverrideService;
     }
 
     /**

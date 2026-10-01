@@ -42,7 +42,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
 
     @AfterEach
     void restoreDefaults() {
-        // Persisted per realm (RealmConfigOverrideStore writes a file that outlives the JVM).
+        // Persisted per realm (the configuration database, whose test file outlives the JVM).
         Realms.setSessionTimeout(HOST_REALM, SessionTimeout.DEFAULT);
         Realms.setSessionTimeout(TECHNICAL_REALM, SessionTimeout.DEFAULT);
     }

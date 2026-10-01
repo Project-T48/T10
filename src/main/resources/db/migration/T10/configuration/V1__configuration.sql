@@ -3,16 +3,15 @@
 -- leurs clés au coffre (docs/PLAN-TROIS-BASES.md). SQL valable pour H2 et PostgreSQL ;
 -- ${idColumnDefinition} est la clé primaire auto-incrémentée du moteur.
 
--- confRealmConfigOverride — réglages d'un realm modifiés depuis le panneau d'administration.
-CREATE TABLE IF NOT EXISTS confRealmConfigOverride (
+-- confRealmSetting — réglages d'un realm modifiés depuis le panneau d'administration, au-dessus de ce
+-- que le code déclare : un réglage par nom (« realmConfig », « passwordPolicy »…), sa valeur en JSON.
+-- Un champ absent de la valeur se lit « jamais réglé » : le code du realm décide.
+CREATE TABLE IF NOT EXISTS confRealmSetting (
     id ${idColumnDefinition},
     realmId VARCHAR(255) NOT NULL,
-    appName VARCHAR(255) NOT NULL,
-    darkTheme BOOLEAN NOT NULL,
-    allowSelfRegistration BOOLEAN NOT NULL,
-    loginDisabled BOOLEAN NOT NULL,
-    isDefaultRealm BOOLEAN NOT NULL,
-    CONSTRAINT uk_realmconfigoverride_realm UNIQUE (realmId)
+    settingName VARCHAR(100) NOT NULL,
+    settingJson VARCHAR(4000) NOT NULL,
+    CONSTRAINT uk_realmsetting_realm_name UNIQUE (realmId, settingName)
 );
 
 -- confOidcProvider — fournisseurs d'identité déclarés sur un realm ; clientSecret chiffré.

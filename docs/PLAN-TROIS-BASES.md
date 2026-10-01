@@ -14,11 +14,11 @@ Décisions du 1ᵉʳ octobre 2026 :
 |---|---|---|
 | **Comptes** | `confUser`, `confUserRealm`, `confUserRole`, `confUserSetting`, `confUserRegistrationStep`, `confAccountBlobVerif`, `userBlock`, `userPendingOrder`, `userKey`, `userDeviceToken`, `userApiToken`, `userWebAuthnCredential` | qui existe, où, avec quels droits |
 | **Coffre** | `confEncryptKeyVault`, `confHashValueVault`, `confHashParameterVault` | de quoi vérifier et déchiffrer, sans dire à qui |
-| **Configuration** | `confCaptchaConfig`, `confOidcProvider`, plus les surcharges de realm et de politique de mot de passe (aujourd'hui des fichiers XML) | comment l'installation se comporte |
+| **Configuration** | `confCaptchaConfig`, `confOidcProvider`, `confRealmSetting` (les surcharges de realm et de politique de mot de passe) | comment l'installation se comporte |
 
 ### Ce qui change
 
-- **Les surcharges de realm et de politique de mot de passe entrent dans la base de configuration.** Elles vivent aujourd'hui en XML sur la machine de l'application (`RealmConfigOverrideStore`, `PasswordPolicyOverrideStore`). La table `confRealmConfigOverride` existe déjà, mais seul l'export la lit encore. À la fin, toute la configuration est au même endroit.
+- **Les surcharges de realm et de politique de mot de passe entrent dans la base de configuration.** Elles vivent aujourd'hui en XML sur la machine de l'application (`RealmConfigOverrideStore`, `PasswordPolicyOverrideStore`). Elles vont dans une table générique, `confRealmSetting` (realm, nom du réglage, valeur en JSON), qui remplace la table `confRealmConfigOverride` jamais utilisée. À la fin, toute la configuration est au même endroit.
 
 ### Ce qui ne change pas
 

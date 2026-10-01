@@ -1,7 +1,6 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.enums.CaptchaProvider;
-import com.projectt48.T10.functions.RealmConfigOverrideStore;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.realm.T12;
@@ -30,7 +29,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @AfterEach
     void clearWhatTheseTestsWrote() {
         AppContext.get().resetCaptchaConfig(HOST_REALM);
-        RealmConfigOverrideStore.remove(UNREGISTERED_REALM);
+        AppContext.get().getRealmConfigOverrideService().removeOverride(UNREGISTERED_REALM);
     }
 
     private static List<String> problems(AppConfig config) {
@@ -140,7 +139,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         // The trap it answers: an override is seeded at a realm's first registration and wins over
         // the code from then on, so a realm that gave up withDefaultRealm() stayed default and a
         // rename never took.
-        RealmConfigOverrideStore.save(new RealmConfigOverride(
+        AppContext.get().getRealmConfigOverrideService().setOverride(new RealmConfigOverride(
                 UNREGISTERED_REALM, "Ancien nom", true, false, true, true, 15));
 
         AppContext.registerRealm(new AppConfig(T12.class)
@@ -153,9 +152,9 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         assertFalse(registered.isDefaultRealm(), "Le drapeau par défaut persisté doit avoir disparu");
         assertTrue(registered.isLoginAllowed(), "La connexion désactivée persistée doit avoir disparu");
 
-        RealmConfigOverride reseeded = RealmConfigOverrideStore.load(UNREGISTERED_REALM)
+        RealmConfigOverride reseeded = AppContext.get().getRealmConfigOverrideService().getOverride(UNREGISTERED_REALM)
                 .orElseThrow(() -> new AssertionError("Un override neuf doit être réamorcé"));
-        assertEquals("Nouveau nom", reseeded.appName(), "Le fichier doit être réécrit depuis le code");
+        assertEquals("Nouveau nom", reseeded.appName(), "Le réglage doit être réécrit depuis le code");
         assertFalse(reseeded.defaultRealm());
 
         assertFalse(registered.isDeleteOldConfig(),

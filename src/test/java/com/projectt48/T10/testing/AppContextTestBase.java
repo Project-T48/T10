@@ -45,6 +45,8 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             AppContext.registerRealm(new AppConfig(T11.class).withAppName("Application Hôte")
                     .withDefaultRealm(), databases, keyService);
 
+            // As a host's register() does once its databases are known.
+            AppContext.get().applyStoredSettings();
             realmsRegistered = true;
         }
     }

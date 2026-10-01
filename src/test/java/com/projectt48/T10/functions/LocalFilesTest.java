@@ -42,8 +42,8 @@ class LocalFilesTest {
         RealmConfigOverride original = new RealmConfigOverride(
                 "realm-x", "Mon Application", true, false, true, false, 15);
 
-        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, name, original);
-        Object reread = LocalFiles.readObjectFromModelXML(CommonDir.realmConfigConf, name, RealmConfigOverride.class);
+        LocalFiles.writeObjectFormatXML(CommonDir.configurationT10, name, original);
+        Object reread = LocalFiles.readObjectFromModelXML(CommonDir.configurationT10, name, RealmConfigOverride.class);
 
         assertNotNull(reread, "Le modèle doit être relisible");
         assertEquals(original, reread, "Le round-trip XML doit préserver tous les champs");
@@ -54,7 +54,7 @@ class LocalFilesTest {
     void readingAbsentFileYieldsNull() {
         // The seeding path in AppContext depends on this: "no override file yet" must be an
         // ordinary answer, not an error.
-        assertNull(LocalFiles.readObjectFromModelXML(CommonDir.realmConfigConf,
+        assertNull(LocalFiles.readObjectFromModelXML(CommonDir.configurationT10,
                 "inexistant-" + UUID.randomUUID(), RealmConfigOverride.class));
     }
 
@@ -63,30 +63,30 @@ class LocalFilesTest {
     void deleteRemovesTheFile() {
         RealmConfigOverride original = new RealmConfigOverride(
                 "realm-x", "App", false, true, false, false, 30);
-        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, name, original);
-        assertNotNull(LocalFiles.readObjectFromModelXML(CommonDir.realmConfigConf, name, RealmConfigOverride.class));
+        LocalFiles.writeObjectFormatXML(CommonDir.configurationT10, name, original);
+        assertNotNull(LocalFiles.readObjectFromModelXML(CommonDir.configurationT10, name, RealmConfigOverride.class));
 
-        LocalFiles.deleteXML(CommonDir.realmConfigConf, name);
+        LocalFiles.deleteXML(CommonDir.configurationT10, name);
 
-        assertNull(LocalFiles.readObjectFromModelXML(CommonDir.realmConfigConf, name, RealmConfigOverride.class));
+        assertNull(LocalFiles.readObjectFromModelXML(CommonDir.configurationT10, name, RealmConfigOverride.class));
     }
 
     @Test
     @DisplayName("Deleting an absent file is harmless")
     void deletingAbsentFileIsHarmless() {
-        LocalFiles.deleteXML(CommonDir.realmConfigConf, "jamais-ecrit-" + UUID.randomUUID());
+        LocalFiles.deleteXML(CommonDir.configurationT10, "jamais-ecrit-" + UUID.randomUUID());
     }
 
     @Test
     @DisplayName("A rewrite replaces the previous content instead of appending to it")
     void rewriteReplacesContent() {
-        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, name,
+        LocalFiles.writeObjectFormatXML(CommonDir.configurationT10, name,
                 new RealmConfigOverride("realm-x", "Premier", false, true, false, false, 30));
-        LocalFiles.writeObjectFormatXML(CommonDir.realmConfigConf, name,
+        LocalFiles.writeObjectFormatXML(CommonDir.configurationT10, name,
                 new RealmConfigOverride("realm-x", "Second", true, false, true, true, 60));
 
         RealmConfigOverride reread = (RealmConfigOverride) LocalFiles.readObjectFromModelXML(
-                CommonDir.realmConfigConf, name, RealmConfigOverride.class);
+                CommonDir.configurationT10, name, RealmConfigOverride.class);
 
         assertEquals("Second", reread.appName(), "La réécriture doit remplacer, pas fusionner");
         assertTrue(reread.darkTheme());
