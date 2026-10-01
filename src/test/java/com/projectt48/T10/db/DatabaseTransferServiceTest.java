@@ -48,7 +48,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @BeforeAll
     static void seed() {
         transferService = new DatabaseTransferService(dbManager);
-        userDataBase = new UserDataBase(dbManager, dbManager);
+        userDataBase = new UserDataBase(dbManager, vault);
 
         createUser("dump-" + RUN_ID, EMAIL);
         createUser("quoted-" + RUN_ID, QUOTED_EMAIL);
@@ -70,26 +70,28 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("The data export covers every table the migrations create, and nothing else")
+    @DisplayName("Each database's export covers every table its migrations create, and nothing else")
     void theExportCoversEveryTable() throws SQLException {
         // Three tables were added after the list was written and were silently left out of every
         // backup: refusals, finished registration steps, and erasure orders that must never be
         // lost.
-        java.util.Set<String> schema = new java.util.TreeSet<>();
-        try (Connection connection = dbManager.getConnection();
-             ResultSet tables = connection.getMetaData().getTables(connection.getCatalog(),
-                     connection.getSchema(), "%", new String[]{"TABLE"})) {
-            while (tables.next()) {
-                String name = tables.getString("TABLE_NAME").toLowerCase(java.util.Locale.ROOT);
-                if (!name.contains("schema_history")) {
-                    schema.add(name);
+        for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
+            java.util.Set<String> schema = new java.util.TreeSet<>();
+            try (Connection connection = databases.get(store).getConnection();
+                 ResultSet tables = connection.getMetaData().getTables(connection.getCatalog(),
+                         connection.getSchema(), "%", new String[]{"TABLE"})) {
+                while (tables.next()) {
+                    String name = tables.getString("TABLE_NAME").toLowerCase(java.util.Locale.ROOT);
+                    if (!name.equals(store.historyTable())) {
+                        schema.add(name);
+                    }
                 }
             }
-        }
-        java.util.Set<String> exported = new java.util.TreeSet<>();
-        DatabaseTransferService.EXPORT_ORDER.forEach(t -> exported.add(t.toLowerCase(java.util.Locale.ROOT)));
+            java.util.Set<String> exported = new java.util.TreeSet<>();
+            store.tables().forEach(t -> exported.add(t.toLowerCase(java.util.Locale.ROOT)));
 
-        assertEquals(schema, exported);
+            assertEquals(schema, exported, "Base " + store.name());
+        }
     }
 
     @Test
@@ -163,7 +165,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         // Copying it over would make Flyway believe migrations ran on the target that never did.
-        assertFalse(script.toLowerCase().contains("flyway_schema_history"),
+        assertFalse(script.toLowerCase().contains("t10_history"),
                 "La table d'historique Flyway ne doit jamais être exportée");
     }
 
@@ -259,7 +261,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         transferService.exportPostgresData(target);
 
         List<DatabaseTransferService.ImportRow> rows =
-                DatabaseTransferService.parseDataExport(Files.readString(target, StandardCharsets.UTF_8));
+                transferService.parseDataExport(Files.readString(target, StandardCharsets.UTF_8));
 
         assertTrue(rows.stream().anyMatch(row -> row.table().equals("confuser")));
         assertTrue(rows.stream().flatMap(row -> row.values().stream())

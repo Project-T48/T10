@@ -35,15 +35,15 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             if (realmsRegistered) {
                 return;
             }
-            KeyService keyService = new KeyService(dbManager, dbManager);
+            KeyService keyService = new KeyService(dbManager, vault);
 
             AppContext.registerRealm(new AppConfig(T10.class)
                     .withSelfRegistrationDisabled()
                     .withLoginDisabled()
-                    .withTechnicalRealm(), dbManager, keyService);
+                    .withTechnicalRealm(), databases, keyService);
 
             AppContext.registerRealm(new AppConfig(T11.class).withAppName("Application Hôte")
-                    .withDefaultRealm(), dbManager, keyService);
+                    .withDefaultRealm(), databases, keyService);
 
             realmsRegistered = true;
         }
@@ -57,7 +57,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
         synchronized (AppContextTestBase.class) {
             if (!AppContext.get().isRealmRegistered(SECOND_HOST_REALM)) {
                 AppContext.registerRealm(new AppConfig(T14.class).withAppName("Second realm hôte"),
-                        AppContext.get().getDbManager(), AppContext.get().getKeyService());
+                        AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }
     }
@@ -71,7 +71,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             if (!AppContext.get().isRealmRegistered(VERIFYING_REALM)) {
                 AppContext.registerRealm(new AppConfig(T15.class).withAppName("Realm à validation")
                                 .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_DAY),
-                        AppContext.get().getDbManager(), AppContext.get().getKeyService());
+                        AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }
     }

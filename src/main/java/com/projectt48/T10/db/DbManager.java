@@ -18,6 +18,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -28,24 +29,23 @@ import static com.projectt48.T10.functions.I18n.getPath;
 import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
 
 /**
- * T10's database: a pool T10 builds from a description ({@link DbConfig} — encrypted local
- * H2, H2 server, PostgreSQL), or a {@link DataSource} the application supplies
- * ({@link SharedConfig#of(DataSource)}).
+ * One database of T10 ({@link DbStore} — which one, and the migrations that build it): a pool T10
+ * builds from a description ({@link DbConfig} — encrypted local H2, H2 server, PostgreSQL), or a
+ * {@link DataSource} the application supplies ({@link SharedConfig#of(DataSource)}).
  */
 public class DbManager {
 
     private static final String H2_USER = "sa";
     private static final String CLOSED_MESSAGE = "[T10] DbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
-    private static final String MIGRATIONS = "classpath:db/migration/T10";
-    private static final String DEFAULT_HISTORY_TABLE = "flyway_schema_history";
-    /** Flyway history table on a database the application supplies — see {@link #historyFor}. */
-    static final String SUPPLIED_HISTORY_TABLE = "t10_schema_history";
+    /** The PostgreSQL database every store of one server lives in, each with its own history. */
+    public static final String POSTGRESQL_DATABASE = "t10";
     /**
      * PostgreSQL sslmode values that check the server's certificate — the others encrypt at best,
      * and an encrypted connection to an unverified server is still open to interception.
      */
     private static final Set<String> VERIFIED_SSL_MODES = Set.of("verify-ca", "verify-full");
 
+    private final DbStore store;
     private final Supplier<SharedConfig> target;
     private final String dbDir;
     private final String dbName;
@@ -63,19 +63,20 @@ public class DbManager {
     /**
      * A database described up front — tests, the H2 console, callers who already know the target.
      */
-    public DbManager(DbConfig config) {
-        this(fixed(new SharedConfig(config != null ? config : DbConfig.h2Local())));
+    public DbManager(DbStore store, DbConfig config) {
+        this(store, fixed(new SharedConfig(config != null ? config : DbConfig.h2Local())));
     }
 
     /** A database the application supplies, known up front. */
-    public DbManager(DataSource dataSource) {
-        this(fixed(SharedConfig.of(dataSource)));
+    public DbManager(DbStore store, DataSource dataSource) {
+        this(store, fixed(SharedConfig.of(dataSource)));
     }
 
-    private DbManager(Supplier<SharedConfig> target) {
+    private DbManager(DbStore store, Supplier<SharedConfig> target) {
+        this.store = Objects.requireNonNull(store, "store");
         this.target = target;
         this.dbDir =  getPath(dbConf, null);
-        this.dbName = dataBaseConfName.getValue();
+        this.dbName = store.name();
         this.h2Url = "jdbc:h2:" + dbDir + File.separator + dbName + ";CIPHER=AES256;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;";
     }
 
@@ -83,8 +84,13 @@ public class DbManager {
      * The startup path: {@code target} is asked for the first time the database is used, not now —
      * see the class javadoc for why that matters under Quarkus.
      */
-    public static DbManager decidedAtFirstUse(Supplier<SharedConfig> target) {
-        return new DbManager(target);
+    public static DbManager decidedAtFirstUse(DbStore store, Supplier<SharedConfig> target) {
+        return new DbManager(store, target);
+    }
+
+    /** Which database this is. */
+    public DbStore store() {
+        return store;
     }
 
     private static Supplier<SharedConfig> fixed(SharedConfig common) {
@@ -156,7 +162,7 @@ public class DbManager {
 
     private void useSupplied(DataSource supplied) {
         Engine engine = inspect(supplied);
-        migrate(supplied, engine.postgreSql(), historyFor(supplied));
+        migrate(supplied, engine.postgreSql());
         this.postgreSql = engine.postgreSql();
         this.engineDescription = engine.description();
         this.describedConfig = null;
@@ -170,7 +176,7 @@ public class DbManager {
         boolean isPostgres = config.type() == DatabaseType.POSTGRESQL_REMOTE;
         HikariDataSource built = buildDataSource(config);
         try {
-            migrate(built, isPostgres, new History(DEFAULT_HISTORY_TABLE, "1"));
+            migrate(built, isPostgres);
         } catch (RuntimeException e) {
             // A pool whose schema could not be brought up is never handed out
             built.close();
@@ -192,7 +198,7 @@ public class DbManager {
             } catch (ClassNotFoundException e) {
                 throw new IllegalStateException("Le driver PostgreSQL (org.postgresql.Driver) est introuvable dans le classpath.", e);
             }
-            hikariConfig.setJdbcUrl(String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), dbName));
+            hikariConfig.setJdbcUrl(String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), POSTGRESQL_DATABASE));
             hikariConfig.setUsername(config.user());
             hikariConfig.setPassword(config.password());
         } else if (config.type() == DatabaseType.H2_REMOTE) {
@@ -285,21 +291,20 @@ public class DbManager {
         }
     }
 
-    private record History(String table, String baselineVersion) {
-    }
-
-    /** Where Flyway keeps T10's history on a supplied database. */
-    private static History historyFor(DataSource supplied) {
-        try (Connection connection = supplied.getConnection()) {
-            if (tableExists(connection, SUPPLIED_HISTORY_TABLE)) {
-                return new History(SUPPLIED_HISTORY_TABLE, "0");
+    /**
+     * Refuses data this database would be opened over: its marker table there without its own
+     * history — the single database T10 ran on before its three, or another installation's.
+     */
+    private void refuseForeignData(DataSource ds) {
+        try (Connection connection = ds.getConnection()) {
+            if (tableExists(connection, store.markerTable()) && !tableExists(connection, store.historyTable())) {
+                throw new IllegalStateException("[T10] Base « " + store.name() + " » : la table " + store.markerTable()
+                        + " est déjà là, sans l'historique " + store.historyTable() + ". Ce sont les données d'une "
+                        + "ancienne base unique de T10 (avant ses trois bases) ou d'une autre installation : T10 ne "
+                        + "s'ouvre pas par-dessus. Supprimez-les, ou donnez à cette base une cible vide.");
             }
-            if (tableExists(connection, "confUser")) {
-                return new History(DEFAULT_HISTORY_TABLE, "1");
-            }
-            return new History(SUPPLIED_HISTORY_TABLE, "0");
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Lecture du schéma de la base fournie par l'application impossible : "
+            throw new IllegalStateException("[T10] Lecture du schéma de la base « " + store.name() + " » impossible : "
                     + e.getMessage(), e);
         }
     }
@@ -330,17 +335,20 @@ public class DbManager {
     }
 
     /**
-     * Applies Flyway migrations (src/main/resources/db/migration — a single dialect-agnostic tree,
-     * not a per-vendor split) before any connection is handed out.
+     * Applies this database's Flyway migrations (one dialect-agnostic tree per store) before any
+     * connection is handed out. Its history is its own table, so several stores can share one
+     * target until each has its own; the baseline at 0 lets a store's V1 run on a schema another
+     * store already uses.
      */
-    private static void migrate(DataSource ds, boolean postgreSql, History history) {
+    private void migrate(DataSource ds, boolean postgreSql) {
+        refuseForeignData(ds);
         Flyway.configure()
                 .dataSource(ds)
-                .locations(MIGRATIONS)
-                .table(history.table())
+                .locations(store.migrations())
+                .table(store.historyTable())
                 .placeholders(Map.of("idColumnDefinition", postgreSql ? "BIGSERIAL PRIMARY KEY" : "INT AUTO_INCREMENT PRIMARY KEY"))
                 .baselineOnMigrate(true)
-                .baselineVersion(history.baselineVersion())
+                .baselineVersion("0")
                 .load()
                 .migrate();
     }

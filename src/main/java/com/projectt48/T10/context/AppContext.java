@@ -6,6 +6,7 @@ import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.captcha.CaptchaConfigService;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
+import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
@@ -28,6 +29,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -51,23 +53,14 @@ public class AppContext {
     private final OidcService oidcService;
     private final OidcProviderService oidcProviderService;
     private final DeviceTokenService deviceTokenService;
-    private final DatabaseTransferService databaseTransferService;
+    // One per database, each on its own tables (DbStore#tables)
+    private final Map<DbStore, DatabaseTransferService> databaseTransfers;
     private final UserBlockService userBlockService;
     private final ApiTokenService apiTokenService;
     private final CaptchaConfigService captchaConfigService;
     private final RealmConfigOverrideService realmConfigOverrideService;
     private final String defaultRealmIdOverride;
     private  volatile String defaultRealmIdCache;
-
-    /** Multi-realm constructor with explicit defaultRealmId. */
-    public AppContext(
-            String defaultRealmId,
-            Map<String, AppConfig> realmConfigs,
-            DbManager dbManager,
-            KeyService keyService
-    ) {
-        this(defaultRealmId, realmConfigs, T10Databases.single(dbManager), keyService);
-    }
 
     /** Multi-realm constructor on T10's three databases (T10Databases). */
     public AppContext(
@@ -108,8 +101,10 @@ public class AppContext {
         this.oidcService = new OidcService();
         this.oidcProviderService = new OidcProviderService(configuration, coffre);
         this.deviceTokenService = new DeviceTokenService(comptes, coffre);
-        // Still one export of one database: per database in the plan's step 6.
-        this.databaseTransferService = new DatabaseTransferService(comptes);
+        this.databaseTransfers = Map.of(
+                T10Databases.COMPTES, new DatabaseTransferService(comptes),
+                T10Databases.COFFRE, new DatabaseTransferService(coffre),
+                T10Databases.CONFIGURATION, new DatabaseTransferService(configuration));
         this.userBlockService = new UserBlockService(comptes);
         this.apiTokenService = new ApiTokenService(comptes, coffre, this.roleService);
         this.captchaConfigService = new CaptchaConfigService(configuration, coffre);
@@ -121,16 +116,10 @@ public class AppContext {
      */
     public AppContext(
             Map<String, AppConfig> realmConfigs,
-            DbManager dbManager,
+            T10Databases databases,
             KeyService keyService
     ) {
-        this(null, realmConfigs, dbManager, keyService);
-    }
-
-    public static synchronized void registerRealm(AppConfig config,
-                                                  DbManager dbManager,
-                                                  KeyService keyService) {
-        registerRealm(config, T10Databases.single(dbManager), keyService);
+        this(null, realmConfigs, databases, keyService);
     }
 
     public static synchronized void registerRealm(AppConfig config,
@@ -517,16 +506,6 @@ public class AppContext {
         return databases;
     }
 
-    /**
-     * The comptes database.
-     *
-     * @deprecated one database no longer holds everything: {@link #getDatabases()} names the one
-     * wanted
-     */
-    @Deprecated
-    public DbManager getDbManager() {
-        return databases.comptes();
-    }
 
     public UserService getUserService() {
         return userService;
@@ -564,9 +543,11 @@ public class AppContext {
         return apiTokenService;
     }
 
-    /** Backup and H2→PostgreSQL migration of T10's data — see DatabaseTransferService. */
-    public DatabaseTransferService getDatabaseTransferService() {
-        return databaseTransferService;
+    /**
+     * Backup and H2→PostgreSQL migration of one of T10's databases — see DatabaseTransferService.
+     */
+    public DatabaseTransferService getDatabaseTransferService(DbStore store) {
+        return Objects.requireNonNull(databaseTransfers.get(store), "[T10] Base inconnue : " + store);
     }
 
     /**

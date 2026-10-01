@@ -155,7 +155,7 @@ class AppContextRealmTest extends AppContextTestBase {
     @DisplayName("Registering the same realm twice does not duplicate it")
     void registeringTwiceIsIdempotent() {
         int before = AppContext.get().getAllConfigs().size();
-        AppContext.registerRealm(AppContext.get().getConfig(HOST_REALM), dbManager, AppContext.get().getKeyService());
+        AppContext.registerRealm(AppContext.get().getConfig(HOST_REALM), databases, AppContext.get().getKeyService());
 
         assertEquals(before, AppContext.get().getAllConfigs().size(),
                 "Réenregistrer un realm connu ne doit pas créer de doublon");

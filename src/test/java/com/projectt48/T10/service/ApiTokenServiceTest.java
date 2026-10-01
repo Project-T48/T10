@@ -37,7 +37,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @BeforeEach
     void setUp() {
         roleService = new RoleService(dbManager);
-        service = new ApiTokenService(dbManager, dbManager, roleService);
+        service = new ApiTokenService(dbManager, vault, roleService);
         idUser = "user-" + UUID.randomUUID();
         roleService.setRoles(REALM, idUser, Set.of(Role.USER, Role.ADMIN));
     }

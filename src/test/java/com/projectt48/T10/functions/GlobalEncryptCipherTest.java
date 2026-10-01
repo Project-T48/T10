@@ -24,16 +24,16 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
     @Test
     @DisplayName("An encrypted value decrypts back to the original")
     void encryptDecryptRoundTrip() {
-        String blob = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String blob = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
-        assertEquals(SECRET, GlobalEncryptCipher.decrypt(dbManager, blob));
+        assertEquals(SECRET, GlobalEncryptCipher.decrypt(vault, blob));
     }
 
     @Test
     @DisplayName("The stored blob never contains the plaintext")
     void blobNeverContainsPlaintext() {
-        String blob = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String blob = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
         assertFalse(blob.contains(SECRET), "Le blob stocké ne doit pas contenir le secret en clair");
@@ -42,66 +42,66 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
     @Test
     @DisplayName("The stored blob alone cannot decrypt itself")
     void blobAloneCannotDecryptItself() {
-        String blob = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String blob = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
         // The whole point of the vault: the key lives in confEncryptKeyVault, not in the blob.
-        GlobalEncryptCipher.deleteVaultEntry(dbManager, blob);
+        GlobalEncryptCipher.deleteVaultEntry(vault, blob);
 
-        assertThrows(IllegalStateException.class, () -> GlobalEncryptCipher.decrypt(dbManager, blob),
+        assertThrows(IllegalStateException.class, () -> GlobalEncryptCipher.decrypt(vault, blob),
                 "Sans son entrée de coffre, le blob ne doit plus être déchiffrable");
     }
 
     @Test
     @DisplayName("The same value encrypted twice yields different blobs")
     void encryptionIsNotDeterministic() {
-        String first = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String first = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
-        String second = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String second = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
         // Identical ciphertexts would let anyone reading the table tell which users share a secret,
         // without decrypting anything.
         assertNotEquals(first, second);
-        assertEquals(SECRET, GlobalEncryptCipher.decrypt(dbManager, first));
-        assertEquals(SECRET, GlobalEncryptCipher.decrypt(dbManager, second));
+        assertEquals(SECRET, GlobalEncryptCipher.decrypt(vault, first));
+        assertEquals(SECRET, GlobalEncryptCipher.decrypt(vault, second));
     }
 
     @Test
     @DisplayName("Null passes through untouched in both directions")
     void nullPassesThrough() {
         // Callers store a null twoFactorSecret for accounts without 2FA
-        assertNull(GlobalEncryptCipher.encrypt(dbManager, null,
+        assertNull(GlobalEncryptCipher.encrypt(vault, null,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES));
-        assertNull(GlobalEncryptCipher.decrypt(dbManager, null));
+        assertNull(GlobalEncryptCipher.decrypt(vault, null));
     }
 
     @Test
     @DisplayName("Deleting a vault entry twice is harmless")
     void deletingVaultEntryTwiceIsHarmless() {
-        String blob = GlobalEncryptCipher.encrypt(dbManager, SECRET,
+        String blob = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
-        GlobalEncryptCipher.deleteVaultEntry(dbManager, blob);
-        GlobalEncryptCipher.deleteVaultEntry(dbManager, blob);
-        GlobalEncryptCipher.deleteVaultEntry(dbManager, null);
+        GlobalEncryptCipher.deleteVaultEntry(vault, blob);
+        GlobalEncryptCipher.deleteVaultEntry(vault, blob);
+        GlobalEncryptCipher.deleteVaultEntry(vault, null);
     }
 
     @Test
     @DisplayName("An unreadable blob is rejected rather than silently decrypted")
     void unreadableBlobIsRejected() {
         assertThrows(IllegalStateException.class,
-                () -> GlobalEncryptCipher.decrypt(dbManager, "ceci n'est pas un blob"));
+                () -> GlobalEncryptCipher.decrypt(vault, "ceci n'est pas un blob"));
     }
 
     @Test
     @DisplayName("An empty value is refused: null is the convention for \"no secret\"")
     void emptyValueIsRefused() {
         // GlobalEncrypt itself rejects an empty plaintext.
-        assertThrows(IllegalArgumentException.class, () -> GlobalEncryptCipher.encrypt(dbManager, "",
+        assertThrows(IllegalArgumentException.class, () -> GlobalEncryptCipher.encrypt(vault, "",
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES));
 
-        assertNull(GlobalEncryptCipher.encrypt(dbManager, null,
+        assertNull(GlobalEncryptCipher.encrypt(vault, null,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES),
                 "null doit rester la façon d'exprimer l'absence de secret");
     }

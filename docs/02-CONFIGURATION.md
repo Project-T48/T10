@@ -326,10 +326,10 @@ T10 utilise alors le pool de l'application au lieu de construire le sien : liber
 - **H2 ou PostgreSQL uniquement.** Le moteur est lu à la première connexion ; tout autre est refusé
   avant la moindre écriture.
 - **T10 ne ferme jamais ce pool**, et les réglages de pool d'`DbConfig` ne s'y appliquent pas.
-- **Historique Flyway dans `t10_schema_history`**, pour ne pas se mêler aux migrations de
-  l'application. Exception : une base qui contient déjà les tables de T10 (la même base, auparavant
-  décrite) garde son historique dans la table par défaut — le déplacer rejouerait toutes les
-  migrations.
+- **Un historique Flyway par base de T10** (`t10_history_comptes`, `t10_history_coffre`,
+  `t10_history_configuration`), qui ne se mêle pas aux migrations de l'application. Des tables de
+  T10 présentes sans l'historique de leur base (une ancienne base unique, une autre installation)
+  font refuser le démarrage.
 - **Une base dédiée reste recommandée** : les tables de T10 (`confUser`, `userKey`…) n'ont pas de
   préfixe.
 - **L'écran *Configuration base* passe en lecture seule** : ce choix appartient au code de

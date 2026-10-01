@@ -3,7 +3,6 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.records.SharedConfig;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import org.flywaydb.core.Flyway;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -65,7 +64,7 @@ class DbManagerTargetTest {
         // Under Quarkus the manager is built before the application calls commonPref(...).
         AtomicInteger asked = new AtomicInteger();
         DataSource supplied = freshH2();
-        DbManager manager = DbManager.decidedAtFirstUse(() -> {
+        DbManager manager = DbManager.decidedAtFirstUse(T10Databases.COMPTES, () -> {
             asked.incrementAndGet();
             return SharedConfig.of(supplied);
         });
@@ -91,10 +90,10 @@ class DbManagerTargetTest {
             statement.execute("CREATE TABLE \"flyway_schema_history\" (installed_rank INT PRIMARY KEY)");
         }
 
-        new DbManager(supplied).getConnection().close();
+        new DbManager(T10Databases.COMPTES, supplied).getConnection().close();
 
         assertTrue(tableExists(supplied, "confUser"), "Le schéma de T10 doit être créé malgré les tables de l'application");
-        assertTrue(tableExists(supplied, DbManager.SUPPLIED_HISTORY_TABLE), "Historique de T10 dans sa table dédiée");
+        assertTrue(tableExists(supplied, T10Databases.COMPTES.historyTable()), "Historique de T10 dans sa table dédiée");
         try (Connection connection = supplied.getConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM \"flyway_schema_history\"")) {
             count.next();
@@ -103,22 +102,37 @@ class DbManagerTargetTest {
     }
 
     @Test
-    @DisplayName("A database T10 already migrated keeps its history where it is")
-    void databaseAlreadyMigratedByT10KeepsItsHistory() throws SQLException {
-        // Moving its history to the dedicated table would replay every migration onto tables that
-        // exist.
+    @DisplayName("Data left without its history (the single database of a T10 before its three) is refused")
+    void dataWithoutItsHistoryIsRefused() throws SQLException {
+        // No migration from the single database (the plan's decision): opening over it would mix
+        // two models, so it is said rather than used.
         DataSource supplied = freshH2();
-        Flyway.configure()
-                .dataSource(supplied)
-                .locations("classpath:db/migration/T10")
-                .placeholders(Map.of("idColumnDefinition", "INT AUTO_INCREMENT PRIMARY KEY"))
-                .load()
-                .migrate();
+        try (Connection connection = supplied.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE confUser (id INT PRIMARY KEY)");
+        }
 
-        new DbManager(supplied).getConnection().close();
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DbManager(T10Databases.COMPTES, supplied).getConnection());
 
-        assertFalse(tableExists(supplied, DbManager.SUPPLIED_HISTORY_TABLE),
-                "Une base déjà migrée par T10 doit garder son historique dans la table par défaut");
+        assertTrue(refused.getMessage().contains("ancienne base unique"), refused.getMessage());
+        assertFalse(tableExists(supplied, T10Databases.COMPTES.historyTable()), "Rien n'est écrit par-dessus");
+    }
+
+    @Test
+    @DisplayName("Three databases can share one target, each with its own history")
+    void threeStoresShareOneTarget() throws SQLException {
+        DataSource supplied = freshH2();
+
+        for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
+            new DbManager(store, supplied).getConnection().close();
+        }
+
+        for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
+            assertTrue(tableExists(supplied, store.historyTable()), "Historique de " + store.name());
+            for (String table : store.tables()) {
+                assertTrue(tableExists(supplied, table), table + " (" + store.name() + ")");
+            }
+        }
     }
 
     @Test
@@ -130,7 +144,7 @@ class DbManagerTargetTest {
         poolConfig.setMaximumPoolSize(2);
 
         try (HikariDataSource applicationPool = new HikariDataSource(poolConfig)) {
-            DbManager manager = new DbManager(applicationPool);
+            DbManager manager = new DbManager(T10Databases.COMPTES, applicationPool);
             manager.getConnection().close();
 
             manager.close();
@@ -149,7 +163,7 @@ class DbManagerTargetTest {
         DataSource mysql = dataSourceReporting("MySQL");
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> new DbManager(mysql).getConnection());
+                () -> new DbManager(T10Databases.COMPTES, mysql).getConnection());
 
         assertTrue(refused.getMessage().contains("MySQL"), refused.getMessage());
     }

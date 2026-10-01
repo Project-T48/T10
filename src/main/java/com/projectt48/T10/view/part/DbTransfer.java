@@ -2,6 +2,9 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.db.DatabaseTransferService;
+import com.projectt48.T10.db.DbStore;
+import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AppConfig;
@@ -46,25 +49,37 @@ public class DbTransfer extends Composite<VerticalLayout> {
         FormComponent formContainer = new FormComponent();
 
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferTitle")));
+        // The coffre has no block here: its hashes and keys leave only through its own server's
+        // backups, never as a file downloaded from a screen (docs/PLAN-TROIS-BASES.md).
+        formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseTransferVaultNotExported")));
 
-        boolean isH2 = !AppContext.get().getDbManager().isPostgreSql();
+        storeBlock(formContainer, T10Databases.COMPTES, "T10DataBaseTransferStoreComptes");
+        formContainer.add(new Rules().createRuleGuideLine());
+        storeBlock(formContainer, T10Databases.CONFIGURATION, "T10DataBaseTransferStoreConfiguration");
+
+        getContent().add(formContainer);
+    }
+
+    /** Export and import of one database, its own tables only. */
+    private void storeBlock(FormComponent formContainer, DbStore store, String titleKey) {
+        DatabaseTransferService transfer = AppContext.get().getDatabaseTransferService(store);
+        boolean isH2 = !AppContext.get().getDatabases().get(store).isPostgreSql();
+        formContainer.add(new Rules().createTitle(translate(titleKey)));
 
         // ===== Exports =====
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferExportTitle")));
 
         formContainer.add(ExportRow.builder(ButtonClass.buttonGreen, translate("T10DataBaseTransferExportH2"),
-                        DownloadHandler.fromInputStream(event -> export("t10-export-h2.sql",
-                                target -> AppContext.get().getDatabaseTransferService().exportH2Script(target))))
+                        DownloadHandler.fromInputStream(event -> export("t10-" + store.name() + "-export-h2.sql",
+                                transfer::exportH2Script)))
                 .available(isH2, translate("T10DataBaseTransferH2Only")).build());
 
         // Every engine: the export reads with plain JDBC, and on PostgreSQL it is a data dump in
         // its own right.
         formContainer.add(ExportRow.builder(buttonBlue, translate("T10DataBaseTransferExportPostgres"),
-                        DownloadHandler.fromInputStream(event -> export("t10-export-postgres.sql",
-                                target -> AppContext.get().getDatabaseTransferService().exportPostgresData(target))))
+                        DownloadHandler.fromInputStream(event -> export("t10-" + store.name() + "-export-postgres.sql",
+                                transfer::exportPostgresData)))
                 .available(true, null).build());
-
-        formContainer.add(new Rules().createRuleGuideLine());
 
         // ===== Import =====
         // Every engine: the file is parsed and replayed as parameterised inserts, where RUNSCRIPT
@@ -79,9 +94,9 @@ public class DbTransfer extends Composite<VerticalLayout> {
                         (file, fileName) -> {
                             if (file != null) {
                                 Path uploaded = file.toPath();
-                                int rows = AppContext.get().getDatabaseTransferService().importData(uploaded);
+                                int rows = transfer.importData(uploaded);
                                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.import",
-                                        "fichier=" + fileName + ", lignes=" + rows);
+                                        "base=" + store.name() + ", fichier=" + fileName + ", lignes=" + rows);
 
                             }
                         })
@@ -98,8 +113,6 @@ public class DbTransfer extends Composite<VerticalLayout> {
                         translate("T10DataBaseTransferImportDone"),
                         translate("T10DataBaseTransferImportFailed"),
                         null).build());
-
-        getContent().add(formContainer);
     }
 
     /**

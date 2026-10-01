@@ -27,7 +27,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
 
     @BeforeEach
     void setUp() {
-        keyDataBase = new KeyDataBase(dbManager, dbManager);
+        keyDataBase = new KeyDataBase(dbManager, vault);
         idUser = "user-" + UUID.randomUUID();
     }
 

@@ -115,7 +115,7 @@ class AccountVerificationTest extends AppContextTestBase {
         assertNotNull(pending);
         assertFalse(SecretCipher.unseal(blob).contains(PASSWORD), "Le document ouvert ne contient pas le mot de passe");
         assertNotNull(pending.passwordIdHash());
-        assertTrue(new HashVaultDataBase(dbManager).load(pending.passwordIdHash()).isPresent(),
+        assertTrue(new HashVaultDataBase(vault).load(pending.passwordIdHash()).isPresent(),
                 "Le haché est au coffre dès le dépôt de la demande");
     }
 
@@ -131,7 +131,7 @@ class AccountVerificationTest extends AppContextTestBase {
         assertTrue(AccountRequestPurge.runOnce() >= 1);
 
         assertTrue(service().getRecordNoBlob(email, request.idRequest()).isEmpty(), "La ligne est supprimée");
-        assertTrue(new HashVaultDataBase(dbManager).load(idHash).isEmpty(),
+        assertTrue(new HashVaultDataBase(vault).load(idHash).isEmpty(),
                 "Le haché du mot de passe part avec la demande");
     }
 

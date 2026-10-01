@@ -74,7 +74,7 @@ public class RealmRegister {
             previous = RealmRegister.sharedConfig;
             RealmRegister.sharedConfig = sharedConfig;
         }
-        if (AppContext.isInitialized() && AppContext.get().getDbManager().isResolved()
+        if (AppContext.isInitialized() && AppContext.get().getDatabases().comptes().isResolved()
                 && !Objects.equals(previous, sharedConfig)) {
             LogAPI.warn("RealmRegister", "[T10] commonPref(...) appelé après l'ouverture de la base : sans "
                     + "effet jusqu'au prochain démarrage. Appelez-le avant le premier register().");

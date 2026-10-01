@@ -146,7 +146,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         AppContext.registerRealm(new AppConfig(T12.class)
                         .withAppName("Nouveau nom")
                         .withDeleteOldConfig(),
-                dbManager, AppContext.get().getKeyService());
+                databases, AppContext.get().getKeyService());
 
         AppConfig registered = AppContext.get().getConfig(UNREGISTERED_REALM);
         assertEquals("Nouveau nom", registered.getAppName(), "Le nom du code doit l'emporter");

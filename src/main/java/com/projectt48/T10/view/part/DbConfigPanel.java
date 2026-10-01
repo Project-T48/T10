@@ -267,9 +267,8 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         }
         // NumberField holds a Double.
         int port = portField.getValue().intValue();
-        // T10 always connects to its own fixed database name (CommonDir.T10user) regardless of
-        // what's configured here
-        return tester.test(hostField.getValue(), port, CommonDir.dataBaseConfName.getValue(), userField.getValue(), password, parameters);
+        // The database T10 opens on a PostgreSQL server, whatever is typed here (DbManager)
+        return tester.test(hostField.getValue(), port, DbManager.POSTGRESQL_DATABASE, userField.getValue(), password, parameters);
     }
 
     /**

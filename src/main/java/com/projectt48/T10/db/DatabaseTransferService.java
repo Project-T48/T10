@@ -35,31 +35,6 @@ import java.util.stream.Collectors;
  */
 public class DatabaseTransferService {
 
-    /** Identity and vault rows first, then everything that points at them. */
-    static final List<String> EXPORT_ORDER = List.of(
-            "confEncryptKeyVault",
-            "confHashValueVault",
-            "confHashParameterVault",
-            "confUser",
-            "confUserRealm",
-            "confUserSetting",
-            "confUserRole",
-            "confOidcProvider",
-            "confCaptchaConfig",
-            "confRealmConfigOverride",
-            "userKey",
-            "userWebAuthnCredential",
-            "userDeviceToken",
-            "userBlock",
-            "userApiToken",
-            "confAccountBlobVerif",
-            "confUserRegistrationStep",
-            "userPendingOrder");
-
-    /** The tables an import may write: T10's, as the export names them. */
-    private static final Set<String> IMPORTABLE_TABLES = EXPORT_ORDER.stream()
-            .map(table -> table.toLowerCase(Locale.ROOT))
-            .collect(Collectors.toUnmodifiableSet());
 
     /**
      * The largest file an import reads: far above an installation's data, far below a memory to
@@ -79,9 +54,18 @@ public class DatabaseTransferService {
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
 
     private final DbManager dbManager;
+    /** Rows another may point at first, then those that point (DbStore#tables). */
+    private final List<String> exportOrder;
+    /** The tables an import may write: this database's, as the export names them. */
+    private final Set<String> importableTables;
 
+    /** Export and import of one database, its own tables only (DbManager#store). */
     public DatabaseTransferService(DbManager dbManager) {
         this.dbManager = dbManager;
+        this.exportOrder = dbManager.store().tables();
+        this.importableTables = exportOrder.stream()
+                .map(table -> table.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -201,7 +185,7 @@ public class DatabaseTransferService {
      * The rows of a data export, or a refusal naming the first statement that is not one: this is
      * where a file carrying anything but T10's data is stopped, before the database is touched.
      */
-    static List<ImportRow> parseDataExport(String content) {
+    List<ImportRow> parseDataExport(String content) {
         List<ImportRow> rows = new ArrayList<>();
         for (String statement : statements(content)) {
             String sql = statement.strip();
@@ -211,7 +195,7 @@ public class DatabaseTransferService {
             Matcher sequence = SEQUENCE_STATEMENT.matcher(sql);
             if (sequence.matches()) {
                 String table = sequence.group(1).toLowerCase(Locale.ROOT);
-                if (!table.equalsIgnoreCase(sequence.group(2)) || !IMPORTABLE_TABLES.contains(table)) {
+                if (!table.equalsIgnoreCase(sequence.group(2)) || !importableTables.contains(table)) {
                     throw refused("séquence d'une table hors de T10", sql);
                 }
                 continue;
@@ -225,13 +209,13 @@ public class DatabaseTransferService {
         return rows;
     }
 
-    private static ImportRow parseInsert(String sql) {
+    private ImportRow parseInsert(String sql) {
         Matcher insert = INSERT_STATEMENT.matcher(sql);
         if (!insert.matches()) {
             throw refused("instruction autre qu'une insertion", sql);
         }
         String table = insert.group(1).toLowerCase(Locale.ROOT);
-        if (!IMPORTABLE_TABLES.contains(table)) {
+        if (!importableTables.contains(table)) {
             throw refused("table hors de T10 (" + table + ")", sql);
         }
         List<String> columns = new ArrayList<>();
@@ -382,7 +366,7 @@ public class DatabaseTransferService {
      */
     private static Map<String, Integer> columnTypes(Connection connection, String table) throws SQLException {
         Map<String, Integer> types = new HashMap<>();
-        // The table name is one of IMPORTABLE_TABLES, a constant: never text from the file.
+        // The table name is one of importableTables, this database's own: never text from the file.
         try (Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SELECT * FROM " + table + " WHERE 1 = 0")) {
             ResultSetMetaData metaData = rs.getMetaData();
@@ -487,7 +471,7 @@ public class DatabaseTransferService {
             writer.write("BEGIN;\n\n");
 
             List<String> tablesWithId = new ArrayList<>();
-            for (String table : EXPORT_ORDER) {
+            for (String table : exportOrder) {
                 if (exportTable(connection, table, writer)) {
                     tablesWithId.add(table);
                 }
@@ -508,7 +492,7 @@ public class DatabaseTransferService {
      * writeSequenceResets)
      */
     private boolean exportTable(Connection connection, String table, Writer writer) throws IOException {
-        // Table names come from EXPORT_ORDER, a compile-time constant
+        // Table names come from exportOrder, this database's declared tables
         try (Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SELECT * FROM " + table)) {
 

@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,11 +47,11 @@ class AccountErasureTest extends AppContextTestBase {
     void realmDeletionTakesEverythingWithIt() throws SQLException {
         String passwordHash = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
         RescueKeys.regenerateRescueKeys(HOST_REALM, idUser);
-        List<String> rescueKeyHashes = list("SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?", idUser, HOST_REALM);
+        List<String> rescueKeyHashes = list(dbManager, "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?", idUser, HOST_REALM);
         String publicId = Tokens.issue(HOST_REALM, idUser, "ci", null, null).info().publicId();
         String tokenHash = single("SELECT secretHash FROM userApiToken WHERE publicId = ?", publicId);
         Admin.blockAccount(HOST_REALM, idUser, "effacement", MINUTE);
-        long encryptionKeys = count("SELECT COUNT(*) FROM confEncryptKeyVault");
+        long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
         assertFalse(rescueKeyHashes.isEmpty(), "préparation : clés de secours");
 
         com.projectt48.T10.service.RgpdService.deleteRealm(HOST_REALM, idUser);
@@ -58,7 +59,7 @@ class AccountErasureTest extends AppContextTestBase {
         assertHashDeleted(passwordHash);
         rescueKeyHashes.forEach(AccountErasureTest::assertHashDeleted);
         assertHashDeleted(tokenHash);
-        assertEquals(encryptionKeys - 1, count("SELECT COUNT(*) FROM confEncryptKeyVault"),
+        assertEquals(encryptionKeys - 1, countInVault("SELECT COUNT(*) FROM confEncryptKeyVault"),
                 "La clé du secret de double authentification doit partir avec le compte");
         assertEquals(0, count("SELECT COUNT(*) FROM userBlock WHERE idUser = ?", idUser),
                 "Les blocages du compte sur ce realm partent avec lui");
@@ -75,37 +76,41 @@ class AccountErasureTest extends AppContextTestBase {
         String after = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
         assertNotEquals(before, after);
         assertHashDeleted(before);
-        assertEquals(1, count("SELECT COUNT(*) FROM confHashValueVault WHERE idHash = ?", after));
+        assertEquals(1, countInVault("SELECT COUNT(*) FROM confHashValueVault WHERE idHash = ?", after));
     }
 
     @Test
     @DisplayName("Replacing the second factor's secret deletes the former secret's key")
     void secondFactorChangeDeletesTheFormerKey() throws SQLException {
-        long encryptionKeys = count("SELECT COUNT(*) FROM confEncryptKeyVault");
+        long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
 
         assertTrue(Otp.updateTwoFactorSecret(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
 
-        assertEquals(encryptionKeys, count("SELECT COUNT(*) FROM confEncryptKeyVault"),
+        assertEquals(encryptionKeys, countInVault("SELECT COUNT(*) FROM confEncryptKeyVault"),
                 "Une clé ajoutée pour le nouveau secret, celle de l'ancien supprimée");
     }
 
     private static void assertHashDeleted(String idHash) {
         assertNotNull(idHash, "préparation : un hash à suivre");
         try {
-            assertEquals(0, count("SELECT COUNT(*) FROM confHashValueVault WHERE idHash = ?", idHash), idHash);
-            assertEquals(0, count("SELECT COUNT(*) FROM confHashParameterVault WHERE idHash = ?", idHash), idHash);
+            assertEquals(0, countInVault("SELECT COUNT(*) FROM confHashValueVault WHERE idHash = ?", idHash), idHash);
+            assertEquals(0, countInVault("SELECT COUNT(*) FROM confHashParameterVault WHERE idHash = ?", idHash), idHash);
         } catch (SQLException e) {
             throw new AssertionError(e);
         }
     }
 
     private static String single(String sql, Object... params) throws SQLException {
-        List<String> values = list(sql, params);
+        return single(dbManager, sql, params);
+    }
+
+    private static String single(DbManager database, String sql, Object... params) throws SQLException {
+        List<String> values = list(database, sql, params);
         return values.isEmpty() ? null : values.getFirst();
     }
 
-    private static List<String> list(String sql, Object... params) throws SQLException {
-        try (Connection connection = dbManager.getConnection();
+    private static List<String> list(DbManager database, String sql, Object... params) throws SQLException {
+        try (Connection connection = database.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {
                 statement.setObject(i + 1, params[i]);
@@ -122,5 +127,10 @@ class AccountErasureTest extends AppContextTestBase {
 
     private static long count(String sql, Object... params) throws SQLException {
         return Long.parseLong(single(sql, params));
+    }
+
+    /** The same, in the coffre: the hashes and keys live there, not with the accounts. */
+    private static long countInVault(String sql, Object... params) throws SQLException {
+        return Long.parseLong(single(vault, sql, params));
     }
 }

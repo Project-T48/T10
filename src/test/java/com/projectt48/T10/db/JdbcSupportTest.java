@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class JdbcSupportTest {
 
     /** A database that answers nothing: every connection fails, as during an outage. */
-    private static final DbManager DOWN = new DbManager(DbConfig.h2Local()) {
+    private static final DbManager DOWN = new DbManager(T10Databases.COMPTES, DbConfig.h2Local()) {
         @Override
         public Connection getConnection() throws SQLException {
             throw new SQLException("Base indisponible (simulée)", "08001");

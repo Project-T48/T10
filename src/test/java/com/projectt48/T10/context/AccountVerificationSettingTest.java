@@ -36,7 +36,7 @@ class AccountVerificationSettingTest extends AppContextTestBase {
                 // withDeleteOldConfig: every run starts from the code's declaration, whatever a
                 // previous run saved.
                 AppContext.registerRealm(new AppConfig(T16.class).withAppName("Realm réglé à l'écran").withDeleteOldConfig(),
-                        AppContext.get().getDbManager(), AppContext.get().getKeyService());
+                        AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }
     }

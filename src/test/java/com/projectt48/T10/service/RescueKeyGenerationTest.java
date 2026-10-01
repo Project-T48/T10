@@ -28,7 +28,7 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
 
     @BeforeAll
     static void createService() {
-        keyService = new KeyService(dbManager, dbManager);
+        keyService = new KeyService(dbManager, vault);
     }
 
     private static String freshUser() {

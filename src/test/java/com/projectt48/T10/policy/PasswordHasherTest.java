@@ -27,22 +27,22 @@ class PasswordHasherTest extends DatabaseTestBase {
     @Test
     @DisplayName("The right value verifies, a wrong one does not")
     void hashAndVerifyRoundTrip() {
-        String idHash = PasswordHasher.hash(dbManager, "MotDePasse2024!",
+        String idHash = PasswordHasher.hash(vault, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
         assertNotNull(idHash, "hash() doit rendre un idHash exploitable");
-        assertTrue(PasswordHasher.verify(dbManager, "MotDePasse2024!", idHash));
-        assertFalse(PasswordHasher.verify(dbManager, "MauvaisMotDePasse!", idHash));
+        assertTrue(PasswordHasher.verify(vault, "MotDePasse2024!", idHash));
+        assertFalse(PasswordHasher.verify(vault, "MauvaisMotDePasse!", idHash));
     }
 
     @Test
     @DisplayName("What callers store is an opaque id, never the hash itself")
     void whatIsReturnedIsAnIdNotTheHash() {
         String secret = "MotDePasse2024!";
-        String idHash = PasswordHasher.hash(dbManager, secret,
+        String idHash = PasswordHasher.hash(vault, secret,
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        hashOutput stored = new HashVaultDataBase(dbManager).load(idHash)
+        hashOutput stored = new HashVaultDataBase(vault).load(idHash)
                 .orElseThrow(() -> new AssertionError("Le hash devrait être présent dans le coffre"));
 
         // confUserRealm.password (and userKey/userDeviceToken) hold this idHash alone: leaking
@@ -55,17 +55,17 @@ class PasswordHasherTest extends DatabaseTestBase {
     @Test
     @DisplayName("The same value hashed twice yields two independent entries")
     void identicalValuesProduceDistinctEntries() {
-        String first = PasswordHasher.hash(dbManager, "MemeMotDePasse1!",
+        String first = PasswordHasher.hash(vault, "MemeMotDePasse1!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
-        String second = PasswordHasher.hash(dbManager, "MemeMotDePasse1!",
+        String second = PasswordHasher.hash(vault, "MemeMotDePasse1!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
         assertNotEquals(first, second, "Chaque hachage doit émettre son propre idHash");
 
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         // Distinct salts: two users sharing a password must not be visibly identical in the vault.
-        assertNotEquals(vault.load(first).orElseThrow().hashData(),
-                vault.load(second).orElseThrow().hashData(),
+        assertNotEquals(hashVault.load(first).orElseThrow().hashData(),
+                hashVault.load(second).orElseThrow().hashData(),
                 "Deux hachages du même secret doivent produire des dérivations différentes (sel distinct)");
     }
 
@@ -73,10 +73,10 @@ class PasswordHasherTest extends DatabaseTestBase {
     @DisplayName("Algorithm parameters survive the JSON round-trip")
     void algorithmParametersSurviveSerialization() {
         // parameterHashAlgo is a sealed interface stored as one JSON document via modelUnify
-        String idHash = PasswordHasher.hash(dbManager, "MotDePasse2024!",
+        String idHash = PasswordHasher.hash(vault, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        hashOutput stored = new HashVaultDataBase(dbManager).load(idHash).orElseThrow();
+        hashOutput stored = new HashVaultDataBase(vault).load(idHash).orElseThrow();
 
         assertNotNull(stored.allParameterAlgorithm(), "Les paramètres d'algorithme doivent être relus");
         assertEquals(PasswordHasher.DEFAULT_LEVEL, stored.level());
@@ -89,16 +89,16 @@ class PasswordHasherTest extends DatabaseTestBase {
     void unknownIdHashIsRejected() {
         // A dangling reference (row pointing at a vault entry that no longer exists) must read as
         // "wrong password", never as an exception surfacing to the login flow.
-        assertFalse(PasswordHasher.verify(dbManager, "MotDePasse2024!", "idHash-inexistant"));
-        assertFalse(PasswordHasher.verify(dbManager, "MotDePasse2024!", null));
-        assertFalse(PasswordHasher.verify(dbManager, "MotDePasse2024!", "  "));
-        assertFalse(PasswordHasher.verify(dbManager, null, "peu-importe"));
+        assertFalse(PasswordHasher.verify(vault, "MotDePasse2024!", "idHash-inexistant"));
+        assertFalse(PasswordHasher.verify(vault, "MotDePasse2024!", null));
+        assertFalse(PasswordHasher.verify(vault, "MotDePasse2024!", "  "));
+        assertFalse(PasswordHasher.verify(vault, null, "peu-importe"));
     }
 
     @Test
     @DisplayName("Hashing a null value is refused outright")
     void hashingNullIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> PasswordHasher.hash(dbManager, null,
+        assertThrows(IllegalArgumentException.class, () -> PasswordHasher.hash(vault, null,
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH));
     }
 
@@ -106,19 +106,19 @@ class PasswordHasherTest extends DatabaseTestBase {
     @DisplayName("The periodic rehash keeps the id, changes the derivation, resets the counter")
     void periodicRehashPreservesIdentity() {
         String secret = "MotDePasse2024!";
-        String idHash = PasswordHasher.hash(dbManager, secret,
+        String idHash = PasswordHasher.hash(vault, secret,
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        String derivationBefore = vault.load(idHash).orElseThrow().hashData();
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        String derivationBefore = hashVault.load(idHash).orElseThrow().hashData();
 
         // 15 successful verifications is the configured cadence (REHASH_EVERY_N_VERIFICATIONS).
         for (int i = 0; i < 15; i++) {
-            assertTrue(PasswordHasher.verify(dbManager, secret, idHash),
+            assertTrue(PasswordHasher.verify(vault, secret, idHash),
                     "La vérification " + (i + 1) + " doit réussir");
         }
 
-        hashOutput after = vault.load(idHash).orElseThrow();
+        hashOutput after = hashVault.load(idHash).orElseThrow();
 
         // The identity must survive: confUserRealm/userKey/userDeviceToken reference this idHash,
         // so re-issuing a new one during a rehash would orphan every one of those rows.
@@ -126,7 +126,7 @@ class PasswordHasherTest extends DatabaseTestBase {
         assertNotEquals(derivationBefore, after.hashData(), "Le rehash doit bien recalculer la dérivation");
 
         // And the secret still verifies afterwards
-        assertTrue(PasswordHasher.verify(dbManager, secret, idHash),
+        assertTrue(PasswordHasher.verify(vault, secret, idHash),
                 "Le secret doit rester vérifiable après un rehash");
     }
 
@@ -134,32 +134,32 @@ class PasswordHasherTest extends DatabaseTestBase {
     @DisplayName("Failed verifications never trigger a rehash")
     void failedVerificationsDoNotCountTowardRehash() {
         String secret = "MotDePasse2024!";
-        String idHash = PasswordHasher.hash(dbManager, secret,
+        String idHash = PasswordHasher.hash(vault, secret,
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        String derivationBefore = vault.load(idHash).orElseThrow().hashData();
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        String derivationBefore = hashVault.load(idHash).orElseThrow().hashData();
 
         // An attacker hammering wrong passwords must not be able to drive the rehash cadence.
         for (int i = 0; i < 30; i++) {
-            assertFalse(PasswordHasher.verify(dbManager, "MauvaisMotDePasse!", idHash));
+            assertFalse(PasswordHasher.verify(vault, "MauvaisMotDePasse!", idHash));
         }
 
-        assertEquals(derivationBefore, vault.load(idHash).orElseThrow().hashData(),
+        assertEquals(derivationBefore, hashVault.load(idHash).orElseThrow().hashData(),
                 "Des échecs répétés ne doivent pas déclencher de rehash");
     }
 
     @Test
     @DisplayName("Deleting a vault entry removes both halves")
     void deleteRemovesBothHalves() {
-        String idHash = PasswordHasher.hash(dbManager, "MotDePasse2024!",
+        String idHash = PasswordHasher.hash(vault, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        vault.delete(idHash);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        hashVault.delete(idHash);
 
-        assertTrue(vault.load(idHash).isEmpty(), "L'entrée supprimée ne doit plus être lisible");
-        assertFalse(PasswordHasher.verify(dbManager, "MotDePasse2024!", idHash));
+        assertTrue(hashVault.load(idHash).isEmpty(), "L'entrée supprimée ne doit plus être lisible");
+        assertFalse(PasswordHasher.verify(vault, "MotDePasse2024!", idHash));
     }
 
     @Test

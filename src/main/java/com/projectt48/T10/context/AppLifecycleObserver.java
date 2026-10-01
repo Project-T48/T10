@@ -147,9 +147,8 @@ public class AppLifecycleObserver {
             LogAPI.warn("AppLifecycleObserver", "[T10] Aucune configuration T10 trouvée.");
             return;
         }
-        // Which database is decided the first time it is used, not now
-        DbManager dbManager = DbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-        T10Databases databases = T10Databases.single(dbManager);
+        // Which databases are decided the first time each is used, not now
+        T10Databases databases = T10Databases.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
         KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
         for (RealmRegister cfg : configs) {
@@ -206,9 +205,8 @@ public class AppLifecycleObserver {
      */
     private static boolean loadFromSystemProperties(int realmCount) {
         try {
-            // 1-2. The database, decided at first use
-            DbManager dbManager = DbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-            T10Databases databases = T10Databases.single(dbManager);
+            // 1-2. The databases, decided at first use
+            T10Databases databases = T10Databases.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
             KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
             // 3. Restore each AppConfig from "t10.cfg.initialiseApp.{i}" JSON.

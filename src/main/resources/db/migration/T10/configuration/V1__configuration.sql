@@ -1,8 +1,9 @@
--- What administrators change about a realm at runtime, on top of what the application declares.
--- Every table here lives in the T10 account database (see V1).
+-- Base « configuration » : comment l'installation se comporte, au-delà de ce que l'application
+-- déclare. Les secrets qu'elle garde (secret client OIDC, clé secrète de captcha) y sont chiffrés,
+-- leurs clés au coffre (docs/PLAN-TROIS-BASES.md). SQL valable pour H2 et PostgreSQL ;
+-- ${idColumnDefinition} est la clé primaire auto-incrémentée du moteur.
 
--- confRealmConfigOverride — realm settings edited from the admin panel, overriding the declared ones.
--- Database: T10 account database.
+-- confRealmConfigOverride — réglages d'un realm modifiés depuis le panneau d'administration.
 CREATE TABLE IF NOT EXISTS confRealmConfigOverride (
     id ${idColumnDefinition},
     realmId VARCHAR(255) NOT NULL,
@@ -14,9 +15,7 @@ CREATE TABLE IF NOT EXISTS confRealmConfigOverride (
     CONSTRAINT uk_realmconfigoverride_realm UNIQUE (realmId)
 );
 
--- confOidcProvider — identity providers declared on a realm. clientSecret is encrypted, its key in
--- confEncryptKeyVault.
--- Database: T10 account database.
+-- confOidcProvider — fournisseurs d'identité déclarés sur un realm ; clientSecret chiffré.
 CREATE TABLE IF NOT EXISTS confOidcProvider (
     id ${idColumnDefinition},
     realmId VARCHAR(255) NOT NULL,
@@ -37,9 +36,7 @@ CREATE TABLE IF NOT EXISTS confOidcProvider (
     CONSTRAINT uk_oidcprovider_realm_provider UNIQUE (realmId, providerId)
 );
 
--- confCaptchaConfig — the captcha a realm uses, set from the admin panel. captchaSecretKey is
--- encrypted, its key in confEncryptKeyVault.
--- Database: T10 account database.
+-- confCaptchaConfig — le captcha d'un realm, réglé depuis le panneau ; captchaSecretKey chiffrée.
 CREATE TABLE IF NOT EXISTS confCaptchaConfig (
     id ${idColumnDefinition},
     realmId VARCHAR(255) NOT NULL,

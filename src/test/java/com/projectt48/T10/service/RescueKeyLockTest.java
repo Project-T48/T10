@@ -20,7 +20,7 @@ class RescueKeyLockTest extends DatabaseTestBase {
     @Test
     @DisplayName("A rescue-key check does not wait on the service's monitor")
     void checkDoesNotWaitOnTheServiceMonitor() throws Exception {
-        KeyService keys = new KeyService(dbManager, dbManager);
+        KeyService keys = new KeyService(dbManager, vault);
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             // Held by the test thread while another thread checks a key.
