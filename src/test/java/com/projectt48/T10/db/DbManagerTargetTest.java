@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.records.SharedConfig;
+import com.projectt48.T10.records.DbTarget;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import org.h2.jdbcx.JdbcDataSource;
@@ -61,12 +61,12 @@ class DbManagerTargetTest {
     @Test
     @DisplayName("The database is chosen when first used, not when the manager is built")
     void targetIsDecidedAtFirstUse() throws SQLException {
-        // Under Quarkus the manager is built before the application calls commonPref(...).
+        // Under Quarkus the manager is built before the application calls databases(...).
         AtomicInteger asked = new AtomicInteger();
         DataSource supplied = freshH2();
         DbManager manager = DbManager.decidedAtFirstUse(T10Databases.COMPTES, () -> {
             asked.incrementAndGet();
-            return SharedConfig.of(supplied);
+            return DbTarget.of(supplied);
         });
 
         assertEquals(0, asked.get(), "La cible ne doit pas être demandée à la construction");
@@ -119,8 +119,8 @@ class DbManagerTargetTest {
     }
 
     @Test
-    @DisplayName("Three databases can share one target, each with its own history")
-    void threeStoresShareOneTarget() throws SQLException {
+    @DisplayName("Outside a set (no DbSeparation), databases on one pool each keep their own history")
+    void storesKeepTheirOwnHistory() throws SQLException {
         DataSource supplied = freshH2();
 
         for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
@@ -133,6 +133,21 @@ class DbManagerTargetTest {
                 assertTrue(tableExists(supplied, table), table + " (" + store.name() + ")");
             }
         }
+    }
+
+    @Test
+    @DisplayName("Two databases of one set on the same supplied pool: the second is refused, nothing written")
+    void oneSetRefusesASharedPool() throws SQLException {
+        DataSource supplied = freshH2();
+        T10Databases databases = T10Databases.decidedAtFirstUse(store -> DbTarget.of(supplied));
+
+        databases.comptes().getConnection().close();
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> databases.coffre().getConnection());
+
+        assertTrue(refused.getMessage().contains("coffre") && refused.getMessage().contains("comptes"),
+                refused.getMessage());
+        assertFalse(tableExists(supplied, T10Databases.COFFRE.historyTable()), "Le coffre n'est pas créé à côté");
     }
 
     @Test

@@ -8,13 +8,10 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.RouteConfiguration;
-import com.vaadin.flow.server.VaadinContext;
-import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.server.VaadinServletContext;
 import com.vaadin.flow.server.VaadinSession;
 import com.vaadin.flow.server.startup.ApplicationRouteRegistry;
@@ -47,40 +44,6 @@ public final class TargetUrlCache {
     private static final String ATTR_CAPTCHA_CHALLENGE_CONFIG_REALM = "T10_CAPTCHA_CHALLENGE_CONFIG_REALM";
 
     private TargetUrlCache() {
-    }
-
-    // =========================================================
-    // COMMON CONFIG (VAADIN CONTEXT)
-
-    public static boolean setSharedConfig(@Nullable VaadinContext context, SharedConfig config) {
-        if (config == null) return false;
-        VaadinService service = VaadinService.getCurrent();
-        if (service != null && service.getContext() != null) {
-            if (context == null) context = service.getContext();
-            synchronized (TargetUrlCache.class) {
-                SharedConfig existing = context.getAttribute(SharedConfig.class);
-                if (existing != null) {
-                    LogAPI.warn("TargetUrlCache", "[T10] SharedConfig est déjà défini dans le contexte. Modification ignorée.");
-                    return false;
-                }
-                context.setAttribute(SharedConfig.class, config);
-                LogAPI.info("TargetUrlCache", "[T10] SharedConfig enregistré dans le VaadinContext commun.");
-                return true;
-            }
-        }
-
-        LogAPI.warn("TargetUrlCache", "[T10] VaadinService non disponible pour enregistrer SharedConfig.");
-        return false;
-    }
-
-    public static SharedConfig getSharedConfig() {
-        VaadinService service = VaadinService.getCurrent();
-
-        if (service != null && service.getContext() != null) {
-            return service.getContext().getAttribute(SharedConfig.class);
-        }
-
-        return null;
     }
 
     // =========================================================

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /**
  * What a database target saved from the panel may contain — for the DEV role, which saves it, not
- * for the application's own code, which configures what it likes (SharedConfig).
+ * for the application's own code, which configures what it likes (DbTarget).
  */
 public final class DbTargetRules {
 
@@ -21,7 +21,7 @@ public final class DbTargetRules {
     public static final Set<String> POSTGRES_PARAMETERS = Set.of(
             "sslmode", "sslrootcert", "sslcert", "sslkey", "channelBinding", "gssEncMode",
             "connectTimeout", "socketTimeout", "loginTimeout", "cancelSignalTimeout", "tcpKeepAlive",
-            "ApplicationName", "currentSchema", "targetServerType", "readOnly", "prepareThreshold");
+            "ApplicationName", "targetServerType", "readOnly", "prepareThreshold");
 
     /** H2 server settings a panel-saved target may carry: none — INIT is one of them. */
     public static final Set<String> H2_REMOTE_PARAMETERS = Set.of();
@@ -29,6 +29,10 @@ public final class DbTargetRules {
     private static final Pattern HOST_NAME = Pattern.compile(
             "(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*");
     private static final Pattern IPV6_LITERAL = Pattern.compile("\\[[0-9A-Fa-f:.]{2,45}]");
+    /** A database name T10 puts in a connection URL: nothing that could change the URL. */
+    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]{1,63}");
+    /** A schema T10 creates and quotes: lower case on every engine. */
+    private static final Pattern SCHEMA_NAME = Pattern.compile("[a-z][a-z0-9_]{0,62}");
 
     private DbTargetRules() {
         // utility class
@@ -43,6 +47,19 @@ public final class DbTargetRules {
 
     public static boolean isValidPort(int port) {
         return port >= 1 && port <= 65535;
+    }
+
+    /** Whether this may name a database in a connection URL — null or blank: T10's default. */
+    public static boolean isValidDatabaseName(@Nullable String database) {
+        return database == null || database.isBlank() || DATABASE_NAME.matcher(database).matches();
+    }
+
+    /**
+     * Whether this may name a schema: lower case, digits and _, starting with a letter — null or
+     * blank: T10's default, the name of the T10 database it holds.
+     */
+    public static boolean isValidSchema(@Nullable String schema) {
+        return schema == null || schema.isBlank() || SCHEMA_NAME.matcher(schema).matches();
     }
 
     /** The driver parameters this type of target may carry. */
@@ -84,6 +101,14 @@ public final class DbTargetRules {
         }
         if (!isValidPort(config.port())) {
             throw new IllegalArgumentException("[T10] Port de base refusé : " + config.port() + ".");
+        }
+        if (!isValidDatabaseName(config.database())) {
+            throw new IllegalArgumentException("[T10] Nom de base refusé : [" + config.database()
+                    + "]. Lettres, chiffres, _ et -.");
+        }
+        if (!isValidSchema(config.schema())) {
+            throw new IllegalArgumentException("[T10] Schéma refusé : [" + config.schema()
+                    + "]. Lettres minuscules, chiffres et _, commençant par une lettre.");
         }
         Set<String> refused = refusedParameters(config.type(), config.parameters());
         if (!refused.isEmpty()) {

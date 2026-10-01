@@ -6,13 +6,13 @@ import javax.sql.DataSource;
 import java.util.Objects;
 
 /**
- * Configuration shared by every realm: the database T10 connects to — either described
- * ({@link DbConfig}: T10 builds and owns the pool) or supplied by the application
- * ({@link #of(DataSource)}: the application's own pool, which T10 uses and never closes).
+ * Where one of T10's databases is (T10DbTargets) — either described ({@link DbConfig}: T10 builds
+ * and owns the pool) or supplied by the application ({@link #of(DataSource)}: the application's own
+ * pool, which T10 uses and never closes).
  */
-public record SharedConfig(@Nullable DbConfig dbConfig, @Nullable DataSource dataSource) {
+public record DbTarget(@Nullable DbConfig dbConfig, @Nullable DataSource dataSource) {
 
-    public SharedConfig {
+    public DbTarget {
         if (dbConfig != null && dataSource != null) {
             throw new IllegalArgumentException("[T10] Base décrite et base fournie à la fois : un seul des deux. "
                     + "La DataSource fournie par l'application rendrait la description sans effet.");
@@ -20,7 +20,7 @@ public record SharedConfig(@Nullable DbConfig dbConfig, @Nullable DataSource dat
     }
 
     /** A database T10 builds itself from this description — see DbConfig. */
-    public SharedConfig(@Nullable DbConfig dbConfig) {
+    public DbTarget(@Nullable DbConfig dbConfig) {
         this(dbConfig, null);
     }
 
@@ -28,7 +28,7 @@ public record SharedConfig(@Nullable DbConfig dbConfig, @Nullable DataSource dat
      * The application's own pool — libertyDbConnect's {@code libertyDbApi.dataSource(...)}, a
      * container's DataSource, any JDBC pool.
      */
-    public static SharedConfig of(DataSource dataSource) {
-        return new SharedConfig(null, Objects.requireNonNull(dataSource, "dataSource"));
+    public static DbTarget of(DataSource dataSource) {
+        return new DbTarget(null, Objects.requireNonNull(dataSource, "dataSource"));
     }
 }

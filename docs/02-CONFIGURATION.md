@@ -267,10 +267,14 @@ formulaire jusqu'à sa prochaine action.
 
 ---
 
-## Base de données
+## Bases de données
+
+T10 tient trois bases — **comptes**, **coffre**, **configuration** — chacune avec sa cible
+(`RealmRegister#databases(new T10DbTargets(comptes, coffre, configuration))`, une `DbTarget` par
+base, `null` pour le H2 local par défaut).
 
 ```java
-DbConfig.h2Local();   // défaut : fichier H2 local chiffré
+DbConfig.h2Local();   // défaut : un fichier H2 local chiffré par base
 DbConfig.update(type, host, port, user, password,
                        poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs);
 ```
@@ -280,6 +284,27 @@ DbConfig.update(type, host, port, user, password,
 | `H2_LOCAL` | fichier local chiffré AES, dans le répertoire de données |
 | `H2_REMOTE` | serveur H2 en TCP |
 | `POSTGRESQL_REMOTE` | PostgreSQL |
+
+Pour un serveur, deux réglages de plus :
+
+- **`withDatabase(nom)`** — la base ouverte sur le serveur. Défaut : `t10` sur PostgreSQL, le nom de
+  la base de T10 (`comptes`…) sur un serveur H2.
+- **`withSchema(nom)`** — le schéma où vivent ses tables. Défaut : le nom de la base de T10. Lettres
+  minuscules, chiffres et `_` ; créé s'il manque, si le compte en a le droit.
+
+### Trois bases séparées
+
+Chaque base de T10 a **sa propre place, son propre compte de connexion et son propre mot de passe** —
+une fuite ne doit pas en ouvrir deux. Avant d'ouvrir une base, T10 la compare aux autres et refuse
+le démarrage si deux d'entre elles :
+
+- sont au même endroit (même serveur, même base, même schéma) ;
+- utilisent le même compte sur le même serveur ;
+- ont le même mot de passe, même sur deux machines.
+
+La règle vaut pour toutes : les trois H2 locaux ont chacun leur fichier et leur compte généré, et
+deux `DataSource` fournies qui mènent au même endroit sont refusées comme le reste. L'écran
+*Configuration base* fait la même vérification avant d'enregistrer.
 
 Le schéma est créé et migré par **Flyway** à la connexion : rien à installer manuellement, et une
 base PostgreSQL vide suffit.
@@ -304,10 +329,11 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 - **Depuis le panel, une liste fermée** (`DbTargetRules`). Pour PostgreSQL : TLS (`sslmode`,
   `sslrootcert`, `sslcert`, `sslkey`, `channelBinding`, `gssEncMode`), délais et identification
   (`connectTimeout`, `socketTimeout`, `loginTimeout`, `cancelSignalTimeout`, `tcpKeepAlive`,
-  `ApplicationName`, `currentSchema`, `targetServerType`, `readOnly`, `prepareThreshold`). Aucun pour
-  un serveur H2, dont les réglages comprennent `INIT`. L'hôte n'est qu'un nom d'hôte ou une adresse
-  IP. Un paramètre qui nomme une classe à charger (`socketFactory`, `sslfactory`…) ou un fichier à
-  écrire (`loggerFile`) exécutait du code sur le serveur depuis un navigateur. Le code de
+  `ApplicationName`, `targetServerType`, `readOnly`, `prepareThreshold`). Aucun pour un serveur
+  H2, dont les réglages comprennent `INIT`. L'hôte n'est qu'un nom d'hôte ou une adresse IP ; le
+  nom de base et le schéma ont leurs propres champs, contrôlés (le schéma n'est plus le paramètre
+  `currentSchema`). Un paramètre qui nomme une classe à charger (`socketFactory`, `sslfactory`…) ou
+  un fichier à écrire (`loggerFile`) exécutait du code sur le serveur depuis un navigateur. Le code de
   l'application n'est pas concerné : il configure ce qu'il veut.
 - **Le mot de passe enregistré depuis le panel est scellé** dans son fichier (`SecretCipher`).
 
@@ -315,12 +341,16 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 
 ```java
 new RealmRegister()
-        .commonPref(SharedConfig.of(libertyDbApi.dataSource("T10")))
+        .databases(new T10DbTargets(
+                DbTarget.of(libertyDbApi.dataSource("T10-comptes")),
+                DbTarget.of(libertyDbApi.dataSource("T10-coffre")),
+                DbTarget.of(libertyDbApi.dataSource("T10-configuration"))))
         .appPref(config)
         .register();
 ```
 
-T10 utilise alors le pool de l'application au lieu de construire le sien : libertyDbConnect, la
+T10 utilise alors les pools de l'application au lieu de construire les siens — un par base, chacun
+avec son compte : libertyDbConnect, la
 `DataSource` d'un conteneur, n'importe quel pool JDBC.
 
 - **H2 ou PostgreSQL uniquement.** Le moteur est lu à la première connexion ; tout autre est refusé
@@ -337,20 +367,22 @@ T10 utilise alors le pool de l'application au lieu de construire le sien : liber
 
 ### Priorité, et moment de la décision
 
+Pour chaque base, séparément :
+
 1. une `DataSource` fournie par l'application ;
 2. la cible enregistrée depuis le panel ;
 3. l'`DbConfig` décrite par l'application ;
 4. le H2 local chiffré.
 
-La base est choisie **à sa première utilisation**, pas à l'initialisation de T10 : sous Quarkus, T10
-s'initialise avant l'observateur de démarrage de l'application. Appelez `commonPref(...)` avant le
+Chaque base est choisie **à sa première utilisation**, pas à l'initialisation de T10 : sous Quarkus,
+T10 s'initialise avant l'observateur de démarrage de l'application. Appelez `databases(...)` avant le
 premier `register()`. Un appel plus tardif, une fois la base ouverte, reste sans effet jusqu'au
 redémarrage suivant — et le journal le signale.
 
-La cible peut être changée depuis le panel (écran *Configuration base*). Ce réglage est stocké dans
-un fichier local, pas en base — il doit être lisible **avant** toute connexion. Le changement ne
-prend effet **qu'au redémarrage suivant** : `AppContext.dbManager` est `final`, jamais rebranché à
-chaud.
+La cible de chaque base peut être changée depuis le panel (écran *Configuration base*, un bloc par
+base). Ce réglage est stocké dans un fichier local par base (`target-comptes`, `target-coffre`,
+`target-configuration`), pas en base — il doit être lisible **avant** toute connexion. Le changement ne
+prend effet **qu'au redémarrage suivant** : une base ouverte n'est jamais rebranchée à chaud.
 
 ---
 

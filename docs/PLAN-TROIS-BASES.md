@@ -57,12 +57,13 @@ Une seule règle, pour que tout échec entre deux bases ne laisse qu'une entrée
 
 ## 3. Le contrat avec l'hôte
 
-- **Trois cibles au lieu d'une.** `register()` prend trois cibles : une configuration T10 (H2, H2 serveur, PostgreSQL) ou un `DataSource` fourni par l'application. Chaque base garde le mécanisme actuel « décidé au premier usage ».
+- **Trois cibles au lieu d'une.** `RealmRegister#databases(new T10DbTargets(comptes, coffre, configuration))`, avant `register()` : pour chaque base une `DbTarget` — une configuration T10 (H2, H2 serveur, PostgreSQL ; nom de base et schéma réglables) ou un `DataSource` fourni par l'application —, ou `null` pour le H2 local. Chaque base garde le mécanisme « décidé au premier usage ».
 - **Par défaut, sans cible** : trois fichiers H2 distincts dans le dossier de données (`DB/comptes`, `DB/coffre`, `DB/configuration`).
 - **DevCenter** : l'écran « Configuration base » affiche trois blocs, chacun avec son hôte, ses identifiants et son bouton « Tester ».
 - **Contrôle au démarrage** : deux bases qui partagent les mêmes identifiants, ou la même base, font refuser le démarrage, **H2 compris**.
   - Les trois fichiers H2 par défaut reçoivent donc chacun leur propre utilisateur et leur propre mot de passe, générés à la création et scellés par la clé maîtresse.
   - Le contrôle porte aussi sur une même cible donnée deux fois (même URL et même schéma).
+  - Réalisé à l'étape 5 (`DbSeparation`) : même endroit (serveur, base, schéma), même compte sur le même serveur, ou même mot de passe → refus. L'écran « Configuration base » refuse aussi d'enregistrer une telle cible.
 
 ## 4. Les migrations
 

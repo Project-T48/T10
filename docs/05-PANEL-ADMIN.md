@@ -117,7 +117,13 @@ que T10 génère. « Rétablir la règle du realm » efface tout ce que le panel
 
 ## Configuration base
 
-Type (`H2_LOCAL`, `H2_REMOTE`, `POSTGRESQL_REMOTE`), hôte, port, identifiants, réglages du pool.
+Un bloc par base de T10 — comptes, coffre, configuration. Pour chacune : type (`H2_LOCAL`,
+`H2_REMOTE`, `POSTGRESQL_REMOTE`), hôte, port, nom de base, schéma, identifiants, réglages du pool.
+Une base que l'application fournit elle-même (`DbTarget.of`) s'affiche en lecture seule.
+
+« Enregistrer » refuse une cible qui partagerait sa place, son compte ou son mot de passe avec une
+autre base de T10 — celle en service ou celle enregistrée pour le prochain démarrage. Le démarrage
+fait la même vérification.
 
 « Enregistrer » exige un « Tester » réussi. Pour H2 local, le test vérifie simplement que le
 dossier est inscriptible.

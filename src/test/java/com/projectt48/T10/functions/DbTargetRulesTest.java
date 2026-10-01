@@ -75,6 +75,21 @@ class DbTargetRulesTest {
     }
 
     @Test
+    @DisplayName("A database name and a schema: nothing that could change the URL or escape the quotes")
+    void databaseAndSchema() {
+        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("t10_prod").withSchema("comptes")));
+        // Blank: T10's default.
+        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("").withSchema(" ")));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("t10?sslmode=disable")));
+        assertThrows(IllegalArgumentException.class,
+                () -> DbTargetRules.requireAllowed(postgres("db.test").withSchema("Comptes")));
+        assertThrows(IllegalArgumentException.class,
+                () -> DbTargetRules.requireAllowed(postgres("db.test").withSchema("x\"; DROP SCHEMA public; --")));
+    }
+
+    @Test
     @DisplayName("The connection test refuses the same targets, before connecting to anything")
     void testerRefusesBeforeConnecting() {
         DbConnectivityTester.Result parameter = DbConnectivityTester.testPostgres("db.test", 5432, "dbConfiguration",

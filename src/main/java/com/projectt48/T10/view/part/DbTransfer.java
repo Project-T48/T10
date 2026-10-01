@@ -53,9 +53,9 @@ public class DbTransfer extends Composite<VerticalLayout> {
         // backups, never as a file downloaded from a screen (docs/PLAN-TROIS-BASES.md).
         formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseTransferVaultNotExported")));
 
-        storeBlock(formContainer, T10Databases.COMPTES, "T10DataBaseTransferStoreComptes");
+        storeBlock(formContainer, T10Databases.COMPTES, "T10DataBaseStoreComptes");
         formContainer.add(new Rules().createRuleGuideLine());
-        storeBlock(formContainer, T10Databases.CONFIGURATION, "T10DataBaseTransferStoreConfiguration");
+        storeBlock(formContainer, T10Databases.CONFIGURATION, "T10DataBaseStoreConfiguration");
 
         getContent().add(formContainer);
     }

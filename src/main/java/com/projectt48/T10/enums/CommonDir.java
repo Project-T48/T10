@@ -5,7 +5,6 @@ public enum CommonDir {
     i8nDir("I18N"),
     dbConf("DB"),
     configurationT10("configuration-file"),
-    dataBaseConfName("dbConfiguration"),
     realmConfName("realmConfiguration"),
     adminAccountConf("configAccountAdmin"),
     dbTargetConf("dbTargetConfig"),

@@ -5,11 +5,9 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.db.T10Databases;
-import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.realm.T10;
-import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.SharedConfig;
+import com.projectt48.T10.records.T10DbTargets;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.logFacility.LogAPI;
@@ -30,7 +28,7 @@ public class RealmRegister {
     private static volatile RealmRegister instance;
 
     private final Map<String, AppConfig> realmConfigs = new HashMap<>();
-    private static volatile SharedConfig sharedConfig = null;
+    private static volatile T10DbTargets dbTargets = null;
     private AppConfig initialiseApp;
 
     // Auto-registers T10's internal realm when the class loads
@@ -66,17 +64,21 @@ public class RealmRegister {
         return realmConfigs;
     }
 
-    public RealmRegister commonPref(SharedConfig sharedConfig) {
-        SharedConfig previous;
-        // Locks on the class, not the instance, to stay consistent with getSharedConfig() which
-        // guards the same static field
+    /**
+     * Where T10's three databases are (T10DbTargets) — before the first register(): each one is
+     * opened the first time it is used, and keeps its target until the next start.
+     */
+    public RealmRegister databases(T10DbTargets targets) {
+        T10DbTargets previous;
+        // Locks on the class, not the instance, to stay consistent with getDbTargets() which guards
+        // the same static field
         synchronized (RealmRegister.class) {
-            previous = RealmRegister.sharedConfig;
-            RealmRegister.sharedConfig = sharedConfig;
+            previous = RealmRegister.dbTargets;
+            RealmRegister.dbTargets = Objects.requireNonNull(targets, "targets");
         }
-        if (AppContext.isInitialized() && AppContext.get().getDatabases().comptes().isResolved()
-                && !Objects.equals(previous, sharedConfig)) {
-            LogAPI.warn("RealmRegister", "[T10] commonPref(...) appelé après l'ouverture de la base : sans "
+        if (AppContext.isInitialized() && AppContext.get().getDatabases().anyResolved()
+                && !Objects.equals(previous, targets)) {
+            LogAPI.warn("RealmRegister", "[T10] databases(...) appelé après l'ouverture des bases : sans "
                     + "effet jusqu'au prochain démarrage. Appelez-le avant le premier register().");
         }
         return this;
@@ -87,23 +89,10 @@ public class RealmRegister {
         return this;
     }
 
-    /**
-     * The database the application described — the H2 default when it described none, including
-     * when it supplied its own DataSource instead (SharedConfig#dataSource).
-     */
-    public DbConfig getDbConfig() {
-        SharedConfig common = getSharedConfig();
-        return (common != null && common.dbConfig() != null) ? common.dbConfig() : new DbConfig(DatabaseType.H2_LOCAL,null ,0,null ,null);
-    }
-
-    public static SharedConfig getSharedConfig() {
+    /** Where the host put T10's databases — none given when it said nothing. */
+    public static T10DbTargets getDbTargets() {
         synchronized (RealmRegister.class) {
-            if (sharedConfig == null) {
-                sharedConfig = new SharedConfig(
-                        new DbConfig(DatabaseType.H2_LOCAL, null, 0, null, null)
-                );
-            }
-            return sharedConfig;
+            return dbTargets != null ? dbTargets : T10DbTargets.none();
         }
     }
 
@@ -153,7 +142,7 @@ public class RealmRegister {
                 }
                 AdminAccountBootstrap.ensureAdminAccounts();
             }
-            // The host has said where its databases are by now (commonPref comes before register):
+            // The host has said where its databases are by now (databases(...) comes before register):
             // what administrators stored may be read (AppContext#applyStoredSettings).
             AppLifecycleObserver.databasesKnown();
             ServletRealmScanner.scanIfReady();

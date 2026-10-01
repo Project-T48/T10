@@ -25,7 +25,9 @@ public record DbConfig(
         int poolMinimumIdle,
         int poolMaximumSize,
         long poolConnectionTimeoutMs,
-        Map<String, String> parameters
+        Map<String, String> parameters,
+        @Nullable String database,
+        @Nullable String schema
 ) implements Serializable {
     public static final int DEFAULT_POOL_MINIMUM_IDLE = 2;
     public static final int DEFAULT_POOL_MAXIMUM_SIZE = 10;
@@ -61,6 +63,16 @@ public record DbConfig(
         this(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, Map.of());
     }
 
+    /**
+     * The shape this record had before a database and a schema could be named: T10's defaults for
+     * both (DbManager).
+     */
+    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password,
+                    int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs, Map<String, String> parameters) {
+        this(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters,
+                null, null);
+    }
+
     // =========================================================================
     // PUBLIC FACTORY METHODS
     // =========================================================================
@@ -83,13 +95,35 @@ public record DbConfig(
     /** Returns a new instance with custom pool parameters (other fields unchanged). */
     @Contract(pure = true)
     public DbConfig withPool(int minimumIdle, int maximumSize, long connectionTimeoutMs) {
-        return new DbConfig(type, host, port, user, password, minimumIdle, maximumSize, connectionTimeoutMs, parameters);
+        return new DbConfig(type, host, port, user, password, minimumIdle, maximumSize, connectionTimeoutMs, parameters,
+                database, schema);
     }
 
     /** Returns a new instance with a different password (other fields unchanged). */
     @Contract(pure = true)
     public DbConfig withPassword(@Nullable String newPassword) {
-        return new DbConfig(type, host, port, user, newPassword, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters);
+        return new DbConfig(type, host, port, user, newPassword, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs,
+                parameters, database, schema);
+    }
+
+    /**
+     * Returns a new instance on this database of its server — PostgreSQL, H2 server; null for T10's
+     * default (DbManager).
+     */
+    @Contract(pure = true)
+    public DbConfig withDatabase(@Nullable String newDatabase) {
+        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs,
+                parameters, newDatabase, schema);
+    }
+
+    /**
+     * Returns a new instance in this schema of its database; null for T10's default, the name of the
+     * T10 database it holds (DbManager).
+     */
+    @Contract(pure = true)
+    public DbConfig withSchema(@Nullable String newSchema) {
+        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs,
+                parameters, database, newSchema);
     }
 
     /** The record's own form, the password masked. */
@@ -98,7 +132,8 @@ public record DbConfig(
         return "DbConfig[type=" + type + ", host=" + host + ", port=" + port + ", user=" + user
                 + ", password=" + (password == null ? "null" : "******")
                 + ", poolMinimumIdle=" + poolMinimumIdle + ", poolMaximumSize=" + poolMaximumSize
-                + ", poolConnectionTimeoutMs=" + poolConnectionTimeoutMs + ", parameters=" + parameters + "]";
+                + ", poolConnectionTimeoutMs=" + poolConnectionTimeoutMs + ", parameters=" + parameters
+                + ", database=" + database + ", schema=" + schema + "]";
     }
 
     /**
@@ -121,7 +156,8 @@ public record DbConfig(
      */
     @Contract(pure = true)
     public DbConfig withParameters(@Nullable Map<String, String> newParameters) {
-        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, newParameters);
+        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs,
+                newParameters, database, schema);
     }
 
     private static Map<String, String> normalizeParameters(@Nullable Map<String, String> parameters) {

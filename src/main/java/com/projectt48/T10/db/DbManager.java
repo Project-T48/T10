@@ -1,17 +1,21 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
-import com.projectt48.T10.records.SharedConfig;
+import com.projectt48.T10.records.DbTarget;
 import com.projectt48.logFacility.LogAPI;
 import com.zaxxer.hikari.HikariConfig;
+import jakarta.annotation.Nullable;
 import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
 
 import javax.sql.DataSource;
 import java.io.File;
 import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -31,13 +36,12 @@ import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
 /**
  * One database of T10 ({@link DbStore} — which one, and the migrations that build it): a pool T10
  * builds from a description ({@link DbConfig} — encrypted local H2, H2 server, PostgreSQL), or a
- * {@link DataSource} the application supplies ({@link SharedConfig#of(DataSource)}).
+ * {@link DataSource} the application supplies ({@link DbTarget#of(DataSource)}).
  */
 public class DbManager {
 
-    private static final String H2_USER = "sa";
     private static final String CLOSED_MESSAGE = "[T10] DbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
-    /** The PostgreSQL database every store of one server lives in, each with its own history. */
+    /** The PostgreSQL database T10 uses on a server when its target names none. */
     public static final String POSTGRESQL_DATABASE = "t10";
     /**
      * PostgreSQL sslmode values that check the server's certificate — the others encrypt at best,
@@ -46,7 +50,9 @@ public class DbManager {
     private static final Set<String> VERIFIED_SSL_MODES = Set.of("verify-ca", "verify-full");
 
     private final DbStore store;
-    private final Supplier<SharedConfig> target;
+    private final Supplier<DbTarget> target;
+    // Checked before the database is opened, when it belongs to a set kept apart (T10Databases)
+    private final @Nullable DbSeparation separation;
     private final String dbDir;
     private final String dbName;
     private final String h2Url;
@@ -64,17 +70,18 @@ public class DbManager {
      * A database described up front — tests, the H2 console, callers who already know the target.
      */
     public DbManager(DbStore store, DbConfig config) {
-        this(store, fixed(new SharedConfig(config != null ? config : DbConfig.h2Local())));
+        this(store, fixed(new DbTarget(config != null ? config : DbConfig.h2Local())), null);
     }
 
     /** A database the application supplies, known up front. */
     public DbManager(DbStore store, DataSource dataSource) {
-        this(store, fixed(SharedConfig.of(dataSource)));
+        this(store, fixed(DbTarget.of(dataSource)), null);
     }
 
-    private DbManager(DbStore store, Supplier<SharedConfig> target) {
+    private DbManager(DbStore store, Supplier<DbTarget> target, @Nullable DbSeparation separation) {
         this.store = Objects.requireNonNull(store, "store");
         this.target = target;
+        this.separation = separation;
         this.dbDir =  getPath(dbConf, null);
         this.dbName = store.name();
         this.h2Url = "jdbc:h2:" + dbDir + File.separator + dbName + ";CIPHER=AES256;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;";
@@ -84,8 +91,21 @@ public class DbManager {
      * The startup path: {@code target} is asked for the first time the database is used, not now —
      * see the class javadoc for why that matters under Quarkus.
      */
-    public static DbManager decidedAtFirstUse(DbStore store, Supplier<SharedConfig> target) {
-        return new DbManager(store, target);
+    public static DbManager decidedAtFirstUse(DbStore store, Supplier<DbTarget> target) {
+        return new DbManager(store, target, null);
+    }
+
+    /**
+     * The same, checked against the other databases of {@code separation} before it is opened —
+     * refused if it shares their place, their login or their password.
+     */
+    public static DbManager decidedAtFirstUse(DbStore store, Supplier<DbTarget> target, DbSeparation separation) {
+        return new DbManager(store, target, Objects.requireNonNull(separation, "separation"));
+    }
+
+    /** The same, described up front and kept apart from the others of {@code separation}. */
+    public static DbManager described(DbStore store, DbConfig config, DbSeparation separation) {
+        return new DbManager(store, fixed(new DbTarget(config)), Objects.requireNonNull(separation, "separation"));
     }
 
     /** Which database this is. */
@@ -93,7 +113,7 @@ public class DbManager {
         return store;
     }
 
-    private static Supplier<SharedConfig> fixed(SharedConfig common) {
+    private static Supplier<DbTarget> fixed(DbTarget common) {
         return () -> common;
     }
 
@@ -102,7 +122,7 @@ public class DbManager {
         return dataSource != null;
     }
 
-    /** Whether the application supplied the database (SharedConfig#of). */
+    /** Whether the application supplied the database (DbTarget#of). */
     public boolean isSuppliedByApplication() {
         resolve();
         return !ownsDataSource;
@@ -149,7 +169,7 @@ public class DbManager {
                 throw new IllegalStateException(CLOSED_MESSAGE);
             }
             if (dataSource == null) {
-                SharedConfig common = target.get();
+                DbTarget common = target.get();
                 if (common != null && common.dataSource() != null) {
                     useSupplied(common.dataSource());
                 } else {
@@ -162,7 +182,9 @@ public class DbManager {
 
     private void useSupplied(DataSource supplied) {
         Engine engine = inspect(supplied);
-        migrate(supplied, engine.postgreSql());
+        checkSeparation(identityOf(supplied));
+        // The application's pool keeps the schema it chose: T10 migrates into it.
+        migrate(supplied, engine.postgreSql(), null);
         this.postgreSql = engine.postgreSql();
         this.engineDescription = engine.description();
         this.describedConfig = null;
@@ -176,7 +198,7 @@ public class DbManager {
         boolean isPostgres = config.type() == DatabaseType.POSTGRESQL_REMOTE;
         HikariDataSource built = buildDataSource(config);
         try {
-            migrate(built, isPostgres);
+            migrate(built, isPostgres, schemaOf(config));
         } catch (RuntimeException e) {
             // A pool whose schema could not be brought up is never handed out
             built.close();
@@ -189,8 +211,100 @@ public class DbManager {
         this.dataSource = built;
     }
 
+    /**
+     * The database a described server target opens: the one it names, or T10's default — "t10" on
+     * PostgreSQL, the store's own name on an H2 server.
+     */
+    private String databaseOf(DbConfig config) {
+        return databaseOf(store, config);
+    }
+
+    public static String databaseOf(DbStore store, DbConfig config) {
+        if (config.database() != null && !config.database().isBlank()) {
+            return config.database();
+        }
+        return config.type() == DatabaseType.POSTGRESQL_REMOTE ? POSTGRESQL_DATABASE : store.name();
+    }
+
+    /**
+     * The schema a described server target works in: the one it names, or the store's own name —
+     * a local H2 file is its store's alone and needs none.
+     */
+    private @Nullable String schemaOf(DbConfig config) {
+        return schemaOf(store, config);
+    }
+
+    private static @Nullable String schemaOf(DbStore store, DbConfig config) {
+        if (config.type() == DatabaseType.H2_LOCAL) {
+            return null;
+        }
+        String schema = (config.schema() != null && !config.schema().isBlank()) ? config.schema() : store.name();
+        // Lower case only: PostgreSQL folds unquoted names down, H2 up — one rule keeps both exact.
+        if (!DbTargetRules.isValidSchema(schema)) {
+            throw new IllegalArgumentException("[T10] Schéma refusé pour la base « " + store.name() + " » : [" + schema
+                    + "]. Lettres minuscules, chiffres et _, commençant par une lettre.");
+        }
+        return schema;
+    }
+
+    /**
+     * Where a server target described for this database is, and who reaches it — T10's defaults
+     * applied, as the pool will see them (DbSeparation). Not for a local H2 file, whose login T10
+     * generates.
+     */
+    public static DbIdentity identityOf(DbStore store, DbConfig config) {
+        if (config.type() == DatabaseType.H2_LOCAL) {
+            throw new IllegalArgumentException("[T10] Une base H2 locale n'a pas d'identité décrite : T10 génère son compte.");
+        }
+        return new DbIdentity(config.host() + ":" + config.port(), databaseOf(store, config), schemaOf(store, config),
+                String.valueOf(config.user()), config.password());
+    }
+
+    /** Checked against the other databases of its set, when it has one (DbSeparation). */
+    private void checkSeparation(DbIdentity identity) {
+        if (separation != null) {
+            separation.check(store, identity);
+        }
+    }
+
+    /** What a supplied pool is connected to, as its driver says it. */
+    private static DbIdentity identityOf(DataSource supplied) {
+        try (Connection connection = supplied.getConnection()) {
+            DatabaseMetaData metaData = connection.getMetaData();
+            String catalog = connection.getCatalog();
+            return new DbIdentity(String.valueOf(metaData.getURL()), catalog != null ? catalog : "",
+                    connection.getSchema(), String.valueOf(metaData.getUserName()), null);
+        } catch (SQLException e) {
+            throw new IllegalStateException("[T10] Impossible d'ouvrir la base fournie par l'application : " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Creates the schema before the pool is built on it — a connection set on a schema that does not
+     * exist fails on H2. The login needs the right to create it, or the schema must already be there.
+     */
+    private static void createSchemaIfAbsent(HikariConfig pool, DbConfig config, String schema) {
+        Properties properties = new Properties();
+        config.parameters().forEach(properties::setProperty);
+        if (pool.getUsername() != null) {
+            properties.setProperty("user", pool.getUsername());
+        }
+        if (pool.getPassword() != null) {
+            properties.setProperty("password", pool.getPassword());
+        }
+        try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), properties);
+             Statement statement = connection.createStatement()) {
+            // The name is checked (DbTargetRules#isValidSchema): never text that could end the statement.
+            statement.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
+        } catch (SQLException e) {
+            throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer ou à joindre : "
+                    + e.getMessage() + " Créez-le, ou donnez à ce compte le droit de le faire.", e);
+        }
+    }
+
     private HikariDataSource buildDataSource(DbConfig config) {
         HikariConfig hikariConfig = new HikariConfig();
+        String schema = schemaOf(config);
 
         if (config.type() == DatabaseType.POSTGRESQL_REMOTE) {
             try {
@@ -198,9 +312,10 @@ public class DbManager {
             } catch (ClassNotFoundException e) {
                 throw new IllegalStateException("Le driver PostgreSQL (org.postgresql.Driver) est introuvable dans le classpath.", e);
             }
-            hikariConfig.setJdbcUrl(String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), POSTGRESQL_DATABASE));
+            hikariConfig.setJdbcUrl(String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), databaseOf(config)));
             hikariConfig.setUsername(config.user());
             hikariConfig.setPassword(config.password());
+            checkSeparation(identityOf(store, config));
         } else if (config.type() == DatabaseType.H2_REMOTE) {
             // H2 server mode (TCP)
             try {
@@ -208,9 +323,10 @@ public class DbManager {
             } catch (ClassNotFoundException e) {
                 throw new IllegalStateException("Le driver H2 (org.h2.Driver) est introuvable dans le classpath.", e);
             }
-            hikariConfig.setJdbcUrl(String.format("jdbc:h2:tcp://%s:%d/%s", config.host(), config.port(), dbName));
+            hikariConfig.setJdbcUrl(String.format("jdbc:h2:tcp://%s:%d/%s", config.host(), config.port(), databaseOf(config)));
             hikariConfig.setUsername(config.user());
             hikariConfig.setPassword(config.password());
+            checkSeparation(identityOf(store, config));
         } else {
             File directory = new File(dbDir);
             if (!directory.exists()) {
@@ -227,9 +343,18 @@ public class DbManager {
                 throw new IllegalStateException("Le driver H2 (org.h2.Driver) est introuvable dans le classpath.", e);
             }
 
+            // Its own login per file: the three local databases share neither a file, nor a user,
+            // nor a password (DbSeparation).
+            String h2User = "t10_" + dbName;
             hikariConfig.setJdbcUrl(h2Url);
-            hikariConfig.setUsername(H2_USER);
+            hikariConfig.setUsername(h2User);
             hikariConfig.setPassword(credentials.filePasswordHex() + " " + credentials.userPassword());
+            checkSeparation(new DbIdentity("local:" + dbDir, dbName, null, h2User, credentials.userPassword()));
+        }
+
+        if (schema != null) {
+            createSchemaIfAbsent(hikariConfig, config, schema);
+            hikariConfig.setSchema(schema);
         }
 
         if (config.type() == DatabaseType.H2_LOCAL) {
@@ -336,21 +461,23 @@ public class DbManager {
 
     /**
      * Applies this database's Flyway migrations (one dialect-agnostic tree per store) before any
-     * connection is handed out. Its history is its own table, so several stores can share one
-     * target until each has its own; the baseline at 0 lets a store's V1 run on a schema another
-     * store already uses.
+     * connection is handed out, in its own schema when its target has one. Its history is its own
+     * table; the baseline at 0 lets its V1 run in a schema the application's own tables already use
+     * (a supplied pool).
      */
-    private void migrate(DataSource ds, boolean postgreSql) {
+    private void migrate(DataSource ds, boolean postgreSql, @Nullable String schema) {
         refuseForeignData(ds);
-        Flyway.configure()
+        var flyway = Flyway.configure()
                 .dataSource(ds)
                 .locations(store.migrations())
                 .table(store.historyTable())
                 .placeholders(Map.of("idColumnDefinition", postgreSql ? "BIGSERIAL PRIMARY KEY" : "INT AUTO_INCREMENT PRIMARY KEY"))
                 .baselineOnMigrate(true)
-                .baselineVersion("0")
-                .load()
-                .migrate();
+                .baselineVersion("0");
+        if (schema != null) {
+            flyway = flyway.schemas(schema).defaultSchema(schema);
+        }
+        flyway.load().migrate();
     }
 
     /** Closes this instance's connection pool. */

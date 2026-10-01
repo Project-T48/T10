@@ -93,27 +93,41 @@ connexion désactivée, realm par défaut, durée de session).
 C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour passée. Les clés captcha
 (saisies par un administrateur, stockage distinct) et les données de comptes ne sont pas touchées.
 
-### Base de données
+### Bases de données
 
-Par défaut : H2 local chiffré, dans le répertoire de données. Pour autre chose :
+T10 tient **trois bases** : les **comptes**, le **coffre** (empreintes et clés de chiffrement, à
+part des données qu'elles protègent) et la **configuration** (réglages des realms, captcha, OIDC).
+Par défaut : trois fichiers H2 locaux chiffrés, dans le répertoire de données. Pour autre chose,
+une cible par base :
 
 ```java
 new RealmRegister()
-        .commonPref(new SharedConfig(
-                DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
-                        "db.interne", 5432, "t10", "motdepasse", 2, 10, 30_000L)))
+        .databases(new T10DbTargets(
+                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                        "pg-comptes.interne", 5432, "t10_comptes", motDePasseComptes, 2, 10, 30_000L)),
+                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                        "pg-coffre.interne", 5432, "t10_coffre", motDePasseCoffre, 2, 10, 30_000L)),
+                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                        "pg-config.interne", 5432, "t10_configuration", motDePasseConfig, 2, 10, 30_000L))))
         .appPref(config)
         .register();
 ```
 
-Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS vérifié, ajoutez
-`.withParameter("sslmode", "verify-full")` à l'`DbConfig`. Pour que T10 utilise le pool de
-l'application — libertyDbConnect par exemple — passez-le directement :
-`.commonPref(SharedConfig.of(dataSource))`.
+Une cible laissée à `null` garde le H2 local de sa base.
 
-Un administrateur peut changer la base cible depuis le panel — ce réglage-là **prime sur le code
-hôte** au redémarrage suivant, sauf si l'application fournit sa `DataSource` (voir
-[Configuration](02-CONFIGURATION.md#base-de-données)).
+**Chaque base a sa propre place, son propre compte de connexion et son propre mot de passe.**
+Deux bases au même endroit, avec le même compte sur le même serveur, ou avec le même mot de passe,
+font refuser le démarrage : une fuite ne doit pas en ouvrir deux. Trois machines sont l'idéal ; un
+seul serveur suffit avec trois comptes (le schéma de chaque base porte son nom par défaut).
+
+Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS vérifié, ajoutez
+`.withParameter("sslmode", "verify-full")` à l'`DbConfig`. Pour que T10 utilise un pool de
+l'application — libertyDbConnect par exemple — passez-le à la place : `DbTarget.of(dataSource)`,
+un pool distinct par base.
+
+Un administrateur peut changer la cible de chaque base depuis le panel — ce réglage-là **prime sur
+le code hôte** au redémarrage suivant, sauf si l'application fournit sa `DataSource` (voir
+[Configuration](02-CONFIGURATION.md#bases-de-données)).
 
 ---
 

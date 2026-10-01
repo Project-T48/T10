@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
+import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
@@ -14,7 +15,7 @@ import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.SharedConfig;
+import com.projectt48.T10.records.DbTarget;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.logFacility.LogAPI;
 
@@ -84,23 +85,24 @@ public class AppLifecycleObserver {
     }
 
     /**
-     * Where T10's database comes from, asked for the first time it is used (see
-     * DbManager#decidedAtFirstUse).
+     * Where one of T10's databases is, asked the first time it is used (see
+     * DbManager#decidedAtFirstUse): the application's own pool if it supplied one, else the target
+     * an administrator saved for it, else what the application described, else a local H2 file.
      */
-    static SharedConfig effectiveDbTarget() {
-        SharedConfig common = RealmRegister.getSharedConfig();
-        Optional<DbConfig> adminTarget = DbTargetConfigStore.load();
-        if (common.dataSource() != null) {
+    static DbTarget effectiveDbTarget(DbStore store) {
+        DbTarget given = RealmRegister.getDbTargets().get(store);
+        Optional<DbConfig> adminTarget = DbTargetConfigStore.load(store);
+        if (given != null && given.dataSource() != null) {
             if (adminTarget.isPresent()) {
-                LogAPI.warn("AppLifecycleObserver", "[T10] Cible de base enregistrée depuis le panel ignorée : la base "
-                        + "est fournie par l'application (SharedConfig.of).");
+                LogAPI.warn("AppLifecycleObserver", "[T10] Cible de la base « " + store.name() + " » enregistrée "
+                        + "depuis le panel ignorée : la base est fournie par l'application (DbTarget.of).");
             }
-            return common;
+            return given;
         }
-        DbConfig described = adminTarget.orElseGet(() -> (common.dbConfig() != null)
-                ? decryptDbConfigPassword(common.dbConfig())
+        DbConfig described = adminTarget.orElseGet(() -> (given != null && given.dbConfig() != null)
+                ? decryptDbConfigPassword(given.dbConfig())
                 : DbConfig.h2Local());
-        return new SharedConfig(described);
+        return new DbTarget(described);
     }
 
     /** Set by {@link #databasesKnown}, once. */

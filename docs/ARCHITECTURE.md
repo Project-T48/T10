@@ -4,8 +4,9 @@ Fonctionnement interne de T10 — pour contribuer au code. Pour l'**utiliser**, 
 [Intégration](01-INTEGRATION.md) ; pour le **régler**, [Configuration](02-CONFIGURATION.md) ; pour
 le **déployer**, [Exploitation](04-EXPLOITATION.md).
 
-Bibliothèque d'authentification/compte multi-realm (Vaadin + Quarkus). Une seule base de
-données partagée par tous les realms (pas d'isolation par tenant) — voir [Base de données](#base-de-données).
+Bibliothèque d'authentification/compte multi-realm (Vaadin + Quarkus). Trois bases —
+comptes, coffre, configuration — partagées par tous les realms (pas d'isolation par tenant), chacune
+à sa place, avec son compte et son mot de passe — voir [Bases de données](#bases-de-données).
 
 
 ## Démarrage
@@ -19,15 +20,15 @@ sequenceDiagram
 
     Host->>RR: appPref(config).register()
     RR->>ALO: initialize() (1er appel)
-    ALO->>ALO: DbTargetConfigStore.load()<br/>(override admin > config hôte)
-    ALO->>AC: new AppContext(dbManager, keyService)
+    ALO->>ALO: T10Databases.decidedAtFirstUse(effectiveDbTarget)<br/>(trois bases, cibles décidées à leur 1re utilisation)
+    ALO->>AC: registerRealm(config, databases, keyService)
     RR->>AC: registerRealm(config) (appels suivants)
-    RR->>AC: applyStoredSettings()<br/>réglages stockés > statique
+    RR->>ALO: databasesKnown()<br/>réglages stockés, purge, ramassage du coffre
 ```
 
 - **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
-- **`AppLifecycleObserver`** — construit `DbManager` + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`), résout la config DB via `DbTargetConfigStore` en priorité.
-- **`AppContext`** — singleton applicatif. Détient `dbManager`, tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
+- **`AppLifecycleObserver`** — construit les trois `DbManager` (`T10Databases`) + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`). La cible de chaque base n'est résolue qu'à sa première utilisation (`effectiveDbTarget` : `DataSource` fournie > cible du panel > `DbConfig` de l'hôte > H2 local), après le `databases(...)` de l'hôte.
+- **`AppContext`** — singleton applicatif. Détient les trois bases (`T10Databases`), tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
 
 ---
 
@@ -94,16 +95,17 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 
 | Donnée | Stockage | Pourquoi |
 |---|---|---|
-| Comptes, mots de passe, clés, rôles | DB (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
-| `confOidcProvider` (clientId/clientSecret) | DB, `clientSecret` chiffré (coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
-| `confCaptchaConfig` (site/secret key) | DB, `secretKey` chiffré (coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
+| Comptes, rôles, jetons | Base des comptes (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
+| Empreintes (mots de passe, clés de secours, jetons) et clés de chiffrement | Base du coffre | À part des lignes qui y renvoient (`idHash`, référence opaque) : une fuite d'une base ne livre pas l'autre |
+| `confOidcProvider` (clientId/clientSecret) | Base de configuration, `clientSecret` chiffré (clé au coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
+| `confCaptchaConfig` (site/secret key) | Base de configuration, `secretKey` chiffré (clé au coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
 | `RealmConfigOverride` (appName, thème, etc.), règle de mot de passe ajoutée | Base de configuration, table `confRealmSetting` (JSON) | Intrinsèque au realm : vit dans la base de configuration, séparée des comptes et du coffre |
-| `DbTargetConfigStore` (où se connecter) | Fichier XML local, mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
+| `DbTargetConfigStore` (où se connecter) | Un fichier XML local par base (`target-<base>`), mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 
 Règle de décision : *"si je perds cette donnée en changeant de base, est-ce une vraie perte (config du realm) ou juste un retour à 'non configuré' (identifiants d'un service externe) ?"* — le second cas reste en DB.
 
-Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Toujours supprimer le coffre **avant** la ligne (sinon clé orpheline, irrécupérable) ; un secret remplacé emporte sa clé. Les hachés (`HashVaultDataBase`) se suppriment **après** leur ligne, qui est seule à y mener : mot de passe (et l'ancien à chaque changement), clés de secours, jetons d'appareil, secrets de jetons d'API.
+Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Une règle pour écrire dans deux bases ([plan](PLAN-TROIS-BASES.md#2-écrire-dans-plusieurs-bases)) : le coffre **d'abord** à la création, la ligne **d'abord** à la suppression (ce qui nomme l'entrée est lu avant) — un échec entre les deux ne laisse qu'une entrée orpheline au coffre, jamais une ligne qui nomme une entrée disparue. `VaultOrphanSweep` ramasse ces orphelines toutes les heures (`T10Databases.VAULT_REFERENCES`). Un secret remplacé emporte sa clé ; un mot de passe changé, son ancien haché.
 
 ---
 
@@ -225,8 +227,8 @@ Règles tenues ici :
   document nommait, précisément parce qu'il n'est plus là pour le nommer. Elles sont vidées quand ce
   matériel est repris par le compte créé, ou supprimé ; le balayage s'occupe des écrans jamais
   revenus (fenêtre : la durée de session du realm).
-- Suppression : clé de chiffrement du coffre **avant** la ligne (seul le document nomme cette clé),
-  haché du mot de passe **après** — les deux règles de coffre déjà en vigueur ailleurs.
+- Suppression : la ligne d'abord, puis la clé de chiffrement et le haché du mot de passe qu'elle
+  nommait (lus avant) — la règle commune aux deux bases.
 - **Seule une demande en attente se supprime.** Une demande réglée est conservée comme trace, y
   compris quand son refus est levé — elle passe alors à `reopened` et cesse de bloquer. Ce qui
   empêche une nouvelle inscription est `blockedUntil` : un délai pour une demande en attente, et
@@ -362,14 +364,17 @@ Points de sécurité à retenir :
 
 ---
 
-## Base de données
+## Bases de données
 
 `DatabaseType` : `H2_LOCAL` (fichier local chiffré AES), `H2_REMOTE` (TCP), `POSTGRESQL_REMOTE`.
 
-- **`DbConfig`** — record de config (type, host, port, user, password, pool, `h2Path`).
-- **`DbTargetConfigStore`** — override admin, fichier local (XML), lu **avant** toute connexion DB (voir [Stockage](#stockage--db-vs-fichiers-locaux)). Changement effectif **au redémarrage suivant**, jamais à chaud (`AppContext.dbManager` est `final`).
+- **`DbStore`** — une base : son nom, ses migrations Flyway (`db/migration/T10/<base>`), ses tables. `T10Databases` déclare les trois (`COMPTES`, `COFFRE`, `CONFIGURATION`) et détient leurs gestionnaires.
+- **`DbManager`** — un gestionnaire généraliste par base : pool, migrations dans sa propre table d'historique (`t10_history_<base>`), schéma créé s'il manque.
+- **`DbSeparation`** — avant d'ouvrir une base, la compare aux autres du même ensemble (`DbIdentity` : serveur, base, schéma, compte, mot de passe) : même endroit, même compte sur le même serveur ou même mot de passe → refus. H2 local compris (fichier et compte générés par base).
+- **`DbConfig`** — record de config (type, host, port, user, password, pool, paramètres, `database`, `schema`).
+- **`DbTargetConfigStore`** — override admin, un fichier local (XML) par base, lu **avant** toute connexion (voir [Stockage](#stockage--db-vs-fichiers-locaux)). Changement effectif **au redémarrage suivant**, jamais à chaud.
 - **`DbConnectivityTester`** — teste host/port/credentials avant sauvegarde (H2 local : vérifie juste que le dossier est inscriptible).
-- **`view/part/DbConfig`** — formulaire admin, "Save" désactivé tant que "Test" n'a pas réussi pour les valeurs actuelles.
+- **`view/part/DbConfigPanel`** — un bloc par base ; formulaire admin, "Save" désactivé tant que "Test" n'a pas réussi pour les valeurs actuelles.
 
 ---
 

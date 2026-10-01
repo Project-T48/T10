@@ -3,6 +3,7 @@ package com.projectt48.T10.view;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
+import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.AdminPageDisplay;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Role;
@@ -130,7 +131,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
                 listRealm(rule);
                 rule.createRuleCenter(new PasswordPolicyConfigPanel(this.config));
             }
-            case dbConf -> rule.createRuleCenter(new DbConfigPanel());
+            // One block per database: each has its own place, login and password.
+            case dbConf -> T10Databases.STORES.forEach(store -> rule.createRuleCenter(new DbConfigPanel(store)));
             case captchaConf -> {
                 listRealm(rule);
                 rule.createRuleCenter(new CaptchaConfigPanel(this.config));

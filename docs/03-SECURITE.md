@@ -518,8 +518,9 @@ mot de passe est en clair sur disque.
 
 Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
 
-- **Pas d'isolation par tenant en base.** Tous les realms partagent une seule base. C'est un choix
-  assumé, pas un oubli : ne comptez pas dessus pour cloisonner des clients distincts.
+- **Pas d'isolation par tenant en base.** Tous les realms partagent les mêmes trois bases (comptes, coffre,
+  configuration). C'est un choix assumé, pas un oubli : ne comptez pas dessus pour cloisonner
+  des clients distincts.
 - **Pas de changement de mot de passe forcé.** Rien n'oblige l'administrateur de bootstrap à
   changer le sien. Voir ci-dessus.
 - **Pas de rotation du fichier admin.** Il n'est jamais supprimé après la première connexion.
