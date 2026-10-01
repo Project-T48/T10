@@ -24,11 +24,11 @@ public class UserDataBase {
     // exactly one PBKDF2 pass (real or dummy) always runs regardless of which lookup failed
     public static final String UNKNOWN_EMAIL_SENTINEL_ID_USER = "T10-unknown-email-sentinel";
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
     // The coffre: the hashes and encryption keys this table's rows name by opaque id
-    private final AccountDbManager vault;
+    private final DbManager vault;
 
-    public UserDataBase(AccountDbManager dbManager, AccountDbManager vault) {
+    public UserDataBase(DbManager dbManager, DbManager vault) {
         this.dbManager = dbManager;
         this.vault = vault;
     }

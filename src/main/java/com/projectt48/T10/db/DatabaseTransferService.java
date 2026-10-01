@@ -78,9 +78,9 @@ public class DatabaseTransferService {
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public DatabaseTransferService(AccountDbManager dbManager) {
+    public DatabaseTransferService(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

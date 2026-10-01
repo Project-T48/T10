@@ -7,7 +7,7 @@ import java.util.Objects;
  * proves it — hashes and encryption keys, named by opaque ids only ({@code coffre}) — and how the
  * installation behaves ({@code configuration}).
  */
-public record T10Databases(AccountDbManager comptes, AccountDbManager coffre, AccountDbManager configuration) {
+public record T10Databases(DbManager comptes, DbManager coffre, DbManager configuration) {
 
     public T10Databases {
         Objects.requireNonNull(comptes, "comptes");
@@ -16,7 +16,7 @@ public record T10Databases(AccountDbManager comptes, AccountDbManager coffre, Ac
     }
 
     /** The three on one database: what T10 ran on before each had its own. */
-    public static T10Databases single(AccountDbManager database) {
+    public static T10Databases single(DbManager database) {
         return new T10Databases(database, database, database);
     }
 }

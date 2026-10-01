@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.ApiTokenDataBase;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.policy.PasswordHasher;
@@ -44,10 +44,10 @@ public class ApiTokenService {
 
     private final ApiTokenDataBase repository;
     // The coffre, where the hash of each token secret lives
-    private final AccountDbManager vault;
+    private final DbManager vault;
     private final RoleService roleService;
 
-    public ApiTokenService(AccountDbManager dbManager, AccountDbManager vault, RoleService roleService) {
+    public ApiTokenService(DbManager dbManager, DbManager vault, RoleService roleService) {
         this.vault = vault;
         this.roleService = roleService;
         this.repository = new ApiTokenDataBase(dbManager, vault);

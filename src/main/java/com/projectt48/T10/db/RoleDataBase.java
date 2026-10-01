@@ -20,9 +20,9 @@ import static com.projectt48.T10.db.JdbcSupport.querySingle;
  */
 public class RoleDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public RoleDataBase(AccountDbManager dbManager) {
+    public RoleDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

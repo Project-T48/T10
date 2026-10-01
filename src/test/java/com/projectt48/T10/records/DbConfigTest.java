@@ -21,23 +21,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * back as, what the withers must not lose, and the one kind of key refused outright.
  */
 @Tag("platform")
-class AccountDbConfigTest {
+class DbConfigTest {
 
-    private static final AccountDbConfig POSTGRES = AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+    private static final DbConfig POSTGRES = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
             "db.interne", 5432, "t10", "secret", 2, 10, 30_000L);
 
     /**
      * Same serialization as the admin-saved target on disk (LocalFiles, via DbTargetConfigStore).
      */
-    private static String toXml(AccountDbConfig config) {
+    private static String toXml(DbConfig config) {
         return ModelUnify.exportModel(ParameterExport.builder(config)
                 .format(ExportFormat.XML)
                 .includeXmlDeclaration(true)
                 .build());
     }
 
-    private static AccountDbConfig fromXml(String xml) {
-        return (AccountDbConfig) ModelUnify.importData(ParameterImport.builder(xml, AccountDbConfig.class).build());
+    private static DbConfig fromXml(String xml) {
+        return (DbConfig) ModelUnify.importData(ParameterImport.builder(xml, DbConfig.class).build());
     }
 
     @Test
@@ -49,7 +49,7 @@ class AccountDbConfigTest {
         assertFalse(withoutParameters.contains("parameters"),
                 "Le fichier simulé porte encore des paramètres : " + withoutParameters);
 
-        AccountDbConfig read = fromXml(withoutParameters);
+        DbConfig read = fromXml(withoutParameters);
 
         assertEquals(Map.of(), read.parameters());
         assertEquals("db.interne", read.host(), "Le reste de la cible doit être relu normalement");
@@ -58,7 +58,7 @@ class AccountDbConfigTest {
     @Test
     @DisplayName("Parameters survive being stored and read back")
     void parametersSurviveTheStore() {
-        AccountDbConfig withTls = POSTGRES.withParameter("sslmode", "verify-full").withParameter("connectTimeout", "10");
+        DbConfig withTls = POSTGRES.withParameter("sslmode", "verify-full").withParameter("connectTimeout", "10");
 
         assertEquals(withTls.parameters(), fromXml(toXml(withTls)).parameters());
     }
@@ -67,7 +67,7 @@ class AccountDbConfigTest {
     @DisplayName("Every wither keeps the parameters it is not about")
     void withersKeepParameters() {
         // A wither rebuilding the record without them would drop the TLS requirement silently
-        AccountDbConfig withTls = POSTGRES.withParameter("sslmode", "verify-full");
+        DbConfig withTls = POSTGRES.withParameter("sslmode", "verify-full");
         Map<String, String> expected = Map.of("sslmode", "verify-full");
 
         assertEquals(expected, withTls.withPassword("autre").parameters());

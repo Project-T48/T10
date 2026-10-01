@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.RoleDataBase;
 import com.projectt48.T10.enums.Role;
 
@@ -12,7 +12,7 @@ public class RoleService {
 
     private final RoleDataBase roleRepository;
 
-    public RoleService(AccountDbManager dbManager) {
+    public RoleService(DbManager dbManager) {
         this.roleRepository = new RoleDataBase(dbManager);
     }
 

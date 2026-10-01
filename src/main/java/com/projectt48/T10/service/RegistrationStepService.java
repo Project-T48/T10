@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.RegistrationStepDataBase;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
@@ -20,7 +20,7 @@ public class RegistrationStepService {
 
     private final RegistrationStepDataBase repository;
 
-    public RegistrationStepService(AccountDbManager dbManager) {
+    public RegistrationStepService(DbManager dbManager) {
         this.repository = new RegistrationStepDataBase(dbManager);
     }
 

@@ -14,9 +14,9 @@ import java.util.Objects;
 
 /**
  * poolMinimumIdle / poolMaximumSize / poolConnectionTimeoutMs configure the HikariCP pool built by
- * AccountDbManager.
+ * DbManager.
  */
-public record AccountDbConfig(
+public record DbConfig(
         DatabaseType type,
         @Nullable String host,
         int port,
@@ -35,12 +35,12 @@ public record AccountDbConfig(
      * Also the path a stored configuration is read back through: a file written before parameters
      * existed carries none, and comes back with an empty map rather than null.
      */
-    public AccountDbConfig {
+    public DbConfig {
         parameters = normalizeParameters(parameters);
     }
 
-    /** Default constructor: encrypted local H2 (managed automatically by AccountDbManager). */
-    public AccountDbConfig() {
+    /** Default constructor: encrypted local H2 (managed automatically by DbManager). */
+    public DbConfig() {
         this(DatabaseType.H2_LOCAL, null, 0, null, null);
     }
 
@@ -48,7 +48,7 @@ public record AccountDbConfig(
      * Legacy 5-arg constructor (no explicit pool config, no h2Path override), kept for backward
      * compatibility — the pool and H2 location use the defaults above.
      */
-    public AccountDbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password) {
+    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password) {
         this(type, host, port, user, password, DEFAULT_POOL_MINIMUM_IDLE, DEFAULT_POOL_MAXIMUM_SIZE, DEFAULT_POOL_CONNECTION_TIMEOUT_MS);
     }
 
@@ -56,7 +56,7 @@ public record AccountDbConfig(
      * Pool settings and no connection parameters — the shape this record had before parameters
      * existed, kept so no existing call changes.
      */
-    public AccountDbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password,
+    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password,
                            int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs) {
         this(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, Map.of());
     }
@@ -66,13 +66,13 @@ public record AccountDbConfig(
     // =========================================================================
 
     /** Configuration for the default encrypted local H2 database. */
-    public static AccountDbConfig h2Local() {
-        return new AccountDbConfig();
+    public static DbConfig h2Local() {
+        return new DbConfig();
     }
 
     /** Configuration for a remote PostgreSQL database. */
-    public static AccountDbConfig update(@Nonnull DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password , int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs) {
-        return new AccountDbConfig(
+    public static DbConfig update(@Nonnull DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password , int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs) {
+        return new DbConfig(
                 type,
                 host,
                 port,
@@ -82,20 +82,20 @@ public record AccountDbConfig(
     }
     /** Returns a new instance with custom pool parameters (other fields unchanged). */
     @Contract(pure = true)
-    public AccountDbConfig withPool(int minimumIdle, int maximumSize, long connectionTimeoutMs) {
-        return new AccountDbConfig(type, host, port, user, password, minimumIdle, maximumSize, connectionTimeoutMs, parameters);
+    public DbConfig withPool(int minimumIdle, int maximumSize, long connectionTimeoutMs) {
+        return new DbConfig(type, host, port, user, password, minimumIdle, maximumSize, connectionTimeoutMs, parameters);
     }
 
     /** Returns a new instance with a different password (other fields unchanged). */
     @Contract(pure = true)
-    public AccountDbConfig withPassword(@Nullable String newPassword) {
-        return new AccountDbConfig(type, host, port, user, newPassword, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters);
+    public DbConfig withPassword(@Nullable String newPassword) {
+        return new DbConfig(type, host, port, user, newPassword, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters);
     }
 
     /** The record's own form, the password masked. */
     @Override
     public String toString() {
-        return "AccountDbConfig[type=" + type + ", host=" + host + ", port=" + port + ", user=" + user
+        return "DbConfig[type=" + type + ", host=" + host + ", port=" + port + ", user=" + user
                 + ", password=" + (password == null ? "null" : "******")
                 + ", poolMinimumIdle=" + poolMinimumIdle + ", poolMaximumSize=" + poolMaximumSize
                 + ", poolConnectionTimeoutMs=" + poolConnectionTimeoutMs + ", parameters=" + parameters + "]";
@@ -108,7 +108,7 @@ public record AccountDbConfig(
      * @throws IllegalArgumentException if the key is blank or contains "password"
      */
     @Contract(pure = true)
-    public AccountDbConfig withParameter(@Nonnull String key, @Nonnull String value) {
+    public DbConfig withParameter(@Nonnull String key, @Nonnull String value) {
         Map<String, String> next = new LinkedHashMap<>(parameters);
         next.put(key, value);
         return withParameters(next);
@@ -120,8 +120,8 @@ public record AccountDbConfig(
      * @throws IllegalArgumentException if a key is blank or contains "password"
      */
     @Contract(pure = true)
-    public AccountDbConfig withParameters(@Nullable Map<String, String> newParameters) {
-        return new AccountDbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, newParameters);
+    public DbConfig withParameters(@Nullable Map<String, String> newParameters) {
+        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, newParameters);
     }
 
     private static Map<String, String> normalizeParameters(@Nullable Map<String, String> parameters) {

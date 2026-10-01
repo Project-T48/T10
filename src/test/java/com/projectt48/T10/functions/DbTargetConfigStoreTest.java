@@ -3,7 +3,7 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,13 +31,13 @@ class DbTargetConfigStoreTest {
         DbTargetConfigStore.clear();
     }
 
-    private static AccountDbConfig target() {
-        return AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "t10", PASSWORD, 2, 10, 30_000L);
+    private static DbConfig target() {
+        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "t10", PASSWORD, 2, 10, 30_000L);
     }
 
-    private static AccountDbConfig applied() {
-        return (AccountDbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbConf,
-                CommonDir.dataBaseConfName.getValue(), AccountDbConfig.class);
+    private static DbConfig applied() {
+        return (DbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbConf,
+                CommonDir.dataBaseConfName.getValue(), DbConfig.class);
     }
 
     @Test
@@ -59,8 +59,8 @@ class DbTargetConfigStoreTest {
     void passwordIsSealedOnDisk() {
         DbTargetConfigStore.saveTempo(target());
 
-        AccountDbConfig pending = (AccountDbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, PENDING,
-                AccountDbConfig.class);
+        DbConfig pending = (DbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, PENDING,
+                DbConfig.class);
         assertTrue(SecretCipher.isSealed(pending.password()), "Le mot de passe ne doit pas être écrit en clair");
         assertFalse(pending.password().contains(PASSWORD));
 

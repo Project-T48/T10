@@ -28,7 +28,7 @@ public final class JdbcSupport {
      *
      * @throws DatabaseAccessException if the database fails
      */
-    public static <T> Optional<T> querySingle(AccountDbManager dbManager, String sql, ResultSetMapper<T> mapper, Object... params) {
+    public static <T> Optional<T> querySingle(DbManager dbManager, String sql, ResultSetMapper<T> mapper, Object... params) {
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             bindParams(pstmt, params);
@@ -48,7 +48,7 @@ public final class JdbcSupport {
      *
      * @throws DatabaseAccessException if the database fails
      */
-    public static <T> List<T> queryList(AccountDbManager dbManager, String sql, ResultSetMapper<T> mapper, Object... params) {
+    public static <T> List<T> queryList(DbManager dbManager, String sql, ResultSetMapper<T> mapper, Object... params) {
         List<T> results = new ArrayList<>();
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
@@ -69,7 +69,7 @@ public final class JdbcSupport {
      *
      * @throws DatabaseAccessException if the database fails
      */
-    public static int executeUpdate(AccountDbManager dbManager, String sql, String errorMessage, Object... params) {
+    public static int executeUpdate(DbManager dbManager, String sql, String errorMessage, Object... params) {
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             bindParams(pstmt, params);
@@ -83,7 +83,7 @@ public final class JdbcSupport {
      * Best-effort bookkeeping that never throws: a use date, a verification counter — a write whose
      * loss changes nothing a caller decides or reports.
      */
-    public static int executeUpdateQuiet(AccountDbManager dbManager, String sql, String errorMessage, Object... params) {
+    public static int executeUpdateQuiet(DbManager dbManager, String sql, String errorMessage, Object... params) {
         try (Connection conn = dbManager.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             bindParams(stmt, params);

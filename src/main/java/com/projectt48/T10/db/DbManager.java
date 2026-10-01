@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.logFacility.LogAPI;
@@ -28,14 +28,14 @@ import static com.projectt48.T10.functions.I18n.getPath;
 import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
 
 /**
- * T10's database: a pool T10 builds from a description ({@link AccountDbConfig} — encrypted local
+ * T10's database: a pool T10 builds from a description ({@link DbConfig} — encrypted local
  * H2, H2 server, PostgreSQL), or a {@link DataSource} the application supplies
  * ({@link SharedConfig#of(DataSource)}).
  */
-public class AccountDbManager {
+public class DbManager {
 
     private static final String H2_USER = "sa";
-    private static final String CLOSED_MESSAGE = "[T10] AccountDbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
+    private static final String CLOSED_MESSAGE = "[T10] DbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
     private static final String MIGRATIONS = "classpath:db/migration/T10";
     private static final String DEFAULT_HISTORY_TABLE = "flyway_schema_history";
     /** Flyway history table on a database the application supplies — see {@link #historyFor}. */
@@ -55,7 +55,7 @@ public class AccountDbManager {
     // Decided together, once, under dataSourceLock (see resolve()).
     private volatile DataSource dataSource;
     private volatile boolean ownsDataSource;
-    private volatile AccountDbConfig describedConfig;
+    private volatile DbConfig describedConfig;
     private volatile boolean postgreSql;
     private volatile String engineDescription;
     private volatile boolean closed;
@@ -63,16 +63,16 @@ public class AccountDbManager {
     /**
      * A database described up front — tests, the H2 console, callers who already know the target.
      */
-    public AccountDbManager(AccountDbConfig config) {
-        this(fixed(new SharedConfig(config != null ? config : AccountDbConfig.h2Local())));
+    public DbManager(DbConfig config) {
+        this(fixed(new SharedConfig(config != null ? config : DbConfig.h2Local())));
     }
 
     /** A database the application supplies, known up front. */
-    public AccountDbManager(DataSource dataSource) {
+    public DbManager(DataSource dataSource) {
         this(fixed(SharedConfig.of(dataSource)));
     }
 
-    private AccountDbManager(Supplier<SharedConfig> target) {
+    private DbManager(Supplier<SharedConfig> target) {
         this.target = target;
         this.dbDir =  getPath(dbConf, null);
         this.dbName = dataBaseConfName.getValue();
@@ -83,8 +83,8 @@ public class AccountDbManager {
      * The startup path: {@code target} is asked for the first time the database is used, not now —
      * see the class javadoc for why that matters under Quarkus.
      */
-    public static AccountDbManager decidedAtFirstUse(Supplier<SharedConfig> target) {
-        return new AccountDbManager(target);
+    public static DbManager decidedAtFirstUse(Supplier<SharedConfig> target) {
+        return new DbManager(target);
     }
 
     private static Supplier<SharedConfig> fixed(SharedConfig common) {
@@ -106,7 +106,7 @@ public class AccountDbManager {
      * The configuration T10 built its pool from — empty when the application supplied the
      * DataSource, since T10 then described nothing.
      */
-    public Optional<AccountDbConfig> describedConfig() {
+    public Optional<DbConfig> describedConfig() {
         resolve();
         return Optional.ofNullable(describedConfig);
     }
@@ -147,7 +147,7 @@ public class AccountDbManager {
                 if (common != null && common.dataSource() != null) {
                     useSupplied(common.dataSource());
                 } else {
-                    buildDescribed((common != null && common.dbConfig() != null) ? common.dbConfig() : AccountDbConfig.h2Local());
+                    buildDescribed((common != null && common.dbConfig() != null) ? common.dbConfig() : DbConfig.h2Local());
                 }
             }
             return dataSource;
@@ -162,10 +162,10 @@ public class AccountDbManager {
         this.describedConfig = null;
         this.ownsDataSource = false;
         this.dataSource = supplied;
-        LogAPI.info("AccountDbManager", "[T10] Base fournie par l'application : " + engine.description() + ".");
+        LogAPI.info("DbManager", "[T10] Base fournie par l'application : " + engine.description() + ".");
     }
 
-    private void buildDescribed(AccountDbConfig config) {
+    private void buildDescribed(DbConfig config) {
         warnIfUnverifiedTls(config);
         boolean isPostgres = config.type() == DatabaseType.POSTGRESQL_REMOTE;
         HikariDataSource built = buildDataSource(config);
@@ -183,7 +183,7 @@ public class AccountDbManager {
         this.dataSource = built;
     }
 
-    private HikariDataSource buildDataSource(AccountDbConfig config) {
+    private HikariDataSource buildDataSource(DbConfig config) {
         HikariConfig hikariConfig = new HikariConfig();
 
         if (config.type() == DatabaseType.POSTGRESQL_REMOTE) {
@@ -228,7 +228,7 @@ public class AccountDbManager {
 
         if (config.type() == DatabaseType.H2_LOCAL) {
             if (!config.parameters().isEmpty()) {
-                LogAPI.warn("AccountDbManager", "[T10] Paramètres de connexion ignorés pour H2_LOCAL : "
+                LogAPI.warn("DbManager", "[T10] Paramètres de connexion ignorés pour H2_LOCAL : "
                         + config.parameters().keySet() + ". Son URL porte le chiffrement du fichier, qu'un "
                         + "paramètre pourrait désactiver.");
             }
@@ -237,7 +237,7 @@ public class AccountDbManager {
             config.parameters().forEach(hikariConfig::addDataSourceProperty);
         }
 
-        // Pool size/timeouts configurable via AccountDbConfig#withPool(...).
+        // Pool size/timeouts configurable via DbConfig#withPool(...).
         hikariConfig.setMinimumIdle(config.poolMinimumIdle());
         hikariConfig.setMaximumPoolSize(config.poolMaximumSize());
         hikariConfig.setConnectionTimeout(config.poolConnectionTimeoutMs());
@@ -250,16 +250,16 @@ public class AccountDbManager {
      * PostgreSQL reached without checking the server's certificate: said at every start, not
      * refused.
      */
-    private static void warnIfUnverifiedTls(AccountDbConfig config) {
+    private static void warnIfUnverifiedTls(DbConfig config) {
         if (config.type() != DatabaseType.POSTGRESQL_REMOTE) {
             return;
         }
         // Exact key: it is the one the driver reads, so a misspelt one is rightly warned about.
         String sslMode = config.parameters().get("sslmode");
         if (sslMode == null || !VERIFIED_SSL_MODES.contains(sslMode.trim().toLowerCase(Locale.ROOT))) {
-            LogAPI.warn("AccountDbManager", "[T10] Connexion PostgreSQL sans vérification du certificat serveur (sslmode="
+            LogAPI.warn("DbManager", "[T10] Connexion PostgreSQL sans vérification du certificat serveur (sslmode="
                     + (sslMode == null ? "absent" : sslMode) + ") : identifiants et données des comptes exposés à une "
-                    + "interception. Ajoutez withParameter(\"sslmode\", \"verify-full\") à l'AccountDbConfig.");
+                    + "interception. Ajoutez withParameter(\"sslmode\", \"verify-full\") à l'DbConfig.");
         }
     }
 

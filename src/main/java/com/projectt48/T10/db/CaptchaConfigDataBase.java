@@ -20,11 +20,11 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  */
 public class CaptchaConfigDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
     // The coffre: the hashes and encryption keys this table's rows name by opaque id
-    private final AccountDbManager vault;
+    private final DbManager vault;
 
-    public CaptchaConfigDataBase(AccountDbManager dbManager, AccountDbManager vault) {
+    public CaptchaConfigDataBase(DbManager dbManager, DbManager vault) {
         this.dbManager = dbManager;
         this.vault = vault;
     }

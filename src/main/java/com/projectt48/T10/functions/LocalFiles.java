@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.modelUnify.api.ModelUnify;
 import com.projectt48.modelUnify.enums.ExportFormat;
@@ -180,7 +180,7 @@ public class LocalFiles {
         return java.util.Collections.emptyList();
     }
 
-    public static DbCredentials generatePasswordBase(CommonDir key, String dbName, @Nullable AccountDbConfig config) {
+    public static DbCredentials generatePasswordBase(CommonDir key, String dbName, @Nullable DbConfig config) {
         String credentialName = "credential-" + dbName;
         Path credentialFile = getFilePathXML(key, credentialName);
 

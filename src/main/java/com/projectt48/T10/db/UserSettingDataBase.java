@@ -13,9 +13,9 @@ import java.util.Optional;
 
 public class UserSettingDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public UserSettingDataBase(AccountDbManager dbManager) {
+    public UserSettingDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

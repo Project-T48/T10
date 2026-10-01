@@ -9,9 +9,9 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 /** Admin-issued user block store. */
 public class UserBlockDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public UserBlockDataBase(AccountDbManager dbManager) {
+    public UserBlockDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

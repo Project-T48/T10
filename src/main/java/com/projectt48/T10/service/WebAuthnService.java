@@ -16,7 +16,7 @@ import com.webauthn4j.data.attestation.authenticator.AttestedCredentialData;
 import com.webauthn4j.data.attestation.statement.NoneAttestationStatement;
 import com.webauthn4j.data.client.Origin;
 import com.webauthn4j.data.client.challenge.DefaultChallenge;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.WebAuthnCredentialDataBase;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.StoredPasskey;
@@ -48,7 +48,7 @@ public class WebAuthnService {
             new AttestedCredentialDataConverter(objectConverter);
     private final Gson gson = new Gson();
 
-    public WebAuthnService(AccountDbManager dbManager) {
+    public WebAuthnService(DbManager dbManager) {
         this.credentialRepository = new WebAuthnCredentialDataBase(dbManager);
     }
 

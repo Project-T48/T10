@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * migrated without trampling the application's own history — and never closed by T10.
  */
 @Tag("platform")
-class AccountDbManagerTargetTest {
+class DbManagerTargetTest {
 
     private static String freshH2Url() {
         return "jdbc:h2:mem:t10-target-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
@@ -65,7 +65,7 @@ class AccountDbManagerTargetTest {
         // Under Quarkus the manager is built before the application calls commonPref(...).
         AtomicInteger asked = new AtomicInteger();
         DataSource supplied = freshH2();
-        AccountDbManager manager = AccountDbManager.decidedAtFirstUse(() -> {
+        DbManager manager = DbManager.decidedAtFirstUse(() -> {
             asked.incrementAndGet();
             return SharedConfig.of(supplied);
         });
@@ -91,10 +91,10 @@ class AccountDbManagerTargetTest {
             statement.execute("CREATE TABLE \"flyway_schema_history\" (installed_rank INT PRIMARY KEY)");
         }
 
-        new AccountDbManager(supplied).getConnection().close();
+        new DbManager(supplied).getConnection().close();
 
         assertTrue(tableExists(supplied, "confUser"), "Le schéma de T10 doit être créé malgré les tables de l'application");
-        assertTrue(tableExists(supplied, AccountDbManager.SUPPLIED_HISTORY_TABLE), "Historique de T10 dans sa table dédiée");
+        assertTrue(tableExists(supplied, DbManager.SUPPLIED_HISTORY_TABLE), "Historique de T10 dans sa table dédiée");
         try (Connection connection = supplied.getConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM \"flyway_schema_history\"")) {
             count.next();
@@ -115,9 +115,9 @@ class AccountDbManagerTargetTest {
                 .load()
                 .migrate();
 
-        new AccountDbManager(supplied).getConnection().close();
+        new DbManager(supplied).getConnection().close();
 
-        assertFalse(tableExists(supplied, AccountDbManager.SUPPLIED_HISTORY_TABLE),
+        assertFalse(tableExists(supplied, DbManager.SUPPLIED_HISTORY_TABLE),
                 "Une base déjà migrée par T10 doit garder son historique dans la table par défaut");
     }
 
@@ -130,7 +130,7 @@ class AccountDbManagerTargetTest {
         poolConfig.setMaximumPoolSize(2);
 
         try (HikariDataSource applicationPool = new HikariDataSource(poolConfig)) {
-            AccountDbManager manager = new AccountDbManager(applicationPool);
+            DbManager manager = new DbManager(applicationPool);
             manager.getConnection().close();
 
             manager.close();
@@ -149,7 +149,7 @@ class AccountDbManagerTargetTest {
         DataSource mysql = dataSourceReporting("MySQL");
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> new AccountDbManager(mysql).getConnection());
+                () -> new DbManager(mysql).getConnection());
 
         assertTrue(refused.getMessage().contains("MySQL"), refused.getMessage());
     }
@@ -187,6 +187,6 @@ class AccountDbManagerTargetTest {
 
     @SuppressWarnings("unchecked")
     private static <T> T proxy(Class<T> type, InvocationHandler handler) {
-        return (T) Proxy.newProxyInstance(AccountDbManagerTargetTest.class.getClassLoader(), new Class<?>[]{type}, handler);
+        return (T) Proxy.newProxyInstance(DbManagerTargetTest.class.getClassLoader(), new Class<?>[]{type}, handler);
     }
 }

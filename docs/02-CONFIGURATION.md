@@ -270,8 +270,8 @@ formulaire jusqu'à sa prochaine action.
 ## Base de données
 
 ```java
-AccountDbConfig.h2Local();   // défaut : fichier H2 local chiffré
-AccountDbConfig.update(type, host, port, user, password,
+DbConfig.h2Local();   // défaut : fichier H2 local chiffré
+DbConfig.update(type, host, port, user, password,
                        poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs);
 ```
 
@@ -287,7 +287,7 @@ base PostgreSQL vide suffit.
 ### Exiger une connexion TLS vérifiée
 
 ```java
-AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.interne", 5432, "t10", motDePasse, 2, 10, 30_000L)
+DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.interne", 5432, "t10", motDePasse, 2, 10, 30_000L)
         .withParameter("sslmode", "verify-full")
         .withParameter("sslrootcert", "/etc/t10/root.crt");
 ```
@@ -325,7 +325,7 @@ T10 utilise alors le pool de l'application au lieu de construire le sien : liber
 
 - **H2 ou PostgreSQL uniquement.** Le moteur est lu à la première connexion ; tout autre est refusé
   avant la moindre écriture.
-- **T10 ne ferme jamais ce pool**, et les réglages de pool d'`AccountDbConfig` ne s'y appliquent pas.
+- **T10 ne ferme jamais ce pool**, et les réglages de pool d'`DbConfig` ne s'y appliquent pas.
 - **Historique Flyway dans `t10_schema_history`**, pour ne pas se mêler aux migrations de
   l'application. Exception : une base qui contient déjà les tables de T10 (la même base, auparavant
   décrite) garde son historique dans la table par défaut — le déplacer rejouerait toutes les
@@ -339,7 +339,7 @@ T10 utilise alors le pool de l'application au lieu de construire le sien : liber
 
 1. une `DataSource` fournie par l'application ;
 2. la cible enregistrée depuis le panel ;
-3. l'`AccountDbConfig` décrite par l'application ;
+3. l'`DbConfig` décrite par l'application ;
 4. le H2 local chiffré.
 
 La base est choisie **à sa première utilisation**, pas à l'initialisation de T10 : sous Quarkus, T10

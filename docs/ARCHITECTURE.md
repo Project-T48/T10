@@ -26,7 +26,7 @@ sequenceDiagram
 ```
 
 - **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
-- **`AppLifecycleObserver`** — construit `AccountDbManager` + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`), résout la config DB via `DbTargetConfigStore` en priorité.
+- **`AppLifecycleObserver`** — construit `DbManager` + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`), résout la config DB via `DbTargetConfigStore` en priorité.
 - **`AppContext`** — singleton applicatif. Détient `dbManager`, tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
 
 ---
@@ -366,7 +366,7 @@ Points de sécurité à retenir :
 
 `DatabaseType` : `H2_LOCAL` (fichier local chiffré AES), `H2_REMOTE` (TCP), `POSTGRESQL_REMOTE`.
 
-- **`AccountDbConfig`** — record de config (type, host, port, user, password, pool, `h2Path`).
+- **`DbConfig`** — record de config (type, host, port, user, password, pool, `h2Path`).
 - **`DbTargetConfigStore`** — override admin, fichier local (XML), lu **avant** toute connexion DB (voir [Stockage](#stockage--db-vs-fichiers-locaux)). Changement effectif **au redémarrage suivant**, jamais à chaud (`AppContext.dbManager` est `final`).
 - **`DbConnectivityTester`** — teste host/port/credentials avant sauvegarde (H2 local : vérifie juste que le dossier est inscriptible).
 - **`view/part/DbConfig`** — formulaire admin, "Save" désactivé tant que "Test" n'a pas réussi pour les valeurs actuelles.

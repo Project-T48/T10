@@ -64,7 +64,7 @@ class RequestApprovalsMigrationTest {
         }
 
         // T10's own manager takes the base from there, V6 included, and reads it back.
-        AccountVerifiedDataBase requests = new AccountVerifiedDataBase(new AccountDbManager(dataSource));
+        AccountVerifiedDataBase requests = new AccountVerifiedDataBase(new DbManager(dataSource));
 
         // Known address: its owner decided, alone.
         assertRow(requests, KNOWN, "attend-titulaire", StatusAccountInVerify.noVerified, StatusAccountInVerify.verified,

@@ -11,9 +11,9 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  */
 public class WebAuthnCredentialDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public WebAuthnCredentialDataBase(AccountDbManager dbManager) {
+    public WebAuthnCredentialDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

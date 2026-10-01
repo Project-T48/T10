@@ -4,7 +4,7 @@ import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
 import com.projectt48.T10.captcha.CaptchaConfigService;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
@@ -63,7 +63,7 @@ public class AppContext {
     public AppContext(
             String defaultRealmId,
             Map<String, AppConfig> realmConfigs,
-            AccountDbManager dbManager,
+            DbManager dbManager,
             KeyService keyService
     ) {
         this(defaultRealmId, realmConfigs, T10Databases.single(dbManager), keyService);
@@ -95,9 +95,9 @@ public class AppContext {
             }
         }
 
-        AccountDbManager comptes = databases.comptes();
-        AccountDbManager coffre = databases.coffre();
-        AccountDbManager configuration = databases.configuration();
+        DbManager comptes = databases.comptes();
+        DbManager coffre = databases.coffre();
+        DbManager configuration = databases.configuration();
         this.userService = new UserService(comptes, coffre);
         this.userSetting = new UserSettingService(comptes);
         this.userVerifiedService = new AccountVerifiedService(comptes, coffre);
@@ -121,14 +121,14 @@ public class AppContext {
      */
     public AppContext(
             Map<String, AppConfig> realmConfigs,
-            AccountDbManager dbManager,
+            DbManager dbManager,
             KeyService keyService
     ) {
         this(null, realmConfigs, dbManager, keyService);
     }
 
     public static synchronized void registerRealm(AppConfig config,
-                                                  AccountDbManager dbManager,
+                                                  DbManager dbManager,
                                                   KeyService keyService) {
         registerRealm(config, T10Databases.single(dbManager), keyService);
     }
@@ -524,7 +524,7 @@ public class AppContext {
      * wanted
      */
     @Deprecated
-    public AccountDbManager getDbManager() {
+    public DbManager getDbManager() {
         return databases.comptes();
     }
 

@@ -1,12 +1,12 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import org.junit.jupiter.api.BeforeAll;
 
 /** Shared H2 instance for the DB-backed tests. */
 public abstract class DatabaseTestBase {
 
-    protected static volatile AccountDbManager dbManager;
+    protected static volatile DbManager dbManager;
 
     @BeforeAll
     static void openDatabase() {
@@ -16,7 +16,7 @@ public abstract class DatabaseTestBase {
                 return;
             }
             assertIsolatedDataDir();
-            AccountDbManager manager = new AccountDbManager(AccountDbConfig.h2Local());
+            DbManager manager = new DbManager(DbConfig.h2Local());
             Runtime.getRuntime().addShutdownHook(new Thread(manager::close, "t10-test-db-close"));
             dbManager = manager;
         }

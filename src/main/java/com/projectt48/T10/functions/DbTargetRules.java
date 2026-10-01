@@ -1,7 +1,7 @@
 package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import jakarta.annotation.Nullable;
 
 import java.util.LinkedHashSet;
@@ -50,7 +50,7 @@ public final class DbTargetRules {
         return switch (type) {
             case POSTGRESQL_REMOTE -> POSTGRES_PARAMETERS;
             case H2_REMOTE -> H2_REMOTE_PARAMETERS;
-            // Ignored for a local H2 (AccountDbManager): its URL carries the file encryption.
+            // Ignored for a local H2 (DbManager): its URL carries the file encryption.
             case H2_LOCAL -> Set.of();
         };
     }
@@ -74,7 +74,7 @@ public final class DbTargetRules {
      * @throws IllegalArgumentException naming what is refused, when a remote target has an invalid
      * host or port, or a parameter outside the list
      */
-    public static void requireAllowed(AccountDbConfig config) {
+    public static void requireAllowed(DbConfig config) {
         if (config == null || config.type() == null || config.type() == DatabaseType.H2_LOCAL) {
             return;
         }

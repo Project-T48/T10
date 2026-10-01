@@ -1,6 +1,6 @@
 package com.projectt48.T10.captcha;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.CaptchaConfigDataBase;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
@@ -20,7 +20,7 @@ public class CaptchaConfigService {
 
     private final CaptchaConfigDataBase captchaConfigRepository;
 
-    public CaptchaConfigService(AccountDbManager dbManager, AccountDbManager vault) {
+    public CaptchaConfigService(DbManager dbManager, DbManager vault) {
         this.captchaConfigRepository = new CaptchaConfigDataBase(dbManager, vault);
     }
 

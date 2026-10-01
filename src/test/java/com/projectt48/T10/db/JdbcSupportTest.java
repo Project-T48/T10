@@ -2,7 +2,7 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.service.UserBlockService;
 import com.projectt48.T10.interfaces.DatabaseAccessException;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class JdbcSupportTest {
 
     /** A database that answers nothing: every connection fails, as during an outage. */
-    private static final AccountDbManager DOWN = new AccountDbManager(AccountDbConfig.h2Local()) {
+    private static final DbManager DOWN = new DbManager(DbConfig.h2Local()) {
         @Override
         public Connection getConnection() throws SQLException {
             throw new SQLException("Base indisponible (simulée)", "08001");

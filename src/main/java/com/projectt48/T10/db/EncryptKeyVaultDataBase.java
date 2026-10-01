@@ -11,9 +11,9 @@ import static com.projectt48.T10.db.JdbcSupport.querySingle;
  */
 public class EncryptKeyVaultDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public EncryptKeyVaultDataBase(AccountDbManager dbManager) {
+    public EncryptKeyVaultDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

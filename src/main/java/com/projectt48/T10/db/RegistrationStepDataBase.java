@@ -11,9 +11,9 @@ import static com.projectt48.T10.db.JdbcSupport.queryList;
  */
 public class RegistrationStepDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public RegistrationStepDataBase(AccountDbManager dbManager) {
+    public RegistrationStepDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.OidcProviderConfig;
@@ -19,7 +19,7 @@ public class OidcProviderService {
 
     private final OidcProviderDataBase oidcProviderRepository;
 
-    public OidcProviderService(AccountDbManager dbManager, AccountDbManager vault) {
+    public OidcProviderService(DbManager dbManager, DbManager vault) {
         this.oidcProviderRepository = new OidcProviderDataBase(dbManager, vault);
     }
 

@@ -2,7 +2,7 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.enums.I18nName;
@@ -10,7 +10,7 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.functions.DbTargetRules;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.LabelPosition;
 import com.projectt48.vaadinUi.components.form.row.*;
@@ -64,14 +64,14 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         formContainer.add(rules.createTitle(translate("T10DataBaseConfigTitle")));
 
         // One screen for one database until the plan's step 5 gives each its own block.
-        AccountDbManager dbManager = AppContext.get().getDatabases().comptes();
+        DbManager dbManager = AppContext.get().getDatabases().comptes();
         if (dbManager.isSuppliedByApplication()) {
             formContainer.add(rules.createRuleLabelLeft(translate("T10DataBaseSuppliedByApplication")),
                     rules.createBoldSpan(dbManager.engineDescription()));
             getContent().add(formContainer);
             return;
         }
-        AccountDbConfig current = dbManager.describedConfig().orElseGet(AccountDbConfig::h2Local);
+        DbConfig current = dbManager.describedConfig().orElseGet(DbConfig::h2Local);
 
         Select<DatabaseType> typeSelect = new Select<>();
         typeSelect.setItems(DatabaseType.values());
@@ -202,7 +202,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
                 saveButton.setEnabled(false);
                 return;
             }
-            AccountDbConfig config = AccountDbConfig.update(
+            DbConfig config = DbConfig.update(
                     typeSelect.getValue(),
                     hostField.getValue(),
                     portField.getValue() != null ? portField.getValue().intValue() : 0,
@@ -275,7 +275,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
     /**
      * The typed password, or — field left empty — the one in use, which the field never received.
      */
-    private static String effectivePassword(PasswordField passwordField, AccountDbConfig current) {
+    private static String effectivePassword(PasswordField passwordField, DbConfig current) {
         return passwordField.isEmpty() ? current.password() : passwordField.getValue();
     }
 

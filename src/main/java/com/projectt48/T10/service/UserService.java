@@ -8,7 +8,7 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.UserDataBase;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.enums.Role;
@@ -63,7 +63,7 @@ public class UserService {
     private final UserDataBase userRepository;
 
     /** Config is fetched dynamically per call to support Multi-Realm safely. */
-    public UserService(AccountDbManager dbManager, AccountDbManager vault) {
+    public UserService(DbManager dbManager, DbManager vault) {
         this.userRepository = new UserDataBase(dbManager, vault);
     }
 

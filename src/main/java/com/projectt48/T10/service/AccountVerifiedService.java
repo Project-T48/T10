@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.AccountVerifiedDataBase;
 import com.projectt48.T10.db.HashVaultDataBase;
 import com.projectt48.T10.db.UserDataBase;
@@ -36,12 +36,12 @@ public class AccountVerifiedService {
     /** What {@link #blockedUntil} answers for a refusal: no date, because no date lifts it. */
     public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
     // The coffre: the password hash and second-factor key a request holds until it becomes an account
-    private final AccountDbManager vault;
+    private final DbManager vault;
     private final AccountVerifiedDataBase accountVerifiedRepository;
 
-    public AccountVerifiedService(AccountDbManager dbManager, AccountDbManager vault) {
+    public AccountVerifiedService(DbManager dbManager, DbManager vault) {
         this.dbManager = dbManager;
         this.vault = vault;
         this.accountVerifiedRepository = new AccountVerifiedDataBase(dbManager);

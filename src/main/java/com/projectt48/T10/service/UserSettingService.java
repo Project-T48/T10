@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.UserSettingDataBase;
 import com.projectt48.T10.records.UserSettings;
 import jakarta.annotation.Nullable;
@@ -12,7 +12,7 @@ public class UserSettingService {
 
     private final UserSettingDataBase settingRepository;
 
-    public UserSettingService(AccountDbManager dbManager) {
+    public UserSettingService(DbManager dbManager) {
         this.settingRepository = new UserSettingDataBase(dbManager);
     }
 

@@ -36,9 +36,9 @@ public class AccountVerifiedDataBase {
     private static final String USER_COLUMN = "requestApprovalUser";
     private static final String ADMIN_COLUMN = "requestApprovalAdmin";
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public AccountVerifiedDataBase(AccountDbManager dbManager) {
+    public AccountVerifiedDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

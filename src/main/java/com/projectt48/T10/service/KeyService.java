@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.KeyDataBase;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
@@ -37,7 +37,7 @@ public class KeyService {
 
     private final KeyDataBase keyDataBase;
 
-    public KeyService(AccountDbManager dbManager, AccountDbManager vault) {
+    public KeyService(DbManager dbManager, DbManager vault) {
         this.keyDataBase = new KeyDataBase(dbManager, vault);
     }
 

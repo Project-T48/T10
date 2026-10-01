@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.db.UserBlockDataBase;
 
@@ -13,7 +13,7 @@ public class UserBlockService {
     private final UserBlockDataBase repository;
     private final AtomicLong changes = new AtomicLong();
 
-    public UserBlockService(AccountDbManager dbManager) {
+    public UserBlockService(DbManager dbManager) {
         this.repository = new UserBlockDataBase(dbManager);
     }
 

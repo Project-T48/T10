@@ -100,14 +100,14 @@ Par défaut : H2 local chiffré, dans le répertoire de données. Pour autre cho
 ```java
 new RealmRegister()
         .commonPref(new SharedConfig(
-                AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "db.interne", 5432, "t10", "motdepasse", 2, 10, 30_000L)))
         .appPref(config)
         .register();
 ```
 
 Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS vérifié, ajoutez
-`.withParameter("sslmode", "verify-full")` à l'`AccountDbConfig`. Pour que T10 utilise le pool de
+`.withParameter("sslmode", "verify-full")` à l'`DbConfig`. Pour que T10 utilise le pool de
 l'application — libertyDbConnect par exemple — passez-le directement :
 `.commonPref(SharedConfig.of(dataSource))`.
 

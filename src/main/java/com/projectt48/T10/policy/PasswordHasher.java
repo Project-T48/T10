@@ -1,6 +1,6 @@
 package com.projectt48.T10.policy;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.HashVaultDataBase;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
@@ -33,7 +33,7 @@ public final class PasswordHasher {
      * Hashes rawValue and stores the result in the vault under a freshly generated idHash — that
      * idHash is what the caller persists in its own column in place of the old hashData string.
      */
-    public static String hash(AccountDbManager dbManager, String rawValue, enumLevel level, enumTypeHash typeHash) {
+    public static String hash(DbManager dbManager, String rawValue, enumLevel level, enumTypeHash typeHash) {
         if (rawValue == null) {
             throw new IllegalArgumentException("La valeur à hacher ne peut pas être nulle.");
         }
@@ -43,7 +43,7 @@ public final class PasswordHasher {
     }
 
     /** Verifies rawValue against the hash stored under idHash. */
-    public static boolean verify(AccountDbManager dbManager, String rawValue, String idHash) {
+    public static boolean verify(DbManager dbManager, String rawValue, String idHash) {
         if (rawValue == null || idHash == null || idHash.isBlank()) {
             return false;
         }

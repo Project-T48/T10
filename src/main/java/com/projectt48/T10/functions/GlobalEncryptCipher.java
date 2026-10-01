@@ -1,6 +1,6 @@
 package com.projectt48.T10.functions;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.EncryptKeyVaultDataBase;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
@@ -27,7 +27,7 @@ public final class GlobalEncryptCipher {
      * Encrypts a plaintext value with the given level/algo (stored alongside the blob's own
      * self-describing copy — see callers, e.g. UserDataBase — for SQL-queryable auditing).
      */
-    public static String encrypt(AccountDbManager dbManager, String plainValue, enumLevel level, enumAlgoSymmetric algo) {
+    public static String encrypt(DbManager dbManager, String plainValue, enumLevel level, enumAlgoSymmetric algo) {
         if (plainValue == null) {
             return null;
         }
@@ -65,12 +65,12 @@ public final class GlobalEncryptCipher {
     }
 
     /**
-     * Decrypts a value produced by {@link #encrypt(AccountDbManager, String)}.
+     * Decrypts a value produced by {@link #encrypt(DbManager, String)}.
      *
      * @throws IllegalStateException if the blob is unreadable, the associated key is missing from
      * the vault, or GlobalEncrypt rejects the decryption (globalEncryptException
      */
-    public static String decrypt(AccountDbManager dbManager, String storedValue) {
+    public static String decrypt(DbManager dbManager, String storedValue) {
         if (storedValue == null) {
             return null;
         }
@@ -102,7 +102,7 @@ public final class GlobalEncryptCipher {
      * Deletes the vault entry backing a stored blob (see EncryptKeyVaultDataBase — the physical
      * key/ciphertext separation this class enforces).
      */
-    public static void deleteVaultEntry(AccountDbManager dbManager, String storedValue) {
+    public static void deleteVaultEntry(DbManager dbManager, String storedValue) {
         String idTransaction = vaultRefOf(storedValue);
         if (idTransaction == null) {
             return;
@@ -124,7 +124,7 @@ public final class GlobalEncryptCipher {
     }
 
     /** Deletes a vault entry by the reference {@link #vaultRefOf} gave. */
-    public static void deleteVaultKey(AccountDbManager dbManager, String idTransaction) {
+    public static void deleteVaultKey(DbManager dbManager, String idTransaction) {
         if (idTransaction == null) {
             return;
         }

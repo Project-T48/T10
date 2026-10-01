@@ -7,7 +7,7 @@ import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.realm.T10;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
@@ -91,16 +91,16 @@ public class RealmRegister {
      * The database the application described — the H2 default when it described none, including
      * when it supplied its own DataSource instead (SharedConfig#dataSource).
      */
-    public AccountDbConfig getDbConfig() {
+    public DbConfig getDbConfig() {
         SharedConfig common = getSharedConfig();
-        return (common != null && common.dbConfig() != null) ? common.dbConfig() : new AccountDbConfig(DatabaseType.H2_LOCAL,null ,0,null ,null);
+        return (common != null && common.dbConfig() != null) ? common.dbConfig() : new DbConfig(DatabaseType.H2_LOCAL,null ,0,null ,null);
     }
 
     public static SharedConfig getSharedConfig() {
         synchronized (RealmRegister.class) {
             if (sharedConfig == null) {
                 sharedConfig = new SharedConfig(
-                        new AccountDbConfig(DatabaseType.H2_LOCAL, null, 0, null, null)
+                        new DbConfig(DatabaseType.H2_LOCAL, null, 0, null, null)
                 );
             }
             return sharedConfig;

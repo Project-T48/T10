@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.PendingOrderDataBase;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.records.PendingOrder;
@@ -14,7 +14,7 @@ public class PendingOrderService {
 
     private final PendingOrderDataBase repository;
 
-    public PendingOrderService(AccountDbManager dbManager) {
+    public PendingOrderService(DbManager dbManager) {
         this.repository = new PendingOrderDataBase(dbManager);
     }
 

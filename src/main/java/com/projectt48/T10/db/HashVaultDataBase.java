@@ -17,9 +17,9 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  */
 public class HashVaultDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public HashVaultDataBase(AccountDbManager dbManager) {
+    public HashVaultDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

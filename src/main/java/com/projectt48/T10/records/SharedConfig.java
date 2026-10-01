@@ -7,10 +7,10 @@ import java.util.Objects;
 
 /**
  * Configuration shared by every realm: the database T10 connects to — either described
- * ({@link AccountDbConfig}: T10 builds and owns the pool) or supplied by the application
+ * ({@link DbConfig}: T10 builds and owns the pool) or supplied by the application
  * ({@link #of(DataSource)}: the application's own pool, which T10 uses and never closes).
  */
-public record SharedConfig(@Nullable AccountDbConfig dbConfig, @Nullable DataSource dataSource) {
+public record SharedConfig(@Nullable DbConfig dbConfig, @Nullable DataSource dataSource) {
 
     public SharedConfig {
         if (dbConfig != null && dataSource != null) {
@@ -19,8 +19,8 @@ public record SharedConfig(@Nullable AccountDbConfig dbConfig, @Nullable DataSou
         }
     }
 
-    /** A database T10 builds itself from this description — see AccountDbConfig. */
-    public SharedConfig(@Nullable AccountDbConfig dbConfig) {
+    /** A database T10 builds itself from this description — see DbConfig. */
+    public SharedConfig(@Nullable DbConfig dbConfig) {
         this(dbConfig, null);
     }
 

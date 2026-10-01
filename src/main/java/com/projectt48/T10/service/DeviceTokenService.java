@@ -1,6 +1,6 @@
 package com.projectt48.T10.service;
 
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DeviceTokenDataBase;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
@@ -18,12 +18,12 @@ public class DeviceTokenService {
     private final DeviceTokenDataBase repository;
     private final int maxDevices;
 
-    public DeviceTokenService(AccountDbManager dbManager, AccountDbManager vault) {
+    public DeviceTokenService(DbManager dbManager, DbManager vault) {
         this(dbManager, vault, MAX_DEVICES);
     }
 
     /** With another cap — for a test to reach it in a few issuances. */
-    DeviceTokenService(AccountDbManager dbManager, AccountDbManager vault, int maxDevices) {
+    DeviceTokenService(DbManager dbManager, DbManager vault, int maxDevices) {
         this.repository = new DeviceTokenDataBase(dbManager, vault);
         this.maxDevices = maxDevices;
     }

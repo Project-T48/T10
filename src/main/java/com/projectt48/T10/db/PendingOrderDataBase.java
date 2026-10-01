@@ -13,9 +13,9 @@ import static com.projectt48.T10.db.JdbcSupport.queryList;
  */
 public class PendingOrderDataBase {
 
-    private final AccountDbManager dbManager;
+    private final DbManager dbManager;
 
-    public PendingOrderDataBase(AccountDbManager dbManager) {
+    public PendingOrderDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
 

@@ -1,7 +1,7 @@
 package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("platform")
 class DbTargetRulesTest {
 
-    private static AccountDbConfig postgres(String host) {
-        return AccountDbConfig.update(DatabaseType.POSTGRESQL_REMOTE, host, 5432, "t10", "secret", 2, 10, 30_000L);
+    private static DbConfig postgres(String host) {
+        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, host, 5432, "t10", "secret", 2, 10, 30_000L);
     }
 
     @Test
@@ -57,7 +57,7 @@ class DbTargetRulesTest {
     @DisplayName("An H2 server takes no setting from the panel: INIT runs SQL")
     void h2Parameters() {
         assertEquals(Set.of("INIT"), DbTargetRules.refusedParameters(DatabaseType.H2_REMOTE, Map.of("INIT", "RUNSCRIPT FROM 'x'")));
-        // Ignored for a local H2 anyway (AccountDbManager): nothing to refuse.
+        // Ignored for a local H2 anyway (DbManager): nothing to refuse.
         assertEquals(Set.of(), DbTargetRules.refusedParameters(DatabaseType.H2_LOCAL, Map.of("INIT", "x")));
     }
 
@@ -69,9 +69,9 @@ class DbTargetRulesTest {
         assertTrue(refused.getMessage().contains("socketFactory"), refused.getMessage());
 
         assertThrows(IllegalArgumentException.class, () -> DbTargetRules.requireAllowed(
-                AccountDbConfig.update(DatabaseType.H2_REMOTE, "db.test/x", 9092, "sa", "", 2, 10, 30_000L)));
+                DbConfig.update(DatabaseType.H2_REMOTE, "db.test/x", 9092, "sa", "", 2, 10, 30_000L)));
         assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withParameter("sslmode", "verify-full")));
-        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(AccountDbConfig.h2Local()));
+        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(DbConfig.h2Local()));
     }
 
     @Test

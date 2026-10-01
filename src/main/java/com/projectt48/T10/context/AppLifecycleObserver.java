@@ -3,7 +3,7 @@ package com.projectt48.T10.context;
 import com.google.gson.Gson;
 import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
-import com.projectt48.T10.db.AccountDbManager;
+import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
@@ -11,7 +11,7 @@ import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.T10.functions.DbTargetConfigStore;
-import com.projectt48.T10.records.AccountDbConfig;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.SharedConfig;
 import com.projectt48.T10.policy.SecretCipher;
@@ -74,8 +74,8 @@ public class AppLifecycleObserver {
                 SecretCipher.unseal(secret));
     }
 
-    /** Decrypts an AccountDbConfig's password at the point of use. */
-    private static AccountDbConfig decryptDbConfigPassword(AccountDbConfig dbConfig) {
+    /** Decrypts an DbConfig's password at the point of use. */
+    private static DbConfig decryptDbConfigPassword(DbConfig dbConfig) {
         if (dbConfig == null || dbConfig.password() == null) {
             return dbConfig;
         }
@@ -84,11 +84,11 @@ public class AppLifecycleObserver {
 
     /**
      * Where T10's database comes from, asked for the first time it is used (see
-     * AccountDbManager#decidedAtFirstUse).
+     * DbManager#decidedAtFirstUse).
      */
     static SharedConfig effectiveDbTarget() {
         SharedConfig common = RealmRegister.getSharedConfig();
-        Optional<AccountDbConfig> adminTarget = DbTargetConfigStore.load();
+        Optional<DbConfig> adminTarget = DbTargetConfigStore.load();
         if (common.dataSource() != null) {
             if (adminTarget.isPresent()) {
                 LogAPI.warn("AppLifecycleObserver", "[T10] Cible de base enregistrée depuis le panel ignorée : la base "
@@ -96,9 +96,9 @@ public class AppLifecycleObserver {
             }
             return common;
         }
-        AccountDbConfig described = adminTarget.orElseGet(() -> (common.dbConfig() != null)
+        DbConfig described = adminTarget.orElseGet(() -> (common.dbConfig() != null)
                 ? decryptDbConfigPassword(common.dbConfig())
-                : AccountDbConfig.h2Local());
+                : DbConfig.h2Local());
         return new SharedConfig(described);
     }
 
@@ -148,7 +148,7 @@ public class AppLifecycleObserver {
             return;
         }
         // Which database is decided the first time it is used, not now
-        AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
+        DbManager dbManager = DbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
         T10Databases databases = T10Databases.single(dbManager);
         KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
@@ -207,7 +207,7 @@ public class AppLifecycleObserver {
     private static boolean loadFromSystemProperties(int realmCount) {
         try {
             // 1-2. The database, decided at first use
-            AccountDbManager dbManager = AccountDbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
+            DbManager dbManager = DbManager.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
             T10Databases databases = T10Databases.single(dbManager);
             KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
 
