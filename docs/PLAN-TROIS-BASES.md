@@ -86,9 +86,15 @@ Au démarrage, une ancienne base unique (son historique Flyway V1 à V6) **fait 
 
 ## 7. Export et import
 
-- Un export par base.
-- **Pas d'export du coffre depuis l'écran** : il se sauvegarde avec les outils de son serveur.
-- L'import se fait base par base.
+- Un export par base ; chaque export nomme sa base (`-- T10 base : <nom>`).
+- **Le coffre s'exporte chiffré** *(révisé à l'étape 6 : le plan l'excluait de l'écran, ce qui rendait la migration H2 → PostgreSQL incomplète)*.
+  - Une clé de secours est consommée.
+  - Une phrase de passe, soumise à la même règle qu'un mot de passe du realm, chiffre le fichier (`fileLock` de globalEncrypt-vector 1.7.0). T10 ne la garde nulle part.
+- **La restauration remplace les trois bases, ensemble, au redémarrage suivant** (`PendingRestore`).
+  - Les trois exports sont déposés depuis l'écran et vérifiés au dépôt. Le coffre demande une clé de secours et sa phrase de passe, aussitôt remplacée par un secret scellé de T10.
+  - Au démarrage, une fois les bases connues et avant les réglages stockés, la purge et le ramassage : tout est relu et vérifié, puis comptes, configuration, coffre sont remplacés.
+  - Un dépôt incomplet attend. Une restauration refusée est mise de côté avec sa raison, jamais réessayée.
+  - Le ramassage démarre après : il trouve des bases cohérentes, sans délai de grâce particulier.
 
 ## 8. Ordre de réalisation
 

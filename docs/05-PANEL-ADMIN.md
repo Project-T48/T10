@@ -55,7 +55,7 @@ Trois règles tenues par tous les formulaires :
    par un bouton **Test**. « Enregistrer » reste désactivé tant que le test n'a pas réussi pour les
    valeurs affichées.
 2. **Toute action irréversible en un clic** (realm par défaut, suppression d'un provider OIDC,
-   import de base) passe par une boîte de confirmation.
+   dépôt d'une restauration) passe par une boîte de confirmation.
 3. **Toute action réussie est journalisée** via `AdminAuditLogger` — visible dans *Journal
    d'audit*.
 
@@ -265,11 +265,20 @@ n'est lisible ici, par construction.
 
 ## Transfert de base
 
-Export H2, export des données (format PostgreSQL), import des données. Voir
+Pour les comptes et la configuration : export H2 et export des données (format PostgreSQL). Pour le
+coffre : un export chiffré seulement. Puis la restauration des trois bases. Voir
 [Exploitation](04-EXPLOITATION.md#sauvegarder-et-restaurer) pour les formats et la migration.
 
-L'import ne lit **que des données** : aucune instruction SQL du fichier n'est exécutée, et le fichier
-s'applique en entier ou pas du tout. Il est proposé sur tous les moteurs.
+- **Export du coffre.** Il consomme une clé de secours, puis demande une phrase de passe, soumise à
+  la même règle qu'un mot de passe du realm. Le fichier (`.gevf`) est chiffré par cette phrase, que
+  T10 ne conserve nulle part.
+- **Restauration.** On dépose les trois exports : comptes, configuration, puis le coffre, avec une
+  clé de secours et sa phrase de passe. Rien ne change sur le moment : chaque base est
+  **remplacée** au prochain démarrage du serveur, et l'on se reconnecte avec les identifiants de
+  l'installation exportée. Un dépôt incomplet attend. Un dépôt s'annule tant que le serveur n'a pas
+  redémarré.
+- La restauration ne lit **que des données** : aucune instruction SQL du fichier n'est exécutée, et
+  chaque base est remplacée en entier ou pas du tout. Elle est proposée sur tous les moteurs.
 
 **Configuration base, bornée.** L'hôte n'accepte qu'un nom d'hôte ou une adresse IP, les paramètres
 de pilote une liste fermée (voir [Configuration](02-CONFIGURATION.md#exiger-une-connexion-tls-vérifiée)).

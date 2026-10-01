@@ -42,4 +42,9 @@ public class PasswordPolicyOverrideService {
         settings.remove(realmId, SETTING);
         cache.remove(realmId);
     }
+
+    /** Forgets what was read: the configuration database was replaced (PendingRestore). */
+    public void forgetCache() {
+        cache.clear();
+    }
 }

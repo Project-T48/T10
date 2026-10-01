@@ -4,6 +4,7 @@ import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Covers the admin backup/migration exports, and the import that reads the data export back. */
+/** Covers the admin backup/migration exports, and the restore that reads the data export back. */
 @Tag("platform")
 class DatabaseTransferServiceTest extends DatabaseTestBase {
 
@@ -242,21 +242,58 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
                 "Une table sans colonne id n'a pas de séquence à replacer");
     }
 
-    // ===== Import =====
+    // ===== Restore =====
+    // A restore empties the database it replaces: each test below works on a comptes database of its
+    // own, never on the one the other tests share.
+
+    private static final String COMPTES_EXPORT = "-- T10 — export des données au format PostgreSQL.\n"
+            + "-- T10 base : comptes\nBEGIN;\n\n";
+
+    private static DbManager isolatedComptes() {
+        JdbcDataSource dataSource = new JdbcDataSource();
+        dataSource.setURL("jdbc:h2:mem:t10-restore-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        dataSource.setUser("sa");
+        return new DbManager(T10Databases.COMPTES, dataSource);
+    }
+
+    private static DbManager isolatedWithUser(String idUser) throws SQLException {
+        DbManager comptes = isolatedComptes();
+        try (Connection connection = comptes.getConnection();
+             PreparedStatement statement = connection.prepareStatement("INSERT INTO confUser (idUser, email) VALUES (?, ?)")) {
+            statement.setString(1, idUser);
+            statement.setString(2, idUser + "@example.com");
+            statement.executeUpdate();
+        }
+        return comptes;
+    }
+
+    private static boolean hasUser(DbManager comptes, String idUser) throws SQLException {
+        try (Connection connection = comptes.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM confUser WHERE idUser = ?")) {
+            statement.setString(1, idUser);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static String insertUser(String idUser) {
+        return "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', '" + idUser + "@example.com');\n";
+    }
 
     @Test
-    @DisplayName("An unreadable import file is refused before anything touches the database")
-    void importRefusesAnUnreadableFile() {
+    @DisplayName("An unreadable file is refused before anything touches the database")
+    void restoreRefusesAnUnreadableFile() {
         Path missing = tempDir.resolve("does-not-exist.sql");
 
         IllegalStateException error = assertThrows(IllegalStateException.class,
-                () -> transferService.importData(missing));
+                () -> transferService.replaceData(missing));
         assertTrue(error.getMessage().contains("illisible"));
     }
 
     @Test
-    @DisplayName("The data export is read back by the import, every statement of it")
-    void dataExportIsReadBackByTheImport() throws IOException {
+    @DisplayName("The data export is read back, every statement of it")
+    void dataExportIsReadBack() throws IOException {
         Path target = tempDir.resolve("export-relu.sql");
         transferService.exportPostgresData(target);
 
@@ -270,87 +307,128 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("A data file is imported, as parameterised inserts")
-    void dataFileIsImported() throws IOException {
-        String idUser = "imp-" + UUID.randomUUID();
-        Path file = write("import-ok.sql", "-- T10 — export des données\nBEGIN;\n\n-- confUser\n"
-                + "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', '" + idUser + "@example.com');\n\nCOMMIT;\n");
+    @DisplayName("A restore replaces the database: what the export does not carry is gone")
+    void restoreReplacesTheDatabase() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        String restored = "restaure-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
 
-        assertEquals(1, transferService.importData(file));
-        assertEquals(Optional.of(idUser), userDataBase.findIdUserByEmail(idUser + "@example.com"));
+        assertEquals(1, new DatabaseTransferService(comptes).replaceData(COMPTES_EXPORT + insertUser(restored) + "\nCOMMIT;\n"));
+
+        assertTrue(hasUser(comptes, restored));
+        assertFalse(hasUser(comptes, before), "Une restauration remplace la base, elle ne s'y ajoute pas");
     }
 
     @Test
-    @DisplayName("SQL that is not data is refused, and nothing is written — CREATE ALIAS was code run on the server")
-    void sqlThatIsNotDataIsRefused() throws IOException {
-        String idUser = "imp-" + UUID.randomUUID();
-        Path file = write("import-alias.sql",
-                "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', '" + idUser + "@example.com');\n"
-                        + "CREATE ALIAS T10_EXEC AS 'String exec(String c) { return c; }';\n");
+    @DisplayName("An installation's export restores into another, row for row")
+    void exportRestoresIntoAnother() throws IOException, SQLException {
+        Path export = tempDir.resolve("aller-retour.sql");
+        transferService.exportPostgresData(export);
+        DbManager comptes = isolatedComptes();
 
-        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> transferService.importData(file));
+        new DatabaseTransferService(comptes).replaceData(export);
+
+        assertEquals(userDataBase.findIdUserByEmail(EMAIL).orElseThrow(),
+                new UserDataBase(comptes, vault).findIdUserByEmail(EMAIL).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("The export of an empty database restores to an empty one")
+    void emptyExportEmptiesTheDatabase() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
+
+        assertEquals(0, new DatabaseTransferService(comptes).replaceData(COMPTES_EXPORT + "COMMIT;\n"));
+        assertFalse(hasUser(comptes, before));
+    }
+
+    @Test
+    @DisplayName("Another database's export is refused, even an empty one")
+    void anotherDatabasesExportIsRefused() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DatabaseTransferService(comptes).replaceData("-- T10 base : coffre\nBEGIN;\nCOMMIT;\n"));
+
+        assertTrue(refused.getMessage().contains("coffre"), refused.getMessage());
+        assertTrue(hasUser(comptes, before));
+    }
+
+    @Test
+    @DisplayName("A file that names no database must carry rows: anything else is not an export")
+    void unnamedEmptyFileIsRefused() {
+        assertThrows(IllegalStateException.class, () -> transferService.checkDataExport("BEGIN;\nCOMMIT;\n"));
+    }
+
+    @Test
+    @DisplayName("SQL that is not data is refused, and nothing changes — CREATE ALIAS was code run on the server")
+    void sqlThatIsNotDataIsRefused() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
+        String content = COMPTES_EXPORT + insertUser("imp-" + UUID.randomUUID())
+                + "CREATE ALIAS T10_EXEC AS 'String exec(String c) { return c; }';\n";
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DatabaseTransferService(comptes).replaceData(content));
 
         assertTrue(refused.getMessage().contains("rien n'a été écrit"), refused.getMessage());
-        assertTrue(userDataBase.findIdUserByEmail(idUser + "@example.com").isEmpty());
+        assertTrue(hasUser(comptes, before), "Rien n'est vidé quand le fichier est refusé");
     }
 
     @Test
     @DisplayName("A table outside T10's is refused")
-    void tableOutsideT10IsRefused() throws IOException {
-        Path file = write("import-flyway.sql", "INSERT INTO flyway_schema_history (installed_rank) VALUES (999);\n");
-
-        assertThrows(IllegalStateException.class, () -> transferService.importData(file));
+    void tableOutsideT10IsRefused() {
+        assertThrows(IllegalStateException.class, () -> transferService.checkDataExport(
+                COMPTES_EXPORT + "INSERT INTO flyway_schema_history (installed_rank) VALUES (999);\n"));
     }
 
     @Test
-    @DisplayName("A column the table does not have is refused, and the rows before it are not kept")
-    void unknownColumnIsRefused() throws IOException {
+    @DisplayName("A column the table does not have is refused, and the database is left as it was")
+    void unknownColumnIsRefused() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
         String idUser = "imp-" + UUID.randomUUID();
-        Path file = write("import-colonne.sql",
-                "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', '" + idUser + "@example.com');\n"
-                        + "INSERT INTO confuser (iduser, email, motdepasse) VALUES ('x-" + idUser + "', 'y', 'z');\n");
+        String content = COMPTES_EXPORT + insertUser(idUser)
+                + "INSERT INTO confuser (iduser, email, motdepasse) VALUES ('x-" + idUser + "', 'y', 'z');\n";
 
-        assertThrows(IllegalStateException.class, () -> transferService.importData(file));
-        assertTrue(userDataBase.findIdUserByEmail(idUser + "@example.com").isEmpty());
+        assertThrows(IllegalStateException.class, () -> new DatabaseTransferService(comptes).replaceData(content));
+
+        assertTrue(hasUser(comptes, before), "Les suppressions sont reprises avec le reste");
+        assertFalse(hasUser(comptes, idUser));
     }
 
     @Test
-    @DisplayName("One refused row takes back every row before it")
-    void importIsAllOrNothing() throws IOException {
+    @DisplayName("One refused row takes back every change before it")
+    void restoreIsAllOrNothing() throws SQLException {
+        String before = "avant-" + UUID.randomUUID();
+        DbManager comptes = isolatedWithUser(before);
         String idUser = "imp-" + UUID.randomUUID();
-        Path file = write("import-doublon.sql",
-                "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', '" + idUser + "@example.com');\n"
-                        + "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', 'autre-" + idUser + "@example.com');\n");
+        String content = COMPTES_EXPORT + insertUser(idUser)
+                + "INSERT INTO confuser (iduser, email) VALUES ('" + idUser + "', 'autre-" + idUser + "@example.com');\n";
 
-        assertThrows(IllegalStateException.class, () -> transferService.importData(file));
-        assertTrue(userDataBase.findIdUserByEmail(idUser + "@example.com").isEmpty());
+        assertThrows(IllegalStateException.class, () -> new DatabaseTransferService(comptes).replaceData(content));
+
+        assertTrue(hasUser(comptes, before));
+        assertFalse(hasUser(comptes, idUser));
     }
 
     @Test
-    @DisplayName("After an import, new rows get ids past the ones imported")
-    void idCountersMovePastImportedIds() throws IOException, SQLException {
-        long imported = maxId("confUserSetting") + 1_000;
-        Path file = write("import-ids.sql", "INSERT INTO confusersetting (id, iduser, settingkey, settingvalue) VALUES ("
-                + imported + ", 'imp-" + UUID.randomUUID() + "', 'theme', 'true');\n");
-
-        transferService.importData(file);
+    @DisplayName("After a restore, new rows get ids past the ones restored")
+    void idCountersMovePastRestoredIds() throws SQLException {
+        DbManager comptes = isolatedComptes();
+        long restored = 1_000;
+        new DatabaseTransferService(comptes).replaceData(COMPTES_EXPORT
+                + "INSERT INTO confusersetting (id, iduser, settingkey, settingvalue) VALUES ("
+                + restored + ", 'imp-" + UUID.randomUUID() + "', 'theme', 'true');\n");
 
         String other = "imp-" + UUID.randomUUID();
-        new UserSettingDataBase(dbManager).saveOrUpdateSetting(other, "theme", "false");
-        assertTrue(idOf(other) > imported, "Une ligne ajoutée après l'import ne doit pas reprendre un identifiant importé");
+        new UserSettingDataBase(comptes).saveOrUpdateSetting(other, "theme", "false");
+        assertTrue(idOf(comptes, other) > restored, "Une ligne ajoutée après la restauration ne doit pas reprendre un identifiant restauré");
     }
 
-    private static long maxId(String table) throws SQLException {
-        try (Connection connection = dbManager.getConnection();
-             Statement statement = connection.createStatement();
-             ResultSet rs = statement.executeQuery("SELECT COALESCE(MAX(id), 0) FROM " + table)) {
-            rs.next();
-            return rs.getLong(1);
-        }
-    }
-
-    private static long idOf(String idUser) throws SQLException {
-        try (Connection connection = dbManager.getConnection();
+    private static long idOf(DbManager comptes, String idUser) throws SQLException {
+        try (Connection connection = comptes.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT id FROM confUserSetting WHERE idUser = ?")) {
             statement.setString(1, idUser);
             try (ResultSet rs = statement.executeQuery()) {

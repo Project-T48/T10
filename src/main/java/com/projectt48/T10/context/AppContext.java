@@ -227,6 +227,17 @@ public class AppContext {
         this.defaultRealmIdCache = null;
     }
 
+    /**
+     * The configuration database was just replaced by a restore (PendingRestore): what was read
+     * from it is read again — at startup, before the first request in the ordinary case, but a
+     * request may have applied the settings first.
+     */
+    public synchronized void reloadStoredSettings() {
+        passwordPolicyOverrideService.forgetCache();
+        storedSettingsApplied = false;
+        applyStoredSettingsOnce();
+    }
+
     /** Drops what administrators stored for this realm: its code decides again. */
     private void forgetStoredSettings(String realmId) {
         realmConfigOverrideService.removeOverride(realmId);

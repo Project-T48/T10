@@ -528,8 +528,8 @@ Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
   depuis l'extérieur. Le seul coupe-circuit est local, et c'est un refus de conception : un
   interrupteur distant ferait dépendre chaque installation d'un point de défaillance unique et
   donnerait à qui le contrôle le pouvoir d'éteindre tous les déploiements.
-- **`DEV` reste un rôle de confiance** : il désigne la base, l'exporte et l'importe. Mais ces écrans
-  ne lui ouvrent plus le serveur : l'import ne lit que des données (aucune instruction SQL du fichier
+- **`DEV` reste un rôle de confiance** : il désigne les bases, les exporte et les restaure. Mais ces écrans
+  ne lui ouvrent plus le serveur : la restauration ne lit que des données (aucune instruction SQL du fichier
   n'est exécutée), une base cible n'accepte qu'un nom d'hôte ou une adresse IP et une liste fermée de
   paramètres de pilote, et le test de connexion ne renvoie que le type d'échec. Voir
   [Panel admin](05-PANEL-ADMIN.md#transfert-de-base).

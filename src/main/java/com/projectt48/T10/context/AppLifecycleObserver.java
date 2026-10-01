@@ -5,6 +5,7 @@ import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DbStore;
+import com.projectt48.T10.db.PendingRestore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
@@ -121,8 +122,27 @@ public class AppLifecycleObserver {
         if (databasesKnown || !AppContext.isInitialized()) {
             return;
         }
-        databasesKnown = true;
-        AppContext.get().applyStoredSettings();
+        synchronized (AppLifecycleObserver.class) {
+            if (databasesKnown) {
+                return;
+            }
+            try {
+                // Requests wait here meanwhile: none reads a database being restored.
+                whenDatabasesKnown();
+            } finally {
+                // Once, even after a failure: never replayed on every request.
+                databasesKnown = true;
+            }
+        }
+    }
+
+    private static void whenDatabasesKnown() {
+        // A restore deposited from the transfer screen, before anything reads the databases
+        if (PendingRestore.applyIfComplete(AppContext.get()::getDatabaseTransferService)) {
+            AppContext.get().reloadStoredSettings();
+        } else {
+            AppContext.get().applyStoredSettings();
+        }
         // Each sweep reads what each realm allows and what each database holds.
         AccountRequestPurge.start();
         VaultOrphanSweep.start(() -> AppContext.get().getDatabases());

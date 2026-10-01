@@ -50,7 +50,9 @@ public class DatabaseTransferService {
                     + "COALESCE\\(\\s*\\(\\s*SELECT\\s+MAX\\(\\s*id\\s*\\)\\s+FROM\\s+([A-Za-z_]+)\\s*\\)\\s*,\\s*0\\s*\\)"
                     + "\\s*\\+\\s*1\\s*,\\s*false\\s*\\)",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    /** The line an export names its database with: a restore checks the file is that one's. */
+    private static final Pattern STORE_MARKER = Pattern.compile("(?m)^-- T10 base : ([a-z][a-z0-9_]*)\\s*$");
+    private static final Pattern IDENTIFIER =Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
 
     private final DbManager dbManager;
@@ -94,16 +96,42 @@ public class DatabaseTransferService {
         }
     }
 
+    /** The database this service exports and restores. */
+    public DbStore store() {
+        return dbManager.store();
+    }
+
+    DbManager dbManager() {
+        return dbManager;
+    }
+
     /**
-     * Imports a data export produced by {@link #exportPostgresData} into this database — H2 or
-     * PostgreSQL.
+     * Checks that this is a data export of this database, writing nothing — what a restore is
+     * accepted on, before the restart applies it (PendingRestore).
      *
-     * @return the number of rows imported
-     * @throws IllegalStateException if the file is unreadable, too large, not a T10 data export, or
-     * a row is refused
+     * @return the number of rows it carries
+     * @throws IllegalStateException if it is not a T10 data export of this database
      */
-    public int importData(Path source) {
-        List<ImportRow> rows = parseDataExport(readImportFile(source));
+    public int checkDataExport(String content) {
+        return parseDataExport(content).size();
+    }
+
+    /** {@link #replaceData(String)}, from a file. */
+    public int replaceData(Path source) {
+        return replaceData(readExport(source));
+    }
+
+    /**
+     * Replaces this database's content by a data export produced by {@link #exportPostgresData} —
+     * H2 or PostgreSQL: every row of its tables is deleted, then the export's are written, in one
+     * transaction. A restore, applied at startup (PendingRestore), before anything uses the data.
+     *
+     * @return the number of rows written
+     * @throws IllegalStateException if the content is not a T10 data export of this database, or a
+     * row is refused — nothing is then changed
+     */
+    public int replaceData(String content) {
+        List<ImportRow> rows = parseDataExport(content);
 
         Set<String> tablesWithId = new LinkedHashSet<>();
         try (Connection connection = dbManager.getConnection()) {
@@ -111,6 +139,15 @@ public class DatabaseTransferService {
             connection.setAutoCommit(false);
             Map<String, PreparedStatement> statements = new HashMap<>();
             try {
+                // Those that point first, then those pointed at: the reverse of the export's order.
+                List<String> deleteOrder = new ArrayList<>(exportOrder);
+                Collections.reverse(deleteOrder);
+                try (Statement statement = connection.createStatement()) {
+                    for (String table : deleteOrder) {
+                        // This database's declared tables, never text from the file.
+                        statement.executeUpdate("DELETE FROM " + table);
+                    }
+                }
                 Map<String, Map<String, Integer>> columnsByTable = new HashMap<>();
                 for (ImportRow row : rows) {
                     Map<String, Integer> columns = columnsByTable.get(row.table());
@@ -130,7 +167,8 @@ public class DatabaseTransferService {
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
-                throw new IllegalStateException("[T10] Import refusé, rien n'a été écrit : " + e.getMessage(), e);
+                throw new IllegalStateException("[T10] Restauration de la base « " + dbManager.store().name()
+                        + " » refusée, rien n'a été écrit : " + e.getMessage(), e);
             } finally {
                 closeAll(statements.values());
                 connection.setAutoCommit(autoCommit);
@@ -146,9 +184,9 @@ public class DatabaseTransferService {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Échec de l'import : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Échec de la restauration de la base « " + dbManager.store().name() + " » : " + e.getMessage(), e);
         }
-        LogAPI.info("DatabaseTransferService", "[T10] Import de données appliqué depuis " + source + " : "
+        LogAPI.info("DatabaseTransferService", "[T10] Base « " + dbManager.store().name() + " » restaurée : "
                 + rows.size() + " ligne(s).");
         return rows.size();
     }
@@ -165,7 +203,10 @@ public class DatabaseTransferService {
         enum Kind {NULL, BOOLEAN, NUMBER, TEXT}
     }
 
-    private static String readImportFile(Path source) {
+    /**
+     * An export file's content — refused when unreadable, or larger than {@link #MAX_IMPORT_BYTES}.
+     */
+    public static String readExport(Path source) {
         if (source == null || !Files.isReadable(source)) {
             throw new IllegalStateException("[T10] Fichier d'import illisible : " + source);
         }
@@ -186,6 +227,13 @@ public class DatabaseTransferService {
      * where a file carrying anything but T10's data is stopped, before the database is touched.
      */
     List<ImportRow> parseDataExport(String content) {
+        String store = dbManager.store().name();
+        Matcher marker = STORE_MARKER.matcher(content);
+        boolean named = marker.find();
+        if (named && !marker.group(1).equals(store)) {
+            throw new IllegalStateException("[T10] Fichier refusé : c'est un export de la base « " + marker.group(1)
+                    + " », pas de la base « " + store + " ».");
+        }
         List<ImportRow> rows = new ArrayList<>();
         for (String statement : statements(content)) {
             String sql = statement.strip();
@@ -202,7 +250,8 @@ public class DatabaseTransferService {
             }
             rows.add(parseInsert(sql));
         }
-        if (rows.isEmpty()) {
+        // A database may hold nothing (no captcha, no OIDC…): its export says it is that one.
+        if (rows.isEmpty() && !named) {
             throw new IllegalStateException("[T10] Import refusé, rien n'a été écrit : aucune ligne à importer — "
                     + "ce fichier n'est pas un export de données T10.");
         }
@@ -466,8 +515,10 @@ public class DatabaseTransferService {
              Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
 
             writer.write("-- T10 — export des données au format PostgreSQL.\n");
-            writer.write("-- Données uniquement : le schéma est créé par Flyway au premier démarrage\n");
-            writer.write("-- de T10 sur la base cible. À rejouer dans une base déjà migrée et vide.\n");
+            writer.write("-- T10 base : " + dbManager.store().name() + "\n");
+            writer.write("-- Données uniquement : le schéma est créé par Flyway au démarrage de T10.\n");
+            writer.write("-- Se restaure depuis l'écran Transfert de base, avec les deux autres bases :\n");
+            writer.write("-- chacune est alors remplacée au démarrage suivant.\n");
             writer.write("BEGIN;\n\n");
 
             List<String> tablesWithId = new ArrayList<>();

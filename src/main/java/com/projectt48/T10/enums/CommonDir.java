@@ -8,6 +8,7 @@ public enum CommonDir {
     realmConfName("realmConfiguration"),
     adminAccountConf("configAccountAdmin"),
     dbTargetConf("dbTargetConfig"),
+    dbRestorePending("dbRestorePending"),
     adminAuditLog("adminAudit");
 
     private final String value;
