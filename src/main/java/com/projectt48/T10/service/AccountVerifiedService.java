@@ -538,13 +538,15 @@ public class AccountVerifiedService {
     /** The row and its vault material, whatever its status — the callers above decide who may. */
     private void deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
+        // The row first, then what it named in the coffre (read above): a failure between the two
+        // leaves orphans there, which VaultOrphanSweep removes — never a row naming an entry gone.
+        accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(vault, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
             // Document already consumed: the reference on the row is what is left to find the key
             // by.
             GlobalEncryptCipher.deleteVaultKey(vault, row.secretVaultRef());
         }
-        accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
         String idHash = document.map(PendingAccount::passwordIdHash).orElse(row.passwordHashRef());
         if (idHash != null) {
             new HashVaultDataBase(vault).delete(idHash);
@@ -580,13 +582,14 @@ public class AccountVerifiedService {
         List<StoredAccountRequest> abandoned = accountVerifiedRepository
                 .findAbandonedVaultMaterial(config.getRealmId(), threshold);
         for (StoredAccountRequest request : abandoned) {
+            // The references first, then the entries: never a row naming an entry that is gone.
+            accountVerifiedRepository.clearVaultRefs(request.idRequest(), request.email());
             if (request.passwordHashRef() != null) {
                 new HashVaultDataBase(vault).delete(request.passwordHashRef());
             }
             if (request.secretVaultRef() != null) {
                 GlobalEncryptCipher.deleteVaultKey(vault, request.secretVaultRef());
             }
-            accountVerifiedRepository.clearVaultRefs(request.idRequest(), request.email());
         }
         if (!abandoned.isEmpty()) {
             LogAPI.info("AccountVerifiedService", "[T10] " + abandoned.size()

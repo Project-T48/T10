@@ -106,6 +106,8 @@ public class ServletSecurityFilter implements Filter {
 
         // A request means startup is over: the host's databases are known, and what administrators
         // stored applies from the first one, whatever path the startup took.
+        // The sweeps are started by register() and the last startup observer
+        // (AppLifecycleObserver#databasesKnown), never by a request.
         if (AppContext.isInitialized()) {
             AppContext.get().applyStoredSettings();
         }

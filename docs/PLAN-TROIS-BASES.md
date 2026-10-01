@@ -45,11 +45,15 @@ Aucune base ne livre donc à elle seule un secret utilisable :
 
 Aucune opération ordinaire n'utilise une transaction qui couvre plusieurs tables : seul l'import le fait. Le découpage ne fait donc perdre **aucune** atomicité qui existe aujourd'hui.
 
-Les règles de l'ordre des écritures existent déjà dans le code (`V3__secret_vaults.sql` : « supprimer l'entrée du coffre avant la ligne qui la nomme »). Elles deviennent la règle commune.
+Une seule règle, pour que tout échec entre deux bases ne laisse qu'une entrée orpheline au coffre, jamais une ligne qui nomme une entrée disparue :
 
-- **Création** : d'abord le coffre, puis la ligne qui y renvoie. Un échec entre les deux laisse au pire une entrée orpheline au coffre, jamais une référence vers rien.
-- **Suppression** : d'abord le coffre, puis la ligne, comme aujourd'hui.
-- **Ramassage des orphelins.** Une tâche périodique liste les identifiants référencés par les comptes et par la configuration. Elle supprime au coffre ce que personne ne référence, mais seulement au-delà d'un délai de grâce, pour ne pas effacer une entrée qui vient d'être écrite. Le précédent existe : `findAbandonedVaultMaterial` le fait déjà pour les demandes de compte.
+- **Création** : d'abord le coffre, puis la ligne qui y renvoie.
+- **Suppression** : d'abord la ligne, puis l'entrée du coffre. Ce qui la nomme est lu avant, puisque c'est parfois la ligne elle-même qui porte sa référence. *(Corrigé à l'étape 4 : le plan disait l'inverse. Le code mêlait les deux ordres ; avec le ramassage, celui-ci est le seul dont l'échec ne laisse rien de cassé.)*
+- **Ramassage des orphelins** (`VaultOrphanSweep`, toutes les heures).
+  - Il relit les colonnes qui nomment une entrée du coffre, déclarées en un seul endroit (`T10Databases.VAULT_REFERENCES`).
+  - Il supprime au coffre ce que personne ne nomme, à deux conditions : l'entrée a plus d'une heure (date de création au coffre), et le passage précédent l'avait déjà trouvée sans référence. Une écriture en cours, ou une référence qui passe d'une demande au compte qu'elle devient entre deux lectures, n'est donc jamais prise pour une orpheline.
+  - Une valeur chiffrée devenue illisible suspend la suppression de toute clé, tant qu'elle ne se relit pas.
+- **Les tâches qui lisent les bases** (ce ramassage, la purge des demandes de compte) démarrent quand l'hôte a donné ses bases (fin de son `register()`, ou dernier observateur de démarrage sous Quarkus), jamais pendant l'initialisation de T10.
 
 ## 3. Le contrat avec l'hôte
 

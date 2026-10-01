@@ -57,19 +57,19 @@ public class OidcProviderDataBase {
     }
 
     /**
-     * ATTENTION storeKey: the raw encrypted clientSecret blob is read and its vault entry deleted
-     * via GlobalEncryptCipher.deleteVaultEntry() BEFORE the row itself is deleted — same ordering
-     * requirement as UserDataBase#deleteRealmLink and for the same reason (idTransactionCallEncrypt
-     * lives only inside the blob, not in the vault).
+     * The encrypted clientSecret is read first — the reference to its key lives only inside it — then
+     * the row goes, then the key in the coffre: a failure between the two leaves an orphan key, which
+     * VaultOrphanSweep removes, never a row naming a key that is gone.
      */
     public void remove(String realmId, String providerId) {
         String selectSecretSql = "SELECT clientSecret FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
-        querySingle(dbManager, selectSecretSql, rs -> rs.getString("clientSecret"), realmId, providerId)
-                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
+        Optional<String> rawSecret = querySingle(dbManager, selectSecretSql, rs -> rs.getString("clientSecret"),
+                realmId, providerId);
 
         String deleteSql = "DELETE FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression du fournisseur OIDC : " + providerId,
                 realmId, providerId);
+        rawSecret.ifPresent(secret -> GlobalEncryptCipher.deleteVaultEntry(vault, secret));
     }
 
     public Optional<OidcProviderConfig> get(String realmId, String providerId) {

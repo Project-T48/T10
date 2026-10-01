@@ -18,10 +18,10 @@ public class EncryptKeyVaultDataBase {
     }
 
     public void storeKey(String idTransaction, String keySymmetric) {
-        String insertSQL = "INSERT INTO confEncryptKeyVault (idTransaction, keySymmetric) VALUES (?, ?)";
+        String insertSQL = "INSERT INTO confEncryptKeyVault (idTransaction, keySymmetric, createdAt) VALUES (?, ?, ?)";
         executeUpdate(dbManager, insertSQL,
                 "Erreur lors de l'enregistrement de la clé pour la transaction : " + idTransaction,
-                idTransaction, keySymmetric);
+                idTransaction, keySymmetric, System.currentTimeMillis());
     }
 
     public Optional<String> getKey(String idTransaction) {

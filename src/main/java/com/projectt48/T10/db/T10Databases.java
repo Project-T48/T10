@@ -41,6 +41,22 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
             "confOidcProvider",
             "confRealmSetting"));
 
+    /**
+     * Every column that names an entry of the coffre: what VaultOrphanSweep reads to know which
+     * entries are still somebody's. A column added that names one must be added here, or its
+     * entries would be swept.
+     */
+    public static final List<VaultReference> VAULT_REFERENCES = List.of(
+            new VaultReference(COMPTES, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH),
+            new VaultReference(COMPTES, "confAccountBlobVerif", "secretVaultRef", VaultReference.Kind.KEY),
+            new VaultReference(COMPTES, "confUserRealm", "password", VaultReference.Kind.HASH),
+            new VaultReference(COMPTES, "confUserRealm", "twoFactorSecret", VaultReference.Kind.ENCRYPTED),
+            new VaultReference(COMPTES, "userKey", "valueKey", VaultReference.Kind.HASH),
+            new VaultReference(COMPTES, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH),
+            new VaultReference(COMPTES, "userApiToken", "secretHash", VaultReference.Kind.HASH),
+            new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED),
+            new VaultReference(CONFIGURATION, "confCaptchaConfig", "captchaSecretKey", VaultReference.Kind.ENCRYPTED));
+
     /** The file of the single local H2 database T10 ran on before its three. */
     private static final String LEGACY_H2_FILE = "dbConfiguration.mv.db";
 

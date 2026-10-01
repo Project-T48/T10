@@ -234,13 +234,15 @@ public class UserDataBase {
         String selectSql = "SELECT twoFactorSecret, password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         Optional<LinkSecrets> secrets = querySingle(dbManager, selectSql,
                 rs -> new LinkSecrets(rs.getString("twoFactorSecret"), rs.getString("password")), realmId, idUser);
-        secrets.map(LinkSecrets::twoFactorSecret)
-                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
 
+        // The row first, then what it named in the coffre: a failure between the two leaves orphans
+        // there, which VaultOrphanSweep removes — never a row naming an entry that is gone.
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
                 realmId, idUser);
 
+        secrets.map(LinkSecrets::twoFactorSecret)
+                .ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
         secrets.map(LinkSecrets::passwordIdHash).ifPresent(new HashVaultDataBase(vault)::delete);
     }
 

@@ -5,6 +5,7 @@ import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.T10Databases;
+import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Version;
@@ -102,6 +103,29 @@ public class AppLifecycleObserver {
         return new SharedConfig(described);
     }
 
+    /** Set by {@link #databasesKnown}, once. */
+    private static volatile boolean databasesKnown;
+
+    /**
+     * The host has said where its databases are: what needs them may start. Reached at the end of
+     * RealmRegister#register and at the last startup observer under Quarkus — whichever comes first,
+     * the other doing nothing. The first request applies the stored settings too, as a safety net,
+     * but starts no sweep. Before it, under Quarkus, T10 has registered
+     * its own realm while the host has not yet given its databases: opening one then would decide
+     * its target on the default (DbManager#decidedAtFirstUse).
+     */
+    public static void databasesKnown() {
+        // Asked on every request (ServletSecurityFilter): one volatile read once done.
+        if (databasesKnown || !AppContext.isInitialized()) {
+            return;
+        }
+        databasesKnown = true;
+        AppContext.get().applyStoredSettings();
+        // Each sweep reads what each realm allows and what each database holds.
+        AccountRequestPurge.start();
+        VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
+    }
+
     public static void initialize() throws SQLException {
         try {
             doInitialize();
@@ -135,7 +159,6 @@ public class AppLifecycleObserver {
             LogAPI.info("AppLifecycleObserver", "[T10] Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
-                AccountRequestPurge.start();
                 return;
             }
             // Nothing restorable: fall through to the host's in-memory registrations rather than
@@ -166,10 +189,6 @@ public class AppLifecycleObserver {
         // Admin bootstrap: creates an ADMIN account for each newly registered realm with no users
         // yet, run after all realms on this init path are registered.
         AdminAccountBootstrap.ensureAdminAccounts();
-
-        // Started once the realms exist: the sweep reads each realm's own delay to know what it has
-        // to delete (see AccountRequestPurge).
-        AccountRequestPurge.start();
 
     }
 

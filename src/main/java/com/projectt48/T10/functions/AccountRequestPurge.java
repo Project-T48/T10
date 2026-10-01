@@ -6,10 +6,7 @@ import com.projectt48.logFacility.LogAPI;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Deletes account requests past the delay their realm allows them (see
@@ -19,27 +16,20 @@ public final class AccountRequestPurge {
 
     private static final long INTERVAL_MINUTES = 5;
 
-    private static final AtomicBoolean STARTED = new AtomicBoolean(false);
-
     private AccountRequestPurge() {
         // utility class, no instances
     }
 
     /**
-     * Starts the sweep once per JVM — called once the realms are registered (AppLifecycleObserver).
+     * Starts the sweep once per JVM — once the host's databases are known
+     * (AppLifecycleObserver#databasesKnown): a pass before would open the comptes database on the
+     * default target.
      */
     public static void start() {
-        if (!STARTED.compareAndSet(false, true)) {
-            return;
-        }
-        ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "t10-account-request-purge");
-            thread.setDaemon(true);
-            return thread;
-        });
         // First pass right away: a server that was down while requests expired deletes them at
         // startup rather than on the first interval.
-        sweeper.scheduleAtFixedRate(AccountRequestPurge::runOnce, 0, INTERVAL_MINUTES, TimeUnit.MINUTES);
+        PeriodicTask.every("t10-account-request-purge", 0, INTERVAL_MINUTES, TimeUnit.MINUTES,
+                AccountRequestPurge::runOnce);
     }
 
     /** One sweep over every realm, now. */

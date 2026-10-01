@@ -28,9 +28,9 @@ public class HashVaultDataBase {
      * globalEncrypt#generateHashDataModel).
      */
     public void store(hashOutput output) {
-        executeUpdate(dbManager, "INSERT INTO confHashValueVault (idHash, hashData) VALUES (?, ?)",
+        executeUpdate(dbManager, "INSERT INTO confHashValueVault (idHash, hashData, createdAt) VALUES (?, ?, ?)",
                 "Erreur lors de l'enregistrement du hash : " + output.idHash(),
-                output.idHash(), output.hashData());
+                output.idHash(), output.hashData(), System.currentTimeMillis());
         executeUpdate(dbManager,
                 "INSERT INTO confHashParameterVault (idHash, parametersJson, verifyCount) VALUES (?, ?, 0)",
                 "Erreur lors de l'enregistrement des paramètres de hash : " + output.idHash(),

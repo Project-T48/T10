@@ -28,9 +28,7 @@ public class T10StartupListener {
     void onStarted(@Observes @Priority(Interceptor.Priority.PLATFORM_AFTER) StartupEvent ev) {
         // Every startup observer has run, the host's included: its databases are known, and what
         // administrators stored may be read before the verdict (AppContext#applyStoredSettings).
-        if (AppContext.isInitialized()) {
-            AppContext.get().applyStoredSettings();
-        }
+        AppLifecycleObserver.databasesKnown();
         RealmConfigValidator.validateAtStartup();
     }
 }

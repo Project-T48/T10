@@ -155,9 +155,7 @@ public class RealmRegister {
             }
             // The host has said where its databases are by now (commonPref comes before register):
             // what administrators stored may be read (AppContext#applyStoredSettings).
-            if (AppContext.isInitialized()) {
-                AppContext.get().applyStoredSettings();
-            }
+            AppLifecycleObserver.databasesKnown();
             ServletRealmScanner.scanIfReady();
             RealmConfigValidator.validateRealms();
         } catch (SQLException e) {
