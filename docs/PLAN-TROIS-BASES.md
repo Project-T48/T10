@@ -1,6 +1,6 @@
 # Plan — T10 sur trois bases : comptes, coffre, configuration
 
-État : **à valider**. Aucun code avant ta validation.
+État : **validé le 1ᵉʳ octobre 2026** (décisions en fin de document).
 
 Décisions du 1ᵉʳ octobre 2026 :
 
@@ -57,22 +57,20 @@ Les règles de l'ordre des écritures existent déjà dans le code (`V3__secret_
 - **Trois cibles au lieu d'une.** `register()` prend trois cibles : une configuration T10 (H2, H2 serveur, PostgreSQL) ou un `DataSource` fourni par l'application. Chaque base garde le mécanisme actuel « décidé au premier usage ».
 - **Par défaut, sans cible** : trois fichiers H2 distincts dans le dossier de données (`DB/comptes`, `DB/coffre`, `DB/configuration`).
 - **DevCenter** : l'écran « Configuration base » affiche trois blocs, chacun avec son hôte, ses identifiants et son bouton « Tester ».
-- **Contrôle au démarrage** : il dit ce qui sépare réellement les trois bases (machines différentes, schémas, identifiants). La conduite face à des identifiants partagés est la question 2.
+- **Contrôle au démarrage** : deux bases qui partagent les mêmes identifiants, ou la même base, font refuser le démarrage, **H2 compris**.
+  - Les trois fichiers H2 par défaut reçoivent donc chacun leur propre utilisateur et leur propre mot de passe, générés à la création et scellés par la clé maîtresse.
+  - Le contrôle porte aussi sur une même cible donnée deux fois (même URL et même schéma).
 
 ## 4. Les migrations
 
 - Trois arborescences Flyway, chacune avec son historique : `db/migration/T10/comptes`, `…/coffre`, `…/configuration`.
-- Avant la v1, chaque base repart d'un **V1 propre**, regroupant ce que V1 à V6 font aujourd'hui (question 1).
+- Chaque base repart d'un **V1 propre**, regroupant ce que V1 à V6 font aujourd'hui.
 
 ## 5. Les installations existantes
 
-C'est le cas de tes bases d'essai et de globalEncryptPrism.
+**Aucun code de migration** : T10 n'est qu'en phase de test. Les bases d'essai (`data\tomcat`, `data\quarkus`) et celle de globalEncryptPrism se recréent : on supprime leur dossier de données.
 
-- **Au démarrage**, T10 détecte l'ancienne base unique (son historique Flyway). Il refuse de démarrer tant qu'elle n'est pas migrée, plutôt que de mélanger les deux modèles.
-- **La migration** est volontaire, derrière un drapeau explicite, comme le coupe-circuit. Elle :
-  1. copie chaque table vers sa base ;
-  2. compare les nombres de lignes ;
-  3. marque l'ancienne base comme migrée, **sans l'effacer**.
+Au démarrage, une ancienne base unique (son historique Flyway V1 à V6) **fait refuser le démarrage**, avec un message qui dit de la supprimer. Cette base n'est jamais ouverte comme si elle était l'une des trois nouvelles.
 
 ## 6. Quand une base manque
 
@@ -96,17 +94,16 @@ Une version et des tests verts à chaque étape :
 2. **Trois arborescences Flyway** et les trois fichiers H2 par défaut.
 3. **Les déplacements** : hash des jetons d'API au coffre, surcharges de realm et de politique en base de configuration.
 4. **Ordre des écritures et ramassage des orphelins.**
-5. **Contrat de l'hôte** (`register`) et écran « Configuration base » à trois blocs.
-6. **Migration des installations existantes.**
-7. **Export et import par base.**
-8. **Projet d'essai**, en trois paliers :
+5. **Contrat de l'hôte** (`register`), contrôle des identifiants au démarrage, et écran « Configuration base » à trois blocs.
+6. **Export et import par base.**
+7. **Projet d'essai**, en trois paliers :
    - trois H2 ;
    - ton PostgreSQL local avec trois schémas et trois utilisateurs ;
    - tes trois machines virtuelles.
 
-## Questions ouvertes
+## Décisions
 
-1. **Repartir d'un V1 propre par base** (avant la v1, aucune installation externe à préserver hors la migration de l'étape 6) ? Je propose oui.
-2. **Deux bases avec les mêmes identifiants** : refuser de démarrer, ou seulement avertir ? Je propose de refuser hors H2, puisque des identifiants séparés sont précisément le but.
-3. **La migration des installations existantes** : un drapeau au démarrage, ou un bouton du DevCenter ? Je propose le drapeau, parce que T10 ne démarre pas sans la migration.
-4. **Le fichier du compte administrateur initial**, qui garde son mot de passe en clair : le traiter dans ce chantier ?
+1. Un V1 propre par base : **oui**.
+2. Deux bases avec les mêmes identifiants : **démarrage refusé, H2 compris**.
+3. Migration des installations existantes : **aucune**, les bases de test se recréent.
+4. Fichier du compte administrateur initial (mot de passe en clair) : **pas dans ce chantier**.
