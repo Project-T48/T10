@@ -151,6 +151,20 @@ class DbManagerTargetTest {
     }
 
     @Test
+    @DisplayName("A schema already there is found, by its exact name, before any attempt to create it")
+    void existingSchemaIsFound() throws SQLException {
+        // PostgreSQL checks the right to create before IF NOT EXISTS: a login given its own
+        // schema, without that right, must not be asked to create it.
+        try (Connection connection = freshH2().getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE SCHEMA \"comptes\"");
+
+            assertTrue(DbManager.schemaExists(connection, "comptes"));
+            assertFalse(DbManager.schemaExists(connection, "coffre"));
+            assertFalse(DbManager.schemaExists(connection, "compte"), "Le nom exact, pas un motif");
+        }
+    }
+
+    @Test
     @DisplayName("T10 never closes a pool the application supplied")
     void suppliedPoolSurvivesClose() throws SQLException {
         HikariConfig poolConfig = new HikariConfig();

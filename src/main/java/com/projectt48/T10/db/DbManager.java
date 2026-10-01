@@ -292,13 +292,31 @@ public class DbManager {
         if (pool.getPassword() != null) {
             properties.setProperty("password", pool.getPassword());
         }
-        try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), properties);
-             Statement statement = connection.createStatement()) {
-            // The name is checked (DbTargetRules#isValidSchema): never text that could end the statement.
-            statement.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
+        try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), properties)) {
+            // Looked for first: PostgreSQL checks the right to create a schema before IF NOT EXISTS,
+            // and a login given its own schema, without that right on the database, would be refused.
+            if (schemaExists(connection, schema)) {
+                return;
+            }
+            try (Statement statement = connection.createStatement()) {
+                // The name is checked (DbTargetRules#isValidSchema): never text that could end the statement.
+                statement.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer ou à joindre : "
                     + e.getMessage() + " Créez-le, ou donnez à ce compte le droit de le faire.", e);
+        }
+    }
+
+    /** As created: quoted, so exactly this name — lower case on both engines (DbTargetRules). */
+    static boolean schemaExists(Connection connection, String schema) throws SQLException {
+        try (ResultSet schemas = connection.getMetaData().getSchemas(null, schema)) {
+            while (schemas.next()) {
+                if (schema.equals(schemas.getString("TABLE_SCHEM"))) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
