@@ -52,16 +52,20 @@ final class SessionRules {
 
     /**
      * Closes every realm whose account an administrator has blocked, flagged so the login page says
-     * why rather than "session expired" — and every realm whose account no longer exists there:
-     * deleted by its owner from another session, or by an erasure.
+     * why rather than "session expired" — every realm whose account no longer exists there: deleted
+     * by its owner from another session, or by an erasure — and every realm whose connection opened
+     * before its account's connections were all cut (ConnectionCutService): a password changed, an
+     * emergency lock.
      *
      * @return ids of the realms closed, empty when none
      */
     static Set<String> closeBlockedRealms(HttpSession session) {
         Set<String> closed = new LinkedHashSet<>();
-        // Read before the database: a block landing during the check leaves an older count behind,
-        // and the next request checks again.
-        long blockChanges = AppContext.get().getUserBlockService().changeCount();
+        // Read before the database: a block or a cut landing during the check leaves an older count
+        // behind, and the next request checks again. Two counts that only grow: their sum moves
+        // when either does.
+        long changes = AppContext.get().getUserBlockService().changeCount()
+                + AppContext.get().getConnectionCutService().changeCount();
         for (AppConfig realm : SecurityContext.getListRealm(session, true)) {
             String realmId = realm.getRealmId();
             String idUser = SecurityContext.getHttp(session, realm, realmId).getUserId();
@@ -73,14 +77,18 @@ final class SessionRules {
             String cacheKey = realmId + "|" + idUser;
             boolean blocked;
             boolean deleted = false;
-            if (TargetUrlCache.isBlockCheckStale(session, cacheKey, blockChanges)) {
+            long cutAt;
+            if (TargetUrlCache.isBlockCheckStale(session, cacheKey, changes)) {
                 blocked = AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId).isPresent();
                 // A technical realm owns no accounts: nothing there could have been deleted.
                 deleted = !blocked && !realm.isTechnicalRealm()
                         && !AppContext.get().getUserService().realmIds(idUser).contains(realmId);
-                TargetUrlCache.cacheBlockStatus(session, cacheKey, blocked || deleted, blockChanges);
+                cutAt = (blocked || deleted || realm.isTechnicalRealm()) ? 0L
+                        : AppContext.get().getConnectionCutService().cutAt(idUser, realmId);
+                TargetUrlCache.cacheBlockStatus(session, cacheKey, blocked || deleted, cutAt, changes);
             } else {
                 blocked = TargetUrlCache.getCachedBlockStatus(session, cacheKey);
+                cutAt = TargetUrlCache.getCachedConnectionsCutAt(session, cacheKey);
             }
             if (blocked) {
                 Auth.logout(realmId, session);
@@ -94,8 +102,20 @@ final class SessionRules {
                 LogAPI.warn("SessionRules", "[T10] Session fermée sur " + realmId
                         + " : le compte n'existe plus sur ce realm.");
                 closed.add(realmId);
+            } else if (ConnectionRegistry.openedAt(session, realmId) < cutAt) {
+                Auth.logout(realmId, session);
+                TargetUrlCache.markConnectionClosed(session, realmId, CLOSED_BY_CUT);
+                LogAPI.warn("SessionRules", "[T10] Session fermée sur " + realmId
+                        + " : ouverte avant la coupure de toutes les connexions du compte.");
+                closed.add(realmId);
+            } else {
+                // Still open, and listed in Mon compte → Connexions: put back if this server lost it.
+                ConnectionRegistry.reattach(session, realmId, idUser);
             }
         }
         return closed;
     }
+
+    /** What the login page of a connection closed by a cut says — it does not know which one. */
+    static final String CLOSED_BY_CUT = "T10ConnectionClosedByHolder";
 }

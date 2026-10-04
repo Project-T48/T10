@@ -29,6 +29,15 @@ public class T10ServletInitializer implements ServletContainerInitializer {
         // Before any servlet starts: Vaadin reads its settings when its servlet does.
         VaadinDefaults.fillGaps(context);
 
+        // Whatever the filter's fate below: a session the container ends takes its connections out
+        // of Mon compte's list (ConnectionRegistry).
+        try {
+            context.addListener(new ConnectionSessionListener());
+        } catch (RuntimeException e) {
+            LogAPI.warn("T10ServletInitializer", "[T10] Écouteur de fin de session non enregistré : " + e
+                    + ". Une session expirée restera listée dans Mon compte → Connexions jusqu'à ce qu'on la lise.");
+        }
+
         // Already there: a host that declared it explicitly in web.xml keeps its own declaration,
         // rather than getting a second copy of the filter running on every request.
         if (context.getFilterRegistration(FILTER_NAME) != null) {

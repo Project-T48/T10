@@ -79,6 +79,7 @@ new AppConfig(MonRealm.class)
 | `withSelfRegistrationEnabled()` / `Disabled()` | activée | inscription publique | oui |
 | `withLoginEnabled()` / `withLoginDisabled()` | activée | connexion sur ce realm | oui |
 | `withSessionTimeout(SessionTimeout)` | 30 min | expiration par inactivité | oui |
+| `withEmergencyLock(BlockDuration)` | `ONE_DAY` | durée du verrou d'urgence que le titulaire pose depuis *Mon compte* → *Connexions* ; `UNBLOCK` refusé au démarrage | **non** |
 | `withCaptcha(provider, siteKey, secretKey)` | `NONE` | captcha des formulaires anonymes | oui (écran dédié) |
 | `withAdminEmail(String)` | dérivée | adresse du compte admin de bootstrap | **non** |
 | `withTechnicalRealm()` | `false` | realm sans comptes : ni compte admin créé, ni présence dans les sélecteurs | **non** |
@@ -419,6 +420,7 @@ Certains leviers sont volontairement absents du panel et des propriétés systè
 | Adresse de l'admin | `AppConfig.withAdminEmail(...)` | détermine quelle identité est reconnue comme administrateur |
 | Realm technique | `AppConfig.withTechnicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
 | Placement du menu des comptes | `T10Menu.setAutomaticPlacement(false)` | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
+| Durée du verrou d'urgence | `AppConfig.withEmergencyLock(...)` | c'est le temps pendant lequel un compte reste fermé sans administrateur ; un réglage d'écran pourrait le raccourcir pour qui a volé une session admin |
 
 ---
 

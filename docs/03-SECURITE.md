@@ -176,6 +176,36 @@ retiré s'applique de même aux pages ouvertes qui l'exigeaient.
 ailleurs — par son titulaire depuis un autre navigateur, ou par un effacement — est fermée à sa
 requête suivante, avec le message « session expirée ».
 
+**Les connexions d'un compte, entre les mains de son titulaire.** *Mon compte* → onglet
+*Connexions* liste, pour le realm affiché, chaque navigateur ou appareil connecté avec ce compte :
+appareil déclaré (« Firefox · Windows · fr-FR »), ouverture, dernière activité, et la mention
+*Cette connexion*. Aucune adresse IP n'est conservée.
+
+- **Couper une connexion** la ferme aussitôt : ses onglets à push se rechargent sur la connexion,
+  qui dit pourquoi. Cela **consomme une clé de secours** — qui tient une session volée n'en a pas,
+  et ne peut donc pas éjecter le titulaire, alors que le titulaire peut l'éjecter, lui.
+- **Le verrou d'urgence** coupe toutes les connexions du compte à ce realm, celle qui le pose
+  comprise, puis le bloque pour la durée choisie par le développeur
+  (`AppConfig#withEmergencyLock`, un jour par défaut). Une clé de secours, après confirmation. Le
+  titulaire **ne peut pas le lever** : un administrateur du realm le peut (*Gestion des
+  utilisateurs* → *Débloquer*, où il apparaît comme « Verrou d'urgence »), sinon la durée y met
+  fin. Pendant ce temps, le compte est refusé partout : mot de passe, second facteur, OIDC,
+  passkeys, jetons d'API. Ce realm seulement : le verrou se pose realm par realm.
+- **Changer de mot de passe coupe toutes les autres connexions** du compte à ce realm, toujours,
+  sans réglage — par la récupération (clé de secours) comme par `Accounts.updatePassword`. La
+  session qui fait le changement, s'il y en a une, reste ouverte.
+
+Le registre des connexions est **en mémoire, par serveur** : le tableau ne montre que les
+connexions de ce serveur, et le bouton *Couper* ne vise qu'elles. Une coupure de toutes les
+connexions (verrou, mot de passe) est en revanche **datée en base** (`connectionsCutAt`) : toute
+session ouverte avant cette date est fermée à sa requête suivante — dans la minute sur un autre
+serveur, le même délai que pour un blocage —, et après un redémarrage qui aurait restauré les
+sessions.
+
+> Un administrateur qui pose un verrou d'urgence sur son propre compte s'enferme dehors comme
+> n'importe qui : si c'est le seul administrateur du realm, rien ne lève le verrou avant sa fin —
+> et rien du tout si le développeur a choisi `PERMANENT`.
+
 **Push : le WebSocket pur est refusé.** Avec `@Push(transport = Transport.WEBSOCKET)`, les
 messages du navigateur passent par le websocket et échapperaient au filtre HTTP. Déclaré sur
 l'AppShell, T10 refuse de démarrer ; posé en code sur un onglet, cet onglet est fermé avec une

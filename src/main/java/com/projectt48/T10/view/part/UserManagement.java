@@ -1,6 +1,7 @@
 package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Admin;
+import com.projectt48.T10.api.Connections;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.enums.I18nName;
@@ -105,13 +106,22 @@ public class UserManagement extends Composite<VerticalLayout> {
         return roles.isEmpty() ? Role.GUEST.name() : roles.stream().map(Enum::name).collect(Collectors.joining(", "));
     }
 
-    /** A badge for a blocked account — permanent or until a date —, a dash for any other. */
+    /**
+     * A badge for a blocked account — permanent or until a date, and said apart when its holder set
+     * it, the emergency lock (lifted the same way: Gérer → Débloquer) —, a dash for any other.
+     */
     private Component blockStatus(String idUser) {
         VaadinSession session = VaadinSession.getCurrent();
         return Admin.getActiveBlock(realmId, idUser)
-                .<Component>map(b -> b.isPermanent()
-                        ? new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedPermanent", session), Tone.ERROR)
-                        : new StatusBadge(Prefs.translate(realmId, I18nName.account.getValue(), "T10UserManagementBlockedUntil", session) + " " + new Date(b.timestampEnd()), Tone.WARNING))
+                .<Component>map(b -> {
+                    boolean emergency = Connections.isEmergencyLock(idUser, b);
+                    String label = Prefs.translate(realmId, I18nName.account.getValue(), b.isPermanent()
+                            ? (emergency ? "T10UserManagementEmergencyLockPermanent" : "T10UserManagementBlockedPermanent")
+                            : (emergency ? "T10UserManagementEmergencyLockUntil" : "T10UserManagementBlockedUntil"), session);
+                    return b.isPermanent()
+                            ? new StatusBadge(label, Tone.ERROR)
+                            : new StatusBadge(label + " " + new Date(b.timestampEnd()), Tone.WARNING);
+                })
                 .orElseGet(() -> new Span("—"));
     }
 

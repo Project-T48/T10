@@ -34,6 +34,9 @@ public final class TargetUrlCache {
     private static final String ATTR_BLOCK_CHECKED_AT_PREFIX = "BLOCK_CHECKED_AT_";
     private static final String ATTR_BLOCK_STATUS_PREFIX = "BLOCK_STATUS_";
     private static final String ATTR_BLOCK_GENERATION_PREFIX = "BLOCK_GENERATION_";
+    private static final String ATTR_CUT_AT_PREFIX = "CONNECTIONS_CUT_AT_";
+    // Why a connection was closed from elsewhere (ConnectionRegistry), for its login page
+    private static final String ATTR_CLOSED_PREFIX = "CONNECTION_CLOSED_";
     private static final long BLOCK_CHECK_INTERVAL_MS = 60_000;
     // Stores the Class object directly rather than a String
     private static final String ATTR_REQUESTED_REALM_CLASS = "T10_REQUESTED_REALM_CLASS";
@@ -280,6 +283,27 @@ public final class TargetUrlCache {
     }
 
     /**
+     * Records why this realm's connection was closed from elsewhere — cut by the account's holder,
+     * its password changed, its emergency lock (ConnectionRegistry) — for its login page: the
+     * translation key of the message to show.
+     */
+    public static void markConnectionClosed(HttpSession session, String realmId, String messageKey) {
+        if (session != null && messageKey != null) {
+            session.setAttribute(ATTR_CLOSED_PREFIX + realmId, messageKey);
+        }
+    }
+
+    /** The message key markConnectionClosed recorded for this realm, or null — cleared by reading it. */
+    public static @Nullable String consumeConnectionClosed(HttpSession session, String realmId) {
+        if (session == null) {
+            return null;
+        }
+        Object messageKey = session.getAttribute(ATTR_CLOSED_PREFIX + realmId);
+        session.removeAttribute(ATTR_CLOSED_PREFIX + realmId);
+        return (messageKey instanceof String key) ? key : null;
+    }
+
+    /**
      * How many registrations are waiting on this account's address (see AccountVerifiedService),
      * counted once at the login that opened this session — the one place where reading it costs a
      * query nobody pays twice.
@@ -348,10 +372,26 @@ public final class TargetUrlCache {
     }
 
     public static void cacheBlockStatus(HttpSession session, String realmId, boolean blocked, long generation) {
+        cacheBlockStatus(session, realmId, blocked, 0L, generation);
+    }
+
+    /**
+     * Also keeps when the account's connections were last cut (ConnectionCutService), read in the
+     * same pass.
+     */
+    public static void cacheBlockStatus(HttpSession session, String realmId, boolean blocked, long connectionsCutAt,
+                                        long generation) {
         if (session == null) return;
         session.setAttribute(ATTR_BLOCK_CHECKED_AT_PREFIX + realmId, System.currentTimeMillis());
         session.setAttribute(ATTR_BLOCK_STATUS_PREFIX + realmId, blocked);
+        session.setAttribute(ATTR_CUT_AT_PREFIX + realmId, connectionsCutAt);
         session.setAttribute(ATTR_BLOCK_GENERATION_PREFIX + realmId, generation);
+    }
+
+    /** The last cut cacheBlockStatus kept — 0 when none. */
+    public static long getCachedConnectionsCutAt(HttpSession session, String realmId) {
+        if (session == null) return 0L;
+        return (session.getAttribute(ATTR_CUT_AT_PREFIX + realmId) instanceof Long cutAt) ? cutAt : 0L;
     }
 
     /**

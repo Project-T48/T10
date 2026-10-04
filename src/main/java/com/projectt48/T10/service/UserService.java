@@ -28,6 +28,7 @@ import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
+import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.logFacility.LogAPI;
@@ -47,6 +48,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class UserService {
+
+    /** What the login page of a connection cut by a password change says. */
+    public static final String CLOSED_BY_PASSWORD_CHANGE = "T10ConnectionClosedPasswordChanged";
 
     private static final Base32 BASE32 = new Base32();
     private static final int TOTP_CODE_LENGTH = 6;
@@ -459,6 +463,10 @@ public class UserService {
             PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
             userRepository.updatePasswordUser(config.getRealmId(), idUser, newPassword,
                     policy.passwordHashLevel(), policy.passwordHashType());
+            // Always: whoever held a connection with the old password loses it. The session making
+            // the change, when there is one, stays.
+            AppContext.get().getConnectionCutService().cutAll(idUser, config.getRealmId(),
+                    ConnectionRegistry.currentSessionOf(idUser, config.getRealmId()), CLOSED_BY_PASSWORD_CHANGE);
             return true;
         }
         return false;

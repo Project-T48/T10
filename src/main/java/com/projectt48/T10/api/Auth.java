@@ -300,6 +300,14 @@ public final class Auth {
     }
 
     /**
+     * Why this realm's connection was closed from elsewhere — the translation key of the message —
+     * once; empty when it was not (see Connections, ConnectionCutService).
+     */
+    public static java.util.Optional<String> consumeConnectionClosed(String realmId, HttpSession session) {
+        return java.util.Optional.ofNullable(TargetUrlCache.consumeConnectionClosed(session, realmId));
+    }
+
+    /**
      * How many registrations are waiting on the address of the account that just logged in, once —
      * zero afterwards, and zero when there is nothing waiting.
      */
@@ -337,6 +345,11 @@ public final class Auth {
 
     public static boolean consumeAccountBlocked(String realmId, VaadinSession session) {
         return consumeAccountBlocked(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** VaadinSession overload of {@link #consumeConnectionClosed(String, HttpSession)}. */
+    public static java.util.Optional<String> consumeConnectionClosed(String realmId, VaadinSession session) {
+        return consumeConnectionClosed(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** VaadinSession overload of {@link #consumePendingAccountRequestsNotice(HttpSession)}. */

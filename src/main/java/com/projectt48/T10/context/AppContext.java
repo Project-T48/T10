@@ -57,6 +57,7 @@ public class AppContext {
     // One per database, each on its own tables (DbStore#tables)
     private final Map<DbStore, DatabaseTransferService> databaseTransfers;
     private final UserBlockService userBlockService;
+    private final ConnectionCutService connectionCutService;
     private final ApiTokenService apiTokenService;
     private final CaptchaConfigService captchaConfigService;
     private final RealmConfigOverrideService realmConfigOverrideService;
@@ -103,6 +104,7 @@ public class AppContext {
                 T10Databases.COFFRE, new DatabaseTransferService(coffre),
                 T10Databases.CONFIGURATION, new DatabaseTransferService(configuration));
         this.userBlockService = new UserBlockService(comptes);
+        this.connectionCutService = new ConnectionCutService(comptes);
         this.apiTokenService = new ApiTokenService(comptes, coffre, this.roleService);
         this.captchaConfigService = new CaptchaConfigService(configuration, coffre);
 
@@ -601,6 +603,10 @@ public class AppContext {
 
     public UserBlockService getUserBlockService() {
         return userBlockService;
+    }
+
+    public ConnectionCutService getConnectionCutService() {
+        return connectionCutService;
     }
 
     public ApiTokenService getApiTokenService() {

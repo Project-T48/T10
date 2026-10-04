@@ -2,6 +2,7 @@ package com.projectt48.T10.context;
 
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.T10.security.RealmIdleExpiry;
 import com.projectt48.T10.security.TargetUrlCache;
@@ -208,6 +209,10 @@ public class SecurityContext implements Serializable {
         }
         // A session that just gained rights gets a new id
         CurrentHttpRequest.renewSessionId(session);
+        if (user != null) {
+            // Listed in Mon compte → Connexions, where its holder may cut it.
+            ConnectionRegistry.opened(session, realmId, user.idUser());
+        }
         try {
             realmOpenedListener.accept(session, realmId);
         } catch (RuntimeException e) {
@@ -247,6 +252,7 @@ public class SecurityContext implements Serializable {
             }
         }
         if (wasOpen) {
+            ConnectionRegistry.closed(session, realmId);
             try {
                 realmClosedListener.accept(session);
             } catch (RuntimeException e) {

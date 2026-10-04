@@ -140,6 +140,10 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         if (Auth.consumeAccountBlocked(this.realmConfig.getRealmId(), session)) {
             new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountBlocked", session), SnackBar.Type.ERROR).show();
         }
+        // Closed from elsewhere: by its holder, a password change, an emergency lock.
+        Auth.consumeConnectionClosed(this.realmConfig.getRealmId(), session).ifPresent(messageKey -> new SnackBar(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), messageKey, session),
+                SnackBar.Type.ERROR).show());
         // An OIDC return that failed comes back here through a redirect (OidcCallbackServlet).
         Oidc.consumeCallbackFailure(session).ifPresent(messageKey -> new SnackBar(
                 Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), messageKey, session),

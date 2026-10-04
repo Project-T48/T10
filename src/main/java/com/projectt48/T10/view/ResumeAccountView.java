@@ -33,6 +33,7 @@ import com.projectt48.vaadinUi.components.rules.Rules;
 import com.projectt48.vaadinUi.components.tablayout.Tab;
 import com.projectt48.vaadinUi.components.tablayout.TabLayout;
 import com.projectt48.T10.view.part.AccountRequestTable;
+import com.projectt48.T10.view.part.ConnectionTable;
 import com.projectt48.T10.view.part.OrderActions;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
@@ -161,11 +162,15 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
         FontAwesomeIcon accountIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user");
         FontAwesomeIcon realmsIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "layer-group");
         FontAwesomeIcon securityIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "shield-halved");
+        FontAwesomeIcon connectionsIcon = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "laptop");
         TabLayout<Tab> tabs = TabLayout.of(TabLayout.Orientation.HORIZONTAL, false,
                 Tab.of(translate("T10TabAccount"), accountIcon, globalPart).cache(true),
                 Tab.lazy(translate("T10TabRealms"), realmsIcon,
                         () -> new AccountRequestTable(this.realmConfig, this.idUser)).cache(false),
-                Tab.lazy(translate("T10TabSecurity"), securityIcon, this::realmTabContent).cache(true));
+                Tab.lazy(translate("T10TabSecurity"), securityIcon, this::realmTabContent).cache(true),
+                // Rebuilt each time it is opened: for the realm looked at then, and as the list is then.
+                Tab.lazy(translate("T10TabConnections"), connectionsIcon,
+                        () -> new ConnectionTable(this.realmConfig, this.idUser)).cache(false));
         rule.createRuleCenter(tabs);
 
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));

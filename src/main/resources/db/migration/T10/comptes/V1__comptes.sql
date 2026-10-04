@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS confUser (
 
 -- confUserRealm — une ligne par compte : une identité sur un realm, son identifiant, la référence de
 -- l'empreinte de son mot de passe (coffre) et son secret de second facteur chiffré (sa clé au coffre).
+-- connectionsCutAt : la dernière coupure de toutes ses connexions (mot de passe changé, verrou
+-- d'urgence), en millisecondes ; une session ouverte avant elle est fermée à sa requête suivante.
 CREATE TABLE IF NOT EXISTS confUserRealm (
     id ${idColumnDefinition},
     idUser VARCHAR(255) NOT NULL,
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS confUserRealm (
     twoFactorSecret VARCHAR(2000),
     twoFactorSecretLevel VARCHAR(20),
     twoFactorSecretAlgo VARCHAR(20),
+    connectionsCutAt BIGINT DEFAULT 0 NOT NULL,
     CONSTRAINT uk_realm_iduser UNIQUE (realmId, idUser),
     CONSTRAINT uk_realm_username UNIQUE (realmId, username)
 );

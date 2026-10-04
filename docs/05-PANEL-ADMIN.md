@@ -206,6 +206,12 @@ Un compte bloqué l'apprend à sa tentative de connexion, **quel que soit le mot
 Un blocage ne vaut pas seulement à la prochaine connexion : la session en cours est fermée à sa
 requête suivante, dans la minute, avec un message dédié.
 
+**Verrou d'urgence.** Un titulaire peut bloquer lui-même son compte depuis *Mon compte* →
+*Connexions*, pour la durée choisie par le développeur. La liste le distingue d'un blocage
+d'administrateur : « **Verrou d'urgence** jusqu'au … » (ou « permanent »). Il se lève ici, comme un
+blocage : **Gérer** → *Débloquer*. Le titulaire, lui, ne peut pas le lever. Voir
+[Sécurité](03-SECURITE.md#sessions).
+
 ### Demandes de création de compte
 
 L'onglet **Inscriptions en attente** montre, pour le realm administré, les inscriptions qui
