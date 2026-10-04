@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -48,6 +49,12 @@ public class DbManager {
      * and an encrypted connection to an unverified server is still open to interception.
      */
     private static final Set<String> VERIFIED_SSL_MODES = Set.of("verify-ca", "verify-full");
+    /**
+     * How long, after an opening failed as an outage, the next calls are told so without trying
+     * again: a server that does not answer costs each try its whole connection timeout, and the
+     * tries wait for one another.
+     */
+    static final long OUTAGE_REST_MILLIS = 3_000;
 
     private final DbStore store;
     private final Supplier<DbTarget> target;
@@ -68,6 +75,11 @@ public class DbManager {
     private volatile boolean postgreSql;
     private volatile String engineDescription;
     private volatile boolean closed;
+
+    // The last opening that failed as an outage, and when (System.nanoTime) — under dataSourceLock.
+    private @Nullable com.projectt48.T10.interfaces.DatabaseAccessException lastOutage;
+    private long lastOutageAt;
+    private volatile long outageRestMillis = OUTAGE_REST_MILLIS;
 
     /**
      * A database described up front — tests, the H2 console, callers who already know the target.
@@ -206,13 +218,34 @@ public class DbManager {
                 throw new IllegalStateException(CLOSED_MESSAGE);
             }
             if (dataSource == null) {
-                if (chosen.dataSource() != null) {
-                    useSupplied(chosen.dataSource());
-                } else {
-                    buildDescribed(chosen.dbConfig());
+                restAfterOutage();
+                try {
+                    if (chosen.dataSource() != null) {
+                        useSupplied(chosen.dataSource());
+                    } else {
+                        buildDescribed(chosen.dbConfig());
+                    }
+                } catch (com.projectt48.T10.interfaces.DatabaseAccessException outage) {
+                    lastOutage = outage;
+                    lastOutageAt = System.nanoTime();
+                    throw outage;
                 }
+                lastOutage = null;
             }
             return dataSource;
+        }
+    }
+
+    /** Shortens (or ends, with 0) the rest after an outage — for a test that cannot wait for it. */
+    void setOutageRestMillis(long millis) {
+        this.outageRestMillis = millis;
+    }
+
+    /** Tells the last outage again, as long as it is recent — under dataSourceLock. */
+    private void restAfterOutage() {
+        com.projectt48.T10.interfaces.DatabaseAccessException last = lastOutage;
+        if (last != null && System.nanoTime() - lastOutageAt < TimeUnit.MILLISECONDS.toNanos(outageRestMillis)) {
+            throw new com.projectt48.T10.interfaces.DatabaseAccessException(last.getMessage(), last.getCause());
         }
     }
 
@@ -305,7 +338,7 @@ public class DbManager {
      */
     private static com.projectt48.T10.interfaces.DatabaseAccessException unreachable(DbStore store, Throwable failure) {
         String message = "[T10] Base « " + store.name() + " » injoignable (" + outageKind(failure) + ") : "
-                + failure.getMessage() + " Nouvel essai à la prochaine demande.";
+                + failure.getMessage() + " Nouvel essai dans quelques secondes.";
         LogAPI.error("DbManager", message, failure);
         return new com.projectt48.T10.interfaces.DatabaseAccessException(message, failure);
     }

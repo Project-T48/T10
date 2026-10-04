@@ -51,11 +51,12 @@ public class ConnectionCutService {
      */
     public int cutAll(String idUser, String realmId, @Nullable HttpSession keep, String messageKey) {
         long now = System.currentTimeMillis();
-        repository.setCutAt(realmId, idUser, now);
         if (keep != null) {
-            // Dated from the cut: closed is what opened before it.
+            // Dated from the cut — closed is what opened strictly before it — and done first: a request
+            // of the kept session landing between the two steps must not meet a cut it is not spared.
             ConnectionRegistry.keepThrough(keep, realmId, now);
         }
+        repository.setCutAt(realmId, idUser, now);
         changes.incrementAndGet();
         return ConnectionRegistry.closeAll(idUser, realmId, keep, messageKey);
     }

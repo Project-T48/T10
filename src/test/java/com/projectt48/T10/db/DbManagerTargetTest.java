@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Tag;
 
 import javax.sql.DataSource;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -18,6 +19,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -190,6 +192,44 @@ class DbManagerTargetTest {
         // Tried again at the next call, on the same target: one saved meanwhile waits for the restart.
         assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
         assertEquals(1, asked.get());
+    }
+
+    @Test
+    @DisplayName("After an opening failed as an outage, the next calls are told so without trying again for a short rest; then it opens")
+    void outageRestsThenOpens() throws SQLException {
+        JdbcDataSource real = freshH2();
+        AtomicInteger tries = new AtomicInteger();
+        AtomicBoolean down = new AtomicBoolean(true);
+        DataSource switchable = proxy(DataSource.class, (self, method, args) -> {
+            if (method.getName().equals("getConnection")) {
+                tries.incrementAndGet();
+                if (down.get()) {
+                    throw new SQLException("Connexion refusée (essai)", "08001");
+                }
+            }
+            try {
+                return method.invoke(real, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        });
+        DbManager manager = new DbManager(T10Databases.ACCOUNTS, switchable);
+
+        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        int afterTheFirst = tries.get();
+
+        // Back up, but the rest is not over: the same outage, and nothing tried.
+        down.set(false);
+        com.projectt48.T10.interfaces.DatabaseAccessException resting = assertThrows(
+                com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        assertTrue(resting.getMessage().contains("injoignable"), resting.getMessage());
+        assertEquals(afterTheFirst, tries.get(), "Pendant le repos, la base n'est pas retentée");
+
+        manager.setOutageRestMillis(0);
+        try (Connection connection = manager.getConnection()) {
+            assertTrue(connection.isValid(2));
+        }
+        assertTrue(tries.get() > afterTheFirst);
     }
 
     @Test
