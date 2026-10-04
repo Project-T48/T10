@@ -232,6 +232,19 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         if (candidates.size() < 2) {
             return Optional.empty();
         }
+        // Sent here for a page of this realm: this login is that page's. Another realm is not
+        // offered — the tab follows the page it asked for, and the choice would be overruled — and
+        // the way to it is said: back to the landing page, which forgets the page asked for.
+        String waitingHere = this.requestedPaths.get(this.realmConfig.getRealmId());
+        if (waitingHere != null) {
+            Div box = new Div();
+            box.setWidthFull();
+            box.add(Callout.builder(Tone.SUCCESS, translate("T10LoginRealmFixed") + " "
+                            + this.realmConfig.getAppName() + " — " + waitingHere + ". " + translate("T10LoginRealmFixedOther"))
+                    .title(translate("T10LoginRedirectHereTitle"))
+                    .build());
+            return Optional.of(box);
+        }
 
         Select<AppConfig> select = new Select<>();
         select.setItems(candidates);
