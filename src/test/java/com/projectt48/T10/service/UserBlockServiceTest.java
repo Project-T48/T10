@@ -86,7 +86,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, REALM_A, ADMIN, ONE_HOUR);
         service.setBlock(idUser, null, ADMIN, ONE_HOUR);
 
-        service.clearBlock(idUser, null); // lève le blocage global uniquement
+        service.clearBlock(idUser, null); // lifts the global block only
 
         AccountBlock remaining = service.getActiveBlock(idUser, REALM_A)
                 .orElseThrow(() -> new AssertionError("Le blocage propre au realm doit subsister"));

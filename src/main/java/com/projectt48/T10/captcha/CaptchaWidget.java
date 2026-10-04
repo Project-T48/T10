@@ -56,7 +56,7 @@ public class CaptchaWidget extends Div {
             const sitekey = $0;
 
             function render() {
-                // 1. Nettoyage du conteneur pour éviter l'erreur "Widget already rendered"
+                // Cleared first, to avoid the "Widget already rendered" error
                 container.innerHTML = ''; 
                 
                 window.turnstile.render(container, {
@@ -85,7 +85,7 @@ public class CaptchaWidget extends Div {
                     if (window.turnstile) {
                         clearInterval(waitForTurnstile);
                         render();
-                    } else if (attempts > 50) { // Arrêt après 5 secondes (50 * 100ms)
+                    } else if (attempts > 50) { // Gives up after 5 seconds (50 * 100 ms)
                         clearInterval(waitForTurnstile);
                         container.$server.onTokenReceived(null);
                         console.error('Échec du chargement du script Cloudflare Turnstile.');
@@ -105,7 +105,7 @@ public class CaptchaWidget extends Div {
                 container.innerHTML = '';
                 
                 const widget = document.createElement('altcha-widget');
-                // Version 3 : l'attribut « challenge » remplace « challengeurl ».
+                // Version 3: the "challenge" attribute replaces "challengeurl".
                 widget.setAttribute('challenge', challengeUrl);
                 widget.addEventListener('statechange', (ev) => {
                     if (ev.detail.state === 'verified') {

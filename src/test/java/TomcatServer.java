@@ -61,10 +61,10 @@ public class TomcatServer implements Server {
         File mount = new File(WEB_APP_MOUNT);
         String base = mount.getAbsolutePath();
 
-        // 1. On récupère la référence du contexte créé par Tomcat
+        // 1. Gets the context Tomcat created
         Context context = tomcat.addWebapp(DEFAULT_CONTEXT_PATH, base);
 
-        // 2. On force le paramètre d'initialisation de Vaadin à "true"
+        // 2. Forces the Vaadin init parameter to "true"
         context.addParameter("vaadin.productionMode", "true");
 
         return context;

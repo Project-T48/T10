@@ -216,7 +216,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);
         T48Theme.apply(this.darkTheme);
 
-        // Chaque onglet reconstruit son contenu tout seul via son Supplier au prochain clic
+        // Each tab rebuilds its own content through its Supplier at the next click
         int activeIndex = tabLayout.getActiveIndex();
         if (activeIndex >= 0) {
             tabLayout.setTabContent(activeIndex, buildPageContent(tabLayout.get(activeIndex)));

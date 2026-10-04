@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @Tag("credentials")
 class GlobalEncryptCipherTest extends DatabaseTestBase {
 
-    private static final String SECRET = "JBSWY3DPEHPK3PXP"; // forme d'un secret TOTP
+    private static final String SECRET = "JBSWY3DPEHPK3PXP"; // shape of a TOTP secret
 
     @Test
     @DisplayName("An encrypted value decrypts back to the original")

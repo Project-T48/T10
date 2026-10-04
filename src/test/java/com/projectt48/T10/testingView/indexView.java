@@ -14,7 +14,7 @@ import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.Route;
 
-/** Page d'accueil de l'administration Prism. */
+/** Home page of the Prism administration. */
 @Route("prismClients")
 @AccountRealm(access = RouteAccess.PRIVATE, valueRealm = T11.class, requiredRoleForNoPublicAccess = Role.ADMIN)
 public class indexView extends Composite<VerticalLayout> implements BeforeEnterObserver {

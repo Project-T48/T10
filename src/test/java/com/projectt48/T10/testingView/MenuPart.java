@@ -22,7 +22,7 @@ public class MenuPart {
         return menuPrism;
     }
 
-    /** Construit la liste des éléments de navigation du menu Prism. */
+    /** Builds the list of the Prism menu's navigation items. */
     private List<NavMenuItem> buildMenu() {
         List<NavMenuItem> items = new ArrayList<>();
         Set<Role> processedRoles = new HashSet<>();
@@ -30,7 +30,7 @@ public class MenuPart {
         for (RoutePrism routePrism : RoutePrism.values()) {
             Role role = routePrism.getRole();
 
-            // Ajoute le menu déroulant (DROPDOWN_MENU) une seule fois par rôle
+            // Adds the dropdown menu (DROPDOWN_MENU) once per role
             if (processedRoles.add(role)) {
                 items.add(new NavMenuItem(
                         role.name(),
@@ -40,7 +40,7 @@ public class MenuPart {
                 ));
             }
 
-            // Ajoute le sous-élément (SUB_MENU_ITEM) rattaché à son rôle parent
+            // Adds the sub-item (SUB_MENU_ITEM) attached to its parent role
             items.add(new NavMenuItem(
                     routePrism.getValue(),
                     routePrism.name(),

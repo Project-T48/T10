@@ -233,7 +233,7 @@ class AppConfigTest {
         mutable.put("a", "1");
         AppConfig config = new AppConfig(T11.class).withAppName("App").withTranslationFiles(mutable);
 
-        mutable.put("b", "2"); // mutation après coup
+        mutable.put("b", "2"); // mutation after the fact
 
         assertEquals(1, config.getTranslationFiles().size(),
                 "AppConfig ne doit pas refléter une mutation externe de la map fournie");

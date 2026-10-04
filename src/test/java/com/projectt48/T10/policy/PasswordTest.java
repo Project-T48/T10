@@ -33,11 +33,11 @@ class PasswordTest {
     @ParameterizedTest(name = "rejected: {0}")
     @DisplayName("Each missing requirement is rejected on its own")
     @ValueSource(strings = {
-            "Court1@",              // trop court (< 14)
-            "minusculesque1@ok",    // pas de majuscule
-            "MAJUSCULES1@OKAY",     // pas de minuscule
-            "MotDePasseSans@",      // pas de chiffre
-            "MotDePasse2024xy"      // pas de caractère spécial
+            "Court1@",              // too short (< 14)
+            "minusculesque1@ok",    // no capital letter
+            "MAJUSCULES1@OKAY",     // no lowercase letter
+            "MotDePasseSans@",      // no digit
+            "MotDePasse2024xy"      // no special character
     })
     void invalidPasswordsAreRejected(String password) {
         assertFalse(Password.matches(DEFAULT, password));

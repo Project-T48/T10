@@ -100,7 +100,7 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         assertEquals(keyService.getEnumLength().getValue(), keyService.getCountKey(idUser, REALM),
                 "Le compte ne doit pas doubler après une régénération");
 
-        // La clé valide d'abord : une vérification réussie remet le compteur anti-bruteforce à zéro
+        // The valid key first: a successful verification resets the brute-force counter
         // (BruteForceGuard#recordSuccess).
         assertTrue(keyService.verifyRescueKey(idUser, REALM, second.get(0), false));
         assertFalse(keyService.verifyRescueKey(idUser, REALM, first.get(0), false),
