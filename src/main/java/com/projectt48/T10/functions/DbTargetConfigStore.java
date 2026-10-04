@@ -25,7 +25,7 @@ public final class DbTargetConfigStore {
         // utility class
     }
 
-    /** The file of this database's target: "target-comptes", "target-coffre"… */
+    /** The file of this database's target: "target-accounts", "target-vault"… */
     private static String fileOf(DbStore store) {
         return "target-" + store.name();
     }

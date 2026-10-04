@@ -37,7 +37,7 @@ public class AccountVerifiedService {
     public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
     private final DbManager dbManager;
-    // The coffre: the password hash and second-factor key a request holds until it becomes an account
+    // The vault: the password hash and second-factor key a request holds until it becomes an account
     private final DbManager vault;
     private final AccountVerifiedDataBase accountVerifiedRepository;
 
@@ -538,7 +538,7 @@ public class AccountVerifiedService {
     /** The row and its vault material, whatever its status — the callers above decide who may. */
     private void deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
-        // The row first, then what it named in the coffre (read above): a failure between the two
+        // The row first, then what it named in the vault (read above): a failure between the two
         // leaves orphans there, which VaultOrphanSweep removes — never a row naming an entry gone.
         accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(vault, account.twoFactorSecret()));

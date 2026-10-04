@@ -280,7 +280,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
         getContent().add(formContainer);
     }
 
-    /** The translation key naming one of T10's databases: T10DataBaseStoreComptes… */
+    /** The translation key naming one of T10's databases: T10DataBaseStoreAccounts… */
     static String labelKey(DbStore store) {
         return "T10DataBaseStore" + Character.toUpperCase(store.name().charAt(0)) + store.name().substring(1);
     }

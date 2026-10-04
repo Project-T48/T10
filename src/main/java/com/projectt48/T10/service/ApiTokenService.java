@@ -43,7 +43,7 @@ public class ApiTokenService {
     public static final long DEFAULT_LIFETIME_DAYS = 90;
 
     private final ApiTokenDataBase repository;
-    // The coffre, where the hash of each token secret lives
+    // The vault, where the hash of each token secret lives
     private final DbManager vault;
     private final RoleService roleService;
 

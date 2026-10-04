@@ -315,6 +315,34 @@ pour Vaadin. Une navigation Vaadin affiche sa page d'erreur ; une action dans un
 passe par le gestionnaire d'erreurs Vaadin de l'application. Une suppression qui échoue échoue
 aussi : elle ne se déclare plus faite.
 
+**Une base qui ne s'ouvre pas est une panne, pas une erreur de configuration.** Serveur injoignable,
+connexion refusée au compte, base absente du serveur : T10 le dit comme une panne
+(`DatabaseAccessException`), qu'il s'agisse d'une requête ou de l'ouverture même de la base — et le
+journal dit laquelle et pourquoi (« Base « vault » injoignable (serveur injoignable) : … »). Un
+écran T10 affiche alors « **Service momentanément indisponible : réessayez dans quelques
+minutes.** », sans dire quelle base. Rien à redémarrer : la base est rouverte à la demande
+suivante, sur la cible décidée au démarrage — une cible enregistrée entre-temps attend le
+redémarrage, comme toujours. L'écran *Configuration de la base de données* s'affiche même quand la
+base qu'il décrit est injoignable.
+
+**Le coffre injoignable.**
+
+- **Inscription :** l'empreinte du mot de passe s'écrit au coffre avant la ligne qui y renvoie
+  (voir le [plan](PLAN-TROIS-BASES.md#2-écrire-dans-plusieurs-bases)) : rien n'est écrit dans la
+  base des comptes, le visiteur recommence plus tard. Une panne au milieu ne laisse que des entrées
+  orphelines au coffre, que le ramassage supprime une fois le coffre revenu.
+- **Finaliser une inscription déjà déposée** n'écrit pas au coffre : le compte est créé, mais il ne
+  se connecte par mot de passe qu'une fois le coffre revenu, et la remise de ses clés de secours
+  attend aussi.
+- **Connexion, second facteur, clé de secours :** refusés tant que le coffre manque — jamais
+  acceptés faute de pouvoir vérifier.
+
+**Combien de temps on attend.** Une requête attend une connexion au plus le délai du pool (30 s
+par défaut, réglable dans *Configuration de la base de données*). Avec PostgreSQL, posez aussi
+`connectTimeout` et `socketTimeout` dans les paramètres de chaque base : sans `socketTimeout`, une
+requête en cours quand un serveur disparaît sans fermer la connexion (machine suspendue, réseau
+coupé) peut attendre très longtemps.
+
 ---
 
 ## Une inscription dépose une demande, elle ne crée pas un compte

@@ -368,7 +368,7 @@ Points de sécurité à retenir :
 
 `DatabaseType` : `H2_LOCAL` (fichier local chiffré AES), `H2_REMOTE` (TCP), `POSTGRESQL_REMOTE`.
 
-- **`DbStore`** — une base : son nom, ses migrations Flyway (`db/migration/T10/<base>`), ses tables. `T10Databases` déclare les trois (`COMPTES`, `COFFRE`, `CONFIGURATION`) et détient leurs gestionnaires.
+- **`DbStore`** — une base : son nom, ses migrations Flyway (`db/migration/T10/<base>`), ses tables. `T10Databases` déclare les trois (`ACCOUNTS`, `VAULT`, `CONFIGURATION`) et détient leurs gestionnaires.
 - **`DbManager`** — un gestionnaire généraliste par base : pool, migrations dans sa propre table d'historique (`t10_history_<base>`), schéma créé s'il manque.
 - **`DbSeparation`** — avant d'ouvrir une base, la compare aux autres du même ensemble (`DbIdentity` : serveur, base, schéma, compte, mot de passe) : même endroit, même compte sur le même serveur ou même mot de passe → refus. H2 local compris (fichier et compte générés par base).
 - **`DbConfig`** — record de config (type, host, port, user, password, pool, paramètres, `database`, `schema`).

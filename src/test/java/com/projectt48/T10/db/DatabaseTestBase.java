@@ -10,9 +10,9 @@ import org.junit.jupiter.api.BeforeAll;
 public abstract class DatabaseTestBase {
 
     protected static volatile T10Databases databases;
-    /** The comptes database — what most of these tests write to. */
+    /** The accounts database — what most of these tests write to. */
     protected static volatile DbManager dbManager;
-    /** The coffre: hashes and encryption keys. */
+    /** The vault: hashes and encryption keys. */
     protected static volatile DbManager vault;
 
     @BeforeAll
@@ -25,8 +25,8 @@ public abstract class DatabaseTestBase {
             assertIsolatedDataDir();
             T10Databases opened = T10Databases.of(DbConfig.h2Local());
             Runtime.getRuntime().addShutdownHook(new Thread(opened::close, "t10-test-db-close"));
-            dbManager = opened.comptes();
-            vault = opened.coffre();
+            dbManager = opened.accounts();
+            vault = opened.vault();
             databases = opened;
         }
     }

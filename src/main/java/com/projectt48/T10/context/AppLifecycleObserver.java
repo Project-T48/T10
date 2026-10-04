@@ -194,7 +194,7 @@ public class AppLifecycleObserver {
         }
         // Which databases are decided the first time each is used, not now
         T10Databases databases = T10Databases.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-        KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
+        KeyService keyService = new KeyService(databases.accounts(), databases.vault());
 
         for (RealmRegister cfg : configs) {
             for (AppConfig realmConfig : cfg.getRealmConfigs().values()) {
@@ -248,7 +248,7 @@ public class AppLifecycleObserver {
         try {
             // 1-2. The databases, decided at first use
             T10Databases databases = T10Databases.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
-            KeyService keyService = new KeyService(databases.comptes(), databases.coffre());
+            KeyService keyService = new KeyService(databases.accounts(), databases.vault());
 
             // 3. Restore each AppConfig from "t10.cfg.initialiseApp.{i}" JSON.
             int restored = 0;

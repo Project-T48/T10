@@ -24,8 +24,8 @@ public class ConnectionCutService {
     private final ConnectionCutDataBase repository;
     private final AtomicLong changes = new AtomicLong();
 
-    public ConnectionCutService(DbManager comptes) {
-        this.repository = new ConnectionCutDataBase(comptes);
+    public ConnectionCutService(DbManager accounts) {
+        this.repository = new ConnectionCutDataBase(accounts);
     }
 
     /**

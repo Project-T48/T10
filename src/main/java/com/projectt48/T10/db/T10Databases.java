@@ -12,13 +12,13 @@ import static com.projectt48.T10.enums.CommonDir.dbConf;
 import static com.projectt48.T10.functions.I18n.getPath;
 
 /**
- * T10's three databases (docs/PLAN-TROIS-BASES.md): who exists and where ({@code comptes}), what
- * proves it — hashes and encryption keys, named by opaque ids only ({@code coffre}) — and how the
+ * T10's three databases (docs/PLAN-TROIS-BASES.md): who exists and where ({@code accounts}), what
+ * proves it — hashes and encryption keys, named by opaque ids only ({@code vault}) — and how the
  * installation behaves ({@code configuration}).
  */
-public record T10Databases(DbManager comptes, DbManager coffre, DbManager configuration) {
+public record T10Databases(DbManager accounts, DbManager vault, DbManager configuration) {
 
-    public static final DbStore COMPTES = new DbStore("comptes", "classpath:db/migration/T10/comptes", List.of(
+    public static final DbStore ACCOUNTS = new DbStore("accounts", "classpath:db/migration/T10/accounts", List.of(
             "confUser",
             "confUserRealm",
             "confUserSetting",
@@ -31,7 +31,7 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
             "confAccountBlobVerif",
             "confUserRegistrationStep",
             "userPendingOrder"));
-    public static final DbStore COFFRE = new DbStore("coffre", "classpath:db/migration/T10/coffre", List.of(
+    public static final DbStore VAULT = new DbStore("vault", "classpath:db/migration/T10/vault", List.of(
             "confEncryptKeyVault",
             "confHashValueVault",
             "confHashParameterVault"));
@@ -42,21 +42,21 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
             "confRealmSetting"));
 
     /** T10's databases, in the order they are shown. */
-    public static final List<DbStore> STORES = List.of(COMPTES, COFFRE, CONFIGURATION);
+    public static final List<DbStore> STORES = List.of(ACCOUNTS, VAULT, CONFIGURATION);
 
     /**
-     * Every column that names an entry of the coffre: what VaultOrphanSweep reads to know which
+     * Every column that names an entry of the vault: what VaultOrphanSweep reads to know which
      * entries are still somebody's. A column added that names one must be added here, or its
      * entries would be swept.
      */
     public static final List<VaultReference> VAULT_REFERENCES = List.of(
-            new VaultReference(COMPTES, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH),
-            new VaultReference(COMPTES, "confAccountBlobVerif", "secretVaultRef", VaultReference.Kind.KEY),
-            new VaultReference(COMPTES, "confUserRealm", "password", VaultReference.Kind.HASH),
-            new VaultReference(COMPTES, "confUserRealm", "twoFactorSecret", VaultReference.Kind.ENCRYPTED),
-            new VaultReference(COMPTES, "userKey", "valueKey", VaultReference.Kind.HASH),
-            new VaultReference(COMPTES, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH),
-            new VaultReference(COMPTES, "userApiToken", "secretHash", VaultReference.Kind.HASH),
+            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH),
+            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "secretVaultRef", VaultReference.Kind.KEY),
+            new VaultReference(ACCOUNTS, "confUserRealm", "password", VaultReference.Kind.HASH),
+            new VaultReference(ACCOUNTS, "confUserRealm", "twoFactorSecret", VaultReference.Kind.ENCRYPTED),
+            new VaultReference(ACCOUNTS, "userKey", "valueKey", VaultReference.Kind.HASH),
+            new VaultReference(ACCOUNTS, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH),
+            new VaultReference(ACCOUNTS, "userApiToken", "secretHash", VaultReference.Kind.HASH),
             new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED),
             new VaultReference(CONFIGURATION, "confCaptchaConfig", "captchaSecretKey", VaultReference.Kind.ENCRYPTED));
 
@@ -67,8 +67,8 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
     private static final List<String> LEGACY_FILES = List.of("dbConfiguration.mv.db", "dbConfiguration.xml");
 
     public T10Databases {
-        Objects.requireNonNull(comptes, "comptes");
-        Objects.requireNonNull(coffre, "coffre");
+        Objects.requireNonNull(accounts, "accounts");
+        Objects.requireNonNull(vault, "vault");
         Objects.requireNonNull(configuration, "configuration");
     }
 
@@ -79,8 +79,8 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
     public static T10Databases decidedAtFirstUse(Function<DbStore, DbTarget> targetOf) {
         refuseLegacyLocalDatabase();
         DbSeparation separation = new DbSeparation();
-        return new T10Databases(DbManager.decidedAtFirstUse(COMPTES, () -> targetOf.apply(COMPTES), separation),
-                DbManager.decidedAtFirstUse(COFFRE, () -> targetOf.apply(COFFRE), separation),
+        return new T10Databases(DbManager.decidedAtFirstUse(ACCOUNTS, () -> targetOf.apply(ACCOUNTS), separation),
+                DbManager.decidedAtFirstUse(VAULT, () -> targetOf.apply(VAULT), separation),
                 DbManager.decidedAtFirstUse(CONFIGURATION, () -> targetOf.apply(CONFIGURATION), separation));
     }
 
@@ -92,23 +92,23 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
     public static T10Databases of(DbConfig config) {
         refuseLegacyLocalDatabase();
         DbSeparation separation = new DbSeparation();
-        return new T10Databases(DbManager.described(COMPTES, config, separation),
-                DbManager.described(COFFRE, config, separation),
+        return new T10Databases(DbManager.described(ACCOUNTS, config, separation),
+                DbManager.described(VAULT, config, separation),
                 DbManager.described(CONFIGURATION, config, separation));
     }
 
     /** Whether one of the three has been opened — after which its target no longer changes. */
     public boolean anyResolved() {
-        return comptes.isResolved() || coffre.isResolved() || configuration.isResolved();
+        return accounts.isResolved() || vault.isResolved() || configuration.isResolved();
     }
 
     /** The database of this store. */
     public DbManager get(DbStore store) {
-        if (store.equals(COMPTES)) {
-            return comptes;
+        if (store.equals(ACCOUNTS)) {
+            return accounts;
         }
-        if (store.equals(COFFRE)) {
-            return coffre;
+        if (store.equals(VAULT)) {
+            return vault;
         }
         if (store.equals(CONFIGURATION)) {
             return configuration;
@@ -118,8 +118,8 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
 
     /** Closes the three pools. */
     public void close() {
-        comptes.close();
-        coffre.close();
+        accounts.close();
+        vault.close();
         configuration.close();
     }
 
@@ -132,7 +132,7 @@ public record T10Databases(DbManager comptes, DbManager coffre, DbManager config
             File legacy = new File(getPath(dbConf, null), name);
             if (legacy.exists()) {
                 throw new IllegalStateException("[T10] Ancienne base unique trouvée : " + legacy.getAbsolutePath()
-                        + ". T10 range désormais ses données dans trois bases (comptes, coffre, configuration) et ne "
+                        + ". T10 range désormais ses données dans trois bases (accounts, vault, configuration) et ne "
                         + "reprend pas l'ancienne. Supprimez le dossier de données de T10 pour repartir d'une "
                         + "installation neuve.");
             }

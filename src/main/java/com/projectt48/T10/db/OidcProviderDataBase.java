@@ -20,7 +20,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class OidcProviderDataBase {
 
     private final DbManager dbManager;
-    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    // The vault: the hashes and encryption keys this table's rows name by opaque id
     private final DbManager vault;
 
     public OidcProviderDataBase(DbManager dbManager, DbManager vault) {
@@ -58,7 +58,7 @@ public class OidcProviderDataBase {
 
     /**
      * The encrypted clientSecret is read first — the reference to its key lives only inside it — then
-     * the row goes, then the key in the coffre: a failure between the two leaves an orphan key, which
+     * the row goes, then the key in the vault: a failure between the two leaves an orphan key, which
      * VaultOrphanSweep removes, never a row naming a key that is gone.
      */
     public void remove(String realmId, String providerId) {

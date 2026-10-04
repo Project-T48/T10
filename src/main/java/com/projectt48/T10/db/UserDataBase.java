@@ -25,7 +25,7 @@ public class UserDataBase {
     public static final String UNKNOWN_EMAIL_SENTINEL_ID_USER = "T10-unknown-email-sentinel";
 
     private final DbManager dbManager;
-    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    // The vault: the hashes and encryption keys this table's rows name by opaque id
     private final DbManager vault;
 
     public UserDataBase(DbManager dbManager, DbManager vault) {
@@ -235,7 +235,7 @@ public class UserDataBase {
         Optional<LinkSecrets> secrets = querySingle(dbManager, selectSql,
                 rs -> new LinkSecrets(rs.getString("twoFactorSecret"), rs.getString("password")), realmId, idUser);
 
-        // The row first, then what it named in the coffre: a failure between the two leaves orphans
+        // The row first, then what it named in the vault: a failure between the two leaves orphans
         // there, which VaultOrphanSweep removes — never a row naming an entry that is gone.
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,

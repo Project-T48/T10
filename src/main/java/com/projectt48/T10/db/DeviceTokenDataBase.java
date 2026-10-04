@@ -27,7 +27,7 @@ public class DeviceTokenDataBase {
     private static final int MAX_PARALLEL_VERIFICATIONS = 8;
 
     private final DbManager dbManager;
-    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    // The vault: the hashes and encryption keys this table's rows name by opaque id
     private final DbManager vault;
 
     public DeviceTokenDataBase(DbManager dbManager, DbManager vault) {

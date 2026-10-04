@@ -41,9 +41,6 @@ public class ServletSecurityFilter implements Filter {
     private static final String BASIC_PREFIX = "Basic ";
     private static final String BEARER_PREFIX = "Bearer ";
 
-    /** How deep a cause chain is searched for a DatabaseAccessException. */
-    private static final int MAX_CAUSE_DEPTH = 16;
-
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
@@ -91,14 +88,7 @@ public class ServletSecurityFilter implements Filter {
      * out.
      */
     static DatabaseAccessException databaseFailure(Throwable failure) {
-        Throwable current = failure;
-        for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
-            if (current instanceof DatabaseAccessException outage) {
-                return outage;
-            }
-            current = current.getCause();
-        }
-        return null;
+        return DatabaseAccessException.findIn(failure);
     }
 
     private void filterHttp(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)

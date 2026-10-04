@@ -33,26 +33,26 @@ import static com.projectt48.T10.functions.I18n.getPath;
  * A restore of T10's three databases, deposited from the transfer screen and applied at the next
  * start (docs/PLAN-TROIS-BASES.md, step 6): each database is then <b>replaced</b> by its export.
  * <ul>
- *   <li>The three files go together — accounts without their coffre would lose every password,
+ *   <li>The three files go together — accounts without their vault would lose every password,
  *   the configuration its captcha and OIDC secrets. An incomplete deposit waits.</li>
  *   <li>Each file is checked when deposited, and all three again before anything is written.</li>
- *   <li>The coffre arrives locked by a passphrase (fileLock). Its passphrase is checked, then
+ *   <li>The vault arrives locked by a passphrase (fileLock). Its passphrase is checked, then
  *   replaced by a secret T10 generates and seals with its master key (SecretCipher): the
  *   passphrase is kept nowhere, and the file is never in clear on disk.</li>
  *   <li>Applied once the host has given its databases, before anything reads them — stored
- *   settings, purge, coffre sweep (AppLifecycleObserver#databasesKnown). A refused restore is set
+ *   settings, purge, vault sweep (AppLifecycleObserver#databasesKnown). A refused restore is set
  *   aside with its reason: it is never retried at every start, replacing the accounts again each
  *   time.</li>
  * </ul>
  */
 public final class PendingRestore {
 
-    /** Accounts and configuration name the coffre's entries: they go first, the coffre last. */
-    static final List<DbStore> RESTORE_ORDER = List.of(T10Databases.COMPTES, T10Databases.CONFIGURATION,
-            T10Databases.COFFRE);
+    /** Accounts and configuration name the vault's entries: they go first, the vault last. */
+    static final List<DbStore> RESTORE_ORDER = List.of(T10Databases.ACCOUNTS, T10Databases.CONFIGURATION,
+            T10Databases.VAULT);
 
-    private static final String VAULT_FILE = T10Databases.COFFRE.name() + ".sql" + fileLock.FILE_EXTENSION;
-    private static final String VAULT_SECRET = T10Databases.COFFRE.name() + ".secret";
+    private static final String VAULT_FILE = T10Databases.VAULT.name() + ".sql" + fileLock.FILE_EXTENSION;
+    private static final String VAULT_SECRET = T10Databases.VAULT.name() + ".secret";
     private static final String REFUSED_DIR = "refused";
     private static final String REFUSED_REASON = "raison.txt";
     private static final int SECRET_BYTES = 32;
@@ -76,18 +76,18 @@ public final class PendingRestore {
     }
 
     private static Path fileOf(Path dir, DbStore store) {
-        return dir.resolve(store.equals(T10Databases.COFFRE) ? VAULT_FILE : store.name() + ".sql");
+        return dir.resolve(store.equals(T10Databases.VAULT) ? VAULT_FILE : store.name() + ".sql");
     }
 
     /**
      * Deposits the export of the accounts or the configuration, once checked as that database's.
      *
      * @throws IllegalStateException if it is not a T10 data export of that database
-     * @throws IllegalArgumentException for the coffre, which arrives locked ({@link #depositVault})
+     * @throws IllegalArgumentException for the vault, which arrives locked ({@link #depositVault})
      */
     public static synchronized void deposit(DatabaseTransferService transfer, Path file) {
         DbStore store = transfer.store();
-        if (store.equals(T10Databases.COFFRE)) {
+        if (store.equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] Le coffre se dépose verrouillé, avec sa phrase de passe.");
         }
         transfer.checkDataExport(DatabaseTransferService.readExport(file));
@@ -104,14 +104,14 @@ public final class PendingRestore {
     }
 
     /**
-     * Deposits the coffre's export, locked by {@code passphrase}: checked as the coffre's, then
+     * Deposits the vault's export, locked by {@code passphrase}: checked as the vault's, then
      * locked again by a secret T10 seals — the passphrase is not kept.
      *
      * @throws IllegalStateException if the passphrase is wrong, the file altered, or it is not the
-     * coffre's export
+     * vault's export
      */
     public static synchronized void depositVault(DatabaseTransferService transfer, Path locked, char[] passphrase) {
-        if (!transfer.store().equals(T10Databases.COFFRE)) {
+        if (!transfer.store().equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] Seul le coffre se dépose verrouillé.");
         }
         Path work = null;
@@ -150,7 +150,7 @@ public final class PendingRestore {
         Set<DbStore> deposited = new LinkedHashSet<>();
         for (DbStore store : RESTORE_ORDER) {
             boolean there = Files.isRegularFile(fileOf(dir, store))
-                    && (!store.equals(T10Databases.COFFRE) || Files.isRegularFile(dir.resolve(VAULT_SECRET)));
+                    && (!store.equals(T10Databases.VAULT) || Files.isRegularFile(dir.resolve(VAULT_SECRET)));
             if (there) {
                 deposited.add(store);
             }
@@ -199,7 +199,7 @@ public final class PendingRestore {
             Map<DbStore, String> contents = new LinkedHashMap<>();
             for (DbStore store : RESTORE_ORDER) {
                 current = store;
-                String content = store.equals(T10Databases.COFFRE)
+                String content = store.equals(T10Databases.VAULT)
                         ? readVault(dir)
                         : DatabaseTransferService.readExport(fileOf(dir, store));
                 transfers.apply(store).checkDataExport(content);

@@ -58,10 +58,13 @@ public class DbManager {
     private final String h2Url;
     private final Object dataSourceLock = new Object();
 
-    // Decided together, once, under dataSourceLock (see resolve()).
+    // The target, decided the first time it is asked for and kept until the restart: an opening
+    // that failed is retried on it, never on a target saved meanwhile (see decide()).
+    private volatile DbTarget decided;
+
+    // Set together, once the database is open, under dataSourceLock (see resolve()).
     private volatile DataSource dataSource;
     private volatile boolean ownsDataSource;
-    private volatile DbConfig describedConfig;
     private volatile boolean postgreSql;
     private volatile String engineDescription;
     private volatile boolean closed;
@@ -117,30 +120,38 @@ public class DbManager {
         return () -> common;
     }
 
-    /** Whether the database has been opened — after which its target no longer changes. */
+    /**
+     * Whether this database's target has been decided — after which it no longer changes until
+     * the restart, opened or not yet.
+     */
     public boolean isResolved() {
-        return dataSource != null;
+        return decided != null;
     }
 
-    /** Whether the application supplied the database (DbTarget#of). */
+    /** Whether the application supplied the database (DbTarget#of) — answered without opening it. */
     public boolean isSuppliedByApplication() {
-        resolve();
-        return !ownsDataSource;
+        return decide().dataSource() != null;
     }
 
     /**
-     * The configuration T10 built its pool from — empty when the application supplied the
-     * DataSource, since T10 then described nothing.
+     * The configuration T10 builds its pool from — empty when the application supplied the
+     * DataSource, since T10 then described nothing. Answered without opening the database: the
+     * screen that changes a target must work while that target does not.
      */
     public Optional<DbConfig> describedConfig() {
-        resolve();
-        return Optional.ofNullable(describedConfig);
+        DbTarget chosen = decide();
+        return chosen.dataSource() != null ? Optional.empty() : Optional.of(chosen.dbConfig());
     }
 
     /**
      * Whether the database is PostgreSQL rather than H2 — the one dialect question T10's SQL asks.
+     * A supplied database is opened to answer; a described one is not.
      */
     public boolean isPostgreSql() {
+        DbTarget chosen = decide();
+        if (chosen.dataSource() == null) {
+            return chosen.dbConfig().type() == DatabaseType.POSTGRESQL_REMOTE;
+        }
         resolve();
         return postgreSql;
     }
@@ -150,13 +161,38 @@ public class DbManager {
      * type otherwise.
      */
     public String engineDescription() {
+        DbTarget chosen = decide();
+        if (chosen.dataSource() == null) {
+            return chosen.dbConfig().type().name();
+        }
         resolve();
         return engineDescription;
     }
 
-    /** Gets a connection — from T10's own pool, or from the application's. */
+    /**
+     * Gets a connection — from T10's own pool, or from the application's.
+     *
+     * @throws com.projectt48.T10.interfaces.DatabaseAccessException the database could not be
+     * opened — unreachable, login refused: the next call tries again
+     */
     public Connection getConnection() throws SQLException {
         return resolve().getConnection();
+    }
+
+    /** The target, asked for once (see the field), the local H2 file when none is given. */
+    private DbTarget decide() {
+        DbTarget chosen = decided;
+        if (chosen != null) {
+            return chosen;
+        }
+        synchronized (dataSourceLock) {
+            if (decided == null) {
+                DbTarget given = target.get();
+                decided = (given != null && (given.dataSource() != null || given.dbConfig() != null))
+                        ? given : new DbTarget(DbConfig.h2Local());
+            }
+            return decided;
+        }
     }
 
     private DataSource resolve() {
@@ -164,16 +200,16 @@ public class DbManager {
         if (ds != null && !closed) {
             return ds;
         }
+        DbTarget chosen = decide();
         synchronized (dataSourceLock) {
             if (closed) {
                 throw new IllegalStateException(CLOSED_MESSAGE);
             }
             if (dataSource == null) {
-                DbTarget common = target.get();
-                if (common != null && common.dataSource() != null) {
-                    useSupplied(common.dataSource());
+                if (chosen.dataSource() != null) {
+                    useSupplied(chosen.dataSource());
                 } else {
-                    buildDescribed((common != null && common.dbConfig() != null) ? common.dbConfig() : DbConfig.h2Local());
+                    buildDescribed(chosen.dbConfig());
                 }
             }
             return dataSource;
@@ -181,13 +217,12 @@ public class DbManager {
     }
 
     private void useSupplied(DataSource supplied) {
-        Engine engine = inspect(supplied);
-        checkSeparation(identityOf(supplied));
+        Engine engine = inspect(store, supplied);
+        checkSeparation(identityOf(store, supplied));
         // The application's pool keeps the schema it chose: T10 migrates into it.
         migrate(supplied, engine.postgreSql(), null);
         this.postgreSql = engine.postgreSql();
         this.engineDescription = engine.description();
-        this.describedConfig = null;
         this.ownsDataSource = false;
         this.dataSource = supplied;
         LogAPI.info("DbManager", "[T10] Base fournie par l'application : " + engine.description() + ".");
@@ -206,9 +241,73 @@ public class DbManager {
         }
         this.postgreSql = isPostgres;
         this.engineDescription = config.type().name();
-        this.describedConfig = config;
         this.ownsDataSource = true;
         this.dataSource = built;
+    }
+
+    /**
+     * Whether this failure says the database is out of reach — rather than refusing something T10
+     * asked for: the server does not answer, the login is refused, the database is missing or
+     * stopping.
+     */
+    static boolean isOutage(@Nullable Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof java.net.ConnectException || current instanceof java.net.UnknownHostException
+                    || current instanceof java.net.NoRouteToHostException || current instanceof java.net.SocketTimeoutException) {
+                return true;
+            }
+            if (current instanceof SQLException sql && sql.getSQLState() != null) {
+                String state = sql.getSQLState();
+                if (state.startsWith("08") || state.startsWith("28") || state.equals("3D000")
+                        || state.startsWith("57P") || state.startsWith("53")) {
+                    return true;
+                }
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** What the log says of an outage: its kind, from the SQL state. */
+    private static String outageKind(Throwable failure) {
+        for (Throwable current = failure; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sql && sql.getSQLState() != null) {
+                String state = sql.getSQLState();
+                if (state.startsWith("08")) {
+                    return "serveur injoignable";
+                }
+                if (state.startsWith("28")) {
+                    return "connexion refusée au compte";
+                }
+                if (state.equals("3D000")) {
+                    return "base introuvable sur le serveur";
+                }
+                if (state.startsWith("57P")) {
+                    return "serveur en arrêt";
+                }
+                if (state.startsWith("53")) {
+                    return "ressources du serveur épuisées";
+                }
+                return "état SQL " + state;
+            }
+            if (current.getCause() == current) {
+                break;
+            }
+        }
+        return "serveur injoignable";
+    }
+
+    /**
+     * The database could not be opened: said as an outage (DatabaseAccessException) — answered
+     * 500 by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
+     */
+    private static com.projectt48.T10.interfaces.DatabaseAccessException unreachable(DbStore store, Throwable failure) {
+        String message = "[T10] Base « " + store.name() + " » injoignable (" + outageKind(failure) + ") : "
+                + failure.getMessage() + " Nouvel essai à la prochaine demande.";
+        LogAPI.error("DbManager", message, failure);
+        return new com.projectt48.T10.interfaces.DatabaseAccessException(message, failure);
     }
 
     /**
@@ -268,14 +367,14 @@ public class DbManager {
     }
 
     /** What a supplied pool is connected to, as its driver says it. */
-    private static DbIdentity identityOf(DataSource supplied) {
+    private static DbIdentity identityOf(DbStore store, DataSource supplied) {
         try (Connection connection = supplied.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
             String catalog = connection.getCatalog();
             return new DbIdentity(String.valueOf(metaData.getURL()), catalog != null ? catalog : "",
                     connection.getSchema(), String.valueOf(metaData.getUserName()), null);
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Impossible d'ouvrir la base fournie par l'application : " + e.getMessage(), e);
+            throw unreachable(store, e);
         }
     }
 
@@ -283,7 +382,7 @@ public class DbManager {
      * Creates the schema before the pool is built on it — a connection set on a schema that does not
      * exist fails on H2. The login needs the right to create it, or the schema must already be there.
      */
-    private static void createSchemaIfAbsent(HikariConfig pool, DbConfig config, String schema) {
+    private void createSchemaIfAbsent(HikariConfig pool, DbConfig config, String schema) {
         Properties properties = new Properties();
         config.parameters().forEach(properties::setProperty);
         if (pool.getUsername() != null) {
@@ -303,7 +402,11 @@ public class DbManager {
                 statement.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer ou à joindre : "
+            if (isOutage(e)) {
+                // The server, not the schema: saying "create it" would send the reader the wrong way.
+                throw unreachable(store, e);
+            }
+            throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer : "
                     + e.getMessage() + " Créez-le, ou donnez à ce compte le droit de le faire.", e);
         }
     }
@@ -392,7 +495,15 @@ public class DbManager {
         hikariConfig.setConnectionTimeout(config.poolConnectionTimeoutMs());
         hikariConfig.setPoolName("T10-Pool-" + dbName);
 
-        return new HikariDataSource(hikariConfig);
+        try {
+            return new HikariDataSource(hikariConfig);
+        } catch (RuntimeException e) {
+            // Hikari opens a first connection as it builds the pool, and says so with its own exception.
+            if (isOutage(e) || e instanceof com.zaxxer.hikari.pool.HikariPool.PoolInitializationException) {
+                throw unreachable(store, e);
+            }
+            throw e;
+        }
     }
 
     /**
@@ -416,7 +527,7 @@ public class DbManager {
     }
 
     /** What a supplied DataSource points at. */
-    private static Engine inspect(DataSource supplied) {
+    private static Engine inspect(DbStore store, DataSource supplied) {
         try (Connection connection = supplied.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
             String product = metaData.getDatabaseProductName();
@@ -430,7 +541,7 @@ public class DbManager {
             throw new IllegalStateException("[T10] Base fournie par l'application non prise en charge : " + description
                     + ". T10 fonctionne sur H2 ou PostgreSQL — son schéma et ses requêtes sont écrits pour ces deux moteurs.");
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Impossible d'ouvrir la base fournie par l'application : " + e.getMessage(), e);
+            throw unreachable(store, e);
         }
     }
 

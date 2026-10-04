@@ -104,11 +104,11 @@ une cible par base :
 new RealmRegister()
         .databases(new T10DbTargets(
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
-                        "pg-comptes.interne", 5432, "t10_comptes", motDePasseComptes, 2, 10, 30_000L)),
+                        "pg-accounts.interne", 5432, "t10_accounts", accountsPassword, 2, 10, 30_000L)),
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
-                        "pg-coffre.interne", 5432, "t10_coffre", motDePasseCoffre, 2, 10, 30_000L)),
+                        "pg-vault.interne", 5432, "t10_vault", vaultPassword, 2, 10, 30_000L)),
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
-                        "pg-config.interne", 5432, "t10_configuration", motDePasseConfig, 2, 10, 30_000L))))
+                        "pg-config.interne", 5432, "t10_configuration", configurationPassword, 2, 10, 30_000L))))
         .appPref(config)
         .register();
 ```

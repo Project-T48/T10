@@ -13,7 +13,7 @@ import java.util.Comparator;
 import java.util.stream.Stream;
 
 /**
- * The data export of a database locked by a passphrase (fileLock) — how the coffre leaves the
+ * The data export of a database locked by a passphrase (fileLock) — how the vault leaves the
  * transfer screen: its hashes and keys, beside an export of the accounts, would open everything.
  * Without the passphrase, which T10 keeps nowhere, the file is unreadable — for its owner too.
  */

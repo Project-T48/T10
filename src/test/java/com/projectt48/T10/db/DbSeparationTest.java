@@ -23,12 +23,12 @@ class DbSeparationTest {
         return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, host, 5432, user, password, 2, 10, 30_000L);
     }
 
-    private static DbIdentity comptes(DbConfig config) {
-        return DbManager.identityOf(T10Databases.COMPTES, config);
+    private static DbIdentity accounts(DbConfig config) {
+        return DbManager.identityOf(T10Databases.ACCOUNTS, config);
     }
 
-    private static DbIdentity coffre(DbConfig config) {
-        return DbManager.identityOf(T10Databases.COFFRE, config);
+    private static DbIdentity vault(DbConfig config) {
+        return DbManager.identityOf(T10Databases.VAULT, config);
     }
 
     @Test
@@ -37,8 +37,8 @@ class DbSeparationTest {
         DbSeparation separation = new DbSeparation();
 
         assertDoesNotThrow(() -> {
-            separation.check(T10Databases.COMPTES, comptes(postgres("pg1.test", "t10_comptes", "a")));
-            separation.check(T10Databases.COFFRE, coffre(postgres("pg2.test", "t10_coffre", "b")));
+            separation.check(T10Databases.ACCOUNTS, accounts(postgres("pg1.test", "t10_accounts", "a")));
+            separation.check(T10Databases.VAULT, vault(postgres("pg2.test", "t10_vault", "b")));
             separation.check(T10Databases.CONFIGURATION,
                     DbManager.identityOf(T10Databases.CONFIGURATION, postgres("pg3.test", "t10_configuration", "c")));
         });
@@ -47,16 +47,16 @@ class DbSeparationTest {
     @Test
     @DisplayName("One server, one database, a schema and a login each: accepted")
     void oneServerSeparateLoginsAreAccepted() {
-        // Each store's schema defaults to its own name: comptes, coffre.
-        assertNull(DbSeparation.conflict(comptes(postgres("pg.test", "t10_comptes", "a")),
-                coffre(postgres("pg.test", "t10_coffre", "b"))));
+        // Each store's schema defaults to its own name: accounts, vault.
+        assertNull(DbSeparation.conflict(accounts(postgres("pg.test", "t10_accounts", "a")),
+                vault(postgres("pg.test", "t10_vault", "b"))));
     }
 
     @Test
     @DisplayName("The same login on the same server is refused, even in another schema")
     void sameLoginIsRefused() {
-        String conflict = DbSeparation.conflict(comptes(postgres("pg.test", "t10", "a")),
-                coffre(postgres("pg.test", "t10", "b")));
+        String conflict = DbSeparation.conflict(accounts(postgres("pg.test", "t10", "a")),
+                vault(postgres("pg.test", "t10", "b")));
 
         assertNotNull(conflict);
         assertTrue(conflict.contains("compte"), conflict);
@@ -65,17 +65,17 @@ class DbSeparationTest {
     @Test
     @DisplayName("The same place is refused, whoever connects")
     void samePlaceIsRefused() {
-        DbConfig shared = postgres("pg.test", "t10_comptes", "a").withSchema("t10");
+        DbConfig shared = postgres("pg.test", "t10_accounts", "a").withSchema("t10");
 
-        assertNotNull(DbSeparation.conflict(comptes(shared),
-                coffre(postgres("pg.test", "t10_coffre", "b").withSchema("t10"))));
+        assertNotNull(DbSeparation.conflict(accounts(shared),
+                vault(postgres("pg.test", "t10_vault", "b").withSchema("t10"))));
     }
 
     @Test
     @DisplayName("The same password is refused, even on two machines")
     void samePasswordIsRefused() {
-        String conflict = DbSeparation.conflict(comptes(postgres("pg1.test", "t10_comptes", "secret")),
-                coffre(postgres("pg2.test", "t10_coffre", "secret")));
+        String conflict = DbSeparation.conflict(accounts(postgres("pg1.test", "t10_accounts", "secret")),
+                vault(postgres("pg2.test", "t10_vault", "secret")));
 
         assertNotNull(conflict);
         assertTrue(conflict.contains("mot de passe"), conflict);
@@ -85,14 +85,14 @@ class DbSeparationTest {
     @DisplayName("A refused database is not recorded, and the refusal names both")
     void refusalNamesBoth() {
         DbSeparation separation = new DbSeparation();
-        separation.check(T10Databases.COMPTES, comptes(postgres("pg.test", "t10", "a")));
+        separation.check(T10Databases.ACCOUNTS, accounts(postgres("pg.test", "t10", "a")));
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> separation.check(T10Databases.COFFRE, coffre(postgres("pg.test", "t10", "b"))));
+                () -> separation.check(T10Databases.VAULT, vault(postgres("pg.test", "t10", "b"))));
 
-        assertTrue(refused.getMessage().contains("comptes") && refused.getMessage().contains("coffre"),
+        assertTrue(refused.getMessage().contains("accounts") && refused.getMessage().contains("vault"),
                 refused.getMessage());
-        assertDoesNotThrow(() -> separation.check(T10Databases.COMPTES, comptes(postgres("pg.test", "t10", "a"))),
+        assertDoesNotThrow(() -> separation.check(T10Databases.ACCOUNTS, accounts(postgres("pg.test", "t10", "a"))),
                 "Une base se compare aux autres, pas à elle-même");
     }
 }

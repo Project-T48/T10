@@ -64,7 +64,7 @@ class DbManagerTargetTest {
         // Under Quarkus the manager is built before the application calls databases(...).
         AtomicInteger asked = new AtomicInteger();
         DataSource supplied = freshH2();
-        DbManager manager = DbManager.decidedAtFirstUse(T10Databases.COMPTES, () -> {
+        DbManager manager = DbManager.decidedAtFirstUse(T10Databases.ACCOUNTS, () -> {
             asked.incrementAndGet();
             return DbTarget.of(supplied);
         });
@@ -90,10 +90,10 @@ class DbManagerTargetTest {
             statement.execute("CREATE TABLE \"flyway_schema_history\" (installed_rank INT PRIMARY KEY)");
         }
 
-        new DbManager(T10Databases.COMPTES, supplied).getConnection().close();
+        new DbManager(T10Databases.ACCOUNTS, supplied).getConnection().close();
 
         assertTrue(tableExists(supplied, "confUser"), "Le schéma de T10 doit être créé malgré les tables de l'application");
-        assertTrue(tableExists(supplied, T10Databases.COMPTES.historyTable()), "Historique de T10 dans sa table dédiée");
+        assertTrue(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "Historique de T10 dans sa table dédiée");
         try (Connection connection = supplied.getConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM \"flyway_schema_history\"")) {
             count.next();
@@ -112,10 +112,10 @@ class DbManagerTargetTest {
         }
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> new DbManager(T10Databases.COMPTES, supplied).getConnection());
+                () -> new DbManager(T10Databases.ACCOUNTS, supplied).getConnection());
 
         assertTrue(refused.getMessage().contains("ancienne base unique"), refused.getMessage());
-        assertFalse(tableExists(supplied, T10Databases.COMPTES.historyTable()), "Rien n'est écrit par-dessus");
+        assertFalse(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "Rien n'est écrit par-dessus");
     }
 
     @Test
@@ -123,11 +123,11 @@ class DbManagerTargetTest {
     void storesKeepTheirOwnHistory() throws SQLException {
         DataSource supplied = freshH2();
 
-        for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
+        for (DbStore store : List.of(T10Databases.ACCOUNTS, T10Databases.VAULT, T10Databases.CONFIGURATION)) {
             new DbManager(store, supplied).getConnection().close();
         }
 
-        for (DbStore store : List.of(T10Databases.COMPTES, T10Databases.COFFRE, T10Databases.CONFIGURATION)) {
+        for (DbStore store : List.of(T10Databases.ACCOUNTS, T10Databases.VAULT, T10Databases.CONFIGURATION)) {
             assertTrue(tableExists(supplied, store.historyTable()), "Historique de " + store.name());
             for (String table : store.tables()) {
                 assertTrue(tableExists(supplied, table), table + " (" + store.name() + ")");
@@ -141,13 +141,13 @@ class DbManagerTargetTest {
         DataSource supplied = freshH2();
         T10Databases databases = T10Databases.decidedAtFirstUse(store -> DbTarget.of(supplied));
 
-        databases.comptes().getConnection().close();
+        databases.accounts().getConnection().close();
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> databases.coffre().getConnection());
+                () -> databases.vault().getConnection());
 
-        assertTrue(refused.getMessage().contains("coffre") && refused.getMessage().contains("comptes"),
+        assertTrue(refused.getMessage().contains("vault") && refused.getMessage().contains("accounts"),
                 refused.getMessage());
-        assertFalse(tableExists(supplied, T10Databases.COFFRE.historyTable()), "Le coffre n'est pas créé à côté");
+        assertFalse(tableExists(supplied, T10Databases.VAULT.historyTable()), "Le coffre n'est pas créé à côté");
     }
 
     @Test
@@ -156,12 +156,52 @@ class DbManagerTargetTest {
         // PostgreSQL checks the right to create before IF NOT EXISTS: a login given its own
         // schema, without that right, must not be asked to create it.
         try (Connection connection = freshH2().getConnection(); Statement statement = connection.createStatement()) {
-            statement.execute("CREATE SCHEMA \"comptes\"");
+            statement.execute("CREATE SCHEMA \"accounts\"");
 
-            assertTrue(DbManager.schemaExists(connection, "comptes"));
-            assertFalse(DbManager.schemaExists(connection, "coffre"));
-            assertFalse(DbManager.schemaExists(connection, "compte"), "Le nom exact, pas un motif");
+            assertTrue(DbManager.schemaExists(connection, "accounts"));
+            assertFalse(DbManager.schemaExists(connection, "vault"));
+            assertFalse(DbManager.schemaExists(connection, "account"), "Le nom exact, pas un motif");
         }
+    }
+
+    @Test
+    @DisplayName("An unreachable server is an outage, said as one; the target is not asked again, and is told without opening")
+    void unreachableServerIsAnOutage() {
+        // Nothing listens on port 1: the connection is refused, as from a server that is down.
+        com.projectt48.T10.records.DbConfig unreachable = com.projectt48.T10.records.DbConfig.update(
+                        com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE, "127.0.0.1", 1, "t10_vault", "x", 0, 1, 10_000L)
+                .withParameter("connectTimeout", "2");
+        AtomicInteger asked = new AtomicInteger();
+        DbManager manager = DbManager.decidedAtFirstUse(T10Databases.VAULT, () -> {
+            asked.incrementAndGet();
+            return new DbTarget(unreachable);
+        });
+
+        // What the screen that changes a target shows, the database being down.
+        assertEquals(java.util.Optional.of(unreachable), manager.describedConfig());
+        assertFalse(manager.isSuppliedByApplication());
+        assertTrue(manager.isPostgreSql());
+
+        com.projectt48.T10.interfaces.DatabaseAccessException outage = assertThrows(
+                com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        assertTrue(outage.getMessage().contains("vault") && outage.getMessage().contains("injoignable"), outage.getMessage());
+        assertFalse(outage.getMessage().contains("Créez-le"), "Un serveur absent n'est pas un droit manquant");
+
+        // Tried again at the next call, on the same target: one saved meanwhile waits for the restart.
+        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        assertEquals(1, asked.get());
+    }
+
+    @Test
+    @DisplayName("A supplied pool that refuses connections is an outage too")
+    void suppliedPoolDownIsAnOutage() {
+        DataSource down = proxy(DataSource.class, (self, method, args) -> switch (method.getName()) {
+            case "getConnection" -> throw new SQLException("Connexion refusée (essai)", "08001");
+            default -> unsupported(self, method.getName(), args);
+        });
+
+        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class,
+                () -> new DbManager(T10Databases.ACCOUNTS, down).getConnection());
     }
 
     @Test
@@ -173,7 +213,7 @@ class DbManagerTargetTest {
         poolConfig.setMaximumPoolSize(2);
 
         try (HikariDataSource applicationPool = new HikariDataSource(poolConfig)) {
-            DbManager manager = new DbManager(T10Databases.COMPTES, applicationPool);
+            DbManager manager = new DbManager(T10Databases.ACCOUNTS, applicationPool);
             manager.getConnection().close();
 
             manager.close();
@@ -192,7 +232,7 @@ class DbManagerTargetTest {
         DataSource mysql = dataSourceReporting("MySQL");
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> new DbManager(T10Databases.COMPTES, mysql).getConnection());
+                () -> new DbManager(T10Databases.ACCOUNTS, mysql).getConnection());
 
         assertTrue(refused.getMessage().contains("MySQL"), refused.getMessage());
     }

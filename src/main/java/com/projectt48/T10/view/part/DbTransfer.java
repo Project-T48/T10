@@ -58,7 +58,7 @@ import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
  * <ul>
  *   <li>Accounts and configuration: an H2 dump (a backup restored with H2's own tools) and a data
  *   export.</li>
- *   <li>The coffre: its data export only, locked by a passphrase, after a rescue key.</li>
+ *   <li>The vault: its data export only, locked by a passphrase, after a rescue key.</li>
  *   <li>A restore: the three exports deposited here, each database replaced by its own at the next
  *   start (PendingRestore).</li>
  * </ul>
@@ -79,7 +79,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
 
         formContainer.add(new Rules().createTitle(translate("T10DataBaseTransferTitle")));
 
-        exportBlock(formContainer, T10Databases.COMPTES);
+        exportBlock(formContainer, T10Databases.ACCOUNTS);
         formContainer.add(new Rules().createRuleGuideLine());
         exportBlock(formContainer, T10Databases.CONFIGURATION);
         formContainer.add(new Rules().createRuleGuideLine());
@@ -110,11 +110,11 @@ public class DbTransfer extends Composite<VerticalLayout> {
     }
 
     /**
-     * The coffre's export: a rescue key, then a passphrase under the realm's password rule, which
+     * The vault's export: a rescue key, then a passphrase under the realm's password rule, which
      * locks the file — no H2 dump, which would leave it in clear.
      */
     private void vaultExportBlock(FormComponent formContainer) {
-        formContainer.add(new Rules().createTitle(translate(DbConfigPanel.labelKey(T10Databases.COFFRE))));
+        formContainer.add(new Rules().createTitle(translate(DbConfigPanel.labelKey(T10Databases.VAULT))));
         formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultExportHelp")));
         Button exportButton = new Button(translate("T10DataBaseVaultExport"),
                 event -> askKeyThen(this::askExportPassphrase));
@@ -150,7 +150,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
             }
             byte[] locked;
             try {
-                locked = LockedExport.of(AppContext.get().getDatabaseTransferService(T10Databases.COFFRE),
+                locked = LockedExport.of(AppContext.get().getDatabaseTransferService(T10Databases.VAULT),
                         passphrase[0].toCharArray());
             } catch (RuntimeException e) {
                 LogAPI.error("DbTransfer", "[T10] Échec de l'export du coffre : " + e.getMessage(), e);
@@ -161,8 +161,8 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 passphrase[0] = null;
             }
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.export",
-                    "base=coffre, verrouillé, octets=" + locked.length);
-            String fileName = LockedExport.fileName(T10Databases.COFFRE);
+                    "base=vault, verrouillé, octets=" + locked.length);
+            String fileName = LockedExport.fileName(T10Databases.VAULT);
             form.clear();
             form.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultReady")));
             form.add(ExportRow.builder(buttonBlue, translate("T10DataBaseVaultDownload"),
@@ -187,10 +187,10 @@ public class DbTransfer extends Composite<VerticalLayout> {
         formContainer.add(restoreStatus);
         refreshRestoreStatus();
 
-        depositRow(formContainer, T10Databases.COMPTES);
+        depositRow(formContainer, T10Databases.ACCOUNTS);
         depositRow(formContainer, T10Databases.CONFIGURATION);
 
-        // The coffre: received, then a rescue key and its passphrase before it is deposited. The
+        // The vault: received, then a rescue key and its passphrase before it is deposited. The
         // row deletes its file once this returns: a private copy waits for the passphrase.
         formContainer.add(ImportRow.builder(new String[]{".gevf"},
                         (file, fileName) -> {
@@ -199,7 +199,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                                 askKeyThen(key -> askDepositPassphrase(key, copy, fileName));
                             }
                         })
-                .label(translate("T10DataBaseRestoreFileCoffre"))
+                .label(translate("T10DataBaseRestoreFileVault"))
                 .icon(FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "upload"))
                 .confirm(
                         translate("T10DataBaseRestoreConfirmTitle"),
@@ -267,10 +267,10 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 return;
             }
             try {
-                PendingRestore.depositVault(AppContext.get().getDatabaseTransferService(T10Databases.COFFRE), copy,
+                PendingRestore.depositVault(AppContext.get().getDatabaseTransferService(T10Databases.VAULT), copy,
                         passphraseField.getValue().toCharArray());
                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.restore.deposit",
-                        "base=coffre, fichier=" + fileName);
+                        "base=vault, fichier=" + fileName);
                 new SnackBar(translate("T10DataBaseRestoreDeposited"), SnackBar.Type.SUCCESS).show();
             } catch (RuntimeException e) {
                 new SnackBar(translate("T10DataBaseRestoreFailed") + " " + e.getMessage(), SnackBar.Type.ERROR).show();
@@ -332,7 +332,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
     /** A copy only this process's owner reads, outlasting the upload row's own file. */
     private static Path privateCopy(Path uploaded) {
         try {
-            Path copy = Files.createTempFile("t10-coffre-depot", ".gevf");
+            Path copy = Files.createTempFile("t10-vault-deposit", ".gevf");
             com.projectt48.T10.functions.FilePermissions.restrictToOwner(copy);
             Files.copy(uploaded, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return copy;

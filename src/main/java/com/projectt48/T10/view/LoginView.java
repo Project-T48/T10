@@ -15,6 +15,7 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.CaptchaRequiredException;
+import com.projectt48.T10.interfaces.DatabaseAccessException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.models.UserRegister;
 import com.projectt48.T10.records.AppConfig;
@@ -634,6 +635,10 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
         try {
             settled = Accounts.commitRegistration(this.realmConfig.getRealmId(),
                     this.filedIdRequest, this.filedEmail, VaadinSession.getCurrent());
+        } catch (DatabaseAccessException outage) {
+            // Not a refusal to read out: a database out of reach, said as one.
+            new SnackBar(translate(ViewErrorHandler.SERVICE_UNAVAILABLE), SnackBar.Type.ERROR).show();
+            return;
         } catch (RuntimeException refused) {
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
             return;

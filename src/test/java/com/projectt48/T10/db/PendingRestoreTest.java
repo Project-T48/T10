@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A restore deposited for the next start: the three databases together, the coffre locked by a
+ * A restore deposited for the next start: the three databases together, the vault locked by a
  * passphrase T10 does not keep, each replaced at startup — or nothing, and the reason kept.
  */
 @Tag("platform")
@@ -90,8 +90,8 @@ class PendingRestoreTest {
 
     private static void seed(Map<DbStore, DatabaseTransferService> set, String idUser, String idKey, String realmId)
             throws SQLException {
-        execute(set, T10Databases.COMPTES, "INSERT INTO confUser (idUser, email) VALUES (?, ?)", idUser, idUser + "@example.com");
-        execute(set, T10Databases.COFFRE, "INSERT INTO confEncryptKeyVault (idTransaction, keySymmetric, createdAt) VALUES (?, ?, 1)",
+        execute(set, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)", idUser, idUser + "@example.com");
+        execute(set, T10Databases.VAULT, "INSERT INTO confEncryptKeyVault (idTransaction, keySymmetric, createdAt) VALUES (?, ?, 1)",
                 idKey, "cle");
         execute(set, T10Databases.CONFIGURATION, "INSERT INTO confRealmSetting (realmId, settingName, settingJson) VALUES (?, ?, ?)",
                 realmId, "realmConfig", "{}");
@@ -124,7 +124,7 @@ class PendingRestoreTest {
     }
 
     private boolean hasUser(Map<DbStore, DatabaseTransferService> set, String idUser) throws SQLException {
-        return has(set, T10Databases.COMPTES, "SELECT 1 FROM confUser WHERE idUser = ?", idUser);
+        return has(set, T10Databases.ACCOUNTS, "SELECT 1 FROM confUser WHERE idUser = ?", idUser);
     }
 
     private Path export(DbStore store) {
@@ -135,14 +135,14 @@ class PendingRestoreTest {
 
     private Path lockedVault() throws IOException {
         Path file = tempDir.resolve(UUID.randomUUID() + ".gevf");
-        Files.write(file, LockedExport.of(source.get(T10Databases.COFFRE), PASSPHRASE));
+        Files.write(file, LockedExport.of(source.get(T10Databases.VAULT), PASSPHRASE));
         return file;
     }
 
     private void depositAll() throws IOException {
-        PendingRestore.deposit(target.get(T10Databases.COMPTES), export(T10Databases.COMPTES));
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
         PendingRestore.deposit(target.get(T10Databases.CONFIGURATION), export(T10Databases.CONFIGURATION));
-        PendingRestore.depositVault(target.get(T10Databases.COFFRE), lockedVault(), PASSPHRASE.clone());
+        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone());
     }
 
     private static Path depositDir() {
@@ -163,7 +163,7 @@ class PendingRestoreTest {
 
         assertTrue(hasUser(target, sourceUser));
         assertFalse(hasUser(target, targetUser), "Chaque base est remplacée, pas complétée");
-        assertTrue(has(target, T10Databases.COFFRE, "SELECT 1 FROM confEncryptKeyVault WHERE idTransaction = ?", sourceKey));
+        assertTrue(has(target, T10Databases.VAULT, "SELECT 1 FROM confEncryptKeyVault WHERE idTransaction = ?", sourceKey));
         assertTrue(has(target, T10Databases.CONFIGURATION, "SELECT 1 FROM confRealmSetting WHERE realmId = ?", sourceRealm));
         assertTrue(PendingRestore.deposited().isEmpty(), "Une restauration appliquée ne l'est qu'une fois");
     }
@@ -171,12 +171,12 @@ class PendingRestoreTest {
     @Test
     @DisplayName("An incomplete deposit is not applied, and waits for the rest")
     void incompleteDepositWaits() throws SQLException {
-        PendingRestore.deposit(target.get(T10Databases.COMPTES), export(T10Databases.COMPTES));
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
 
         assertFalse(PendingRestore.applyIfComplete(of(target)));
 
         assertTrue(hasUser(target, targetUser), "Les comptes sans leur coffre perdraient leurs mots de passe");
-        assertEquals(Set.of(T10Databases.COMPTES), PendingRestore.deposited());
+        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited());
     }
 
     @Test
@@ -185,7 +185,7 @@ class PendingRestoreTest {
         Path configuration = export(T10Databases.CONFIGURATION);
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> PendingRestore.deposit(target.get(T10Databases.COMPTES), configuration));
+                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), configuration));
 
         assertTrue(refused.getMessage().contains("configuration"), refused.getMessage());
         assertTrue(PendingRestore.deposited().isEmpty());
@@ -196,17 +196,17 @@ class PendingRestoreTest {
     void wrongPassphraseIsRefused() throws IOException {
         Path locked = lockedVault();
 
-        assertThrows(IllegalStateException.class, () -> PendingRestore.depositVault(target.get(T10Databases.COFFRE),
+        assertThrows(IllegalStateException.class, () -> PendingRestore.depositVault(target.get(T10Databases.VAULT),
                 locked, "Mauvaise-Phrase-2026!".toCharArray()));
 
         assertTrue(PendingRestore.deposited().isEmpty());
     }
 
     @Test
-    @DisplayName("The deposited coffre is locked by T10's own secret: the passphrase no longer opens it, and it is never in clear")
+    @DisplayName("The deposited vault is locked by T10's own secret: the passphrase no longer opens it, and it is never in clear")
     void passphraseIsNotKept() throws IOException {
-        PendingRestore.depositVault(target.get(T10Databases.COFFRE), lockedVault(), PASSPHRASE.clone());
-        Path deposited = depositDir().resolve(T10Databases.COFFRE.name() + ".sql" + fileLock.FILE_EXTENSION);
+        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone());
+        Path deposited = depositDir().resolve(T10Databases.VAULT.name() + ".sql" + fileLock.FILE_EXTENSION);
 
         assertThrows(fileLockException.class, () -> fileLock.read(deposited, PASSPHRASE.clone(), OutputStream.nullOutputStream()));
         try (var files = Files.list(depositDir())) {
@@ -221,14 +221,14 @@ class PendingRestoreTest {
     @DisplayName("A restore refused at startup changes nothing, is set aside with its reason, and is not retried")
     void refusedRestoreIsSetAside() throws IOException, SQLException {
         depositAll();
-        // The coffre no longer opens: the master key changed, or the secret was tampered with.
-        Files.writeString(depositDir().resolve(T10Databases.COFFRE.name() + ".secret"), SecretCipher.seal("faux"),
+        // The vault no longer opens: the master key changed, or the secret was tampered with.
+        Files.writeString(depositDir().resolve(T10Databases.VAULT.name() + ".secret"), SecretCipher.seal("faux"),
                 StandardCharsets.UTF_8);
 
         assertFalse(PendingRestore.applyIfComplete(of(target)));
 
         assertTrue(hasUser(target, targetUser), "Tout est vérifié avant la première écriture");
-        assertTrue(PendingRestore.lastRefusal().orElseThrow().contains("coffre"));
+        assertTrue(PendingRestore.lastRefusal().orElseThrow().contains("vault"));
         assertTrue(PendingRestore.deposited().isEmpty(), "Mis de côté, jamais rejoué à chaque démarrage");
         assertFalse(PendingRestore.applyIfComplete(of(target)));
     }

@@ -22,7 +22,7 @@ public final class AccountRequestPurge {
 
     /**
      * Starts the sweep once per JVM — once the host's databases are known
-     * (AppLifecycleObserver#databasesKnown): a pass before would open the comptes database on the
+     * (AppLifecycleObserver#databasesKnown): a pass before would open the accounts database on the
      * default target.
      */
     public static void start() {

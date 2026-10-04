@@ -57,8 +57,8 @@ Une seule règle, pour que tout échec entre deux bases ne laisse qu'une entrée
 
 ## 3. Le contrat avec l'hôte
 
-- **Trois cibles au lieu d'une.** `RealmRegister#databases(new T10DbTargets(comptes, coffre, configuration))`, avant `register()` : pour chaque base une `DbTarget` — une configuration T10 (H2, H2 serveur, PostgreSQL ; nom de base et schéma réglables) ou un `DataSource` fourni par l'application —, ou `null` pour le H2 local. Chaque base garde le mécanisme « décidé au premier usage ».
-- **Par défaut, sans cible** : trois fichiers H2 distincts dans le dossier de données (`DB/comptes`, `DB/coffre`, `DB/configuration`).
+- **Trois cibles au lieu d'une.** `RealmRegister#databases(new T10DbTargets(accounts, vault, configuration))`, avant `register()` : pour chaque base une `DbTarget` — une configuration T10 (H2, H2 serveur, PostgreSQL ; nom de base et schéma réglables) ou un `DataSource` fourni par l'application —, ou `null` pour le H2 local. Chaque base garde le mécanisme « décidé au premier usage ».
+- **Par défaut, sans cible** : trois fichiers H2 distincts dans le dossier de données (`DB/accounts`, `DB/vault`, `DB/configuration`).
 - **DevCenter** : l'écran « Configuration base » affiche trois blocs, chacun avec son hôte, ses identifiants et son bouton « Tester ».
 - **Contrôle au démarrage** : deux bases qui partagent les mêmes identifiants, ou la même base, font refuser le démarrage, **H2 compris**.
   - Les trois fichiers H2 par défaut reçoivent donc chacun leur propre utilisateur et leur propre mot de passe, générés à la création et scellés par la clé maîtresse.
@@ -67,7 +67,7 @@ Une seule règle, pour que tout échec entre deux bases ne laisse qu'une entrée
 
 ## 4. Les migrations
 
-- Trois arborescences Flyway, chacune avec son historique : `db/migration/T10/comptes`, `…/coffre`, `…/configuration`.
+- Trois arborescences Flyway, chacune avec son historique : `db/migration/T10/accounts`, `…/vault`, `…/configuration`.
 - Chaque base repart d'un **V1 propre**, regroupant ce que V1 à V6 font aujourd'hui.
 
 ## 5. Les installations existantes
@@ -81,7 +81,7 @@ Au démarrage, une ancienne base unique (son historique Flyway V1 à V6) **fait 
 | Base absente | Effet |
 |---|---|
 | Comptes | rien ne fonctionne, comme aujourd'hui (réponse 500 « base en échec ») |
-| Coffre | plus de connexion, d'inscription ni d'opération à clé, avec un message clair ; les sessions déjà ouvertes continuent leurs pages |
+| Coffre | plus de connexion, d'inscription ni d'opération à clé, avec un message clair (« Service momentanément indisponible », réalisé en 0.0.135, le même pour toute base injoignable) ; les sessions déjà ouvertes continuent leurs pages |
 | Configuration | T10 garde en mémoire la dernière configuration lue ; l'écriture de réglages est refusée |
 
 ## 7. Export et import

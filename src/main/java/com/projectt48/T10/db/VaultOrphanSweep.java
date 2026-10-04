@@ -14,8 +14,8 @@ import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
 import static com.projectt48.T10.db.JdbcSupport.queryList;
 
 /**
- * Removes from the coffre the entries no other database names any more (T10Databases
- * #VAULT_REFERENCES): what a write failing between its two databases leaves behind — the coffre is
+ * Removes from the vault the entries no other database names any more (T10Databases
+ * #VAULT_REFERENCES): what a write failing between its two databases leaves behind — the vault is
  * written first and emptied last, so a failure only ever leaves an orphan there, never a row naming
  * an entry that is gone.
  * <p>
@@ -59,11 +59,11 @@ public final class VaultOrphanSweep {
 
     /** One pass, at {@code now}. */
     synchronized Result pass(T10Databases databases, long now) {
-        DbManager coffre = databases.coffre();
+        DbManager vault = databases.vault();
         // The candidates before the references: an entry created after this read is not judged.
-        Set<String> oldHashes = new HashSet<>(queryList(coffre,
+        Set<String> oldHashes = new HashSet<>(queryList(vault,
                 "SELECT idHash FROM confHashValueVault WHERE createdAt < ?", rs -> rs.getString(1), now - GRACE_MS));
-        Set<String> oldKeys = new HashSet<>(queryList(coffre,
+        Set<String> oldKeys = new HashSet<>(queryList(vault,
                 "SELECT idTransaction FROM confEncryptKeyVault WHERE createdAt < ?", rs -> rs.getString(1), now - GRACE_MS));
 
         Set<String> referencedHashes = new HashSet<>();
@@ -93,8 +93,8 @@ public final class VaultOrphanSweep {
         oldHashes.removeAll(referencedHashes);
         oldKeys.removeAll(referencedKeys);
 
-        HashVaultDataBase hashVault = new HashVaultDataBase(coffre);
-        EncryptKeyVaultDataBase keyVault = new EncryptKeyVaultDataBase(coffre);
+        HashVaultDataBase hashVault = new HashVaultDataBase(vault);
+        EncryptKeyVaultDataBase keyVault = new EncryptKeyVaultDataBase(vault);
         int hashes = 0;
         for (String idHash : oldHashes) {
             if (suspectHashes.contains(idHash)) {
@@ -116,7 +116,7 @@ public final class VaultOrphanSweep {
         }
         // Parameters whose hash is gone: a deletion stopped between its two statements. Never a
         // write under way — a hash is stored before its parameters.
-        int strayParameters = executeUpdate(coffre,
+        int strayParameters = executeUpdate(vault,
                 "DELETE FROM confHashParameterVault WHERE idHash NOT IN (SELECT idHash FROM confHashValueVault)",
                 "Erreur lors du ramassage des paramètres d'empreinte orphelins");
 

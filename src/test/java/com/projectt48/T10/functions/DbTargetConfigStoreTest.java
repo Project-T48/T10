@@ -26,8 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbTargetConfigStoreTest {
 
     private static final String PASSWORD = "mot-de-passe-de-la-base";
-    private static final DbStore STORE = T10Databases.COMPTES;
-    private static final String FILE = "target-comptes";
+    private static final DbStore STORE = T10Databases.ACCOUNTS;
+    private static final String FILE = "target-accounts";
 
     @AfterEach
     void leaveNoTargetBehind() {
@@ -60,11 +60,11 @@ class DbTargetConfigStoreTest {
     @Test
     @DisplayName("Each database has its own target")
     void eachDatabaseHasItsOwnTarget() {
-        DbTargetConfigStore.saveTempo(STORE, target().withSchema("comptes_t10"));
+        DbTargetConfigStore.saveTempo(STORE, target().withSchema("accounts_t10"));
 
-        assertTrue(DbTargetConfigStore.load(T10Databases.COFFRE).isEmpty(),
+        assertTrue(DbTargetConfigStore.load(T10Databases.VAULT).isEmpty(),
                 "La cible d'une base ne doit pas devenir celle d'une autre");
-        assertEquals("comptes_t10", DbTargetConfigStore.load(STORE).orElseThrow().schema());
+        assertEquals("accounts_t10", DbTargetConfigStore.load(STORE).orElseThrow().schema());
     }
 
     @Test
@@ -105,7 +105,7 @@ class DbTargetConfigStoreTest {
         assertThrows(IllegalArgumentException.class,
                 () -> DbTargetConfigStore.saveTempo(STORE, target().withParameter("socketFactory", "org.exemple.Usine")));
         assertThrows(IllegalArgumentException.class,
-                () -> DbTargetConfigStore.saveTempo(STORE, target().withSchema("Comptes; DROP")));
+                () -> DbTargetConfigStore.saveTempo(STORE, target().withSchema("Accounts; DROP")));
 
         assertTrue(DbTargetConfigStore.load(STORE).isEmpty());
     }

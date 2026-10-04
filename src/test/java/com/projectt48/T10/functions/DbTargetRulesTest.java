@@ -77,14 +77,14 @@ class DbTargetRulesTest {
     @Test
     @DisplayName("A database name and a schema: nothing that could change the URL or escape the quotes")
     void databaseAndSchema() {
-        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("t10_prod").withSchema("comptes")));
+        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("t10_prod").withSchema("accounts")));
         // Blank: T10's default.
         assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("").withSchema(" ")));
 
         assertThrows(IllegalArgumentException.class,
                 () -> DbTargetRules.requireAllowed(postgres("db.test").withDatabase("t10?sslmode=disable")));
         assertThrows(IllegalArgumentException.class,
-                () -> DbTargetRules.requireAllowed(postgres("db.test").withSchema("Comptes")));
+                () -> DbTargetRules.requireAllowed(postgres("db.test").withSchema("Accounts")));
         assertThrows(IllegalArgumentException.class,
                 () -> DbTargetRules.requireAllowed(postgres("db.test").withSchema("x\"; DROP SCHEMA public; --")));
     }

@@ -129,7 +129,7 @@ class AccountErasureTest extends AppContextTestBase {
         return Long.parseLong(single(sql, params));
     }
 
-    /** The same, in the coffre: the hashes and keys live there, not with the accounts. */
+    /** The same, in the vault: the hashes and keys live there, not with the accounts. */
     private static long countInVault(String sql, Object... params) throws SQLException {
         return Long.parseLong(single(vault, sql, params));
     }

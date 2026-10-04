@@ -271,7 +271,7 @@ formulaire jusqu'à sa prochaine action.
 ## Bases de données
 
 T10 tient trois bases — **comptes**, **coffre**, **configuration** — chacune avec sa cible
-(`RealmRegister#databases(new T10DbTargets(comptes, coffre, configuration))`, une `DbTarget` par
+(`RealmRegister#databases(new T10DbTargets(accounts, vault, configuration))`, une `DbTarget` par
 base, `null` pour le H2 local par défaut).
 
 ```java
@@ -289,7 +289,7 @@ DbConfig.update(type, host, port, user, password,
 Pour un serveur, deux réglages de plus :
 
 - **`withDatabase(nom)`** — la base ouverte sur le serveur. Défaut : `t10` sur PostgreSQL, le nom de
-  la base de T10 (`comptes`…) sur un serveur H2.
+  la base de T10 (`accounts`…) sur un serveur H2.
 - **`withSchema(nom)`** — le schéma où vivent ses tables. Défaut : le nom de la base de T10. Lettres
   minuscules, chiffres et `_` ; créé s'il manque, si le compte en a le droit.
 
@@ -309,6 +309,22 @@ deux `DataSource` fournies qui mènent au même endroit sont refusées comme le 
 
 Le schéma est créé et migré par **Flyway** à la connexion : rien à installer manuellement, et une
 base PostgreSQL vide suffit.
+
+### Borner l'attente d'un serveur absent
+
+Avec PostgreSQL sur une autre machine, donnez à chaque base des délais de connexion et de lecture,
+en secondes :
+
+```java
+        .withParameter("connectTimeout", "5")
+        .withParameter("socketTimeout", "30")
+```
+
+Sans `socketTimeout`, une requête en cours quand le serveur disparaît sans fermer la connexion
+(machine suspendue, réseau coupé) peut attendre très longtemps : le pilote n'a pas de délai de
+lecture par défaut. Depuis le panel, les deux paramètres s'écrivent dans le champ *Paramètres* du
+bloc de la base (`connectTimeout=5`, `socketTimeout=30`). Ce que voit l'utilisateur pendant une
+panne : [Sécurité](03-SECURITE.md#base-de-données-indisponible).
 
 ### Exiger une connexion TLS vérifiée
 
@@ -343,8 +359,8 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 ```java
 new RealmRegister()
         .databases(new T10DbTargets(
-                DbTarget.of(libertyDbApi.dataSource("T10-comptes")),
-                DbTarget.of(libertyDbApi.dataSource("T10-coffre")),
+                DbTarget.of(libertyDbApi.dataSource("T10-accounts")),
+                DbTarget.of(libertyDbApi.dataSource("T10-vault")),
                 DbTarget.of(libertyDbApi.dataSource("T10-configuration"))))
         .appPref(config)
         .register();
@@ -357,7 +373,7 @@ avec son compte : libertyDbConnect, la
 - **H2 ou PostgreSQL uniquement.** Le moteur est lu à la première connexion ; tout autre est refusé
   avant la moindre écriture.
 - **T10 ne ferme jamais ce pool**, et les réglages de pool d'`DbConfig` ne s'y appliquent pas.
-- **Un historique Flyway par base de T10** (`t10_history_comptes`, `t10_history_coffre`,
+- **Un historique Flyway par base de T10** (`t10_history_accounts`, `t10_history_vault`,
   `t10_history_configuration`), qui ne se mêle pas aux migrations de l'application. Des tables de
   T10 présentes sans l'historique de leur base (une ancienne base unique, une autre installation)
   font refuser le démarrage.
@@ -381,7 +397,7 @@ premier `register()`. Un appel plus tardif, une fois la base ouverte, reste sans
 redémarrage suivant — et le journal le signale.
 
 La cible de chaque base peut être changée depuis le panel (écran *Configuration base*, un bloc par
-base). Ce réglage est stocké dans un fichier local par base (`target-comptes`, `target-coffre`,
+base). Ce réglage est stocké dans un fichier local par base (`target-accounts`, `target-vault`,
 `target-configuration`), pas en base — il doit être lisible **avant** toute connexion. Le changement ne
 prend effet **qu'au redémarrage suivant** : une base ouverte n'est jamais rebranchée à chaud.
 

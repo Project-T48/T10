@@ -14,7 +14,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 public class ApiTokenDataBase {
 
     private final DbManager dbManager;
-    // The coffre: the hashes and encryption keys this table's rows name by opaque id
+    // The vault: the hashes and encryption keys this table's rows name by opaque id
     private final DbManager vault;
 
     public ApiTokenDataBase(DbManager dbManager, DbManager vault) {

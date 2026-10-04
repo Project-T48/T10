@@ -84,29 +84,29 @@ public class AppContext {
         this.keyService = keyService;
         this.defaultRealmIdOverride = (defaultRealmId != null && !defaultRealmId.isBlank()) ? defaultRealmId : null;
 
-        DbManager comptes = databases.comptes();
-        DbManager coffre = databases.coffre();
+        DbManager accounts = databases.accounts();
+        DbManager vault = databases.vault();
         DbManager configuration = databases.configuration();
         this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
-        this.userService = new UserService(comptes, coffre);
-        this.userSetting = new UserSettingService(comptes);
-        this.userVerifiedService = new AccountVerifiedService(comptes, coffre);
-        this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(comptes);
-        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(comptes);
-        this.roleService = new RoleService(comptes);
-        this.webAuthnService = new WebAuthnService(comptes);
+        this.userService = new UserService(accounts, vault);
+        this.userSetting = new UserSettingService(accounts);
+        this.userVerifiedService = new AccountVerifiedService(accounts, vault);
+        this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(accounts);
+        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(accounts);
+        this.roleService = new RoleService(accounts);
+        this.webAuthnService = new WebAuthnService(accounts);
         this.oidcService = new OidcService();
-        this.oidcProviderService = new OidcProviderService(configuration, coffre);
-        this.deviceTokenService = new DeviceTokenService(comptes, coffre);
+        this.oidcProviderService = new OidcProviderService(configuration, vault);
+        this.deviceTokenService = new DeviceTokenService(accounts, vault);
         this.databaseTransfers = Map.of(
-                T10Databases.COMPTES, new DatabaseTransferService(comptes),
-                T10Databases.COFFRE, new DatabaseTransferService(coffre),
+                T10Databases.ACCOUNTS, new DatabaseTransferService(accounts),
+                T10Databases.VAULT, new DatabaseTransferService(vault),
                 T10Databases.CONFIGURATION, new DatabaseTransferService(configuration));
-        this.userBlockService = new UserBlockService(comptes);
-        this.connectionCutService = new ConnectionCutService(comptes);
-        this.apiTokenService = new ApiTokenService(comptes, coffre, this.roleService);
-        this.captchaConfigService = new CaptchaConfigService(configuration, coffre);
+        this.userBlockService = new UserBlockService(accounts);
+        this.connectionCutService = new ConnectionCutService(accounts);
+        this.apiTokenService = new ApiTokenService(accounts, vault, this.roleService);
+        this.captchaConfigService = new CaptchaConfigService(configuration, vault);
 
         // Registered as any other realm, once every service exists: this constructor is a second
         // way in, and a realm arriving through it must go through the same funnel.
@@ -567,7 +567,7 @@ public class AppContext {
                 (int) config.getAccountRequestMaxKeep().getMinutes());
     }
 
-    /** T10's three databases: comptes, coffre, configuration. */
+    /** T10's three databases: accounts, vault, configuration. */
     public T10Databases getDatabases() {
         return databases;
     }
