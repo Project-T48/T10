@@ -39,11 +39,10 @@ public final class Auth {
      * checks them — kill switch, captcha, rate limit, block, password — without leaving anything
      * half-open.
      *
-     * @param sessionToOpen the session a successful login opens, or null to authenticate the request
-     * alone. Only a session created for this very request belongs here: a visitor's existing session
-     * is never logged in this way, since a browser replays remembered credentials by itself.
-     * @return as login(), except that an account owing a second factor gets AwaitingOtp with nothing
-     * recorded anywhere — a single request cannot carry the code
+     * @param sessionToOpen the session a successful login opens, or null to authenticate the
+     * request alone.
+     * @return as login(), except that an account owing a second factor gets AwaitingOtp with
+     * nothing recorded anywhere
      */
     public static AuthResult authenticateRequest(String realmId, String email, String rawPassword, String clientIp,
                                                  HttpSession sessionToOpen) {
@@ -236,7 +235,8 @@ public final class Auth {
     static void notePendingAccountRequests(String realmId, String idUser, HttpSession session) {
         try {
             String email = AppContext.get().getUserService().email(idUser);
-            // Waiting for this person: a request they already agreed to waits for the realm, not them.
+            // Waiting for this person: a request they already agreed to waits for the realm, not
+            // them.
             int waiting = AppContext.get().getAccountVerifiedService().getAwaitingUserForEmail(email).size();
             TargetUrlCache.markPendingAccountRequests(session, waiting);
         } catch (RuntimeException failure) {

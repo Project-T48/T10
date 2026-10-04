@@ -15,9 +15,6 @@ import java.util.List;
 /**
  * The connections of an account to a realm, as its holder manages them (Mon compte → Connexions):
  * list them, cut one, or lock the account in an emergency.
- * <p>
- * Each cut costs a rescue key: a stolen session has none, so it can neither throw the holder out
- * nor lock the account.
  */
 public final class Connections {
 
@@ -72,8 +69,7 @@ public final class Connections {
     /**
      * The emergency lock: blocks the account this session holds on this realm for the duration its
      * developer chose ({@link #emergencyLockDuration}), then cuts every one of its connections —
-     * this session's too. Its holder cannot lift it: an administrator of the realm can, or the
-     * duration ends it. One rescue key.
+     * this session's too.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
      * @throws IllegalArgumentException the session is not logged into this realm

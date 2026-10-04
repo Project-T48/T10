@@ -43,7 +43,10 @@ public record AccountRequest(String idRequest,
         return status == StatusAccountInVerify.noVerified;
     }
 
-    /** Whether the request was refused — {@link #refusedByUser} and {@link #refusedByAdmin} say by whom. */
+    /**
+     * Whether the request was refused — {@link #refusedByUser} and {@link #refusedByAdmin} say by
+     * whom.
+     */
     public boolean isRejected() {
         return status == StatusAccountInVerify.rejected;
     }

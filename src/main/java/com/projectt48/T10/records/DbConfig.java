@@ -117,8 +117,8 @@ public record DbConfig(
     }
 
     /**
-     * Returns a new instance in this schema of its database; null for T10's default, the name of the
-     * T10 database it holds (DbManager).
+     * Returns a new instance in this schema of its database; null for T10's default, the name of
+     * the T10 database it holds (DbManager).
      */
     @Contract(pure = true)
     public DbConfig withSchema(@Nullable String newSchema) {

@@ -23,15 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The connections this server holds: one per realm an HTTP session is logged into — what the
  * account's holder sees in Mon compte → Connexions, and cuts there.
- * <ul>
- *   <li>Told by SecurityContext at each login and logout, and by the container when a session
- *   ends (ConnectionSessionListener).</li>
- *   <li>Each session also keeps the stamp of its connections — serializable, so a session the
- *   container restores after a restart comes back with it, and is put back in the list at its
- *   first request (SessionRules).</li>
- *   <li>This server's connections only: another server's are cut by the date of the last cut
- *   (ConnectionCutService), at their next request, not listed here.</li>
- * </ul>
  */
 public final class ConnectionRegistry {
 
@@ -107,7 +98,7 @@ public final class ConnectionRegistry {
     /**
      * A realm this session is logged into, that this server does not list: a session restored after
      * a restart, or opened before this server listed connections — put back, under the stamp it
-     * kept. One with no stamp gets one opened at 0: whatever cut happened since, it is older.
+     * kept.
      */
     static void reattach(HttpSession session, String realmId, String idUser) {
         Stamp stamp = stamp(session, realmId);
@@ -136,8 +127,8 @@ public final class ConnectionRegistry {
     }
 
     /**
-     * This account's connections to this realm on this server, the one {@code current} holds
-     * first, then the most recently active.
+     * This account's connections to this realm on this server, the one {@code current} holds first,
+     * then the most recently active.
      */
     public static List<ConnectionInfo> of(String idUser, String realmId, @Nullable HttpSession current) {
         List<ConnectionInfo> connections = new ArrayList<>();
@@ -216,7 +207,8 @@ public final class ConnectionRegistry {
         HttpSession session = live.session();
         try {
             AppConfig config = AppContext.get().getConfig(live.realmId());
-            // Through the same door as a logout in that session: its tabs are told (StaleTabReloader).
+            // Through the same door as a logout in that session: its tabs are told
+            // (StaleTabReloader).
             SecurityContext.getHttp(session, config, live.realmId()).logout(session);
             TargetUrlCache.markConnectionClosed(session, live.realmId(), messageKey);
             LogAPI.warn("ConnectionRegistry", "[T10] Connexion " + live.stamp().connectionId() + " fermée sur "
@@ -234,7 +226,8 @@ public final class ConnectionRegistry {
                 Map<String, Stamp> stamps = stamps(session);
                 Map<String, Stamp> updated = (stamps == null) ? new HashMap<>() : stamps;
                 replaced = updated.put(realmId, stamp);
-                // Set again after each change: a replicated or persisted session sees only what is set.
+                // Set again after each change: a replicated or persisted session sees only what is
+                // set.
                 session.setAttribute(ATTR_STAMPS, updated);
             }
         } catch (IllegalStateException invalidated) {

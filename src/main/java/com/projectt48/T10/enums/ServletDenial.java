@@ -20,8 +20,7 @@ public enum ServletDenial {
 
     /**
      * A right password for an account that also asks a second factor, which a single request cannot
-     * carry: an API token is the way in. Said only once the password is known to be right — as the
-     * login screen says it by asking for the code.
+     * carry: an API token is the way in.
      */
     SECOND_FACTOR_REQUIRED(403, "second_factor_required", "Second factor required: use an API token for this account"),
 

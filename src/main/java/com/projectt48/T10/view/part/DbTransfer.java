@@ -55,13 +55,6 @@ import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 /**
  * Admin screen for backing up T10's three databases and restoring them (docs/PLAN-TROIS-BASES.md,
  * step 6).
- * <ul>
- *   <li>Accounts and configuration: an H2 dump (a backup restored with H2's own tools) and a data
- *   export.</li>
- *   <li>The vault: its data export only, locked by a passphrase, after a rescue key.</li>
- *   <li>A restore: the three exports deposited here, each database replaced by its own at the next
- *   start (PendingRestore).</li>
- * </ul>
  */
 public class DbTransfer extends Composite<VerticalLayout> {
 
@@ -190,8 +183,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
         depositRow(formContainer, T10Databases.ACCOUNTS);
         depositRow(formContainer, T10Databases.CONFIGURATION);
 
-        // The vault: received, then a rescue key and its passphrase before it is deposited. The
-        // row deletes its file once this returns: a private copy waits for the passphrase.
+        // The vault: received, then a rescue key and its passphrase before it is deposited.
         formContainer.add(ImportRow.builder(new String[]{".gevf"},
                         (file, fileName) -> {
                             if (file != null) {
@@ -221,9 +213,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
     private void depositRow(FormComponent formContainer, DbStore store) {
         DatabaseTransferService transfer = AppContext.get().getDatabaseTransferService(store);
         // By its extension only: Vaadin wants the extension AND one of the MIME types when both are
-        // listed, and the browser sends the type the system registered for the file — none for .sql
-        // on most Windows machines, hence application/octet-stream, and every export of this screen
-        // was refused ("Upload forbidden"). The content is parsed and checked anyway.
+        // listed, and the browser sends the type the system registered for the file
         formContainer.add(ImportRow.builder(new String[]{".sql"},
                         (file, fileName) -> {
                             if (file != null) {

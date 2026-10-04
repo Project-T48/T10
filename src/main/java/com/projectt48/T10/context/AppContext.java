@@ -64,8 +64,7 @@ public class AppContext {
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     /**
      * Whether the settings stored in the configuration database have been applied to the realms
-     * (applyStoredSettings). Until then a realm keeps its code's values: reading that database
-     * earlier would decide its target before the host has given it.
+     * (applyStoredSettings).
      */
     private volatile boolean storedSettingsApplied;
     /** Realms registered withDeleteOldConfig() before the stored settings could be read. */
@@ -200,12 +199,11 @@ public class AppContext {
      * Applies the settings administrators stored in the configuration database to every realm
      * registered so far, then to each one as it registers — once, at the first moment the host's
      * database target is known: the end of RealmRegister#register, the last startup observer under
-     * Quarkus, the first request, an administrator's first change. Read earlier — while T10
-     * registers its own realm, before the host has said where its databases are — that database
-     * would be opened on the default target (DbManager#decidedAtFirstUse).
+     * Quarkus, the first request, an administrator's first change.
      */
     public void applyStoredSettings() {
-        // Read on every request once applied (ServletSecurityFilter): the volatile read alone, no lock.
+        // Read on every request once applied (ServletSecurityFilter): the volatile read alone, no
+        // lock.
         if (storedSettingsApplied) {
             return;
         }
@@ -274,8 +272,8 @@ public class AppContext {
         if (override.hasSessionTimeout()) {
             merged = merged.withSessionTimeout(override.sessionTimeout());
         }
-        // Same for registration validation: a file written before it could be set here leaves
-        // the code's declaration in place.
+        // Same for registration validation: a file written before it could be set here leaves the
+        // code's declaration in place.
         if (override.hasAccountRequestMaxKeep()) {
             merged = merged.withAccountRequestMaxKeep(override.accountRequestMaxKeep());
         }
@@ -492,8 +490,6 @@ public class AppContext {
     /**
      * The same, with registration validation: whether a registration waits for an administrator of
      * the realm (AppConfig#withAccountVerification), and the longest a waiting request is kept.
-     * Applies to registrations filed from now on — one already waiting keeps the agreements it was
-     * filed with.
      */
     public synchronized void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                                      boolean allowSelfRegistration, boolean loginDisabled,
@@ -571,7 +567,6 @@ public class AppContext {
     public T10Databases getDatabases() {
         return databases;
     }
-
 
     public UserService getUserService() {
         return userService;

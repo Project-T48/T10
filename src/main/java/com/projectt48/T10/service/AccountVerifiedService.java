@@ -37,7 +37,8 @@ public class AccountVerifiedService {
     public static final long BLOCKED_UNTIL_LIFTED = Long.MAX_VALUE;
 
     private final DbManager dbManager;
-    // The vault: the password hash and second-factor key a request holds until it becomes an account
+    // The vault: the password hash and second-factor key a request holds until it becomes an
+    // account
     private final DbManager vault;
     private final AccountVerifiedDataBase accountVerifiedRepository;
 
@@ -76,7 +77,7 @@ public class AccountVerifiedService {
 
     /**
      * @param byOwner filed by the owner of the address, proven: a refusal they wrote on that realm
-     * answered somebody else's request and never holds them out — it stays as written
+     * answered somebody else's request and never holds them out
      */
     private AccountRequest file(String realmId, String email, String username, String rawPassword,
                                 @Nullable String verifiedSecret, @Nullable Role role,
@@ -170,12 +171,11 @@ public class AccountVerifiedService {
 
     /**
      * Files a registration its owner has already agreed to — an identity asking, from a realm it is
-     * logged into, for an account on a realm that validates its registrations: only an administrator
-     * of that realm is then awaited. A refusal the owner wrote there — against somebody else's
-     * request — does not stand in the way, and stays as written.
+     * logged into, for an account on a realm that validates its registrations: only an
+     * administrator of that realm is then awaited.
      *
-     * @throws IllegalArgumentException as {@link #file}, or another request of this address waits on
-     * that realm, or an administrator refused it there
+     * @throws IllegalArgumentException as {@link #file}, or another request of this address waits
+     * on that realm, or an administrator refused it there
      */
     public AccountRequest fileApprovedByUser(String realmId, String email, String username, String rawPassword,
                                              @Nullable String verifiedSecret, @Nullable String browserContext) {
@@ -221,8 +221,8 @@ public class AccountVerifiedService {
         String normalizedEmail = normalizeEmail(email);
         StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
 
-        // Who has to agree was settled at filing (see file): a request nobody has to agree to becomes
-        // its account now.
+        // Who has to agree was settled at filing (see file): a request nobody has to agree to
+        // becomes its account now.
         if (request.awaitsUser() || request.awaitsAdmin()) {
             return new AccountRequest(idRequest, request.realmId(), normalizedEmail,
                     StatusAccountInVerify.noVerified, request.requestApprovalUser(), request.requestApprovalAdmin(),
@@ -240,8 +240,8 @@ public class AccountVerifiedService {
     // ===== Settling =====
 
     /**
-     * The owner of the address agrees: {@code requestApprovalUser} becomes {@code verified}, and the
-     * account is created if that was the last agreement awaited.
+     * The owner of the address agrees: {@code requestApprovalUser} becomes {@code verified}, and
+     * the account is created if that was the last agreement awaited.
      *
      * @return the identity the account belongs to, or empty while an administrator of the realm has
      * still to agree
@@ -256,8 +256,8 @@ public class AccountVerifiedService {
      * An administrator of the realm agrees: {@code requestApprovalAdmin} becomes {@code verified},
      * and the account is created if that was the last agreement awaited.
      *
-     * @return the identity the account belongs to, or empty while the owner of the address has still
-     * to agree
+     * @return the identity the account belongs to, or empty while the owner of the address has
+     * still to agree
      * @throws IllegalArgumentException no such request, one already settled or expired, or one that
      * does not wait for an administrator
      */
@@ -266,9 +266,9 @@ public class AccountVerifiedService {
     }
 
     /**
-     * The host's own provisioning (Admin.registerAdminAccount): the realm's agreement is the host's,
-     * given here, and so is the owner's when {@code ownerAgreed} — T10 starting, when nobody can be
-     * there to approve and no visitor can have caused the call (StartupWindow).
+     * The host's own provisioning (Admin.registerAdminAccount): the realm's agreement is the
+     * host's, given here, and so is the owner's when {@code ownerAgreed} — T10 starting, when
+     * nobody can be there to approve and no visitor can have caused the call (StartupWindow).
      *
      * @return the identity the account belongs to, or empty while the owner of the address has
      * still to agree
@@ -338,8 +338,8 @@ public class AccountVerifiedService {
     }
 
     /**
-     * The request, unless its delay has passed — then it is deleted on the spot rather than left for
-     * the sweep: the row must go, and it must not become an account on the way out.
+     * The request, unless its delay has passed — then it is deleted on the spot rather than left
+     * for the sweep: the row must go, and it must not become an account on the way out.
      */
     private StoredAccountRequest requireNotExpired(StoredAccountRequest request) {
         if (isExpired(request)) {
@@ -372,8 +372,7 @@ public class AccountVerifiedService {
 
     /**
      * The owner agrees after all, from the detail they read — the one move that undoes the refusal
-     * {@link #consumeDetails} wrote. The account is created now, unless an administrator of the realm
-     * has still to agree: the request then waits again, with its owner's agreement.
+     * {@link #consumeDetails} wrote.
      *
      * @return the identity the account belongs to, or empty while an administrator has still to
      * agree
@@ -397,8 +396,8 @@ public class AccountVerifiedService {
     }
 
     /**
-     * The owner of the address refuses: the document and everything it put in the vaults go, the row
-     * stays as the trace of the refusal, with {@code requestApprovalUser} {@code rejected}.
+     * The owner of the address refuses: the document and everything it put in the vaults go, the
+     * row stays as the trace of the refusal, with {@code requestApprovalUser} {@code rejected}.
      *
      * @throws IllegalArgumentException no such request, one already settled, or one that does not
      * wait for its owner
@@ -464,8 +463,7 @@ public class AccountVerifiedService {
             return idUser;
         } catch (RuntimeException failure) {
             // Nobody refused: the account can no longer be created (its identifier was taken while
-            // it waited). The request goes, and the address may register again with another one —
-            // a refusal here would hold it out of the realm until somebody lifted it.
+            // it waited).
             releaseVaultEntries(pending);
             accountVerifiedRepository.deleteOneEntry(consumed.idRequest(), consumed.email());
             LogAPI.warn("AccountVerifiedService", "[T10] Demande " + consumed.idRequest() + " supprimée : le compte"
@@ -487,7 +485,8 @@ public class AccountVerifiedService {
     }
 
     /**
-     * An administrator of the realm takes back a refusal an administrator wrote — never the owner's.
+     * An administrator of the realm takes back a refusal an administrator wrote — never the
+     * owner's.
      *
      * @throws IllegalArgumentException the request is not one an administrator refused
      */
@@ -539,7 +538,7 @@ public class AccountVerifiedService {
     private void deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
         // The row first, then what it named in the vault (read above): a failure between the two
-        // leaves orphans there, which VaultOrphanSweep removes — never a row naming an entry gone.
+        // leaves orphans there, which VaultOrphanSweep removes
         accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(vault, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
@@ -632,14 +631,16 @@ public class AccountVerifiedService {
         return alive(accountVerifiedRepository.findPendingForRealm(realmId));
     }
 
-    /** The requests of one realm waiting for an administrator's agreement — an administrator's list. */
+    /**
+     * The requests of one realm waiting for an administrator's agreement — an administrator's list.
+     */
     public List<StoredAccountRequest> getAwaitingAdminForRealm(String realmId) {
         return alive(accountVerifiedRepository.findAwaitingAdminForRealm(realmId));
     }
 
     /**
-     * The refusals an administrator wrote on one realm — they never expire on their own, and only an
-     * administrator lifts them.
+     * The refusals an administrator wrote on one realm — they never expire on their own, and only
+     * an administrator lifts them.
      */
     public List<StoredAccountRequest> getRefusedByAdminForRealm(String realmId) {
         return accountVerifiedRepository.findRefusedByAdminForRealm(realmId);
@@ -653,7 +654,6 @@ public class AccountVerifiedService {
     /**
      * Whether the registration still waiting on this realm under this address was filed with this
      * password — so a login can answer "waiting" rather than "wrong", and only to whoever knows it.
-     * One hash pass, as a login on an unknown address costs.
      *
      * @return empty when nothing waits there
      */

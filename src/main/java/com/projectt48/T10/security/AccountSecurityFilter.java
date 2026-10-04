@@ -38,12 +38,11 @@ public class AccountSecurityFilter implements BeforeEnterListener {
     private static volatile boolean configurationValidated = false;
 
     /**
-     * The realm the tab now follows: the page's own when it binds its tab, otherwise the one the tab
-     * already followed (TabRealm) — never whatever another tab did meanwhile. A page spanning realms
-     * moves its tab to a realm it can be used on, when the tab's own is not one (anyRealmShown).
+     * The realm the tab now follows: the page's own when it binds its tab, otherwise the one the
+     * tab already followed (TabRealm) — never whatever another tab did meanwhile.
      *
      * @param usableRealms for a page spanning realms, the realms this session is logged into with
-     * the page's role; empty otherwise
+     * the page's role
      */
     static String settleTabRealm(AccountRealm annotation, UI ui, @Nullable HttpSession session,
                                  String resolvedRealmId, List<String> usableRealms) {
@@ -65,11 +64,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
     /**
      * The realm a page spanning realms opens on (Mon compte, the panels): the tab's own when the
-     * page can be used there, otherwise the session's, otherwise the first that can — an application
-     * realm before the technical one. Never a realm this session is not logged into while it is
-     * logged into another: the page shows its realm's account, and there all it could show is a
-     * login — the tab only followed that realm to be sent to its login. With no realm to use it on,
-     * the tab keeps its own, whose login the page leads to.
+     * page can be used there, otherwise the session's, otherwise the first that can — an
+     * application realm before the technical one.
      */
     static String anyRealmShown(String tabRealmId, @Nullable String sessionRealmId, List<String> usableRealms) {
         if (usableRealms.contains(tabRealmId)) {
@@ -86,8 +82,7 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
     /**
      * The session's own realm, what a tab seen for the first time starts from: moved only by a page
-     * actually shown, never by one that sends its visitor to a login. An expired realm's tab reloaded
-     * in the background lands on its login, and must not take the other tabs' realm with it.
+     * actually shown, never by one that sends its visitor to a login.
      */
     private static void rememberForNewTabs(@Nullable HttpSession session, String realmId) {
         if (session == null) {
@@ -160,13 +155,13 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // Update session context
         UserSessionContext.setCurrentRealm(resolvedRealmId);
         HttpSession tabSession = httpSessionOf(session);
-        // The realms a page spanning realms can be used on: logged into, with its role there. GUEST
-        // not special-cased: hasRole answers true for it, so any realm this session holds counts.
+        // The realms a page spanning realms can be used on: logged into, with its role there.
         List<String> usableRealms = annotation.anyRealm() && tabSession != null
                 ? Roles.authenticatedRealmsWithRole(tabSession, annotation.requiredRoleForNoPublicAccess())
                 : List.of();
         String tabRealmId = settleTabRealm(annotation, ui, tabSession, resolvedRealmId, usableRealms);
-        // Pages the visitor is sent to, not ones they went to: they leave the session's realm alone.
+        // Pages the visitor is sent to, not ones they went to: they leave the session's realm
+        // alone.
         boolean sentHere = LoginView.class.isAssignableFrom(targetClass)
                 || CaptchaChallengeView.class.isAssignableFrom(targetClass);
 

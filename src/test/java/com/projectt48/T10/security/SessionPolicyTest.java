@@ -30,8 +30,8 @@ class SessionPolicyTest extends AppContextTestBase {
 
     @AfterEach
     void restoreDefaults() {
-        // Persisted per realm (the configuration database, whose test file outlives the JVM),
-        // so a test leaving a 5-minute policy behind would silently change every later run.
+        // Persisted per realm (the configuration database, whose test file outlives the JVM), so a
+        // test leaving a 5-minute policy behind would silently change every later run.
         Realms.setSessionTimeout(HOST_REALM, SessionTimeout.DEFAULT);
         Realms.setSessionTimeout(TECHNICAL_REALM, SessionTimeout.DEFAULT);
     }

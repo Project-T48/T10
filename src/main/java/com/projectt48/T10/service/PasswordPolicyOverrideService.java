@@ -8,10 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * An administrator's additions to a realm's password rule, kept in the configuration database. Read
- * at every password checked: kept in memory, and refreshed when written here.
- */
+/** An administrator's additions to a realm's password rule, kept in the configuration database. */
 public class PasswordPolicyOverrideService {
 
     private static final String SETTING = "passwordPolicy";

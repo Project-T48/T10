@@ -10,9 +10,6 @@ import java.io.Serializable;
  * RealmConfigOverrideService / AppContext#registerAppConfig) — appName, darkTheme,
  * allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes, accountVerification,
  * accountRequestMaxKeepMinutes.
- * <p>
- * The last three are plain numbers where 0 means "never set": a file written before a setting
- * existed has no such element, deserializes to 0, and the realm keeps what its code declares.
  *
  * @param accountVerification whether a registration waits for an administrator of the realm
  * (AppConfig#withAccountVerification): {@link #ACCOUNT_VERIFICATION_REQUIRED},
@@ -83,7 +80,10 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
         return accountVerification != ACCOUNT_VERIFICATION_UNSET;
     }
 
-    /** Whether registrations wait for an administrator — meaningful when {@link #hasAccountVerification}. */
+    /**
+     * Whether registrations wait for an administrator — meaningful when
+     * {@link #hasAccountVerification}.
+     */
     public boolean isAccountVerificationRequired() {
         return accountVerification == ACCOUNT_VERIFICATION_REQUIRED;
     }

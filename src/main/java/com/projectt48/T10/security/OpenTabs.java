@@ -52,8 +52,8 @@ final class OpenTabs {
         }
 
         /**
-         * Same, shown for the realm its tab follows (TabRealm): activity on it counts for that realm,
-         * not for whichever realm the session last went to.
+         * Same, shown for the realm its tab follows (TabRealm): activity on it counts for that
+         * realm, not for whichever realm the session last went to.
          */
         static Requirement anyRealm(Role role, @Nullable String tabRealmId) {
             return new Requirement(null, true, orGuest(role), tabRealmId);
@@ -98,8 +98,8 @@ final class OpenTabs {
     }
 
     /**
-     * The tab now shows another realm without navigating (Mon compte, the panels switch in place): a
-     * page of no realm of its own counts for that realm from now on.
+     * The tab now shows another realm without navigating (Mon compte, the panels switch in place):
+     * a page of no realm of its own counts for that realm from now on.
      */
     static void followRealm(UI ui, String realmId) {
         String servletName = servletNameOf(ui);

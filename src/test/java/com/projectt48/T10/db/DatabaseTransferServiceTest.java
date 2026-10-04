@@ -243,8 +243,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     // ===== Restore =====
-    // A restore empties the database it replaces: each test below works on a accounts database of its
-    // own, never on the one the other tests share.
+    // A restore empties the database it replaces: each test below works on a accounts database of
+    // its own, never on the one the other tests share.
 
     private static final String ACCOUNTS_EXPORT = "-- T10 — export des données au format PostgreSQL.\n"
             + "-- T10 base : accounts\nBEGIN;\n\n";

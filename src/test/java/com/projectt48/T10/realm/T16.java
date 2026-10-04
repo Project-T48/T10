@@ -7,8 +7,8 @@ import java.util.Locale;
 
 /**
  * A host realm whose registration settings a test changes from the DevCenter's side — used by
- * AccountVerificationSettingTest alone: its settings are written to a file every test JVM shares, and
- * no other test may depend on them.
+ * AccountVerificationSettingTest alone: its settings are written to a file every test JVM shares,
+ * and no other test may depend on them.
  */
 public class T16 implements FullRealmDefinition {
     @Override

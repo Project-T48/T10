@@ -76,13 +76,11 @@ public class AccountCreateForm extends Composite<VerticalLayout> {
         usernameField.setWidthFull();
         usernameField.setRequired(true);
 
-        // Password and confirmation in one component, with the rule under the field — taken from
-        // this realm's live policy, so a realm that changes its rule changes this line with it.
+        // Password and confirmation in one component, with the rule under the field
         PasswordConfirmationRow passwordRow = PasswordEntry.create(realmConfig.getRealmId(), VaadinSession.getCurrent());
 
         Binder<UserRegister> binder = new Binder<>();
-        // The component's own validator (rule, then matching confirmation) comes with it; the
-        // realm's check stays the last word.
+        // The component's own validator (rule, then matching confirmation) comes with it
         binder.forField(passwordRow)
                 .asRequired(translate("T10ErrorPasswordRequired"))
                 .withValidator(password -> Accounts.isPasswordValid(realmConfig.getRealmId(), password),

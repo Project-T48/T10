@@ -25,8 +25,7 @@ import java.util.List;
 
 /**
  * The registrations filed on the administered realm: those waiting for a decision, and the refusals
- * still holding an address out of it. Every action goes through Admin, which checks again that this
- * session administers that realm and that the request was filed there.
+ * still holding an address out of it.
  */
 public class AccountRequestAdmin extends Composite<VerticalLayout> {
 
@@ -90,7 +89,8 @@ public class AccountRequestAdmin extends Composite<VerticalLayout> {
             pendingTable.setItems(Admin.listAccountRequests(realmId, this.session));
             refusedTable.setItems(Admin.listRefusedAccountRequests(realmId, this.session));
         } catch (IllegalArgumentException refused) {
-            // The role was withdrawn since the panel opened: nothing of this realm is shown any more.
+            // The role was withdrawn since the panel opened: nothing of this realm is shown any
+            // more.
             pendingTable.setItems(List.of());
             refusedTable.setItems(List.of());
             new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();
@@ -176,7 +176,10 @@ public class AccountRequestAdmin extends Composite<VerticalLayout> {
         refresh();
     }
 
-    /** The request by its id, not its address: the audit log is read by every administrator of the realm. */
+    /**
+     * The request by its id, not its address: the audit log is read by every administrator of the
+     * realm.
+     */
     private void audit(String action, AccountRequest request) {
         AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), this.config.getRealmId(), action,
                 "idRequest=" + request.idRequest());

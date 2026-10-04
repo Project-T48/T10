@@ -31,19 +31,7 @@ import static com.projectt48.T10.functions.I18n.getPath;
 
 /**
  * A restore of T10's three databases, deposited from the transfer screen and applied at the next
- * start (docs/PLAN-TROIS-BASES.md, step 6): each database is then <b>replaced</b> by its export.
- * <ul>
- *   <li>The three files go together — accounts without their vault would lose every password,
- *   the configuration its captcha and OIDC secrets. An incomplete deposit waits.</li>
- *   <li>Each file is checked when deposited, and all three again before anything is written.</li>
- *   <li>The vault arrives locked by a passphrase (fileLock). Its passphrase is checked, then
- *   replaced by a secret T10 generates and seals with its master key (SecretCipher): the
- *   passphrase is kept nowhere, and the file is never in clear on disk.</li>
- *   <li>Applied once the host has given its databases, before anything reads them — stored
- *   settings, purge, vault sweep (AppLifecycleObserver#databasesKnown). A refused restore is set
- *   aside with its reason: it is never retried at every start, replacing the accounts again each
- *   time.</li>
- * </ul>
+ * start (docs/PLAN-TROIS-BASES.md, step 6): each database is then replaced by its export.
  */
 public final class PendingRestore {
 
@@ -176,8 +164,6 @@ public final class PendingRestore {
 
     /**
      * Applies a complete deposit: all three checked, then replaced in {@link #RESTORE_ORDER}.
-     * Nothing to do without a deposit; an incomplete one waits. A refusal sets the deposit aside
-     * with its reason — logged, shown on the transfer screen, never retried.
      *
      * @return whether a restore was applied
      */

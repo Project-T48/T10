@@ -5,15 +5,8 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 /**
  * One row of confAccountBlobVerif — an account creation waiting for its validation, or the trace of
  * one that was settled (see AccountVerifiedService).
- * <p>
- * Each agreement the request may need has its own column: {@code requestApprovalUser} for the
- * owner of the address, {@code requestApprovalAdmin} for an administrator of the realm. Filed
- * {@code verified} when that agreement is not needed, {@code noVerified} when it is; moved by its
- * party only. The request waits while it holds its document; once the document is gone it is
- * settled, and the two columns say how ({@link #statusRequest}).
  *
- * @param blobAccount the sealed document, when the row was read with it — {@code null} otherwise,
- * which says nothing: {@link #documentHeld} does
+ * @param blobAccount the sealed document, when the row was read with it
  * @param documentHeld whether the row still holds its document, that is whether it is still waiting
  * @param usernameRequested the identifier the registration asked for
  * @param browserContext what the browser declared at the registration ("Firefox · Windows ·
@@ -40,7 +33,7 @@ public record StoredAccountRequest(String idRequest,
     /**
      * Where the request stands, from its two agreements: waiting while it holds its document; then
      * refused if either party refused, reopened once that refusal was taken back, and created when
-     * both agreed. A document gone with neither of those can no longer become an account: refused.
+     * both agreed.
      */
     public StatusAccountInVerify statusRequest() {
         if (documentHeld) {

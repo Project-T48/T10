@@ -62,8 +62,7 @@ final class SessionRules {
     static Set<String> closeBlockedRealms(HttpSession session) {
         Set<String> closed = new LinkedHashSet<>();
         // Read before the database: a block or a cut landing during the check leaves an older count
-        // behind, and the next request checks again. Two counts that only grow: their sum moves
-        // when either does.
+        // behind, and the next request checks again.
         long changes = AppContext.get().getUserBlockService().changeCount()
                 + AppContext.get().getConnectionCutService().changeCount();
         for (AppConfig realm : SecurityContext.getListRealm(session, true)) {
@@ -109,7 +108,8 @@ final class SessionRules {
                         + " : ouverte avant la coupure de toutes les connexions du compte.");
                 closed.add(realmId);
             } else {
-                // Still open, and listed in Mon compte → Connexions: put back if this server lost it.
+                // Still open, and listed in Mon compte → Connexions: put back if this server lost
+                // it.
                 ConnectionRegistry.reattach(session, realmId, idUser);
             }
         }

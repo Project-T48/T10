@@ -12,8 +12,7 @@ import static com.projectt48.T10.db.JdbcSupport.querySingle;
 
 /**
  * A realm's settings changed from the admin panel, over what its code declares (confRealmSetting):
- * one value per setting name, stored as JSON — any setting, without a table of its own. A field the
- * stored value lacks reads as never set, so a setting gaining a field leaves older values valid.
+ * one value per setting name, stored as JSON — any setting, without a table of its own.
  */
 public class RealmSettingDataBase {
 

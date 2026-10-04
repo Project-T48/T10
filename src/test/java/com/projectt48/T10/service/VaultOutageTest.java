@@ -40,7 +40,10 @@ class VaultOutageTest extends AppContextTestBase {
         return dataSource;
     }
 
-    /** A database whose server can be switched off: every new connection then refused, as a server down. */
+    /**
+     * A database whose server can be switched off: every new connection then refused, as a server
+     * down.
+     */
     private static DataSource switchable(DataSource real, AtomicBoolean down) {
         return (DataSource) Proxy.newProxyInstance(VaultOutageTest.class.getClassLoader(), new Class<?>[]{DataSource.class},
                 (self, method, args) -> {

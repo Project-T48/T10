@@ -45,7 +45,8 @@ class PasswordEntryTest {
     void generatedPasswordsPassTheServerCheck() {
         for (PasswordPolicySupport realm : new PasswordPolicySupport[]{DEFAULT, OWN_SPECIALS, NO_SPECIAL}) {
             PasswordPolicy field = PasswordEntry.fieldPolicy(realm);
-            // Random output: enough draws that a special character outside the realm's list would show.
+            // Random output: enough draws that a special character outside the realm's list would
+            // show.
             for (int i = 0; i < 2000; i++) {
                 String generated = field.generate();
                 assertTrue(Password.matches(realm, generated), () -> "refused by the realm: " + generated);

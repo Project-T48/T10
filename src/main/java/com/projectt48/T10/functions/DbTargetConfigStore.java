@@ -10,14 +10,11 @@ import java.util.Optional;
 import static com.projectt48.T10.enums.CommonDir.dbConf;
 
 /**
- * Persisted, admin-editable override of where one of T10's databases is (type — H2_LOCAL,
- * H2_REMOTE or POSTGRESQL_REMOTE — host, port, database, schema, user, password: see DbConfig) —
- * one per database, read by AppLifecycleObserver the first time that database is opened, BEFORE any
+ * Persisted, admin-editable override of where one of T10's databases is (type — H2_LOCAL, H2_REMOTE
+ * or POSTGRESQL_REMOTE — host, port, database, schema, user, password: see DbConfig) — one per
+ * database, read by AppLifecycleObserver the first time that database is opened, BEFORE any
  * connection exists (this IS the bootstrap: there is nowhere else to store it, same reasoning as
  * DbManager's local H2 credentials file).
- * <p>
- * A target is saved for the next start, and applied then: the database in use keeps its target
- * until the restart.
  */
 public final class DbTargetConfigStore {
 
@@ -82,7 +79,6 @@ public final class DbTargetConfigStore {
     /**
      * The target this database will open at the next start, as saved from the panel — the one
      * waiting for it, else the one in force — its password in clear; empty when none was saved.
-     * Reads only: unlike {@link #load}, applies nothing.
      */
     public static Optional<DbConfig> next(DbStore store) {
         DbConfig saved = (DbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, fileOf(store), DbConfig.class);

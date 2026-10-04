@@ -76,7 +76,7 @@ public class DbManager {
     private volatile String engineDescription;
     private volatile boolean closed;
 
-    // The last opening that failed as an outage, and when (System.nanoTime) — under dataSourceLock.
+    // The last opening that failed as an outage, and when (System.nanoTime)
     private @Nullable com.projectt48.T10.interfaces.DatabaseAccessException lastOutage;
     private long lastOutageAt;
     private volatile long outageRestMillis = OUTAGE_REST_MILLIS;
@@ -133,22 +133,23 @@ public class DbManager {
     }
 
     /**
-     * Whether this database's target has been decided — after which it no longer changes until
-     * the restart, opened or not yet.
+     * Whether this database's target has been decided — after which it no longer changes until the
+     * restart, opened or not yet.
      */
     public boolean isResolved() {
         return decided != null;
     }
 
-    /** Whether the application supplied the database (DbTarget#of) — answered without opening it. */
+    /**
+     * Whether the application supplied the database (DbTarget#of) — answered without opening it.
+     */
     public boolean isSuppliedByApplication() {
         return decide().dataSource() != null;
     }
 
     /**
      * The configuration T10 builds its pool from — empty when the application supplied the
-     * DataSource, since T10 then described nothing. Answered without opening the database: the
-     * screen that changes a target must work while that target does not.
+     * DataSource, since T10 then described nothing.
      */
     public Optional<DbConfig> describedConfig() {
         DbTarget chosen = decide();
@@ -157,7 +158,6 @@ public class DbManager {
 
     /**
      * Whether the database is PostgreSQL rather than H2 — the one dialect question T10's SQL asks.
-     * A supplied database is opened to answer; a described one is not.
      */
     public boolean isPostgreSql() {
         DbTarget chosen = decide();
@@ -185,7 +185,7 @@ public class DbManager {
      * Gets a connection — from T10's own pool, or from the application's.
      *
      * @throws com.projectt48.T10.interfaces.DatabaseAccessException the database could not be
-     * opened — unreachable, login refused: the next call tries again
+     * opened
      */
     public Connection getConnection() throws SQLException {
         return resolve().getConnection();
@@ -333,8 +333,8 @@ public class DbManager {
     }
 
     /**
-     * The database could not be opened: said as an outage (DatabaseAccessException) — answered
-     * 500 by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
+     * The database could not be opened: said as an outage (DatabaseAccessException) — answered 500
+     * by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
      */
     private static com.projectt48.T10.interfaces.DatabaseAccessException unreachable(DbStore store, Throwable failure) {
         String message = "[T10] Base « " + store.name() + " » injoignable (" + outageKind(failure) + ") : "
@@ -359,8 +359,8 @@ public class DbManager {
     }
 
     /**
-     * The schema a described server target works in: the one it names, or the store's own name —
-     * a local H2 file is its store's alone and needs none.
+     * The schema a described server target works in: the one it names, or the store's own name — a
+     * local H2 file is its store's alone and needs none.
      */
     private @Nullable String schemaOf(DbConfig config) {
         return schemaOf(store, config);
@@ -371,7 +371,7 @@ public class DbManager {
             return null;
         }
         String schema = (config.schema() != null && !config.schema().isBlank()) ? config.schema() : store.name();
-        // Lower case only: PostgreSQL folds unquoted names down, H2 up — one rule keeps both exact.
+        // Lower case only: PostgreSQL folds unquoted names down, H2 up
         if (!DbTargetRules.isValidSchema(schema)) {
             throw new IllegalArgumentException("[T10] Schéma refusé pour la base « " + store.name() + " » : [" + schema
                     + "]. Lettres minuscules, chiffres et _, commençant par une lettre.");
@@ -381,8 +381,7 @@ public class DbManager {
 
     /**
      * Where a server target described for this database is, and who reaches it — T10's defaults
-     * applied, as the pool will see them (DbSeparation). Not for a local H2 file, whose login T10
-     * generates.
+     * applied, as the pool will see them (DbSeparation).
      */
     public static DbIdentity identityOf(DbStore store, DbConfig config) {
         if (config.type() == DatabaseType.H2_LOCAL) {
@@ -412,8 +411,8 @@ public class DbManager {
     }
 
     /**
-     * Creates the schema before the pool is built on it — a connection set on a schema that does not
-     * exist fails on H2. The login needs the right to create it, or the schema must already be there.
+     * Creates the schema before the pool is built on it — a connection set on a schema that does
+     * not exist fails on H2.
      */
     private void createSchemaIfAbsent(HikariConfig pool, DbConfig config, String schema) {
         Properties properties = new Properties();
@@ -425,18 +424,21 @@ public class DbManager {
             properties.setProperty("password", pool.getPassword());
         }
         try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), properties)) {
-            // Looked for first: PostgreSQL checks the right to create a schema before IF NOT EXISTS,
-            // and a login given its own schema, without that right on the database, would be refused.
+            // Looked for first: PostgreSQL checks the right to create a schema before IF NOT
+            // EXISTS, and a login given its own schema, without that right on the database, would
+            // be refused.
             if (schemaExists(connection, schema)) {
                 return;
             }
             try (Statement statement = connection.createStatement()) {
-                // The name is checked (DbTargetRules#isValidSchema): never text that could end the statement.
+                // The name is checked (DbTargetRules#isValidSchema): never text that could end the
+                // statement.
                 statement.execute("CREATE SCHEMA IF NOT EXISTS \"" + schema + "\"");
             }
         } catch (SQLException e) {
             if (isOutage(e)) {
-                // The server, not the schema: saying "create it" would send the reader the wrong way.
+                // The server, not the schema: saying "create it" would send the reader the wrong
+                // way.
                 throw unreachable(store, e);
             }
             throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer : "
@@ -531,7 +533,8 @@ public class DbManager {
         try {
             return new HikariDataSource(hikariConfig);
         } catch (RuntimeException e) {
-            // Hikari opens a first connection as it builds the pool, and says so with its own exception.
+            // Hikari opens a first connection as it builds the pool, and says so with its own
+            // exception.
             if (isOutage(e) || e instanceof com.zaxxer.hikari.pool.HikariPool.PoolInitializationException) {
                 throw unreachable(store, e);
             }
@@ -623,9 +626,7 @@ public class DbManager {
 
     /**
      * Applies this database's Flyway migrations (one dialect-agnostic tree per store) before any
-     * connection is handed out, in its own schema when its target has one. Its history is its own
-     * table; the baseline at 0 lets its V1 run in a schema the application's own tables already use
-     * (a supplied pool).
+     * connection is handed out, in its own schema when its target has one.
      */
     private void migrate(DataSource ds, boolean postgreSql, @Nullable String schema) {
         refuseForeignData(ds);

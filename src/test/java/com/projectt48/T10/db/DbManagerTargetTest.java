@@ -155,8 +155,8 @@ class DbManagerTargetTest {
     @Test
     @DisplayName("A schema already there is found, by its exact name, before any attempt to create it")
     void existingSchemaIsFound() throws SQLException {
-        // PostgreSQL checks the right to create before IF NOT EXISTS: a login given its own
-        // schema, without that right, must not be asked to create it.
+        // PostgreSQL checks the right to create before IF NOT EXISTS: a login given its own schema,
+        // without that right, must not be asked to create it.
         try (Connection connection = freshH2().getConnection(); Statement statement = connection.createStatement()) {
             statement.execute("CREATE SCHEMA \"accounts\"");
 
@@ -189,7 +189,8 @@ class DbManagerTargetTest {
         assertTrue(outage.getMessage().contains("vault") && outage.getMessage().contains("injoignable"), outage.getMessage());
         assertFalse(outage.getMessage().contains("Créez-le"), "Un serveur absent n'est pas un droit manquant");
 
-        // Tried again at the next call, on the same target: one saved meanwhile waits for the restart.
+        // Tried again at the next call, on the same target: one saved meanwhile waits for the
+        // restart.
         assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
         assertEquals(1, asked.get());
     }

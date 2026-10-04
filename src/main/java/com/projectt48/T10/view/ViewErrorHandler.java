@@ -39,7 +39,6 @@ public final class ViewErrorHandler implements ErrorHandler {
             return;
         }
         // A database out of reach is no unexpected error: it says so, and asks for a little time.
-        // Logged in full where it happened (DbManager, JdbcSupport).
         DatabaseAccessException outage = DatabaseAccessException.findIn(event.getThrowable());
         if (outage != null) {
             LogAPI.warn("ViewErrorHandler", "[T10] Base de données en échec pendant une action d'écran : " + outage.getMessage());

@@ -14,12 +14,6 @@ import com.vaadin.flow.server.VaadinSession;
 /**
  * A new password typed twice, for a realm: vaadinUi's {@link PasswordConfirmationRow} set up with
  * the realm's live rule and every text in the visitor's language.
- * <p>
- * vaadinUi ships its texts in English, and {@link PasswordPolicy}'s are shared by the whole JVM —
- * one language for every visitor. So nothing here relies on them: the field's own messages
- * (required, too short, pattern) and its helper text are replaced by T10's sentence, built from
- * the realm's policy in the visitor's language ({@link Accounts#getPasswordRequirements}).
- * The server keeps the last word: callers still validate with {@link Accounts#isPasswordValid}.
  */
 public final class PasswordEntry {
 
@@ -54,8 +48,6 @@ public final class PasswordEntry {
 
     /**
      * The realm's rule as vaadinUi sees it: the field's constraints and what "Generate" produces.
-     * Built from the same {@link PasswordPolicySupport} as {@link Password#matches} — the realm's
-     * own list of special characters included — so a generated password passes the server check.
      */
     static PasswordPolicy fieldPolicy(String realmId) {
         return fieldPolicy(Accounts.getPasswordPolicy(realmId));

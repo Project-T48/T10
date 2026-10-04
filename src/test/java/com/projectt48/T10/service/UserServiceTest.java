@@ -170,7 +170,7 @@ class UserServiceTest extends AppContextTestBase {
         String first = register();
 
         // Found on the runtime walkthrough: a provider's return joined an identity through this
-        // method, its owner never asked. An address vouched for is not the owner's consent.
+        // method, its owner never asked.
         assertThrows(AddressHasIdentityException.class, () -> userService.registerNewAccount(SECOND_HOST_REALM,
                 email, "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER));
         assertEquals(1, userService.realmIds(first).size(), "Rien ne doit avoir été rattaché");

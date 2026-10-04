@@ -4,14 +4,7 @@ import com.projectt48.logFacility.LogAPI;
 
 /**
  * The application's startup, as T10 can tell it: from T10's loading until the first HTTP request
- * reaches its filter (ServletSecurityFilter). Before that, no visitor can have caused anything —
- * what runs is the host's own startup code.
- * <p>
- * Not StartupGate: that one opens when T10 has initialised, and under Quarkus the host registers
- * its realms, and provisions their administrators, after that.
- * <p>
- * The one thing only a startup may do: join an identity without its owner's approval
- * (Admin#registerAdminAccount validating its request silently).
+ * reaches its filter (ServletSecurityFilter).
  */
 public final class StartupWindow {
 

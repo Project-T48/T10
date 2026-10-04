@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The vault loses what nobody names any more — and only that: never an entry written a moment
- * ago, never one named elsewhere, never a key while a value that may own it no longer reads.
+ * The vault loses what nobody names any more — and only that: never an entry written a moment ago,
+ * never one named elsewhere, never a key while a value that may own it no longer reads.
  */
 @Tag("database")
 class VaultOrphanSweepTest extends DatabaseTestBase {

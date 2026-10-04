@@ -142,8 +142,8 @@ public class RealmRegister {
                 }
                 AdminAccountBootstrap.ensureAdminAccounts();
             }
-            // The host has said where its databases are by now (databases(...) comes before register):
-            // what administrators stored may be read (AppContext#applyStoredSettings).
+            // The host has said where its databases are by now (databases(...) comes before
+            // register): what administrators stored may be read (AppContext#applyStoredSettings).
             AppLifecycleObserver.databasesKnown();
             ServletRealmScanner.scanIfReady();
             RealmConfigValidator.validateRealms();

@@ -115,14 +115,16 @@ public class ConnectionTable extends Composite<VerticalLayout> {
                 new SnackBar(translate("T10RestoryKeyNoValid"), SnackBar.Type.ERROR).show();
                 return;
             }
-            // Gone meanwhile is the outcome asked for too — and no key was spent on it.
+            // Gone meanwhile is the outcome asked for too
             new SnackBar(translate(done ? "T10ConnectionsCutDone" : "T10ConnectionsCutGone"), SnackBar.Type.SUCCESS).show();
             refresh();
         }));
         return cut;
     }
 
-    /** Its duration is the developer's (AppConfig#withEmergencyLock), said before anything is asked. */
+    /**
+     * Its duration is the developer's (AppConfig#withEmergencyLock), said before anything is asked.
+     */
     private void addEmergencyLock(FormComponent form) {
         BlockDuration duration = Connections.emergencyLockDuration(realmId);
         form.add(new Rules().createTitle(translate("T10EmergencyLockTitle")));

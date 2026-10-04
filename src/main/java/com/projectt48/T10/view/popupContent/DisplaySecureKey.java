@@ -115,8 +115,7 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
 
     /**
      * The downloaded file's name: realm and account, so that the keys of two accounts on one realm
-     * don't overwrite each other in the downloads folder. Anything a file system could read as a
-     * path or refuse becomes '_'.
+     * don't overwrite each other in the downloads folder.
      */
     static String fileName(String realmId, @Nullable String username) {
         String owner = username == null || username.isBlank()

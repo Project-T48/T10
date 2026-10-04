@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Keeps T10's databases apart (docs/PLAN-TROIS-BASES.md): each is checked, before it is opened,
  * against those opened before it — refused if it shares their place, their login or their password,
- * whatever the engine, a local H2 included. One leaked credential must never open two of them.
+ * whatever the engine, a local H2 included.
  */
 public final class DbSeparation {
 

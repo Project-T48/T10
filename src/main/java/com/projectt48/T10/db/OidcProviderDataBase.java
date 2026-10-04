@@ -57,9 +57,9 @@ public class OidcProviderDataBase {
     }
 
     /**
-     * The encrypted clientSecret is read first — the reference to its key lives only inside it — then
-     * the row goes, then the key in the vault: a failure between the two leaves an orphan key, which
-     * VaultOrphanSweep removes, never a row naming a key that is gone.
+     * The encrypted clientSecret is read first — the reference to its key lives only inside it —
+     * then the row goes, then the key in the vault: a failure between the two leaves an orphan key,
+     * which VaultOrphanSweep removes, never a row naming a key that is gone.
      */
     public void remove(String realmId, String providerId) {
         String selectSecretSql = "SELECT clientSecret FROM confOidcProvider WHERE realmId = ? AND providerId = ?";

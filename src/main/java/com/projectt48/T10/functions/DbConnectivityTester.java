@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
 /**
  * Standalone connectivity checks for every DatabaseType T10 supports — host/port/database/user/
  * password for the two remote types (PostgreSQL, H2 TCP server), a filesystem check for H2_LOCAL —
- * independent of DbManager's HikariCP pool (a lightweight, one-shot DriverManager connection
- * with a short login timeout, not meant to be reused for real traffic).
+ * independent of DbManager's HikariCP pool (a lightweight, one-shot DriverManager connection with a
+ * short login timeout, not meant to be reused for real traffic).
  */
 public final class DbConnectivityTester {
 

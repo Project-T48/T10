@@ -18,10 +18,6 @@ import static com.projectt48.T10.db.JdbcSupport.queryList;
  * #VAULT_REFERENCES): what a write failing between its two databases leaves behind — the vault is
  * written first and emptied last, so a failure only ever leaves an orphan there, never a row naming
  * an entry that is gone.
- * <p>
- * An entry is removed only when it is older than {@link #GRACE_MS} and was already found with no
- * reference at the previous pass: one written a moment ago, or a reference moving from a request to
- * the account it becomes between two reads, is never mistaken for an orphan.
  */
 public final class VaultOrphanSweep {
 
@@ -114,8 +110,7 @@ public final class VaultOrphanSweep {
                 keys++;
             }
         }
-        // Parameters whose hash is gone: a deletion stopped between its two statements. Never a
-        // write under way — a hash is stored before its parameters.
+        // Parameters whose hash is gone: a deletion stopped between its two statements.
         int strayParameters = executeUpdate(vault,
                 "DELETE FROM confHashParameterVault WHERE idHash NOT IN (SELECT idHash FROM confHashValueVault)",
                 "Erreur lors du ramassage des paramètres d'empreinte orphelins");

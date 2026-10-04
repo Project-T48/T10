@@ -46,8 +46,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
 
     /**
      * Every column that names an entry of the vault: what VaultOrphanSweep reads to know which
-     * entries are still somebody's. A column added that names one must be added here, or its
-     * entries would be swept.
+     * entries are still somebody's.
      */
     public static final List<VaultReference> VAULT_REFERENCES = List.of(
             new VaultReference(ACCOUNTS, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH),
@@ -73,8 +72,9 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
     }
 
     /**
-     * The three, each opened on its own target ({@code targetOf}) the first time it is used, and kept
-     * apart: one sharing a place, a login or a password with another is refused (DbSeparation).
+     * The three, each opened on its own target ({@code targetOf}) the first time it is used, and
+     * kept apart: one sharing a place, a login or a password with another is refused
+     * (DbSeparation).
      */
     public static T10Databases decidedAtFirstUse(Function<DbStore, DbTarget> targetOf) {
         refuseLegacyLocalDatabase();
@@ -86,8 +86,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
 
     /**
      * The three described by one configuration — tests, and the local H2 default, where each still
-     * gets its own file and login. A server configuration shared by the three is refused, as it would
-     * share its login (DbSeparation).
+     * gets its own file and login.
      */
     public static T10Databases of(DbConfig config) {
         refuseLegacyLocalDatabase();

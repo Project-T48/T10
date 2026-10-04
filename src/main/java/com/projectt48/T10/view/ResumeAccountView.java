@@ -168,7 +168,8 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                 Tab.lazy(translate("T10TabRealms"), realmsIcon,
                         () -> new AccountRequestTable(this.realmConfig, this.idUser)).cache(false),
                 Tab.lazy(translate("T10TabSecurity"), securityIcon, this::realmTabContent).cache(true),
-                // Rebuilt each time it is opened: for the realm looked at then, and as the list is then.
+                // Rebuilt each time it is opened: for the realm looked at then, and as the list is
+                // then.
                 Tab.lazy(translate("T10TabConnections"), connectionsIcon,
                         () -> new ConnectionTable(this.realmConfig, this.idUser)).cache(false));
         rule.createRuleCenter(tabs);

@@ -47,8 +47,8 @@ public class AdminDashboard extends Composite<VerticalLayout> {
         FormComponent formContainer = new FormComponent();
         formContainer.add(rules.createTitle(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardTitle", session)));
 
-        // Said first and for as long as it lasts: every login is refused while the switch is on, and
-        // one word in the stats card below was easy to read past.
+        // Said first and for as long as it lasts: every login is refused while the switch is on,
+        // and one word in the stats card below was easy to read past.
         if (KillSwitch.isEngaged()) {
             formContainer.add(Callout.builder(Tone.ERROR, KillSwitch.reason())
                     .title(Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminDashboardSystemDisabled", session))

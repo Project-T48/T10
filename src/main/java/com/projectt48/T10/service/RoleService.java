@@ -24,7 +24,9 @@ public class RoleService {
         return roleRepository.findRoles(realmId, idUser);
     }
 
-    /** Whether idUser holds the given role on this realm, or one that includes it (Role#satisfies). */
+    /**
+     * Whether idUser holds the given role on this realm, or one that includes it (Role#satisfies).
+     */
     public boolean hasRole(String realmId, String idUser, Role role) {
         if (role == null || role == Role.GUEST) {
             return true;

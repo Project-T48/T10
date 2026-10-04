@@ -11,13 +11,6 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Cuts every connection of an account to a realm — its password changed, or its holder locked it
  * (api.Connections#emergencyLock).
- * <ul>
- *   <li>The cut is dated in the database (confUserRealm.connectionsCutAt): each session opened
- *   before it is closed at its next request (SessionRules) — on any server, after a restart
- *   too.</li>
- *   <li>The connections this server lists (ConnectionRegistry) are closed at once, their tabs
- *   reloaded on their login page.</li>
- * </ul>
  */
 public class ConnectionCutService {
 
@@ -44,16 +37,15 @@ public class ConnectionCutService {
     /**
      * Cuts every connection of this account to this realm but {@code keep}'s.
      *
-     * @param keep the session the cut spares — the one changing its password — or null
+     * @param keep the session the cut spares
      * @param messageKey what the login page of a closed connection says
-     * @return how many connections this server closed at once; the others close at their next
-     * request
+     * @return how many connections this server closed at once
      */
     public int cutAll(String idUser, String realmId, @Nullable HttpSession keep, String messageKey) {
         long now = System.currentTimeMillis();
         if (keep != null) {
-            // Dated from the cut — closed is what opened strictly before it — and done first: a request
-            // of the kept session landing between the two steps must not meet a cut it is not spared.
+            // Dated from the cut and done first, so that a request of the kept session landing
+            // between the two steps is not closed by it.
             ConnectionRegistry.keepThrough(keep, realmId, now);
         }
         repository.setCutAt(realmId, idUser, now);

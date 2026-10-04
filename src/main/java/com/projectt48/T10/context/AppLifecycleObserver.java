@@ -109,14 +109,7 @@ public class AppLifecycleObserver {
     /** Set by {@link #databasesKnown}, once. */
     private static volatile boolean databasesKnown;
 
-    /**
-     * The host has said where its databases are: what needs them may start. Reached at the end of
-     * RealmRegister#register and at the last startup observer under Quarkus — whichever comes first,
-     * the other doing nothing. The first request applies the stored settings too, as a safety net,
-     * but starts no sweep. Before it, under Quarkus, T10 has registered
-     * its own realm while the host has not yet given its databases: opening one then would decide
-     * its target on the default (DbManager#decidedAtFirstUse).
-     */
+    /** The host has said where its databases are: what needs them may start. */
     public static void databasesKnown() {
         // Asked on every request (ServletSecurityFilter): one volatile read once done.
         if (databasesKnown || !AppContext.isInitialized()) {

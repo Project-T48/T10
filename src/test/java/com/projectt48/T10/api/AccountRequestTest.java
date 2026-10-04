@@ -393,7 +393,6 @@ class AccountRequestTest extends AppContextTestBase {
         assertThrows(IllegalArgumentException.class, () -> Admin.listRefusedAccountRequests(VERIFYING_REALM, stranger));
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.reopenAccountRequest(VERIFYING_REALM, unknown, filed.idRequest(), stranger));
-        // Administrator of the host realm, naming it for a request filed elsewhere: refused too.
         Roles.addRole(HOST_REALM, idUser, Role.ADMIN);
         IllegalArgumentException elsewhere = assertThrows(IllegalArgumentException.class,
                 () -> Admin.reopenAccountRequest(HOST_REALM, unknown, filed.idRequest(), session));

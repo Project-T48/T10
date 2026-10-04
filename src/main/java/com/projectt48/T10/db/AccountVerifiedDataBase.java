@@ -14,9 +14,6 @@ import static com.projectt48.T10.db.JdbcSupport.*;
  * confAccountBlobVerif — the account creations waiting for their validation, and the trace of those
  * already settled (see AccountVerifiedService, which owns the rules; this layer only reads and
  * writes rows).
- * <p>
- * A request waits while it holds its document ({@code blobAccount IS NOT NULL}); the two agreement
- * columns say whose agreement it still waits for, or who refused it (see StoredAccountRequest).
  */
 public class AccountVerifiedDataBase {
 
@@ -73,8 +70,8 @@ public class AccountVerifiedDataBase {
 
     /**
      * An agreement written by a version that knew a name this one does not reads as
-     * {@link StatusAccountInVerify#rejected}: a request nobody here can interpret must not become an
-     * account, and the row is kept as every settled request is.
+     * {@link StatusAccountInVerify#rejected}: a request nobody here can interpret must not become
+     * an account, and the row is kept as every settled request is.
      */
     private static StatusAccountInVerify approval(String stored) {
         try {
@@ -193,7 +190,9 @@ public class AccountVerifiedDataBase {
         updateApproval(USER_COLUMN, idRequest, email, decision);
     }
 
-    /** An administrator of the realm decided: {@code requestApprovalAdmin} takes {@code decision}. */
+    /**
+     * An administrator of the realm decided: {@code requestApprovalAdmin} takes {@code decision}.
+     */
     public void updateApprovalAdmin(String idRequest, String email, StatusAccountInVerify decision) {
         updateApproval(ADMIN_COLUMN, idRequest, email, decision);
     }
@@ -243,8 +242,9 @@ public class AccountVerifiedDataBase {
     }
 
     /**
-     * Puts the document back, with the owner's agreement — for a request whose detail its owner read
-     * (which refused it) and then approved, while an administrator of the realm has still to agree.
+     * Puts the document back, with the owner's agreement — for a request whose detail its owner
+     * read (which refused it) and then approved, while an administrator of the realm has still to
+     * agree.
      */
     public void restoreApprovedByUser(String idRequest, String email, String blob) {
         executeUpdate(dbManager,

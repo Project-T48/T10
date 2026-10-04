@@ -43,7 +43,7 @@ import static com.projectt48.vaadinUi.components.form.ButtonClass.*;
 /**
  * Admin/diagnostic form: changes WHERE one of T10's databases is — a local H2 file, a remote H2
  * server (TCP), or a remote PostgreSQL server — see DbTargetConfigStore/
- * AppLifecycleObserver#effectiveDbTarget. One block per database (docs/PLAN-TROIS-BASES.md).
+ * AppLifecycleObserver#effectiveDbTarget.
  */
 public class DbConfigPanel extends Composite<VerticalLayout> {
 
@@ -309,9 +309,7 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
 
     /**
      * The other T10 database this target would share a place, a login or a password with at the
-     * next start — null when none. Checked once more when the databases open (DbSeparation); said
-     * here so a refused target is not saved. A local H2 file has its own file and generated login:
-     * nothing to compare.
+     * next start — null when none.
      */
     private DbStore sharedWith(DbConfig config) {
         if (config.type() == DatabaseType.H2_LOCAL) {

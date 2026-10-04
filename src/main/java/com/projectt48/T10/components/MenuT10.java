@@ -18,9 +18,7 @@ import java.util.function.Function;
 
 /**
  * The accounts menu: one group per account state, one row per account, and a footer logging every
- * realm out. Its look is vaadinUi's ({@code menuT10Rule.css}, loaded through HasMenuT10Style); the
- * {@code menuT10*} and {@code is-*} class names below are that stylesheet's structure, not styling
- * decided here.
+ * realm out.
  */
 public class MenuT10 extends T48Composite<Div> implements HasMenuT10Style {
 

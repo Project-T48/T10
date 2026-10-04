@@ -8,11 +8,9 @@ import java.util.regex.Pattern;
  * One database a {@link DbManager} opens: its name, the Flyway migrations that build it, and the
  * tables they create.
  *
- * @param name names the database's own things — its local H2 file, the credentials generated for
- * it, its connection pool, its Flyway history table ({@code t10_history_<name>})
+ * @param name names the database's own things
  * @param migrations the Flyway location of its migrations
- * @param tables its tables, those a row of another one may point at first — the order an export
- * writes them in and an import replays them in
+ * @param tables its tables, those a row of another one may point at first
  */
 public record DbStore(String name, String migrations, List<String> tables) {
 

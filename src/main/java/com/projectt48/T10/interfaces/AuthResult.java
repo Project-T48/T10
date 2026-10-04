@@ -27,9 +27,8 @@ public sealed interface AuthResult {
     }
 
     /**
-     * No account yet: a registration on this address waits for its validation — by the owner of
-     * the identity, or by the realm. After a password login, said only when the password is the
-     * one the registration was filed with.
+     * No account yet: a registration on this address waits for its validation — by the owner of the
+     * identity, or by the realm.
      */
     record AwaitingValidation() implements AuthResult {
     }

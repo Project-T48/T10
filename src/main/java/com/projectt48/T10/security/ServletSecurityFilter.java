@@ -96,8 +96,6 @@ public class ServletSecurityFilter implements Filter {
 
         // A request means startup is over: the host's databases are known, and what administrators
         // stored applies from the first one, whatever path the startup took.
-        // The sweeps are started by register() and the last startup observer
-        // (AppLifecycleObserver#databasesKnown), never by a request.
         if (AppContext.isInitialized()) {
             AppContext.get().applyStoredSettings();
         }
@@ -289,9 +287,7 @@ public class ServletSecurityFilter implements Filter {
     private void refuseAuthentication(HttpServletResponse resp, Authentication refusal, AppConfig config)
             throws IOException {
         if (refusal.denial().getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
-            // Bearer only. Basic stays accepted when a client sends it, but announcing it makes a
-            // browser open its own login box, then replay what was typed there on every request —
-            // after a logout too.
+            // Bearer only.
             resp.setHeader("WWW-Authenticate", refusal.tokenRefused()
                     ? "Bearer realm=\"T10\", error=\"invalid_token\""
                     : "Bearer realm=\"T10\"");
@@ -350,9 +346,7 @@ public class ServletSecurityFilter implements Filter {
 
         // A session that came with the request is a visitor's, and a browser replays remembered
         // credentials by itself: logging that session in would reopen, at the next request, a realm
-        // its owner has just left — its pages included. Such a request is authenticated alone. A
-        // session created here is a machine client's own, and is opened so the next call can skip
-        // the password; a client that ignores the cookie simply re-authenticates.
+        // its owner has just left
         HttpSession sessionToOpen = (session == null) ? req.getSession(true) : null;
         AuthResult result = Auth.authenticateRequest(realmId, credentials[0], credentials[1],
                 req.getRemoteAddr(), sessionToOpen);

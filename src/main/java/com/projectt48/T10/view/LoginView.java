@@ -96,8 +96,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     private String stashedDeviceToken;
     /**
      * The page each realm would lead back to, read once as the page is entered and shown from here:
-     * paths only, by realm id. Never the destinations themselves, which stay where the login consumes
-     * them.
+     * paths only, by realm id.
      */
     private Map<String, String> requestedPaths = Map.of();
     private boolean postRegistrationHandled;
@@ -225,16 +224,14 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
                 .map(Realms::getRealmConfig)
                 .flatMap(Optional::stream)
                 .filter(config -> !config.isTechnicalRealm() && config.isLoginAllowed())
-                // A realm already open needs no login; the one this page shows stays, whatever its state.
+                // A realm already open needs no login
                 .filter(config -> config.getRealmId().equals(this.realmConfig.getRealmId())
                         || !Auth.isAuthenticated(config.getRealmId(), session))
                 .toList();
         if (candidates.size() < 2) {
             return Optional.empty();
         }
-        // Sent here for a page of this realm: this login is that page's. Another realm is not
-        // offered — the tab follows the page it asked for, and the choice would be overruled — and
-        // the way to it is said: back to the landing page, which forgets the page asked for.
+        // Sent here for a page of this realm: this login is that page's.
         String waitingHere = this.requestedPaths.get(this.realmConfig.getRealmId());
         if (waitingHere != null) {
             Div box = new Div();
@@ -272,8 +269,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     }
 
     /**
-     * Said before anything is typed when the operator switched the installation off (-Dt10.disabled):
-     * no login and no sign-up can succeed, and the visitor should not have to find out by failing.
+     * Said before anything is typed when the operator switched the installation off
+     * (-Dt10.disabled): no login and no sign-up can succeed, and the visitor should not have to
+     * find out by failing.
      */
     private Optional<Component> systemDisabledCallout() {
         if (!KillSwitch.isEngaged()) {
@@ -314,8 +312,8 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
      * tab.
      */
     private void leaveForLandingPage() {
-        // Every realm's, not only the one shown: after a realm switch the page asked for stays under
-        // the realm it belongs to, and would otherwise come back at that realm's next login.
+        // Every realm's, not only the one shown: after a realm switch the page asked for stays
+        // under the realm it belongs to, and would otherwise come back at that realm's next login.
         TargetUrlCache.forgetAllLocations(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()));
         Landing.go();
     }
@@ -621,7 +619,8 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             Optional<AccountRequest> filed = Accounts.fileRegistration(this.realmConfig.getRealmId(),
                     user.getEmail(), user.getUsername(), user.getPassword(), verifiedSecret);
             if (filed.isEmpty()) {
-                // Switched off by its operator: said as the login says it, not as wrong credentials.
+                // Switched off by its operator: said as the login says it, not as wrong
+                // credentials.
                 new SnackBar(translate(KillSwitch.isEngaged() ? "T10SnackbarSystemDisabled" : "T10SnackbarAccountLoginError"),
                         SnackBar.Type.ERROR).show();
                 return false;

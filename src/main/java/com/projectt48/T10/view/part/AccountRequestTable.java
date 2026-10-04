@@ -99,8 +99,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         // A width per column, because the default is 150px for every one of them and six columns of
         // the same width fit none of them: the header "Identifiant demandé" and the value "Firefox
         // · Windows · fr-FR" were both cut off by an ellipsis, in a table whose whole job is to let
-        // somebody recognise their own registration before deciding on it. The status is a badge,
-        // which sizes its own column.
+        // somebody recognise their own registration before deciding on it.
         String realmWidth = "150px";
         String usernameWidth = "150px";
         String contextWidth = "230px";
@@ -171,7 +170,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
             case reopened -> translate("T10AccountRequestsStatusReopened");
         };
         Tone tone = switch (status) {
-            // Waiting on this person's decision — or only on the realm's, nothing for them to do.
+            // Waiting on this person's decision
             case noVerified -> request.awaitsUser() ? Tone.WARNING : Tone.INFO;
             case verified -> Tone.SUCCESS;
             // Holds the address out of that realm until lifted.
@@ -208,8 +207,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
     private Div orderCell(Line line) {
         Div cell = new Div();
         // A row this person refused has one thing left to decide, and it is the opposite of the
-        // other three: letting that address register here again. A refusal the realm wrote is the
-        // realm's to lift.
+        // other three: letting that address register here again.
         if (line.request().refusedByUser()) {
             Button reopen = new Button(translate("T10AccountRequestsOrderReopen"));
             reopen.addClickListener(event -> askKeyThen(key -> reopen(line, key)));

@@ -236,7 +236,7 @@ public class UserDataBase {
                 rs -> new LinkSecrets(rs.getString("twoFactorSecret"), rs.getString("password")), realmId, idUser);
 
         // The row first, then what it named in the vault: a failure between the two leaves orphans
-        // there, which VaultOrphanSweep removes — never a row naming an entry that is gone.
+        // there, which VaultOrphanSweep removes
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
                 realmId, idUser);

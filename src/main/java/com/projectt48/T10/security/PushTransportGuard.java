@@ -38,8 +38,8 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
 
     /**
      * Closes the tab if this request left it on pure websocket: its next messages would travel
-     * through the websocket, which the HTTP filter never sees — waiting for its next HTTP request (a
-     * heartbeat, up to a minute later) would let them all through.
+     * through the websocket, which the HTTP filter never sees — waiting for its next HTTP request
+     * (a heartbeat, up to a minute later) would let them all through.
      */
     static void closeIfPureWebsocket(VaadinRequest request, VaadinSession session) {
         Integer tabId = VaadinProtocol.tabId(request);
@@ -70,7 +70,7 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
     @Override
     public void requestEnd(VaadinRequest request, VaadinResponse response, VaadinSession session) {
         // The request that switched the tab was HTTP: closed now, the tab sends nothing more by the
-        // websocket — its next message finds no tab, and the browser reloads the page.
+        // websocket
         closeIfPureWebsocket(request, session);
     }
 }

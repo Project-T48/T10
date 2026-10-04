@@ -12,27 +12,25 @@ import java.util.Optional;
 
 /**
  * The realm each browser tab follows, so that what one tab does never moves another: a page bound
- * to a realm sets it for its own tab, and a page of no realm (Mon compte, the login page) shows
- * the realm of the tab it opens in.
- * <p>
- * A tab is the browser's, not Vaadin's: every page load creates a new UI, so the key is the window
- * name Vaadin's client gives each browser tab and sends with every new UI — a reload, or a page
- * load inside the tab, keeps its realm. A UI with no window name is its own tab.
- * <p>
- * The session keeps its own "last realm" beside (TargetUrlCache#saveRequestedRealmClass): it is
- * what a tab seen for the first time starts from, and what code with no tab — a servlet — reads.
+ * to a realm sets it for its own tab, and a page of no realm (Mon compte, the login page) shows the
+ * realm of the tab it opens in.
  */
 public final class TabRealm {
 
     private static final String ATTR_TABS = "T10_TAB_REALMS";
     /**
-     * A realm chosen where no tab was at hand (a servlet: the OIDC return), for the next page load to
-     * take whatever its tab followed before.
+     * A realm chosen where no tab was at hand (a servlet: the OIDC return), for the next page load
+     * to take whatever its tab followed before.
      */
     private static final String ATTR_PENDING = "T10_TAB_REALM_PENDING";
-    /** Marks a UI whose tab realm was already settled once: only a new page load takes a pending realm. */
+    /**
+     * Marks a UI whose tab realm was already settled once: only a new page load takes a pending
+     * realm.
+     */
     private static final String UI_SEEN = "T10_TAB_REALM_SEEN";
-    /** Tabs remembered per session: the oldest is forgotten first, and falls back to the session's. */
+    /**
+     * Tabs remembered per session: the oldest is forgotten first, and falls back to the session's.
+     */
     static final int MAX_TABS = 32;
 
     private TabRealm() {
@@ -41,8 +39,7 @@ public final class TabRealm {
     /**
      * Settles the realm of the tab this navigation happens in, and returns it.
      *
-     * @param boundRealmId the realm of the page, when the page binds its tab to it; null for a page
-     * of no realm, which keeps the tab's
+     * @param boundRealmId the realm of the page, when the page binds its tab to it
      * @param sessionRealmId the session's last realm, for a tab seen for the first time
      */
     static String settle(UI ui, HttpSession session, @Nullable String boundRealmId, String sessionRealmId) {

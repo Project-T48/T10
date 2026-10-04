@@ -207,8 +207,7 @@ public class UserService {
                     .orElse(UserDataBase.UNKNOWN_EMAIL_SENTINEL_ID_USER);
 
             // No account here, perhaps a registration waiting for one: its password is answered
-            // "waiting" rather than "wrong", to whoever knows it only. Its hash pass stands in for
-            // the dummy one an unknown account costs, so both answers take the same time.
+            // "waiting" rather than "wrong", to whoever knows it only.
             if (!userRepository.isRegisteredOnRealm(config.getRealmId(), resolvedIdUser)) {
                 Optional<Boolean> waiting = AppContext.get().getAccountVerifiedService()
                         .waitingRequestFiledWith(config.getRealmId(), email, rawPassword);
@@ -324,10 +323,7 @@ public class UserService {
     }
 
     /**
-     * Registers an account on a realm under a new identity. An address that already belongs to an
-     * identity is refused: joining that identity is its owner's decision, taken through a request
-     * (AccountVerifiedService) or by the owner in person ({@link #addRealmToIdentity}) — never
-     * decided from an address, whoever vouches for it.
+     * Registers an account on a realm under a new identity.
      *
      * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not
      * an ADMIN
@@ -349,12 +345,12 @@ public class UserService {
 
     /**
      * Gives an identity its caller has already proven — its owner, logged in and having spent a
-     * rescue key — an account on one more realm. Keyed on the identity, never on an address.
+     * rescue key — an account on one more realm.
      *
      * @throws SelfRegistrationDisabledException the realm takes no sign-ups and the account is not
      * an ADMIN
-     * @throws IllegalArgumentException an unknown identity, one that already has an account there, a
-     * username taken on this realm, or a password the realm refuses
+     * @throws IllegalArgumentException an unknown identity, one that already has an account there,
+     * a username taken on this realm, or a password the realm refuses
      */
     public String addRealmToIdentity(String realmId, String idUser, String username, String rawPassword,
                                      @Nullable String verifiedSecret, @Nullable Role role) {
@@ -463,8 +459,7 @@ public class UserService {
             PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
             userRepository.updatePasswordUser(config.getRealmId(), idUser, newPassword,
                     policy.passwordHashLevel(), policy.passwordHashType());
-            // Always: whoever held a connection with the old password loses it. The session making
-            // the change, when there is one, stays.
+            // Always: whoever held a connection with the old password loses it.
             AppContext.get().getConnectionCutService().cutAll(idUser, config.getRealmId(),
                     ConnectionRegistry.currentSessionOf(idUser, config.getRealmId()), CLOSED_BY_PASSWORD_CHANGE);
             return true;

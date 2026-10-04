@@ -31,17 +31,6 @@ public final class Admin {
 
     /**
      * Provisions an administrator account — your code's bootstrap, not a screen.
-     * <p>
-     * It goes through a registration like any other, every check included (identifier, password
-     * policy, an account already there, a refusal standing on the address), and that registration
-     * is then validated at once: a provisioned administrator does not wait for the realm's own
-     * validation.
-     * <p>
-     * An address that already belongs to an identity is the exception. Joining it is its owner's
-     * decision, and only a startup may take it in their place — nobody is there yet to approve, and
-     * no visitor can have caused the call (StartupWindow). Then the request is validated silently and
-     * stays as the trace of the join. Once the application serves requests, the same call leaves the
-     * request waiting for the owner, as any other, and returns empty.
      *
      * @return the account, or empty when the installation is switched off or the request waits for
      * the owner of the identity
@@ -61,8 +50,7 @@ public final class Admin {
         if (filed.alreadyFiled()) {
             throw new IllegalArgumentException("Une demande ou un refus se tient déjà sur cette adresse pour ce realm.");
         }
-        // The realm's agreement is the host's own, given by this very call; the owner's, only while
-        // T10 starts.
+        // The realm's agreement is the host's own, given by this very call
         Optional<String> created = requests.approveByHost(filed.idRequest(), filed.email(), !joins || StartupWindow.isOpen());
         if (created.isEmpty()) {
             LogAPI.warn("Admin", "[T10] Compte administrateur demandé sur " + realmId + " pour une adresse qui "
@@ -134,8 +122,7 @@ public final class Admin {
 
     /**
      * The registrations of this realm waiting for an administrator's agreement, oldest first — for
-     * an administrator of that realm. Those waiting for the owner of their address alone are not
-     * the realm's to decide, and are not listed.
+     * an administrator of that realm.
      */
     public static List<AccountRequest> listAccountRequests(String realmId, HttpSession session) {
         requireRealmAdmin(realmId, session, "consulter les demandes de création de compte");
@@ -143,12 +130,10 @@ public final class Admin {
     }
 
     /**
-     * The realm's agreement to a registration waiting on it (requestApprovalAdmin). The account is
-     * created when that was the last agreement awaited; a request on an address that already belongs
-     * to an identity also needs its owner's, whichever of the two comes first.
+     * The realm's agreement to a registration waiting on it (requestApprovalAdmin).
      *
-     * @return the identity the account belongs to, or empty while the owner of the address has still
-     * to agree
+     * @return the identity the account belongs to, or empty while the owner of the address has
+     * still to agree
      * @throws IllegalArgumentException the session is not ADMIN here, no such request, one filed on
      * another realm, or one that does not wait for the realm
      */
@@ -161,7 +146,6 @@ public final class Admin {
 
     /**
      * The realm's refusal of a registration waiting for it — see {@link #validateAccountRequest}.
-     * One waiting for the owner of its address alone is theirs to refuse, not the realm's.
      */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requireRealmAdmin(realmId, session, "refuser une demande de création de compte");
@@ -171,7 +155,7 @@ public final class Admin {
 
     /**
      * The refusals an administrator of this realm wrote and has not taken back, most recent first —
-     * the ones an administrator may lift. The owner's refusals are the owner's to lift.
+     * the ones an administrator may lift.
      */
     public static List<AccountRequest> listRefusedAccountRequests(String realmId, HttpSession session) {
         requireRealmAdmin(realmId, session, "consulter les demandes refusées");
@@ -180,8 +164,6 @@ public final class Admin {
 
     /**
      * Lifts a refusal an administrator of this realm wrote: the address may register there again.
-     * Nothing is created — a new registration starts from the beginning, and waits again if the realm
-     * or the address asks.
      *
      * @throws IllegalArgumentException the session is not ADMIN here, no such request, one filed on
      * another realm, or one no administrator refused

@@ -8,7 +8,9 @@ public enum AdminPageDisplay {
     dashboard("T10TitleAdminDashboardMain", Role.ADMIN),
     realmConf("T10TitleAdminDashboardRealm", Role.DEV),
     userManagement("T10TitleAdminDashboardUser", Role.ADMIN),
-    /** The registrations filed on the realm: those waiting for a decision, and the refusals to lift. */
+    /**
+     * The registrations filed on the realm: those waiting for a decision, and the refusals to lift.
+     */
     accountRequests("T10TitleAdminDashboardAccountRequests", Role.ADMIN),
     dbConf("T10TitleAdminDashboardDataBaseGlobal", Role.DEV),
     dbTransfer("T10TitleAdminDashboardDatabaseTransfert", Role.DEV),

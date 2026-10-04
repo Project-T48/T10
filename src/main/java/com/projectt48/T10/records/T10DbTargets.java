@@ -6,12 +6,7 @@ import jakarta.annotation.Nullable;
 
 /**
  * Where the host puts T10's three databases (docs/PLAN-TROIS-BASES.md): the accounts, the vault —
- * hashes and encryption keys — and the configuration. Each on its own schema, with its own
- * credentials, ideally its own machine: two of them sharing a login or a place are refused at
- * startup.
- * <p>
- * A database left null is T10's choice: the target an administrator saved for it from the
- * DevCenter, or else its own encrypted local H2 file.
+ * hashes and encryption keys — and the configuration.
  */
 public record T10DbTargets(@Nullable DbTarget accounts, @Nullable DbTarget vault,
                            @Nullable DbTarget configuration) {

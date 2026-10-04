@@ -35,7 +35,6 @@ import java.util.stream.Collectors;
  */
 public class DatabaseTransferService {
 
-
     /**
      * The largest file an import reads: far above an installation's data, far below a memory to
      * exhaust.
@@ -124,11 +123,11 @@ public class DatabaseTransferService {
     /**
      * Replaces this database's content by a data export produced by {@link #exportPostgresData} —
      * H2 or PostgreSQL: every row of its tables is deleted, then the export's are written, in one
-     * transaction. A restore, applied at startup (PendingRestore), before anything uses the data.
+     * transaction.
      *
      * @return the number of rows written
      * @throws IllegalStateException if the content is not a T10 data export of this database, or a
-     * row is refused — nothing is then changed
+     * row is refused
      */
     public int replaceData(String content) {
         List<ImportRow> rows = parseDataExport(content);

@@ -63,7 +63,7 @@ public final class AppConfig {
     private final AutomaticDeleteVerifiedAccount accountRequestMaxKeep;
 
     // How long the account's holder locks it from Mon compte → Connexions, the emergency lock (see
-    // api.Connections#emergencyLock) — chosen by the developer, never by the holder.
+    // api.Connections#emergencyLock)
     private final BlockDuration emergencyLock;
 
     /**

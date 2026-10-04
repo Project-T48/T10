@@ -102,8 +102,7 @@ public final class Realms {
     /**
      * The same, with registration validation: whether a registration waits for an administrator of
      * the realm, and the longest a waiting request is kept — what AppConfig#withAccountVerification
-     * declares in code. Applies to registrations filed from now on; one already waiting keeps the
-     * agreements it was filed with.
+     * declares in code.
      */
     public static void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                               boolean allowSelfRegistration, boolean loginDisabled,

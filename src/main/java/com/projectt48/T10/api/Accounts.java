@@ -264,9 +264,7 @@ public final class Accounts {
     /**
      * The registration of somebody arriving through an identity provider (see
      * Oidc#handleOidcCallback), settled as any other: created at once, or left waiting when the
-     * address already belongs to an identity elsewhere, or when the realm validates its sign-ups. A
-     * provider vouches for an address, not for the right to join the identity behind it. No captcha:
-     * there is no guessable secret here.
+     * address already belongs to an identity elsewhere, or when the realm validates its sign-ups.
      *
      * @return empty if the installation is switched off (KillSwitch) or the realm takes no sign-ups
      */
@@ -297,18 +295,15 @@ public final class Accounts {
     }
 
     /**
-     * The realm's agreement to a waiting request (requestApprovalAdmin) — for a realm that validates
-     * its sign-ups. The account is created when that was the last agreement awaited: a request on an
-     * address that already belongs to an identity also waits for its owner (approveAccountRequest),
-     * whichever of the two agrees first.
+     * The realm's agreement to a waiting request (requestApprovalAdmin) — for a realm that
+     * validates its sign-ups.
      *
-     * @return the identity the account belongs to; empty while the owner of the address has still to
-     * agree, or if the installation is switched off (KillSwitch)
+     * @return the identity the account belongs to
      * @throws AddressHasIdentityException the request waits for the owner of its address alone: the
      * realm has no say in it
      * @throws IllegalArgumentException no such request, one already handled, one past the delay its
-     * realm allows, a username taken while it waited (the request is then deleted), or one that does
-     * not wait for the realm
+     * realm allows, a username taken while it waited (the request is then deleted), or one that
+     * does not wait for the realm
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest) {
         if (refusedByKillSwitch(realmId)) {
@@ -416,12 +411,9 @@ public final class Accounts {
 
     /**
      * Agrees, after all, to the request whose detail you have just read — the one move that undoes
-     * the refusal {@link #consumeAccountRequestDetails} wrote. The account is created now, unless the
-     * realm validates its sign-ups and has not agreed yet: the request then waits for it again, with
-     * your agreement (see AccountRequest#awaitsAdmin).
+     * the refusal {@link #consumeAccountRequestDetails} wrote.
      *
-     * @return the identity; empty while the realm has still to agree, or if the installation is
-     * switched off
+     * @return the identity
      * @throws IllegalArgumentException the account can no longer be created (its identifier was
      * taken while the request waited)
      */
@@ -457,12 +449,9 @@ public final class Accounts {
     /**
      * Agrees to a request filed on your address without reading its detail first — the same outcome
      * as reading it and approving, in one call, for a caller that has shown enough of it to decide
-     * (the identifier it asks for, the realm, when it was filed). Your agreement is recorded
-     * (requestApprovalUser); the account is created unless the realm validates its sign-ups and has
-     * not agreed yet.
+     * (the identifier it asks for, the realm, when it was filed).
      *
-     * @return the identity; empty while the realm has still to agree, or if the installation is
-     * switched off
+     * @return the identity
      */
     public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
                                                          HttpSession session) {
@@ -534,8 +523,8 @@ public final class Accounts {
     }
 
     /**
-     * The account itself, once the caller has established who is asking and what it costs them —
-     * on the identity the session proved, not on an address.
+     * The account itself, once the caller has established who is asking and what it costs them — on
+     * the identity the session proved, not on an address.
      */
     private static Optional<String> createAccountFor(String targetRealmId, String ownIdUser, String username,
                                                      String password, String twoFactorSecret, String fromRealmId) {

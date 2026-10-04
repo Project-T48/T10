@@ -84,9 +84,7 @@ public final class OrderActions {
             byte[] fileBytes = fileContent.get().getBytes(StandardCharsets.UTF_8);
             String fileName = "T10-rgpd." + format.name().toLowerCase(Locale.ROOT);
             // Withdrawn once the file has been sent, not at the click: the click reaches the server
-            // before the browser's request for the file, which then found nothing left (404). And
-            // only where push takes the change to the browser: without it the link would stay on
-            // screen with nothing behind it, and a second click would fail.
+            // before the browser's request for the file, which then found nothing left (404).
             DownloadHandler fileHandler = DownloadHandler.fromInputStream(e ->
                             new DownloadResponse(new ByteArrayInputStream(fileBytes), fileName, "text/plain",
                                     fileBytes.length))

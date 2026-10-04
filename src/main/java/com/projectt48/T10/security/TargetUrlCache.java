@@ -71,8 +71,7 @@ public final class TargetUrlCache {
 
     /**
      * The page each realm would lead back to, by realm id — its path only, to be shown, never
-     * followed. The one read that leaves destinations in place, for T10's login page: what it
-     * returns cannot be replayed as a redirect nor carry a parameter (a code, a token) to the screen.
+     * followed.
      */
     public static Map<String, String> pendingPathsForDisplay(HttpSession session) {
         if (session == null) return Map.of();
@@ -86,7 +85,10 @@ public final class TargetUrlCache {
         return Map.copyOf(paths);
     }
 
-    /** A recorded destination as it may be shown: its path from the root, without query nor fragment. */
+    /**
+     * A recorded destination as it may be shown: its path from the root, without query nor
+     * fragment.
+     */
     static String pathOnly(String location) {
         int query = location.indexOf('?');
         int fragment = location.indexOf('#');
@@ -96,8 +98,8 @@ public final class TargetUrlCache {
     }
 
     /**
-     * Drops the destination of every realm: the visitor gave up on the page they asked for, whichever
-     * realm's login they were looking at when they did.
+     * Drops the destination of every realm: the visitor gave up on the page they asked for,
+     * whichever realm's login they were looking at when they did.
      */
     public static void forgetAllLocations(HttpSession session) {
         if (session == null) return;
@@ -118,8 +120,7 @@ public final class TargetUrlCache {
         String key = ATTR_TARGET_PREFIX + realmId;
         String target = (String) session.getAttribute(key);
         session.removeAttribute(key);
-        // A page of every realm waits for whichever login comes first; this one answers it either
-        // way, so it does not come back at the next.
+        // A page of every realm waits for whichever login comes first
         String anyRealmKey = ATTR_TARGET_PREFIX + ANY_REALM;
         String anyRealmTarget = (String) session.getAttribute(anyRealmKey);
         session.removeAttribute(anyRealmKey);
@@ -293,7 +294,10 @@ public final class TargetUrlCache {
         }
     }
 
-    /** The message key markConnectionClosed recorded for this realm, or null — cleared by reading it. */
+    /**
+     * The message key markConnectionClosed recorded for this realm, or null — cleared by reading
+     * it.
+     */
     public static @Nullable String consumeConnectionClosed(HttpSession session, String realmId) {
         if (session == null) {
             return null;
@@ -464,8 +468,8 @@ public final class TargetUrlCache {
 
     /**
      * Resolves the Realm config to apply via a deterministic fallback cascade: the realm of the
-     * browser tab making the request first (TabRealm), so that another tab cannot move it, then
-     * the session's.
+     * browser tab making the request first (TabRealm), so that another tab cannot move it, then the
+     * session's.
      */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
         Optional<String> tabRealm = TabRealm.current(session);

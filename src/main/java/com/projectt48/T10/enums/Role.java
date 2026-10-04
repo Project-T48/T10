@@ -2,12 +2,7 @@ package com.projectt48.T10.enums;
 
 import java.util.Collection;
 
-/**
- * Application roles, scoped per realm (see com.projectt48.T10.service.RoleService).
- * <p>
- * Ordered: ADMIN includes USER, USER includes GUEST. DEV stands apart — running the installation is
- * not administering a realm — and includes only itself.
- */
+/** Application roles, scoped per realm (see com.projectt48.T10.service.RoleService). */
 public enum Role {
     GUEST,
     USER,
@@ -16,10 +11,7 @@ public enum Role {
     /** Whoever runs the installation, as opposed to whoever administers a realm inside it. */
     DEV;
 
-    /**
-     * Whether holding this role is enough where {@code required} is asked. GUEST (or nothing) is
-     * asked of everyone.
-     */
+    /** Whether holding this role is enough where {@code required} is asked. */
     public boolean satisfies(Role required) {
         if (required == null || required == GUEST || required == this) {
             return true;
