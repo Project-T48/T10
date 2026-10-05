@@ -1,8 +1,8 @@
 package com.projectt48.T10.components;
 
-import com.projectt48.T10.enums.GroupColor;
-import com.projectt48.T10.enums.GroupType;
-import com.projectt48.T10.records.MenuItem;
+import com.projectt48.T10.enums.MenuSection;
+import com.projectt48.T10.records.AccountMenu;
+import com.projectt48.T10.records.MenuEntry;
 import com.projectt48.vaadinUi.interfaces.HasMenuT10Style;
 import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
 import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
@@ -11,83 +11,79 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.*;
 import com.vaadin.flow.dom.Style;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
- * The accounts menu: one group per account state, one row per account, and a footer logging every
- * realm out.
+ * T10's own drawing of an {@link AccountMenu}: it shows what the model holds and reports clicks,
+ * and decides nothing else.
  */
 public class MenuT10 extends T48Composite<Div> implements HasMenuT10Style {
+
+    /** What the menu's buttons do. */
+    public interface Actions {
+        void open(MenuEntry entry);
+
+        void logout(MenuEntry entry);
+
+        void logoutAll();
+    }
 
     private static final FontAwesomeIcon OPEN_ICON = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "bars");
     private static final FontAwesomeIcon CLOSE_ICON = FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "xmark");
 
-    private final Map<GroupType, GroupItem> groupMap = new HashMap<>();
-    // Keyed by logical identity (group + name), not the MenuItem record itself: MenuItem holds
-    // Runnables compared by reference, so rebuilt items with new lambdas (e.g.
-    // RealmSwitcherMenu.buildMenu()) would never be found in a Map<MenuItem, ...>.
-    private final Map<String, ItemEntry> itemComponentsMap = new HashMap<>();
+    // The colour of each section's dot: a matter of drawing, which the model does not carry.
+    private static final Map<MenuSection, String> SECTION_COLORS = Map.of(
+            MenuSection.ADMIN, "#f59e0b",
+            MenuSection.DEV, "#3b82f6",
+            MenuSection.ACTIVE, "#10b981",
+            MenuSection.AVAILABLE, "#ef4444");
 
-    private record ItemEntry(MenuItem item, ListItem component) {
-    }
-
-    private final UnorderedList rootList;
-    private final Span title;
-    private final Button toggleBtn;
-    private final Span toggleIcon;
+    private final Actions actions;
+    private final UnorderedList rootList = new UnorderedList();
+    private final Span title = new Span();
+    private final Button toggleBtn = new Button();
+    private final Span toggleIcon = new Span();
     private boolean isOpen;
-    private ListItem footerItem;
-    private Button logoutTotalBtn;
-    // Translation key -> text, supplied by whoever knows which realm and session to translate for
-    // (see setTranslator).
-    private Function<String, String> translator = key -> "";
 
-    public MenuT10(Runnable disconnectAll) {
+    public MenuT10(Actions actions) {
+        this.actions = actions;
         getContent().addClassName("menuT10");
 
-        // --- HEADER ---
         Div header = new Div();
         header.addClassName("menuT10header");
-
-        title = new Span();
         title.addClassName("menuT10title");
-
-        toggleIcon = new Span();
         OPEN_ICON.applyTo(toggleIcon);
         toggleIcon.setId("menuT10Icon");
-
-        toggleBtn = new Button();
         toggleBtn.addClassName("menuT10toggle");
         toggleBtn.setIcon(toggleIcon);
         toggleBtn.addClickListener(e -> toggleMenu());
-
         header.add(title, toggleBtn);
 
-        // --- BODY ---
         Div body = new Div();
         body.addClassName("menuT10body");
-
-        rootList = new UnorderedList();
         rootList.addClassName("menuT10root-list");
-
         body.add(rootList);
-        getContent().add(header, body);
 
-        addFooter(disconnectAll);
+        getContent().add(header, body);
     }
 
     /**
-     * Sets how the menu's texts are translated and applies it to the header and footer at once;
-     * groups and rows use it as they are added.
+     * Draws the menu again from the model — hidden when it has nothing to offer. Whether it is
+     * open is kept.
      */
-    public void setTranslator(Function<String, String> translator) {
-        this.translator = translator;
-        title.setText(translator.apply("T10MenuTitle"));
-        toggleBtn.getElement().setAttribute("aria-label", translator.apply("T10MenuToggle"));
-        logoutTotalBtn.setText(translator.apply("T10MenuLogoutAll"));
+    public void render(AccountMenu menu) {
+        setVisible(!menu.isEmpty());
+        title.setText(menu.title());
+        toggleBtn.getElement().setAttribute("aria-label", menu.toggleLabel());
+
+        rootList.removeAll();
+        for (AccountMenu.Group group : menu.groups()) {
+            rootList.add(createGroup(group, menu.logoutLabel()));
+        }
+        if (menu.canLogoutAll()) {
+            rootList.add(createFooter(menu.logoutAllLabel()));
+        }
     }
 
     /**
@@ -112,128 +108,57 @@ public class MenuT10 extends T48Composite<Div> implements HasMenuT10Style {
         }
     }
 
-    public void clear() {
-        groupMap.clear();
-        itemComponentsMap.clear();
-
-        rootList.removeAll();
-        if (footerItem != null) {
-            rootList.add(footerItem);
-            footerItem.setVisible(false);
-        }
-    }
-
-    public void addItem(MenuItem item) {
-        if (item == null) return;
-
-        GroupItem group = groupMap.computeIfAbsent(
-                item.groupName(),
-                k -> createNewGroup(item.groupName(), item.groupColorHex())
-        );
-
-        ListItem accountItem = createAccountRow(item.username(),item.active(), item.mainAction(), item.subAction());
-
-        itemComponentsMap.put(itemKey(item), new ItemEntry(item, accountItem));
-        group.addAccount(accountItem);
-
-        updateFooterVisibility();
-    }
-
-    /**
-     * Logical identity of an item (group + username), independent of the record's Runnable
-     * instances (see itemComponentsMap comment above).
-     */
-    private static String itemKey(MenuItem item) {
-        return item.groupName().name() + "::" + item.username();
-    }
-
-    private void updateFooterVisibility() {
-        if (footerItem == null) return;
-
-        boolean hasActiveAccount = itemComponentsMap.values().stream()
-                .map(ItemEntry::item)
-                .anyMatch(item -> item.subAction() != null || item.groupName() == GroupType.ACTIFS);
-
-        footerItem.setVisible(hasActiveAccount);
-    }
-
-    private GroupItem createNewGroup(GroupType groupName, GroupColor colorHex) {
-        GroupItem group = new GroupItem(translator.apply(groupName.getLabelKey()), colorHex);
-
-        int insertIndex = Math.max(0, rootList.getComponentCount() - 1);
-        rootList.addComponentAtIndex(insertIndex, group);
-
-        return group;
-    }
-
-    private void addFooter(Runnable disconnectAll) {
-        footerItem = new ListItem();
-        footerItem.setVisible(false);
-        footerItem.addClassName("menuT10footer");
-
-        logoutTotalBtn = new Button();
-        logoutTotalBtn.addClassName("menuT10logout-total");
-
-        Span logoutIcon = new Span();
-        FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-from-bracket").applyTo(logoutIcon);
-
-        logoutTotalBtn.setIcon(logoutIcon);
-        logoutTotalBtn.addClickListener(e -> disconnectAll.run());
-
-        footerItem.add(logoutTotalBtn);
-        rootList.add(footerItem);
-    }
-
     private void toggleMenu() {
         isOpen = !isOpen;
         getContent().setClassName("is-open", isOpen);
         (isOpen ? CLOSE_ICON : OPEN_ICON).applyTo(toggleIcon);
     }
 
-    private ListItem createAccountRow(String username,boolean isActive, Runnable mainAction, Runnable subAction) {
+    private ListItem createGroup(AccountMenu.Group group, String logoutLabel) {
+        ListItem item = new ListItem();
+        item.addClassName("menuT10group");
+
+        Span groupTitle = new Span();
+        groupTitle.addClassName("menuT10group-title");
+        Span dot = new Span();
+        FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "circle").applyTo(dot);
+        dot.getStyle().set("color", SECTION_COLORS.get(group.section())).set("font-size", "0.5rem");
+        groupTitle.add(dot, new Span(" " + group.label()));
+
+        UnorderedList entries = new UnorderedList();
+        entries.addClassName("menuT10sub-list");
+        group.entries().forEach(entry -> entries.add(createRow(entry, logoutLabel)));
+
+        item.add(groupTitle, entries);
+        return item;
+    }
+
+    private ListItem createRow(MenuEntry entry, String logoutLabel) {
         ListItem item = new ListItem();
         item.addClassName("menuT10sub-item");
-
-        if (isActive) {
-            item.addClassName("is-active");
-        }
 
         Div row = new Div();
         row.addClassName("menuT10item-row");
 
         NativeButton accountBtn = new NativeButton();
         accountBtn.addClassName("menuT10account-btn");
-
         Span userIcon = new Span();
         FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "user").applyTo(userIcon);
-
-        accountBtn.add(userIcon, new Span(username));
-
-        if (isActive) {
-            Span activeBadge = new Span();
-            // applyTo sets the whole class attribute: the stylesheet's class goes on after it.
-            FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "check").applyTo(activeBadge);
-            activeBadge.addClassName("menuT10active-badge");
-            accountBtn.add(activeBadge);
+        accountBtn.add(userIcon, new Span(entry.label()));
+        if (entry.current()) {
+            accountBtn.getElement().setAttribute("aria-current", "true");
         }
-
-        if (mainAction != null) {
-            accountBtn.addClickListener(e -> mainAction.run());
-        }
-
+        accountBtn.addClickListener(e -> actions.open(entry));
         row.add(accountBtn);
 
-        if (subAction != null) {
+        if (entry.canLogout()) {
             NativeButton logoutBtn = new NativeButton();
             logoutBtn.addClassName("menuT10quick-logout");
-            logoutBtn.getElement().setAttribute("title", translator.apply("T10MenuLogout"));
-
+            logoutBtn.getElement().setAttribute("title", logoutLabel);
             Span powerIcon = new Span();
             FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "power-off").applyTo(powerIcon);
-
             logoutBtn.add(powerIcon);
-            logoutBtn.addClickListener(e -> subAction.run());
-
+            logoutBtn.addClickListener(e -> actions.logout(entry));
             row.add(logoutBtn);
         }
 
@@ -241,30 +166,18 @@ public class MenuT10 extends T48Composite<Div> implements HasMenuT10Style {
         return item;
     }
 
-    private static class GroupItem extends ListItem {
-        private final UnorderedList subList = new UnorderedList();
+    private ListItem createFooter(String logoutAllLabel) {
+        ListItem footer = new ListItem();
+        footer.addClassName("menuT10footer");
 
-        public GroupItem(String label, GroupColor colorHex) {
-            addClassName("menuT10group");
+        Button logoutAll = new Button(logoutAllLabel);
+        logoutAll.addClassName("menuT10logout-total");
+        Span logoutIcon = new Span();
+        FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "right-from-bracket").applyTo(logoutIcon);
+        logoutAll.setIcon(logoutIcon);
+        logoutAll.addClickListener(e -> actions.logoutAll());
 
-            Span groupTitle = new Span();
-            groupTitle.addClassName("menuT10group-title");
-
-            Span dot = new Span();
-            FontAwesomeIcon.of(FontAwesomeStyle.SOLID, "circle").applyTo(dot);
-            // The group's own colour, which only the data knows.
-            dot.getStyle().set("color", colorHex.getHex()).set("font-size", "0.5rem");
-
-            groupTitle.add(dot, new Span(" " + label));
-
-            subList.addClassName("menuT10sub-list");
-            add(groupTitle, subList);
-        }
-
-        public void addAccount(ListItem accountItem) {
-            subList.add(accountItem);
-            setVisible(true);
-        }
-
+        footer.add(logoutAll);
+        return footer;
     }
 }

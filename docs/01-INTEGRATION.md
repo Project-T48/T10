@@ -348,7 +348,7 @@ switch (result) {
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
 | `Events` | les sept écouteurs — voir la section suivante |
-| `T10Menu` | `setAutomaticPlacement` · `isAutomaticPlacement` · `create` — voir ci-dessous |
+| `T10Menu` | `setAutomaticPlacement` · `isAutomaticPlacement` · `create` · `accountMenu` · `open` · `logout` · `logoutAll` — voir ci-dessous |
 
 > **Une cérémonie reste entière.** `loginWithPasskey` et `handleOidcCallback` renvoient un
 > `AuthResult` mais vivent dans `Passkeys` et `Oidc`, pas dans `Auth` : séparer `startPasskeyLogin`
@@ -375,6 +375,50 @@ enTete.add(T10Menu.create());           // là où le menu doit vivre
   que dise la feuille de style. Son apparence ouverte relève de vaadinUi : classe `is-embedded` sur
   l'élément `.menuT10`, à styler dans `menuT10Rule.css`. Sans règle dédiée, le menu s'agrandit dans
   son conteneur quand on l'ouvre.
+
+### Dessiner son propre menu des comptes
+
+Une application qui ne veut pas du menu de T10 — ni flottant, ni intégré — lit ce qu'il contiendrait et
+le dessine à sa manière. T10 fournit les lignes et ce que chaque choix fait ; l'application fournit
+le dessin :
+
+```java
+T10Menu.setAutomaticPlacement(false);   // à côté de register() : le menu de T10 reste à l'écart
+
+AccountMenu menu = T10Menu.accountMenu(VaadinSession.getCurrent());
+for (AccountMenu.Group group : menu.groups()) {
+    titre(group.label());
+    for (MenuEntry entry : group.entries()) {
+        ligne(entry.label(), entry.current(),
+                () -> T10Menu.open(entry),                              // ouvre, reprend ou va se connecter
+                entry.canLogout() ? () -> T10Menu.logout(entry) : null);
+    }
+}
+if (menu.canLogoutAll()) {
+    bouton(menu.logoutAllLabel(), T10Menu::logoutAll);
+}
+```
+
+- **Une photographie, pas un flux.** `accountMenu` décrit le menu au moment de l'appel : relisez-le
+  après chaque navigation et chaque connexion (`AfterNavigationObserver`, ou à l'attachement).
+  Vide (`AccountMenu.isEmpty()`) tant que T10 démarre, et quand aucun realm n'a rien à offrir —
+  n'affichez alors rien.
+- **Les sections ont un ordre fixe** : `ADMIN`, `DEV`, `ACTIVE`, `AVAILABLE`, quel que soit l'ordre
+  des realms. Une section sans ligne est absente. `ADMIN` et `DEV` sont les panels, proposés une seule
+  fois, par le premier realm où le visiteur est connecté avec le rôle ; `ACTIVE` regroupe les realms
+  où il est connecté, `AVAILABLE` ceux où il peut se connecter. Un realm technique n'est jamais
+  listé ; un realm dont la connexion est désactivée n'apparaît que si le visiteur y est connecté ou
+  peut s'y inscrire.
+- **Les textes sont déjà traduits** — le titre et les libellés de déconnexion dans la langue du
+  realm où travaille le visiteur, chaque panel dans celle du realm par lequel on l'atteint.
+  `MenuEntry.current()` marque le realm de la page affichée (pour `aria-current`, pas pour la
+  couleur seule).
+- **Les trois gestes** s'exécutent dans la requête Vaadin du visiteur qui a cliqué :
+  `open(entry)` ouvre le panel, reprend le compte ouvert ou va à la connexion (et revient à la page
+  courante ensuite) ; `logout(entry)` déconnecte d'un realm (`IllegalArgumentException` si
+  `entry.canLogout()` est faux) ; `logoutAll()` déconnecte de tous.
+- **Rien ici n'accorde d'accès.** Afficher ou masquer une ligne n'est que de la présentation : la
+  page atteinte applique ses propres contrôles, comme pour le menu de T10.
 
 ---
 

@@ -26,7 +26,7 @@ class T10MenuTest {
     @Test
     @DisplayName("T10 places the menu itself unless told otherwise")
     void automaticPlacementIsOnByDefault() {
-        // An application that has never heard of AccountMenu must keep the menu it always had.
+        // An application that has never heard of T10Menu must keep the menu it always had.
         assertTrue(T10Menu.isAutomaticPlacement());
 
         T10Menu.setAutomaticPlacement(false);
@@ -48,7 +48,7 @@ class T10MenuTest {
         // can be served first, and a menu that threw there would break the page it sits on.
         RealmSwitcherMenu menu = (RealmSwitcherMenu) T10Menu.create();
 
-        assertDoesNotThrow(menu::buildMenu);
+        assertDoesNotThrow(menu::refresh);
     }
 
     /**
@@ -56,7 +56,7 @@ class T10MenuTest {
      */
     private static Element menuElement(Component menu) {
         Element menuT10 = menu.getElement().getChild(0);
-        assertTrue(menuT10.getClassList().contains("menuT10"), "Structure inattendue : " + menuT10.getOuterHTML());
+        assertTrue(menuT10.getClassList().contains("menuT10"), "Unexpected structure: " + menuT10.getOuterHTML());
         return menuT10;
     }
 }

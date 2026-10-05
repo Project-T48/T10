@@ -1,5 +1,6 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.api.T10Menu;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.view.RealmSwitcherMenu;
 import com.projectt48.T10.view.ViewErrorHandler;
@@ -48,7 +49,7 @@ public class AccountSecurityInitializer implements VaadinServiceInitListener {
 
             // 2. T10's floating account menu.
             ui.addBeforeEnterListener(beforeEnterEvent -> {
-                if (RealmSwitcherMenu.isAutomaticPlacement()
+                if (T10Menu.isAutomaticPlacement()
                         && ui.getChildren().noneMatch(RealmSwitcherMenu.class::isInstance)) {
                     ui.addComponentAsFirst(new RealmSwitcherMenu());
                 }

@@ -1,19 +1,9 @@
 package com.projectt48.T10.view;
 
-import com.projectt48.T10.api.Accounts;
-import com.projectt48.T10.api.Auth;
-import com.projectt48.T10.api.Prefs;
-import com.projectt48.T10.api.Realms;
-import com.projectt48.T10.api.Roles;
+import com.projectt48.T10.api.T10Menu;
 import com.projectt48.T10.components.MenuT10;
-import com.projectt48.T10.context.StartupGate;
-import com.projectt48.T10.enums.GroupColor;
-import com.projectt48.T10.enums.GroupType;
-import com.projectt48.T10.enums.I18nName;
-import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.MenuItem;
-import com.projectt48.T10.records.PublicUserInfo;
+import com.projectt48.T10.records.AccountMenu;
+import com.projectt48.T10.records.MenuEntry;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
@@ -23,34 +13,35 @@ import com.vaadin.flow.router.AfterNavigationEvent;
 import com.vaadin.flow.router.AfterNavigationObserver;
 import com.vaadin.flow.server.VaadinSession;
 
-import java.util.List;
-import java.util.Optional;
-
 /**
- * The account menu, in two forms: T10's own floating menu, which AccountSecurityInitializer adds to
- * every page, and a menu the application places in its layout (T10Menu#create — "embedded").
+ * The account menu in a page, in two forms: T10's own floating menu, which AccountSecurityInitializer
+ * adds to every page, and a menu the application places in its layout (T10Menu#create —
+ * "embedded"). Both show T10Menu#accountMenu, drawn by MenuT10, and keep it current.
  */
 public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigationObserver {
 
-    // See T10Menu#setAutomaticPlacement.
-    private static volatile boolean automaticPlacement = true;
+    private final MenuT10 menuT10 = new MenuT10(new MenuT10.Actions() {
+        @Override
+        public void open(MenuEntry entry) {
+            T10Menu.open(entry);
+        }
 
-    private final MenuT10 menuT10;
+        @Override
+        public void logout(MenuEntry entry) {
+            T10Menu.logout(entry);
+        }
+
+        @Override
+        public void logoutAll() {
+            T10Menu.logoutAll();
+        }
+    });
     // Placed by the application (T10Menu#create) rather than added by T10.
     private boolean embedded;
 
     public RealmSwitcherMenu() {
-        this.menuT10 = new MenuT10(this::handleLogoutAll);
-        menuT10.clear();
+        menuT10.render(AccountMenu.empty());
         getContent().add(menuT10);
-    }
-
-    public static void setAutomaticPlacement(boolean enabled) {
-        automaticPlacement = enabled;
-    }
-
-    public static boolean isAutomaticPlacement() {
-        return automaticPlacement;
     }
 
     /**
@@ -72,31 +63,34 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
             ui.getChildren()
                     .filter(child -> child instanceof RealmSwitcherMenu menu && !menu.embedded)
                     .forEach(child -> child.setVisible(false));
-            buildMenu();
-        } else {
-            refreshAutomatic(ui);
         }
+        refresh(ui);
     }
 
     @Override
     public void afterNavigation(AfterNavigationEvent event) {
-        if (embedded) {
-            buildMenu();
-        } else {
-            getUI().ifPresent(this::refreshAutomatic);
-        }
+        getUI().ifPresent(this::refresh);
     }
 
     /**
-     * T10's floating menu shows — and is rebuilt — only where it is wanted: automatic placement
-     * still on, and no menu placed by the application anywhere in the page.
+     * Draws the menu again — T10's floating one only where it is wanted: automatic placement still
+     * on, and no menu placed by the application anywhere in the page.
      */
-    private void refreshAutomatic(UI ui) {
-        boolean shown = automaticPlacement && !embeddedMenuAttached(ui);
-        setVisible(shown);
-        if (shown) {
-            buildMenu();
+    private void refresh(UI ui) {
+        if (!embedded) {
+            boolean shown = T10Menu.isAutomaticPlacement() && !embeddedMenuAttached(ui);
+            setVisible(shown);
+            if (!shown) {
+                return;
+            }
         }
+        refresh();
+    }
+
+    /** Draws the menu again from the session now current; nothing to show without one. */
+    public void refresh() {
+        VaadinSession session = VaadinSession.getCurrent();
+        menuT10.render(session == null ? AccountMenu.empty() : T10Menu.accountMenu(session));
     }
 
     /**
@@ -106,156 +100,5 @@ public class RealmSwitcherMenu extends Composite<Div> implements AfterNavigation
     static boolean embeddedMenuAttached(Component root) {
         return root.getChildren().anyMatch(child ->
                 (child instanceof RealmSwitcherMenu menu && menu.embedded) || embeddedMenuAttached(child));
-    }
-
-    /** Rebuilds the list of all registered realms as MenuT10 items. */
-    public void buildMenu() {
-        menuT10.clear();
-        VaadinSession session = VaadinSession.getCurrent();
-        // Nothing to list yet: no session to read, or attached before T10 finished starting (a page
-        // can be served first, see StartupGate), where every call below would reach an
-        // uninitialised AppContext.
-        if (session == null || !StartupGate.isReady()) {
-            return;
-        }
-        List<AppConfig> allConfigs = Realms.getAllRealmIds().stream()
-                .map(Realms::getRealmConfig)
-                .flatMap(Optional::stream)
-                .toList();
-        if (allConfigs.isEmpty()) {
-            return;
-        }
-
-        // The menu's own words, in the language of the realm the visitor is working in.
-        String currentRealmId = Realms.getCurrentRealmId(session);
-        menuT10.setTranslator(key -> Prefs.translate(currentRealmId, I18nName.account.getValue(), key, session));
-
-        // One entry per panel, offered from the first realm the session is authenticated on where
-        // the account holds that panel's role
-        firstAuthenticatedRealmWithRole(allConfigs, session, Role.ADMIN).ifPresent(realmId -> menuT10.addItem(new MenuItem(
-                GroupType.ADMIN,
-                GroupColor.ORANGE,
-                Prefs.translate(realmId, I18nName.account.getValue(), "T10AdminCenterMenuLabel", session),
-                false,
-                () -> openPanel(realmId, AdminCenter.class),
-                null
-        )));
-        firstAuthenticatedRealmWithRole(allConfigs, session, Role.DEV).ifPresent(realmId -> menuT10.addItem(new MenuItem(
-                GroupType.DEV,
-                GroupColor.BLUE,
-                Prefs.translate(realmId, I18nName.account.getValue(), "T10DevCenterMenuLabel", session),
-                false,
-                () -> openPanel(realmId, DevCenter.class),
-                null
-        )));
-
-        for (AppConfig config : allConfigs) {
-            String realmId = config.getRealmId();
-            boolean isAuth = Auth.isAuthenticated(realmId, session);
-
-            // A technical realm (see AppConfig#isTechnicalRealm) is never a destination
-            if (config.isTechnicalRealm()) {
-                continue;
-            }
-
-            // Realm with login disabled (AppConfig.isLoginAllowed): hidden from the menu unless
-            // already authenticated there, so an existing session can still log out.
-            if (!config.isLoginAllowed() && !isAuth && !config.isSelfRegistrationAllowed()) {
-                continue;
-            }
-
-            GroupType groupType = isAuth ? GroupType.ACTIFS : GroupType.DISPO;
-            GroupColor groupColor = isAuth ? GroupColor.GREEN : GroupColor.RED;
-
-            // Main action = access/login, secondary = logout
-            Runnable mainAction;
-            Runnable subAction;
-
-            if (isAuth) {
-                mainAction = () -> {
-                    Realms.setRequestedRealm(realmId, VaadinSession.getCurrent());
-                    UI.getCurrent().navigate("resumeAccount");
-                };
-                subAction = () -> handleLogout(realmId);
-            } else {
-                mainAction = () -> {
-                    Realms.setRequestedRealm(realmId, VaadinSession.getCurrent());
-                    handleLogin(session, realmId, eventLocationPath());
-                };
-                subAction = null;
-            }
-
-            MenuItem item = new MenuItem(
-                    groupType,
-                    groupColor,
-                    config.getAppName(),
-                    false,
-                    mainAction,
-                    subAction
-            );
-
-            menuT10.addItem(item);
-        }
-    }
-
-    /** The first realm this session is authenticated on where its account holds the role. */
-    private static Optional<String> firstAuthenticatedRealmWithRole(List<AppConfig> configs, VaadinSession session, Role role) {
-        for (AppConfig config : configs) {
-            String realmId = config.getRealmId();
-            if (!Auth.isAuthenticated(realmId, session)) {
-                continue;
-            }
-            String idUser = Accounts.getCurrentUser(realmId, session)
-                    .map(PublicUserInfo::idUser)
-                    .orElse(null);
-            if (idUser != null && Roles.hasRole(realmId, idUser, role)) {
-                return Optional.of(realmId);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static void openPanel(String realmId, Class<? extends Component> panel) {
-        Realms.setRequestedRealm(realmId, VaadinSession.getCurrent());
-        UI.getCurrent().navigate(panel);
-    }
-
-    /** Logs out of a specific realm. */
-    private void handleLogout(String realmId) {
-        VaadinSession session = VaadinSession.getCurrent();
-        boolean leavingTheCurrentPage = realmId.equals(Realms.getCurrentRealmConfig(session).getRealmId());
-        Auth.logout(realmId, session);
-        if (leavingTheCurrentPage) {
-            leaveForLandingPage();
-        } else {
-            // Another realm's page: it is still this session's to read, and a reload keeps the
-            // visitor where they were, with the menu simply showing one realm less.
-            UI.getCurrent().getPage().reload();
-        }
-    }
-
-    private void handleLogoutAll() {
-        Auth.logoutAll(VaadinSession.getCurrent());
-        // Nothing private is reachable any more, whichever page this was.
-        leaveForLandingPage();
-    }
-
-    /**
-     * Leaves for the landing page with a page load, not a navigation: the new page must build its
-     * own context rather than inherit the one of the page being left (see LoginView, same move).
-     */
-    private void leaveForLandingPage() {
-        Landing.go();
-    }
-
-    /** Redirects to the login view for the selected realm. */
-    private void handleLogin(VaadinSession session, String realmId, String currentPath) {
-        Realms.setReturnLocation(realmId, currentPath, session);
-        UI.getCurrent().navigate("login");
-    }
-
-    /** Where the visitor is now, query string included — it is where login sends them back. */
-    private String eventLocationPath() {
-        return UI.getCurrent().getInternals().getActiveViewLocation().getPathWithQueryParameters();
     }
 }
