@@ -10,6 +10,7 @@ import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.RegistrationStepDeclarations;
 import com.projectt48.T10.security.UnguardedServlets;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
@@ -160,6 +161,12 @@ public class AppContext {
     // invalidation with a stale result
     public synchronized void registerAppConfig(AppConfig config) {
         if (config != null && config.getRealmId() != null) {
+            if (config.getRealmClass() != null) {
+                // Before anything is kept: a step the completion screen cannot show must fail the
+                // registration, not lock the realm's accounts out at runtime.
+                RegistrationStepDeclarations.check(config.getRealmId(),
+                        Definitions.of(config.getRealmClass()).registrationSteps());
+            }
             AppConfig merged;
             if (storedSettingsApplied) {
                 // Declared "my code is the source of truth": drop the stored settings BEFORE the

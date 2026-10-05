@@ -19,6 +19,7 @@ import com.projectt48.T10.security.CaptchaGuard;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.logFacility.LogAPI;
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
@@ -44,14 +45,17 @@ public final class Accounts {
     }
 
     /**
-     * Whether this account has answered everything its realm asks of it — the question a host must
-     * be able to put to T10 rather than assume the answer to.
+     * Whether this account has answered everything its realm asks of it or offers it — the question
+     * a host must be able to put to T10 rather than assume the answer to. It agrees with
+     * {@link #pendingRegistrationStep}: complete exactly when no step is pending, an optional step
+     * (answered, or skipped) included. T10 sends an account that is not complete to the completion
+     * screen; only a required step also shuts it out of servlets and token endpoints.
      */
     public static boolean isRegistrationComplete(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
             return false;
         }
-        return AppContext.get().getRegistrationStepService().isUsable(realmId, idUser);
+        return !AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
     }
 
     /** The same question about the account this session holds — false when nobody is signed in. */
@@ -64,14 +68,79 @@ public final class Accounts {
     }
 
     /**
-     * The step this account still owes, if any — so a host can name it in its own screens instead
-     * of only knowing that something is missing.
+     * Whether this account may be used on its realm: every <em>required</em> step is answered. The
+     * question the servlets and token endpoints put, and the one for a host whose callers never see
+     * the completion screen. An optional step still to be offered does not change it — see
+     * {@link #isRegistrationComplete} for the stricter question, which it does.
+     */
+    public static boolean isRegistrationUsable(String realmId, String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return false;
+        }
+        return AppContext.get().getRegistrationStepService().isUsable(realmId, idUser);
+    }
+
+    /** The same question about the account this session holds — false when nobody is signed in. */
+    public static boolean isRegistrationUsable(String realmId, HttpSession session) {
+        return isRegistrationUsable(realmId, ApiSupport.securityContext(realmId, session).getUserId());
+    }
+
+    public static boolean isRegistrationUsable(String realmId, VaadinSession session) {
+        return isRegistrationUsable(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * The step this account still has to answer, if any, optional ones included — so a host can
+     * name it in its own screens instead of only knowing that something is missing. It is present
+     * exactly when {@link #isRegistrationComplete} is false.
      */
     public static Optional<RegistrationStep> pendingRegistrationStep(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {
             return Optional.empty();
         }
         return AppContext.get().getRegistrationStepService().nextStepOwedBy(realmId, idUser);
+    }
+
+    /**
+     * Declares one registration step done elsewhere than in its view — an account the host's own
+     * code created, or one that existed before the realm declared the step. T10 then stops asking
+     * for it, as if it had been answered.
+     *
+     * @param view a view the realm declares in {@code registrationSteps()}
+     * @return false when the identity has no account on this realm, nothing being recorded
+     * @throws IllegalArgumentException if the realm does not declare that view
+     */
+    public static boolean completeRegistrationStep(String realmId, String idUser, Class<? extends Component> view) {
+        if (!hasAccountOn(realmId, idUser)) {
+            return false;
+        }
+        AppContext.get().getRegistrationStepService().markDoneElsewhere(realmId, idUser, view);
+        return true;
+    }
+
+    /**
+     * Declares every step the realm declares done elsewhere, optional ones included — for accounts
+     * that must never be sent to the completion screen. Steps already answered are left as they are.
+     *
+     * @return how many steps this answered; zero when the account owed nothing, or does not exist on this realm
+     */
+    public static int completeRegistration(String realmId, String idUser) {
+        if (!hasAccountOn(realmId, idUser)) {
+            return 0;
+        }
+        return AppContext.get().getRegistrationStepService().markAllDoneElsewhere(realmId, idUser);
+    }
+
+    private static boolean hasAccountOn(String realmId, String idUser) {
+        if (realmId == null || realmId.isBlank() || idUser == null || idUser.isBlank()) {
+            return false;
+        }
+        boolean present = AppContext.get().getUserService().realmIds(idUser).contains(realmId);
+        if (!present) {
+            LogAPI.warn("Accounts", "[T10] No registration step recorded: identity " + idUser
+                    + " has no account on the realm " + realmId + ".");
+        }
+        return present;
     }
 
     public static boolean isPasswordValid(String realmId, String password) {

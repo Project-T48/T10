@@ -246,9 +246,10 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             return;
         }
 
-        // 7b. Registration not finished.
+        // 7b. Registration not finished: a step is still to be answered — an optional one too, which
+        // is offered here once and may be skipped.
         if (targetClass != CompleteAccountView.class
-                && !AppContext.get().getRegistrationStepService().isUsable(resolvedRealmId, secContext.getUserId())) {
+                && AppContext.get().getRegistrationStepService().hasUnansweredStep(resolvedRealmId, secContext.getUserId())) {
             LogAPI.config("AccountSecurityFilter", "[T10] Access to [" + targetClass.getName()
                     + "] postponed for idUser [" + secContext.getUserId() + "]: registration not finished on ["
                     + resolvedRealmId + "].");

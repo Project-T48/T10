@@ -500,38 +500,85 @@ public final class MonRealm implements FullRealmDefinition {
     @Override
     public List<RegistrationStep> registrationSteps() {
         return List.of(
-                RegistrationStep.required(ProfilView.class),
-                RegistrationStep.optional(NewsletterView.class));
+                RegistrationStep.required(ProfilView.class).titled("monAppli", "ProfilTitre"),
+                RegistrationStep.optional(NewsletterView.class).titled("monAppli", "NewsletterTitre"));
     }
 }
 ```
 
-Chaque vue est un composant Vaadin à constructeur sans argument, qui implémente
-`RegistrationStepView` :
+Chaque vue est un composant Vaadin qui implémente `RegistrationStepView` :
 
 ```java
 public class ProfilView extends VerticalLayout implements RegistrationStepView {
     @Override
     public void initialise(NewAccount account, Runnable onComplete) {
         // account.idUser() est l'identité durable : c'est à elle qu'on rattache ses données.
-        // onComplete.run() quand c'est fini — et seulement là.
+        // onComplete.run() quand c'est fini — et seulement là. Appelé dans initialise lui-même
+        // (rien à demander à cette personne), c'est permis : l'appeler deux fois vaut une fois.
     }
 }
 ```
 
-**Complet, ou non exploitable.** Tant qu'une étape `required` est due, le compte n'atteint rien de
-privé sur ce realm : ni page, ni servlet, ni endpoint répondant à un jeton. T10 renvoie vers
-l'écran qui enchaîne les étapes, exactement comme il renvoie vers le second facteur. Une étape
-`optional` est proposée une fois ; la passer ne coûte rien.
+**Refusé à l'enregistrement du realm, pas découvert à l'écran.** T10 ne construit jamais vos vues
+pour les vérifier, mais il en lit la forme : une vue qui n'implémente pas `RegistrationStepView`,
+abstraite, non publique, ou sans constructeur public sans argument (une classe interne non statique
+en est une) fait échouer `register()` avec la liste de **toutes** les fautes d'un coup. Une étape
+`required` mal déclarée bloquerait sinon le realm entier, et ne se verrait qu'au premier compte qui
+l'atteint. La même vue déclarée deux fois à l'identique est ignorée (avertissement) ; déclarée une
+fois `required` et une fois `optional`, elle est refusée — T10 ne devine pas laquelle vous vouliez.
+
+**Le nom de l'étape dans le fil d'Ariane.** Sans titre, c'est le nom simple de la classe, dans
+aucune langue. `titled(fichier, clé)` donne le texte de **votre** fichier de traductions, dans la
+langue de la personne : `fichier` est la clé que vous déclarez avec
+`AppConfig.withTranslationFiles(Map.of("monAppli", "chemin/monAppli"))` (sans déclaration, la clé
+est lue comme le chemin du fichier). Le fichier et la clé vont ensemble : l'un sans l'autre est
+refusé.
+
+**Complet, ou non exploitable.** Deux questions, deux réponses, et elles ne se confondent pas :
+
+| Question | Réponse | Qui la pose |
+|---|---|---|
+| Le compte est-il **exploitable** ? | oui quand toutes les étapes `required` sont franchies | les pages, servlets et endpoints à jeton, et `Accounts.isRegistrationUsable` |
+| Reste-t-il **quelque chose à proposer** ? | oui tant qu'une étape déclarée, `optional` comprise, n'a pas été répondue | l'écran de complétion, et `Accounts.isRegistrationComplete` |
+
+Tant qu'une étape `required` est due, le compte n'atteint rien de privé sur ce realm : ni page, ni
+servlet, ni endpoint répondant à un jeton. T10 renvoie vers l'écran qui enchaîne les étapes,
+exactement comme il renvoie vers le second facteur.
+
+Une étape `optional` ne bloque rien, mais elle est **proposée une fois** : après les obligatoires,
+l'écran la montre avec un bouton **Passer cette étape**. La finir et la passer sont la même chose
+pour T10 — elle est répondue, et ne revient plus. Un bouton de passage n'existe jamais sur une
+étape `required`.
 
 Il y a une **porte de sortie** : cet écran porte un bouton de déconnexion. Quelqu'un qui ne veut pas
 donner ce qu'on lui demande doit pouvoir partir — le compte reste inutilisable, mais rester bloqué
 sur un écran n'est pas la même chose que choisir de ne pas finir.
 
-**Ce que T10 stocke** : rien de vos données. Une ligne disant que l'étape a répondu « fini »,
+**Ce que T10 stocke** : rien de vos données. Une ligne par étape répondue — finie ou passée —,
 identifiée par le nom de classe de la vue. Ce que vous collectez reste chez vous, dans vos tables.
 Renommer la vue redemande son étape — rien d'autre ne peut dire si l'ancienne question et la
 nouvelle sont la même.
+
+### Une étape franchie ailleurs
+
+Un compte peut avoir répondu à votre question **sans passer par l'écran** : créé par votre propre
+code (`Accounts.registerAccount`, une importation), ou existant déjà quand vous avez commencé à
+déclarer l'étape — administrateurs compris. T10 ne peut pas le deviner ; vous le lui dites :
+
+```java
+// Une étape précise, identifiée par sa vue : faux si l'identité n'a pas de compte sur ce realm.
+Accounts.completeRegistrationStep(realmId, idUser, ProfilView.class);
+
+// Toutes celles que le realm déclare ; rend combien viennent d'être enregistrées (0 : rien à faire).
+int n = Accounts.completeRegistration(realmId, idUser);
+```
+
+Les deux sont **idempotentes** et ne touchent que ce compte sur ce realm. Une vue que le realm ne
+déclare pas lève `IllegalArgumentException` : c'est une faute de frappe, pas un « rien à faire ».
+
+T10 n'offre **pas** de « tout marquer fait pour ce realm » : appelé à chaque démarrage, il
+annulerait l'étape pour les comptes qui n'ont pas encore répondu. Parcourez vos propres comptes,
+une fois, au moment où vous commencez à exiger l'étape.
 
 ### Demandez avant de décider
 
@@ -542,16 +589,22 @@ mais votre code, lui, voit un compte d'apparence ordinaire. S'il en tire une con
 Posez la question :
 
 ```java
-if (!Accounts.isRegistrationComplete(realmId, session)) {
-    // Ce compte n'a pas fini ce que le realm lui demande : ne rien lui accorder ici.
-    Accounts.pendingRegistrationStep(realmId, idUser)   // pour nommer ce qui manque
+if (!Accounts.isRegistrationUsable(realmId, session)) {
+    // Une étape obligatoire n'est pas franchie : ne rien accorder ici — ce que T10 fait lui-même.
+    Accounts.pendingRegistrationStep(realmId, idUser)   // pour nommer la prochaine étape due
             .ifPresent(step -> …);
 }
 ```
 
-La réponse voyage aussi avec le compte : `PublicUserInfo.registrationComplete()`, pour qu'elle soit
-là où on lit le compte et pas derrière une méthode à laquelle on ne pense pas. Un realm qui ne
-déclare aucune étape répond toujours `true` — il n'y a rien à devoir.
+Deux méthodes, deux questions (voir le tableau plus haut) :
+
+- `isRegistrationUsable` : les étapes **obligatoires** sont franchies. C'est la question de l'accès,
+  celle des servlets et des jetons ; c'est la bonne pour un code qui n'a pas d'écran à montrer.
+- `isRegistrationComplete` : **plus rien n'est à proposer**, facultatives comprises. Elle est vraie
+  exactement quand `pendingRegistrationStep` est vide, et `PublicUserInfo.registrationComplete()`
+  dit la même chose — la réponse voyage avec le compte, là où on lit le compte.
+
+Un realm qui ne déclare aucune étape répond `true` aux deux : il n'y a rien à devoir.
 
 > **Où passe la frontière.** T10 garantit **l'accès** — rien de privé n'est atteignable tant que
 > votre étape n'a pas dit « fini » — et il garantit que **sa réponse est vraie** : l'API ne décrit

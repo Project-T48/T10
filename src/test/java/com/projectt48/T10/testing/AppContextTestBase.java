@@ -7,6 +7,7 @@ import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T14;
 import com.projectt48.T10.realm.T15;
+import com.projectt48.T10.realm.T17;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
@@ -25,6 +26,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     public static final String TECHNICAL_REALM = "T10";
     public static final String SECOND_HOST_REALM = "T14";
     public static final String VERIFYING_REALM = "T15";
+    public static final String STEPS_REALM = "T17";
 
     private static volatile boolean realmsRegistered;
 
@@ -73,6 +75,19 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
             if (!AppContext.get().isRealmRegistered(VERIFYING_REALM)) {
                 AppContext.registerRealm(new AppConfig(T15.class).withAppName("Realm with validation")
                                 .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_DAY),
+                        AppContext.get().getDatabases(), AppContext.get().getKeyService());
+            }
+        }
+    }
+
+    /**
+     * Registers T17, a host realm declaring two registration steps — a required one and an optional
+     * one — for the tests about what an account owes.
+     */
+    protected static void registerStepsHostRealm() {
+        synchronized (AppContextTestBase.class) {
+            if (!AppContext.get().isRealmRegistered(STEPS_REALM)) {
+                AppContext.registerRealm(new AppConfig(T17.class).withAppName("Realm with steps"),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }

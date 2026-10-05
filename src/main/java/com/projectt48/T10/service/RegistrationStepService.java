@@ -8,6 +8,7 @@ import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.RegistrationStep;
+import com.vaadin.flow.component.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +68,10 @@ public class RegistrationStepService {
                 .findFirst();
     }
 
-    /** Whether this account may be used on this realm — the one question the filters ask. */
+    /**
+     * Whether this account may be used on this realm — what the servlet and token checks ask, and
+     * which only a required step can refuse.
+     */
     public boolean isUsable(String realmId, String idUser) {
         List<RegistrationStep> declared = declaredBy(realmId);
         if (declared.isEmpty()) {
@@ -79,11 +83,73 @@ public class RegistrationStepService {
                 .allMatch(step -> done.contains(step.id()));
     }
 
-    /** Records a step as finished — called when its view reports done, and by nothing else. */
+    /**
+     * Whether any step, optional ones included, is still unanswered — what sends somebody to the
+     * completion screen. An account may be usable and still have something to be offered.
+     */
+    public boolean hasUnansweredStep(String realmId, String idUser) {
+        return nextStepOwedBy(realmId, idUser).isPresent();
+    }
+
+    /** Records a step as finished — called when its view reports done. */
     public void markCompleted(String realmId, String idUser, RegistrationStep step) {
         repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
         LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
                 + " completed on " + realmId + " for identity " + idUser + ".");
+    }
+
+    /**
+     * Answers an optional step by not answering it: it is recorded as done, so that it is offered
+     * once and never again.
+     *
+     * @throws IllegalArgumentException for a required step — the account is unusable until it is done
+     */
+    public void skip(String realmId, String idUser, RegistrationStep step) {
+        if (step.required()) {
+            throw new IllegalArgumentException("[T10] The step " + step.id() + " is required: it cannot be skipped.");
+        }
+        repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
+        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+                + " skipped on " + realmId + " for identity " + idUser + ".");
+    }
+
+    /**
+     * Records one step as done somewhere else than in its view — an account created by the host's
+     * own code, or one that existed before the step was declared.
+     *
+     * @throws IllegalArgumentException if the realm does not declare that view: a step no one will ever ask is a mistake
+     */
+    public void markDoneElsewhere(String realmId, String idUser, Class<? extends Component> view) {
+        String id = view == null ? null : view.getName();
+        RegistrationStep step = declaredBy(realmId).stream()
+                .filter(declared -> declared.id().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("[T10] " + id
+                        + " is not a registration step of the realm " + realmId + "."));
+        repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
+        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+                + " declared done elsewhere on " + realmId + " for identity " + idUser + ".");
+    }
+
+    /**
+     * Records every step the realm declares as done elsewhere, required and optional.
+     *
+     * @return how many steps this changed — zero for an account that owed nothing
+     */
+    public int markAllDoneElsewhere(String realmId, String idUser) {
+        List<String> done = repository.findCompleted(realmId, idUser);
+        int recorded = 0;
+        for (RegistrationStep step : declaredBy(realmId)) {
+            if (!done.contains(step.id())) {
+                repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
+                recorded++;
+            }
+        }
+        if (recorded > 0) {
+            LogAPI.config("RegistrationStepService", "[T10] " + recorded + " registration step(s) declared done elsewhere on "
+                    + realmId + " for identity " + idUser + ".");
+        }
+        return recorded;
     }
 
     /** Forgets this account's record on one realm — see Rgpd. */

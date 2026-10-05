@@ -45,7 +45,9 @@ import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
 
 /**
  * Where an account finishes what its realm asks of it — the third stage of a registration (see
- * service.RegistrationStepService).
+ * service.RegistrationStepService): the realm's steps one after another, an optional one with a
+ * button to pass it, and on every screen a way out — logging out — for somebody who will not answer
+ * a required step: the account then stays unusable, which is not the same as being stuck here.
  */
 @Route("completeAccount")
 @AccountRealm(bindsRealm = false, anyRealm = true, requiredRoleForNoPublicAccess = Role.USER)
@@ -54,6 +56,9 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
     private AppConfig realmConfig;
     private String idUser;
     private Rules rule;
+    /** Whether the panel is opening a step, which is when the host's initialise runs. */
+    private boolean opening;
+    private boolean rebuildAfterOpening;
 
     public CompleteAccountView() {
         getContent().setPadding(false);
@@ -119,10 +124,29 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
         // one further along has not been reached.
         int current = declared.indexOf(owed.get());
         panel.setNavigationGuard((from, to) -> to == currentIndexOwed(declared));
-        panel.forceNavigate(Math.max(current, 0));
+        // The panel builds the step's view as it opens it, and the host's initialise runs in there.
+        this.opening = true;
+        try {
+            panel.forceNavigate(Math.max(current, 0));
+        } finally {
+            this.opening = false;
+        }
+        if (this.rebuildAfterOpening) {
+            // A step reported done from inside its own initialise: what is owed has changed under
+            // the panel being built, so this one is dropped for a new one rather than patched.
+            this.rebuildAfterOpening = false;
+            showNextStep();
+            return;
+        }
 
+        FormComponent actions = new FormComponent();
+        // An optional step is offered, not imposed: the way past it is as visible as the form.
+        if (!owed.get().required()) {
+            actions.add(new ButtonRow(buttonGrey, skipButton(owed.get())));
+        }
+        actions.add(new ButtonRow(buttonGrey, logoutButton()));
         rule.add(panel);
-        rule.add(new FormComponent().add(new ButtonRow(buttonGrey, logoutButton())));
+        rule.add(actions);
         getContent().add(ViewHeaderFooter.mainContent(this.realmConfig, rule));
     }
 
@@ -144,9 +168,15 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
                 .orElse(-1);
     }
 
-    /** A step's name in the breadcrumb: the view's simple name, which is the host's own word. */
+    /**
+     * A step's name in the breadcrumb: the host's own translation when it named the step, in the
+     * visitor's language; the view's simple name when it did not.
+     */
     private String labelOf(RegistrationStep step) {
-        return step.view().getSimpleName();
+        if (!step.hasTitle()) {
+            return step.view().getSimpleName();
+        }
+        return Prefs.translate(this.realmConfig.getRealmId(), step.bundle(), step.titleKey(), VaadinSession.getCurrent());
     }
 
     /** Builds the step's view and hands it the account. */
@@ -161,6 +191,12 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
             stepView.initialise(account(), () -> {
                 AppContext.get().getRegistrationStepService()
                         .markCompleted(this.realmConfig.getRealmId(), this.idUser, step);
+                if (this.opening) {
+                    // Called from initialise itself: the page cannot be rebuilt while its panel is
+                    // still opening this very view. showNextStep does it once the panel is done.
+                    this.rebuildAfterOpening = true;
+                    return;
+                }
                 // Rebuilt rather than navigated: what is owed has just changed, so the guard, the
                 // breadcrumb and the captions all have a new answer to give.
                 showNextStep();
@@ -185,6 +221,16 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
                 Accounts.getUsername(realmId, this.idUser));
     }
 
+    /** Past an optional step, which is then recorded as answered and not offered again. */
+    private Button skipButton(RegistrationStep step) {
+        Button skip = new Button(translate("T10RegistrationStepSkip"));
+        skip.addClickListener(e -> {
+            AppContext.get().getRegistrationStepService().skip(this.realmConfig.getRealmId(), this.idUser, step);
+            showNextStep();
+        });
+        return skip;
+    }
+
     /** The way out for somebody who will not answer — see the class javadoc. */
     private Button logoutButton() {
         Button leave = new Button(translate("T10RegistrationStepLeave"));
@@ -207,6 +253,6 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
 
     @Override
     public String getPageTitle() {
-        return ViewTitle.of(this.realmConfig, translate("T10RegistrationStepTitle"), VaadinSession.getCurrent());
+        return ViewTitle.of(this.realmConfig, "T10RegistrationStepTitle", VaadinSession.getCurrent());
     }
 }

@@ -157,9 +157,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, this.realmConfig.getRealmId());
         if (context.getStatus() == SecurityContext.AuthStatus.AUTHENTICATED) {
-            // Signed in and still owing what the realm asks: the summary and the steps are where
-            // they belong, not the landing page.
-            if (!AppContext.get().getRegistrationStepService().isUsable(this.realmConfig.getRealmId(), context.getUserId())) {
+            // Signed in and still owing what the realm asks, or offers: the steps are where they
+            // belong, not the landing page.
+            if (AppContext.get().getRegistrationStepService().hasUnansweredStep(this.realmConfig.getRealmId(), context.getUserId())) {
                 Forward.to(event, "completeAccount");
                 return;
             }
@@ -729,7 +729,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
 
         // The application asks for more, and says so here rather than three pages later on a
         // private page nobody warned about.
-        step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwed")));
+        // Said as what it is: "before your account can be used" is false of steps that may be skipped.
+        step.add(rules.createRuleLabelLeft(translate(owed.stream().anyMatch(RegistrationStep::required)
+                ? "T10StepStatusHostOwed" : "T10StepStatusHostOffered")));
         // How many, because "a little more" is not a quantity and somebody deciding whether to
         // carry on now or come back later is entitled to know what they are agreeing to.
         step.add(rules.createRuleLabelLeft(translate("T10StepStatusHostOwedCount") + " " + owed.size()));
