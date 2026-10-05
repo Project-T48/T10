@@ -45,6 +45,11 @@ public class DbManager {
     /** The PostgreSQL database T10 uses on a server when its target names none. */
     public static final String POSTGRESQL_DATABASE = "t10";
     /**
+     * SQLStates an H2 server answers for a database it does not have and may not create: 90149 when
+     * it was not started with -ifNotExists, 90146 when the URL forbids creating it.
+     */
+    private static final Set<String> H2_DATABASE_NOT_FOUND = Set.of("90149", "90146");
+    /**
      * PostgreSQL sslmode values that check the server's certificate — the others encrypt at best,
      * and an encrypted connection to an unverified server is still open to interception.
      */
@@ -423,7 +428,7 @@ public class DbManager {
         if (pool.getPassword() != null) {
             properties.setProperty("password", pool.getPassword());
         }
-        try (Connection connection = DriverManager.getConnection(pool.getJdbcUrl(), properties)) {
+        try (Connection connection = connectCreatingDatabase(pool, config, properties)) {
             // Looked for first: PostgreSQL checks the right to create a schema before IF NOT
             // EXISTS, and a login given its own schema, without that right on the database, would
             // be refused.
@@ -444,6 +449,34 @@ public class DbManager {
             throw new IllegalStateException("[T10] Schema '" + schema + "' cannot be created: "
                     + e.getMessage() + " Create it, or give this account the right to do so.", e);
         }
+    }
+
+    /**
+     * The first connection to a server target. A PostgreSQL server with no database of that name gets
+     * it created (PostgresDatabases), then the connection is tried again; an H2 server that does not
+     * create databases is told as what it is, not as a schema that cannot be created.
+     */
+    private Connection connectCreatingDatabase(HikariConfig pool, DbConfig config, Properties properties)
+            throws SQLException {
+        try {
+            return DriverManager.getConnection(pool.getJdbcUrl(), properties);
+        } catch (SQLException failure) {
+            if (config.type() == DatabaseType.POSTGRESQL_REMOTE && PostgresDatabases.isMissing(failure)) {
+                PostgresDatabases.create(config.host(), config.port(), databaseOf(config), properties);
+                return DriverManager.getConnection(pool.getJdbcUrl(), properties);
+            }
+            if (config.type() == DatabaseType.H2_REMOTE && isH2DatabaseRefused(failure.getSQLState())) {
+                throw new IllegalStateException("[T10] Database '" + databaseOf(config) + "' not found on the H2 "
+                        + "server, which does not create databases. Create it, or start the server with "
+                        + "-ifNotExists.", failure);
+            }
+            throw failure;
+        }
+    }
+
+    /** Whether this SQLState is an H2 server saying it has no such database and will not create it. */
+    public static boolean isH2DatabaseRefused(@Nullable String sqlState) {
+        return sqlState != null && H2_DATABASE_NOT_FOUND.contains(sqlState);
     }
 
     /** As created: quoted, so exactly this name — lower case on both engines (DbTargetRules). */

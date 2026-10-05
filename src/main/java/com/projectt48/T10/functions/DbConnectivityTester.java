@@ -1,5 +1,7 @@
 package com.projectt48.T10.functions;
 
+import com.projectt48.T10.db.DbManager;
+import com.projectt48.T10.db.PostgresDatabases;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.File;
@@ -23,7 +25,7 @@ import java.util.regex.Pattern;
 public final class DbConnectivityTester {
 
     private static final int LOGIN_TIMEOUT_SECONDS = 5;
-    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_]{1,63}");
+    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]{1,63}");
 
     private DbConnectivityTester() {
         // utility class
@@ -36,7 +38,7 @@ public final class DbConnectivityTester {
     public static Result testPostgres(String host, int port, String database, String user, String password,
                                       Map<String, String> parameters) {
         return testRemote("org.postgresql.Driver", "jdbc:postgresql://%s:%d/%s", DbTargetRules.POSTGRES_PARAMETERS,
-                host, port, database, user, password, parameters);
+                true, host, port, database, user, password, parameters);
     }
 
     /**
@@ -46,12 +48,12 @@ public final class DbConnectivityTester {
     public static Result testH2Remote(String host, int port, String database, String user, String password,
                                       Map<String, String> parameters) {
         return testRemote("org.h2.Driver", "jdbc:h2:tcp://%s:%d/%s", DbTargetRules.H2_REMOTE_PARAMETERS,
-                host, port, database, user, password, parameters);
+                false, host, port, database, user, password, parameters);
     }
 
     private static Result testRemote(String driverClassName, String urlFormat, Set<String> allowedParameters,
-                                     String host, int port, String database, String user, String password,
-                                     Map<String, String> parameters) {
+                                     boolean postgres, String host, int port, String database, String user,
+                                     String password, Map<String, String> parameters) {
         if (host == null || host.isBlank()) {
             return new Result(false, "Host is required.");
         }
@@ -62,7 +64,7 @@ public final class DbConnectivityTester {
             return new Result(false, "Port must be between 1 and 65535.");
         }
         if (database == null || !DATABASE_NAME.matcher(database).matches()) {
-            return new Result(false, "Database name is required: letters, digits and underscores.");
+            return new Result(false, "Database name is required: letters, digits, _ and -.");
         }
         if (parameters != null && !allowedParameters.containsAll(parameters.keySet())) {
             return new Result(false, "Connection parameters not allowed: " + parameters.keySet().stream()
@@ -95,16 +97,37 @@ public final class DbConnectivityTester {
                     ? new Result(true, "Connected successfully to " + host + ":" + port + "/" + database + ".")
                     : new Result(false, "Connection opened but failed validation (isValid() returned false).");
         } catch (SQLException e) {
+            if (postgres && PostgresDatabases.isMissing(e)) {
+                return missingDatabase(host, port, database, properties);
+            }
             LogAPI.warn("DbConnectivityTester", "[T10] Connection test to " + host + ":" + port + "/" + database
                     + " failed — SQLState " + e.getSQLState() + ": " + e.getMessage());
             return new Result(false, failureKind(e.getSQLState()));
         }
     }
 
+    /**
+     * The server answers but has no database of that name: T10 creates it at the next start, if the
+     * account may — which is asked here, nothing being created by a test.
+     */
+    private static Result missingDatabase(String host, int port, String database, Properties properties) {
+        String why = PostgresDatabases.whyNotCreatable(host, port, properties);
+        if (why == null) {
+            return new Result(true, "Connected to " + host + ":" + port + ". Database '" + database
+                    + "' does not exist yet: T10 will create it at the next start, this account being allowed to.");
+        }
+        return new Result(false, "Database '" + database + "' not found, and " + why
+                + " Create it, or give the account the CREATEDB right.");
+    }
+
     /** What kind of failure a SQLState reports, in words that repeat nothing the server sent. */
     static String failureKind(String sqlState) {
         if (sqlState == null || sqlState.length() < 2) {
             return "Connection failed.";
+        }
+        if (DbManager.isH2DatabaseRefused(sqlState)) {
+            return "Connection failed: database not found, and this H2 server does not create databases "
+                    + "(create it, or start the server with -ifNotExists).";
         }
         return switch (sqlState.substring(0, 2)) {
             case "28" -> "Connection failed: authentication refused.";

@@ -289,7 +289,11 @@ DbConfig.update(type, host, port, user, password,
 Pour un serveur, deux réglages de plus :
 
 - **`withDatabase(nom)`** — la base ouverte sur le serveur. Défaut : `t10` sur PostgreSQL, le nom de
-  la base de T10 (`accounts`…) sur un serveur H2.
+  la base de T10 (`accounts`…) sur un serveur H2. Sur PostgreSQL, **T10 la crée si le serveur ne
+  l'a pas**, quand le compte a le droit `CREATEDB` ; sinon le démarrage dit de la créer ou de donner
+  ce droit. Un serveur H2 décide seul : il crée la base si on l'a lancé avec `-ifNotExists`. Le
+  bouton *Tester* de l'écran *Configuration base* ne crée rien : il dit si la base existe, ou si
+  T10 pourra la créer au prochain démarrage.
 - **`withSchema(nom)`** — le schéma où vivent ses tables. Défaut : le nom de la base de T10. Lettres
   minuscules, chiffres et `_` ; créé s'il manque, si le compte en a le droit.
 
