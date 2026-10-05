@@ -68,8 +68,8 @@ public class ServletSecurityFilter implements Filter {
                 throw failure;
             }
             // Logged in full where it happened (JdbcSupport)
-            LogAPI.warn("ServletSecurityFilter", "[T10] Base de données en échec pendant " + req.getMethod() + " "
-                    + req.getRequestURI() + " : réponse 500. " + outage.getMessage());
+            LogAPI.warn("ServletSecurityFilter", "[T10] Database failure during " + req.getMethod() + " "
+                    + req.getRequestURI() + ": response 500. " + outage.getMessage());
             resp.reset();
             deny(resp, ServletDenial.SERVER_ERROR, null);
         } finally {
@@ -142,8 +142,8 @@ public class ServletSecurityFilter implements Filter {
 
         AppConfig config = resolveRealm(annotation);
         if (config == null) {
-            LogAPI.error("ServletSecurityFilter", "[T10] Realm introuvable pour le servlet ["
-                    + servletClass.getName() + "] — accès refusé.");
+            LogAPI.error("ServletSecurityFilter", "[T10] Realm not found for servlet ["
+                    + servletClass.getName() + "] — access denied.");
             deny(resp, ServletDenial.MISCONFIGURED, null);
             return;
         }
@@ -160,8 +160,8 @@ public class ServletSecurityFilter implements Filter {
         // API is not a way around that: a token minted before the step, or a Basic call, would
         // otherwise reach what the browser is being kept out of.
         if (!AppContext.get().getRegistrationStepService().isUsable(realmId, caller.idUser())) {
-            LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName()
-                    + "] pour l'idUser [" + caller.idUser() + "] : inscription non terminée sur le realm ["
+            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
+                    + "] for idUser [" + caller.idUser() + "]: registration not finished on realm ["
                     + realmId + "].");
             // Its own answer, not a missing role: the caller has proved who they are, and knowing
             // what is still owed tells them where to go instead of what to ask an admin for.
@@ -171,9 +171,9 @@ public class ServletSecurityFilter implements Filter {
 
         // GUEST not special-cased: Caller#holds answers it, for a token as for a session.
         if (!caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
-            LogAPI.warn("ServletSecurityFilter", "[T10] Accès refusé à [" + servletClass.getName() + "] pour l'idUser ["
-                    + caller.idUser() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm ["
-                    + realmId + "]" + (caller.isToken() ? " (jeton d'API à portée réduite)." : "."));
+            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName() + "] for idUser ["
+                    + caller.idUser() + "]: role [" + annotation.requiredRoleForNoPublicAccess() + "] required on realm ["
+                    + realmId + "]" + (caller.isToken() ? " (reduced-scope API token)." : "."));
             deny(resp, ServletDenial.FORBIDDEN, config);
             return;
         }
@@ -235,9 +235,9 @@ public class ServletSecurityFilter implements Filter {
     private static boolean isTabAllowed(HttpSession session, String servletName, int tabId, long now) {
         try {
             if (OpenTabs.requirementOf(session, servletName, tabId) == null) {
-                LogAPI.warn("ServletSecurityFilter", "[T10] Onglet " + tabId + " du servlet [" + servletName
-                        + "] refusé : aucune déclaration. Soit Vaadin a déjà fermé cet onglet, soit la garde de"
-                        + " navigation T10 (AccountSecurityInitializer) n'est pas chargée par l'application.");
+                LogAPI.warn("ServletSecurityFilter", "[T10] Tab " + tabId + " of servlet [" + servletName
+                        + "] refused: no declaration. Either Vaadin has already closed this tab, or the"
+                        + " T10 navigation guard (AccountSecurityInitializer) is not loaded by the application.");
                 return false;
             }
             return OpenTabs.isAllowed(session, servletName, tabId, now);
@@ -439,8 +439,8 @@ public class ServletSecurityFilter implements Filter {
         } catch (RuntimeException e) {
             // An error response must not be able to fail: this path is already handling a refusal,
             // and letting a host method throw here would turn a clean 401 into a 500 stack trace.
-            LogAPI.warn("ServletSecurityFilter", "[T10] errorBody(" + denial + ") a échoué pour le realm ["
-                    + config.getRealmId() + "] : " + e.getMessage() + " — corps par défaut utilisé.");
+            LogAPI.warn("ServletSecurityFilter", "[T10] errorBody(" + denial + ") failed for realm ["
+                    + config.getRealmId() + "]: " + e.getMessage() + " — default body used.");
             return denial.defaultBody();
         }
     }

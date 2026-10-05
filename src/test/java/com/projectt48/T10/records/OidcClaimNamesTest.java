@@ -40,7 +40,7 @@ class OidcClaimNamesTest {
         claims.put("mail", "autre@exemple.test");
 
         assertEquals("personne@exemple.test", OidcProviderConfig.firstPresent(claims, config.emailClaims()),
-                "L'ordre déclaré décide, pas l'ordre du fournisseur");
+                "The declared order decides, not the provider's order");
     }
 
     @Test
@@ -59,7 +59,7 @@ class OidcClaimNamesTest {
         literalNull.put("upn", "personne@exemple.test");
         assertEquals("personne@exemple.test",
                 OidcProviderConfig.firstPresent(literalNull, List.of("email", "upn")),
-                "Un « null » textuel est ce qu'envoie un fournisseur, pas une adresse");
+                "A textual \"null\" is what a provider sends, not an address");
     }
 
     @Test
@@ -80,7 +80,7 @@ class OidcClaimNamesTest {
 
         OidcProviderConfig blanks = provider().withClaimNames(List.of(" ", ""), null, null);
         assertEquals(List.of("email"), blanks.emailClaims(),
-                "Une liste qui ne contient aucun nom utilisable n'en est pas une");
+                "A list that contains no usable name is not one");
     }
 
     @Test

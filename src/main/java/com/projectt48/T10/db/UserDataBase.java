@@ -40,14 +40,14 @@ public class UserDataBase {
 
     public void createGlobalUser(String idUser, String email) {
         String sql = "INSERT INTO confUser (idUser, email) VALUES (?, ?)";
-        executeUpdate(dbManager, sql, "Erreur lors de la création de l'identité globale pour l'email : " + email,
+        executeUpdate(dbManager, sql, "Error creating the global identity for the email: " + email,
                 idUser, normalizeEmail(email));
     }
 
     /** Deletes idUser's global identity. */
     public void deleteGlobalUser(String idUser) {
         String sql = "DELETE FROM confUser WHERE idUser = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la suppression de l'identité globale pour l'idUser : " + idUser, idUser);
+        executeUpdate(dbManager, sql, "Error deleting the global identity for idUser: " + idUser, idUser);
     }
 
     /**
@@ -163,7 +163,7 @@ public class UserDataBase {
         String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
         String passwordIdHash = PasswordHasher.hash(vault, user.password(), passwordLevel, passwordTypeHash);
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, user.twoFactorSecret(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la liaison realm pour l'idUser : " + user.idUser(),
+        executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + user.idUser(),
                 realmId, user.idUser(), user.username(), passwordIdHash,
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null);
     }
@@ -178,7 +178,7 @@ public class UserDataBase {
                                         @Nullable String encryptedSecret, @Nullable String secretLevel,
                                         @Nullable String secretAlgo) {
         String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la liaison realm pour l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + idUser,
                 realmId, idUser, username, passwordIdHash,
                 encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null);
     }
@@ -188,7 +188,7 @@ public class UserDataBase {
         Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
         String newIdHash = PasswordHasher.hash(vault, password, level, typeHash);
         String sql = "UPDATE confUserRealm SET password = ? WHERE realmId = ? AND idUser = ?";
-        int updated = executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du mot de passe",
+        int updated = executeUpdate(dbManager, sql, "Error updating the password",
                 newIdHash, realmId, idUser);
 
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
@@ -202,7 +202,7 @@ public class UserDataBase {
 
     public void updateUsername(String realmId, String idUser, String username) {
         String sql = "UPDATE confUserRealm SET username = ? WHERE realmId = ? AND idUser = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du nom d'utilisateur", username, realmId, idUser);
+        executeUpdate(dbManager, sql, "Error updating the user name", username, realmId, idUser);
     }
 
     /**
@@ -215,7 +215,7 @@ public class UserDataBase {
 
         String sql = "UPDATE confUserRealm SET twoFactorSecret = ?, twoFactorSecretLevel = ?, twoFactorSecretAlgo = ? WHERE realmId = ? AND idUser = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, secret, level, algo);
-        executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du secret 2FA",
+        executeUpdate(dbManager, sql, "Error updating the 2FA secret",
                 encryptedSecret, encryptedSecret != null ? level.name() : null, encryptedSecret != null ? algo.name() : null,
                 realmId, idUser);
 
@@ -238,7 +238,7 @@ public class UserDataBase {
         // The row first, then what it named in the vault: a failure between the two leaves orphans
         // there, which VaultOrphanSweep removes
         String deleteSql = "DELETE FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la liaison realm pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSql, "Error deleting the realm link for idUser: " + idUser,
                 realmId, idUser);
 
         secrets.map(LinkSecrets::twoFactorSecret)

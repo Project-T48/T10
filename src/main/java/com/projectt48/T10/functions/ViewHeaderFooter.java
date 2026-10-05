@@ -30,8 +30,8 @@ public final class ViewHeaderFooter {
             return header ? definition.createHeader() : definition.createFooter();
         } catch (RuntimeException e) {
             LogAPI.warn("ViewHeaderFooter", "[T10] " + (header ? "createHeader()" : "createFooter()")
-                    + " a échoué pour le realm [" + realmConfig.getRealmId() + "] : " + e.getMessage()
-                    + " — la vue est rendue sans cette décoration.");
+                    + " failed for realm [" + realmConfig.getRealmId() + "]: " + e.getMessage()
+                    + " — the view is rendered without this decoration.");
             return null;
         }
     }

@@ -8,6 +8,6 @@ package com.projectt48.T10.interfaces;
 public class CaptchaRequiredException extends IllegalStateException {
 
     public CaptchaRequiredException(String realmId) {
-        super("[T10] Captcha requis sur le realm " + realmId + " : la requête ne l'a pas résolu.");
+        super("[T10] Captcha required on realm " + realmId + ": the request did not solve it.");
     }
 }

@@ -14,8 +14,8 @@ public record DbTarget(@Nullable DbConfig dbConfig, @Nullable DataSource dataSou
 
     public DbTarget {
         if (dbConfig != null && dataSource != null) {
-            throw new IllegalArgumentException("[T10] Base décrite et base fournie à la fois : un seul des deux. "
-                    + "La DataSource fournie par l'application rendrait la description sans effet.");
+            throw new IllegalArgumentException("[T10] Database both described and supplied: only one of the two. "
+                    + "The DataSource supplied by the application would make the description pointless.");
         }
     }
 

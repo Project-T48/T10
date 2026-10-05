@@ -52,9 +52,9 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, REALM_A, ADMIN, ONE_HOUR);
 
         assertTrue(service.getActiveBlock(idUser, REALM_A).isPresent(),
-                "Le realm visé doit être bloqué");
+                "The targeted realm must be blocked");
         assertTrue(service.getActiveBlock(idUser, REALM_B).isEmpty(),
-                "Les autres realms ne doivent pas être affectés");
+                "The other realms must not be affected");
     }
 
     @Test
@@ -74,10 +74,10 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, null, ADMIN, PERMANENT);
 
         AccountBlock effective = service.getActiveBlock(idUser, REALM_A)
-                .orElseThrow(() -> new AssertionError("Un blocage devrait être actif"));
+                .orElseThrow(() -> new AssertionError("A block should be active"));
 
-        assertNull(effective.idRealm(), "Le blocage retenu doit être le blocage global (idRealm null)");
-        assertTrue(effective.isPermanent(), "Et donc porter la durée du blocage global");
+        assertNull(effective.idRealm(), "The block kept must be the global block (idRealm null)");
+        assertTrue(effective.isPermanent(), "And therefore carry the duration of the global block");
     }
 
     @Test
@@ -89,11 +89,11 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.clearBlock(idUser, null); // lifts the global block only
 
         AccountBlock remaining = service.getActiveBlock(idUser, REALM_A)
-                .orElseThrow(() -> new AssertionError("Le blocage propre au realm doit subsister"));
+                .orElseThrow(() -> new AssertionError("The realm's own block must remain"));
         assertEquals(REALM_A, remaining.idRealm());
 
         assertTrue(service.getActiveBlock(idUser, REALM_B).isEmpty(),
-                "Le realm non visé redevient libre une fois le global levé");
+                "The non-targeted realm becomes free again once the global is lifted");
     }
 
     @Test
@@ -104,7 +104,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
 
         AccountBlock effective = service.getActiveBlock(idUser, REALM_A).orElseThrow();
         assertTrue(effective.isPermanent(),
-                "Le second blocage doit remplacer le premier, pas s'y ajouter");
+                "The second block must replace the first, not add to it");
     }
 
     @Test
@@ -113,7 +113,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, REALM_A, ADMIN, PERMANENT);
 
         AccountBlock effective = service.getActiveBlock(idUser, REALM_A).orElseThrow();
-        assertEquals(-1L, effective.timestampEnd(), "La sentinelle -1 doit être conservée telle quelle");
+        assertEquals(-1L, effective.timestampEnd(), "The sentinel -1 must be kept as it is");
         assertTrue(effective.isPermanent());
     }
 
@@ -125,7 +125,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, REALM_A, ADMIN, -ONE_HOUR);
 
         assertTrue(service.getActiveBlock(idUser, REALM_A).isEmpty(),
-                "Un blocage dont l'échéance est passée ne doit plus s'appliquer");
+                "A block whose deadline has passed must no longer apply");
     }
 
     @Test
@@ -134,7 +134,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, REALM_A, ADMIN, ONE_HOUR);
 
         assertEquals(ADMIN, service.getActiveBlock(idUser, REALM_A).orElseThrow().idUserOrderBlock(),
-                "L'admin à l'origine du blocage doit être conservé");
+                "The admin behind the block must be kept");
     }
 
     @Test
@@ -157,7 +157,7 @@ class UserBlockServiceTest extends DatabaseTestBase {
         service.setBlock(idUser, null, ADMIN, PERMANENT);
 
         assertFalse(service.getActiveBlock(T10User, REALM_A).isPresent(),
-                "Bloquer un utilisateur ne doit pas en bloquer un autre");
+                "Blocking one user must not block another");
     }
 
     @Test

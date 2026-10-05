@@ -48,10 +48,10 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
         String idHash = orphanHash();
 
         sweep.pass(databases, LATER);
-        assertTrue(hashExists(idHash), "Une seule observation ne suffit pas");
+        assertTrue(hashExists(idHash), "A single observation is not enough");
 
         sweep.pass(databases, LATER);
-        assertFalse(hashExists(idHash), "Retrouvée orpheline au passage suivant : supprimée");
+        assertFalse(hashExists(idHash), "Found orphaned on the next pass: deleted");
     }
 
     @Test
@@ -64,7 +64,7 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
         sweep.pass(databases, now);
         sweep.pass(databases, now);
 
-        assertTrue(hashExists(idHash), "La première moitié d'une écriture en cours");
+        assertTrue(hashExists(idHash), "The first half of a write in progress");
     }
 
     @Test
@@ -85,25 +85,25 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
         sweep.pass(databases, LATER);
         sweep.pass(databases, LATER);
 
-        assertTrue(hashExists(idHash), "L'empreinte du mot de passe d'un compte");
-        assertTrue(keyExists(key), "La clé de son second facteur");
+        assertTrue(hashExists(idHash), "The hash of an account's password");
+        assertTrue(keyExists(key), "The key of its second factor");
     }
 
     @Test
     @DisplayName("While a value that may own a key no longer reads, no key goes")
     void anUnreadableValueKeepsEveryKey() {
         VaultOrphanSweep sweep = new VaultOrphanSweep();
-        String orphanKey = keyOf(GlobalEncryptCipher.encrypt(vault, "sans propriétaire",
+        String orphanKey = keyOf(GlobalEncryptCipher.encrypt(vault, "without an owner",
                 GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO));
         String realm = "illisible-" + UUID.randomUUID();
         executeUpdate(databases.configuration(),
                 "INSERT INTO confCaptchaConfig (realmId, captchaProvider, captchaSecretKey) VALUES (?, 'ALTCHA', ?)",
-                "insertion", realm, "ceci n'est pas une valeur chiffrée");
+                "insertion", realm, "this is not an encrypted value");
         try {
             sweep.pass(databases, LATER);
             sweep.pass(databases, LATER);
 
-            assertTrue(keyExists(orphanKey), "Aucune clé n'est jugée tant qu'une valeur ne se relit pas");
+            assertTrue(keyExists(orphanKey), "No key is judged while a value cannot be read back");
         } finally {
             executeUpdate(databases.configuration(), "DELETE FROM confCaptchaConfig WHERE realmId = ?",
                     "nettoyage", realm);
@@ -111,7 +111,7 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
 
         sweep.pass(databases, LATER);
         sweep.pass(databases, LATER);
-        assertFalse(keyExists(orphanKey), "La valeur relue, la clé orpheline part");
+        assertFalse(keyExists(orphanKey), "The value read back, the orphaned key goes");
     }
 
     @Test

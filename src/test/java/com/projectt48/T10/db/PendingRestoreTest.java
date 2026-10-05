@@ -61,11 +61,11 @@ class PendingRestoreTest {
         source = isolatedSet();
         target = isolatedSet();
         sourceUser = "source-" + UUID.randomUUID();
-        sourceKey = "cle-" + UUID.randomUUID();
+        sourceKey = "key-" + UUID.randomUUID();
         sourceRealm = "realm-" + UUID.randomUUID();
         targetUser = "cible-" + UUID.randomUUID();
         seed(source, sourceUser, sourceKey, sourceRealm);
-        seed(target, targetUser, "cle-" + UUID.randomUUID(), "realm-" + UUID.randomUUID());
+        seed(target, targetUser, "key-" + UUID.randomUUID(), "realm-" + UUID.randomUUID());
     }
 
     @AfterEach
@@ -162,10 +162,10 @@ class PendingRestoreTest {
         assertTrue(PendingRestore.applyIfComplete(of(target)));
 
         assertTrue(hasUser(target, sourceUser));
-        assertFalse(hasUser(target, targetUser), "Chaque base est remplacée, pas complétée");
+        assertFalse(hasUser(target, targetUser), "Each database is replaced, not completed");
         assertTrue(has(target, T10Databases.VAULT, "SELECT 1 FROM confEncryptKeyVault WHERE idTransaction = ?", sourceKey));
         assertTrue(has(target, T10Databases.CONFIGURATION, "SELECT 1 FROM confRealmSetting WHERE realmId = ?", sourceRealm));
-        assertTrue(PendingRestore.deposited().isEmpty(), "Une restauration appliquée ne l'est qu'une fois");
+        assertTrue(PendingRestore.deposited().isEmpty(), "An applied restore is applied only once");
     }
 
     @Test
@@ -175,7 +175,7 @@ class PendingRestoreTest {
 
         assertFalse(PendingRestore.applyIfComplete(of(target)));
 
-        assertTrue(hasUser(target, targetUser), "Les comptes sans leur coffre perdraient leurs mots de passe");
+        assertTrue(hasUser(target, targetUser), "Accounts without their vault would lose their passwords");
         assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited());
     }
 
@@ -212,7 +212,7 @@ class PendingRestoreTest {
         try (var files = Files.list(depositDir())) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 String content = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
-                assertFalse(content.contains("INSERT INTO") || content.contains(sourceKey), "En clair sur le disque : " + file);
+                assertFalse(content.contains("INSERT INTO") || content.contains(sourceKey), "In clear on disk: " + file);
             }
         }
     }
@@ -227,9 +227,9 @@ class PendingRestoreTest {
 
         assertFalse(PendingRestore.applyIfComplete(of(target)));
 
-        assertTrue(hasUser(target, targetUser), "Tout est vérifié avant la première écriture");
+        assertTrue(hasUser(target, targetUser), "Everything is checked before the first write");
         assertTrue(PendingRestore.lastRefusal().orElseThrow().contains("vault"));
-        assertTrue(PendingRestore.deposited().isEmpty(), "Mis de côté, jamais rejoué à chaque démarrage");
+        assertTrue(PendingRestore.deposited().isEmpty(), "Set aside, never replayed at every startup");
         assertFalse(PendingRestore.applyIfComplete(of(target)));
     }
 }

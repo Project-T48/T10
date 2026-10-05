@@ -29,7 +29,7 @@ public final class Rgpd {
     /** T10's half of the export, empty when no export order is ready or the application refused. */
     public static Optional<String> export(ExportFormat format, String realmId, Set<RgpdCategory> categories,
                                           HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Export des données");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Data export");
         if (!Orders.isReady(realmId, PendingOrderType.exportData, session)
                 || !ApiSupport.hostAgrees(realmId, idUser, PendingOrderType.exportData)) {
             return Optional.empty();
@@ -52,7 +52,7 @@ public final class Rgpd {
 
     /** Erases this realm's account. */
     public static boolean eraseAccount(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression du compte");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Account deletion");
         if (!Orders.isReady(realmId, PendingOrderType.eraseAccount, session)
                 || !ApiSupport.hostAgrees(realmId, idUser, PendingOrderType.eraseAccount)) {
             return false;
@@ -72,7 +72,7 @@ public final class Rgpd {
      * Erases every account this session holds for the identity, and the identity if none is left.
      */
     public static boolean eraseIdentity(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Suppression de l'identité");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Identity deletion");
         if (!Orders.isReady(realmId, PendingOrderType.eraseIdentity, session)) {
             return false;
         }

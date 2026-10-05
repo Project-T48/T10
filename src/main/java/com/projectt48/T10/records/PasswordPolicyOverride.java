@@ -22,7 +22,7 @@ public record PasswordPolicyOverride(String realmId, int minLength, boolean requ
 
     public PasswordPolicyOverride {
         if (realmId == null || realmId.isBlank()) {
-            throw new IllegalArgumentException("realmId est obligatoire pour un PasswordPolicyOverride.");
+            throw new IllegalArgumentException("realmId is required for a PasswordPolicyOverride.");
         }
         if (minLength < 0) {
             minLength = MIN_LENGTH_UNSET;

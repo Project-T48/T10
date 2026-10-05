@@ -55,7 +55,7 @@ class LocaleResolutionTest {
                 I18n.class.getClassLoader(), noJvmFallback());
 
         assertEquals(locale, bundle.getLocale(),
-                "account_" + language + ".properties doit être servi tel quel");
+                "account_" + language + ".properties must be served as is");
     }
 
     @Test
@@ -68,9 +68,9 @@ class LocaleResolutionTest {
         String de = save("de");
         String it = save("it");
 
-        assertNotEquals(fr, en, "l'anglais ne doit pas retomber sur le français");
-        assertNotEquals(fr, de, "l'allemand ne doit pas retomber sur le français");
-        assertNotEquals(fr, it, "l'italien ne doit pas retomber sur le français");
+        assertNotEquals(fr, en, "English must not fall back on French");
+        assertNotEquals(fr, de, "German must not fall back on French");
+        assertNotEquals(fr, it, "Italian must not fall back on French");
         assertNotEquals(en, de);
         assertNotEquals(de, it);
     }
@@ -83,7 +83,7 @@ class LocaleResolutionTest {
                 I18n.class.getClassLoader(), noJvmFallback());
 
         assertEquals(Locale.ROOT, bundle.getLocale(),
-                "Une langue absente doit tomber sur le bundle sans suffixe, pas sur celui de la JVM");
+                "An absent language must fall back on the bundle without a suffix, not on the JVM's");
     }
 
     @Test
@@ -96,7 +96,7 @@ class LocaleResolutionTest {
                 .toList();
 
         assertEquals(SHIPPED.stream().sorted().toList(), declared,
-                "Italien perdu, ou langue déclarée sans traduction");
+                "Italian lost, or language declared without a translation");
     }
 
     @Test
@@ -107,7 +107,7 @@ class LocaleResolutionTest {
         for (Locale declared : byDefault.getAvailableLocales()) {
             Locale language = I18n.normalize(declared);
             assertTrue(SHIPPED.contains(language.getLanguage()),
-                    "Le défaut de LocaleSupport propose " + language + ", que T10 ne sait pas rendre");
+                    "The default of LocaleSupport proposes " + language + ", which T10 cannot render");
         }
         assertTrue(SHIPPED.contains(I18n.normalize(byDefault.getDefaultLocale()).getLanguage()));
     }
@@ -120,7 +120,7 @@ class LocaleResolutionTest {
         assertEquals(I18n.DEFAULT_LOCALE, I18n.normalize(I18n.DEFAULT_LOCALE));
         assertTrue(I18n.DEFAULT_LOCALE.getCountry().isEmpty());
         assertTrue(SHIPPED.contains(I18n.DEFAULT_LOCALE.getLanguage()),
-                "Le repli ultime doit être une langue que T10 embarque");
+                "The ultimate fallback must be a language that T10 ships");
     }
 
     private static String save(String language) {

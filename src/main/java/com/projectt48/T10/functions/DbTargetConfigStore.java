@@ -69,9 +69,9 @@ public final class DbTargetConfigStore {
         try {
             DbTargetRules.requireAllowed(config);
         } catch (IllegalArgumentException refused) {
-            throw new IllegalStateException(refused.getMessage() + " Cible de la base « " + store.name()
-                    + " » enregistrée depuis le panel, refusée au démarrage : corrigez-la, ou supprimez le fichier "
-                    + fileOf(store) + ".xml pour revenir à la cible de l'application.", refused);
+            throw new IllegalStateException(refused.getMessage() + " Target of database '" + store.name()
+                    + "' saved from the panel, refused at startup: fix it, or delete the file "
+                    + fileOf(store) + ".xml to go back to the application's target.", refused);
         }
         return Optional.of(config);
     }

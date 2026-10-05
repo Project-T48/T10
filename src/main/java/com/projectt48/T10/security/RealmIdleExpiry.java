@@ -89,8 +89,8 @@ public final class RealmIdleExpiry {
                     open.get(realmId).logout(session);
                     session.removeAttribute(activityAttribute(realmId));
                     TargetUrlCache.markSessionExpired(session, realmId);
-                    LogAPI.info("RealmIdleExpiry", "[T10] Session fermée sur " + realmId + " après "
-                            + timeouts.get(realmId).getMinutes() + " minute(s) d'inactivité sur ce realm.");
+                    LogAPI.info("RealmIdleExpiry", "[T10] Session closed on " + realmId + " after "
+                            + timeouts.get(realmId).getMinutes() + " minute(s) of inactivity on this realm.");
                 }
                 return idle;
             }

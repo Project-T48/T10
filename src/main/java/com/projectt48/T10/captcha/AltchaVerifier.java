@@ -142,7 +142,7 @@ public final class AltchaVerifier implements CaptchaVerifier {
             // Malformed token
             return false;
         } catch (GeneralSecurityException e) {
-            LogAPI.warn("AltchaVerifier", "[T10] Échec technique de vérification Altcha : " + e);
+            LogAPI.warn("AltchaVerifier", "[T10] Technical failure verifying Altcha: " + e);
             return false;
         }
     }

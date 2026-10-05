@@ -23,7 +23,7 @@ public final class StartupWindow {
     public static void closeOnFirstRequest() {
         if (!closed) {
             closed = true;
-            LogAPI.info("StartupWindow", "[T10] Première requête HTTP : fin du démarrage de l'application.");
+            LogAPI.info("StartupWindow", "[T10] First HTTP request: application startup complete.");
         }
     }
 

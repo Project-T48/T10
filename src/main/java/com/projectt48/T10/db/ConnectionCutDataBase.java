@@ -22,7 +22,7 @@ public class ConnectionCutDataBase {
 
     public void setCutAt(String realmId, String idUser, long cutAt) {
         String sql = "UPDATE confUserRealm SET connectionsCutAt = ? WHERE realmId = ? AND idUser = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la coupure des connexions de l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Error cutting the connections of idUser: " + idUser,
                 cutAt, realmId, idUser);
     }
 }

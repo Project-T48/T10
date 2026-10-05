@@ -31,8 +31,8 @@ public class RegistrationStepDataBase {
         }
         executeUpdate(dbManager,
                 "INSERT INTO confUserRegistrationStep (realmId, idUser, stepView, completedAt) VALUES (?, ?, ?, ?)",
-                "Erreur lors de l'enregistrement de l'étape d'inscription " + stepView
-                        + " pour l'idUser : " + idUser,
+                "Error saving the registration step " + stepView
+                        + " for idUser: " + idUser,
                 realmId, idUser, stepView, completedAt);
     }
 
@@ -43,7 +43,7 @@ public class RegistrationStepDataBase {
     public void deleteForAccount(String realmId, String idUser) {
         executeUpdate(dbManager,
                 "DELETE FROM confUserRegistrationStep WHERE realmId = ? AND idUser = ?",
-                "Erreur lors de la suppression des étapes d'inscription pour l'idUser : " + idUser,
+                "Error deleting the registration steps for idUser: " + idUser,
                 realmId, idUser);
     }
 
@@ -51,7 +51,7 @@ public class RegistrationStepDataBase {
     public void deleteForIdentity(String idUser) {
         executeUpdate(dbManager,
                 "DELETE FROM confUserRegistrationStep WHERE idUser = ?",
-                "Erreur lors de la suppression des étapes d'inscription pour l'idUser : " + idUser,
+                "Error deleting the registration steps for idUser: " + idUser,
                 idUser);
     }
 }

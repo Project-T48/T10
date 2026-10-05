@@ -23,7 +23,7 @@ final class VaadinDefaults {
     }
 
     static final Default HEARTBEAT_INTERVAL = new Default(InitParameters.SERVLET_PARAMETER_HEARTBEAT_INTERVAL,
-            "60", "un onglet dont le realm est fermé quitte l'écran en une minute au plus");
+            "60", "a tab whose realm is closed leaves the screen within one minute at most");
 
     private VaadinDefaults() {
         // utility class
@@ -39,7 +39,7 @@ final class VaadinDefaults {
             if (!setByHost(setting, context)) {
                 System.setProperty(setting.systemProperty(), setting.value());
                 LogAPI.info("VaadinDefaults", "[T10] " + setting.systemProperty() + "=" + setting.value()
-                        + " : " + setting.effect() + ".");
+                        + ": " + setting.effect() + ".");
             }
         }
     }

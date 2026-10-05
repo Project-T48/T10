@@ -40,7 +40,7 @@ public final class Orders {
      * @return false when that order was not waiting
      */
     public static boolean withdraw(String realmId, PendingOrderType type, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Retrait de l'ordre " + type);
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Withdrawal of order " + type);
         ApiSupport.forgetOrderReady(session, realmId, type);
         return AppContext.get().getPendingOrderService().withdraw(realmId, idUser, type);
     }
@@ -95,7 +95,7 @@ public final class Orders {
 
     /** Carries out the key orders this session may collect and returns the keys, in clear, once. */
     public static List<String> collectKeys(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Remise des clés de secours");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
         List<String> handed = new ArrayList<>();
         for (PendingOrderType type : ApiSupport.ordersReady(session, realmId)) {
             if (type.needsTheHost()) {

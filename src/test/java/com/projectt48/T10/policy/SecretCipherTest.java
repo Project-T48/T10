@@ -35,7 +35,7 @@ class SecretCipherTest {
     void plaintextPassesThroughUnchanged() {
         // Documented contract relied upon by AppLifecycleObserver#decryptDbConfigPassword, which is
         // called on configs that may or may not have been through encrypt()
-        assertEquals("mot-de-passe-en-clair", SecretCipher.decrypt("mot-de-passe-en-clair"));
+        assertEquals("password-in-clear", SecretCipher.decrypt("password-in-clear"));
     }
 
     @Test

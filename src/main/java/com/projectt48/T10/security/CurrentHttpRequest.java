@@ -75,9 +75,9 @@ public final class CurrentHttpRequest {
         if (request == null) {
             // A login outside any request T10's filter saw: a background thread, or a test.
             if (WARNED_OUTSIDE_REQUEST.compareAndSet(false, true)) {
-                LogAPI.warn("CurrentHttpRequest", "[T10] Identifiant de session non renouvelé : connexion hors"
-                        + " d'une requête HTTP passée par le filtre T10 (thread d'arrière-plan ?). La protection"
-                        + " contre la fixation de session ne s'applique pas à ce type de connexion.");
+                LogAPI.warn("CurrentHttpRequest", "[T10] Session id not renewed: login outside"
+                        + " an HTTP request that went through the T10 filter (background thread?). The protection"
+                        + " against session fixation does not apply to this kind of login.");
             }
             return false;
         }
@@ -91,7 +91,7 @@ public final class CurrentHttpRequest {
             request.changeSessionId();
             return true;
         } catch (IllegalStateException e) {
-            LogAPI.warn("CurrentHttpRequest", "[T10] Identifiant de session non renouvelé : " + e.getMessage());
+            LogAPI.warn("CurrentHttpRequest", "[T10] Session id not renewed: " + e.getMessage());
             return false;
         }
     }
@@ -162,7 +162,7 @@ public final class CurrentHttpRequest {
             try {
                 task.run();
             } catch (RuntimeException e) {
-                LogAPI.warn("CurrentHttpRequest", "[T10] Tâche d'après réponse en échec : " + e);
+                LogAPI.warn("CurrentHttpRequest", "[T10] Post-response task failed: " + e);
             }
         }
     }

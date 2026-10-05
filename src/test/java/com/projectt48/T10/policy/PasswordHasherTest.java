@@ -30,7 +30,7 @@ class PasswordHasherTest extends DatabaseTestBase {
         String idHash = PasswordHasher.hash(vault, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        assertNotNull(idHash, "hash() doit rendre un idHash exploitable");
+        assertNotNull(idHash, "hash() must return a usable idHash");
         assertTrue(PasswordHasher.verify(vault, "MotDePasse2024!", idHash));
         assertFalse(PasswordHasher.verify(vault, "MauvaisMotDePasse!", idHash));
     }
@@ -43,13 +43,13 @@ class PasswordHasherTest extends DatabaseTestBase {
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
         hashOutput stored = new HashVaultDataBase(vault).load(idHash)
-                .orElseThrow(() -> new AssertionError("Le hash devrait être présent dans le coffre"));
+                .orElseThrow(() -> new AssertionError("The hash should be present in the vault"));
 
         // confUserRealm.password (and userKey/userDeviceToken) hold this idHash alone: leaking
         // those business tables must not leak anything usable to attack the derivation offline.
         assertEquals(idHash, stored.idHash());
-        assertNotEquals(idHash, stored.hashData(), "L'idHash ne doit pas être le hash lui-même");
-        assertFalse(idHash.contains(secret), "L'idHash ne doit évidemment rien contenir du secret");
+        assertNotEquals(idHash, stored.hashData(), "The idHash must not be the hash itself");
+        assertFalse(idHash.contains(secret), "The idHash must obviously contain nothing of the secret");
     }
 
     @Test
@@ -60,13 +60,13 @@ class PasswordHasherTest extends DatabaseTestBase {
         String second = PasswordHasher.hash(vault, "MemeMotDePasse1!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        assertNotEquals(first, second, "Chaque hachage doit émettre son propre idHash");
+        assertNotEquals(first, second, "Each hashing must issue its own idHash");
 
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         // Distinct salts: two users sharing a password must not be visibly identical in the vault.
         assertNotEquals(hashVault.load(first).orElseThrow().hashData(),
                 hashVault.load(second).orElseThrow().hashData(),
-                "Deux hachages du même secret doivent produire des dérivations différentes (sel distinct)");
+                "Two hashes of the same secret must produce different derivations (distinct salt)");
     }
 
     @Test
@@ -78,10 +78,10 @@ class PasswordHasherTest extends DatabaseTestBase {
 
         hashOutput stored = new HashVaultDataBase(vault).load(idHash).orElseThrow();
 
-        assertNotNull(stored.allParameterAlgorithm(), "Les paramètres d'algorithme doivent être relus");
+        assertNotNull(stored.allParameterAlgorithm(), "The algorithm parameters must be read back");
         assertEquals(PasswordHasher.DEFAULT_LEVEL, stored.level());
         assertEquals(PasswordHasher.DEFAULT_TYPE_HASH, stored.typeHash());
-        assertNotNull(stored.salt(), "Le sel doit être relu (PBKDF2 ne peut pas vérifier sans lui)");
+        assertNotNull(stored.salt(), "The salt must be read back (PBKDF2 cannot verify without it)");
     }
 
     @Test
@@ -115,19 +115,19 @@ class PasswordHasherTest extends DatabaseTestBase {
         // 15 successful verifications is the configured cadence (REHASH_EVERY_N_VERIFICATIONS).
         for (int i = 0; i < 15; i++) {
             assertTrue(PasswordHasher.verify(vault, secret, idHash),
-                    "La vérification " + (i + 1) + " doit réussir");
+                    "Verification " + (i + 1) + " must succeed");
         }
 
         hashOutput after = hashVault.load(idHash).orElseThrow();
 
         // The identity must survive: confUserRealm/userKey/userDeviceToken reference this idHash,
         // so re-issuing a new one during a rehash would orphan every one of those rows.
-        assertEquals(idHash, after.idHash(), "Le rehash doit conserver l'idHash (référence immuable)");
-        assertNotEquals(derivationBefore, after.hashData(), "Le rehash doit bien recalculer la dérivation");
+        assertEquals(idHash, after.idHash(), "The rehash must keep the idHash (immutable reference)");
+        assertNotEquals(derivationBefore, after.hashData(), "The rehash must really recompute the derivation");
 
         // And the secret still verifies afterwards
         assertTrue(PasswordHasher.verify(vault, secret, idHash),
-                "Le secret doit rester vérifiable après un rehash");
+                "The secret must remain verifiable after a rehash");
     }
 
     @Test
@@ -146,7 +146,7 @@ class PasswordHasherTest extends DatabaseTestBase {
         }
 
         assertEquals(derivationBefore, hashVault.load(idHash).orElseThrow().hashData(),
-                "Des échecs répétés ne doivent pas déclencher de rehash");
+                "Repeated failures must not trigger a rehash");
     }
 
     @Test
@@ -158,7 +158,7 @@ class PasswordHasherTest extends DatabaseTestBase {
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         hashVault.delete(idHash);
 
-        assertTrue(hashVault.load(idHash).isEmpty(), "L'entrée supprimée ne doit plus être lisible");
+        assertTrue(hashVault.load(idHash).isEmpty(), "The deleted entry must no longer be readable");
         assertFalse(PasswordHasher.verify(vault, "MotDePasse2024!", idHash));
     }
 

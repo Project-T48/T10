@@ -35,13 +35,13 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A first-time device is issued a token and is not recognized beforehand")
     void firstTimeIssuance() {
-        assertFalse(service.isRecognized(idUser, REALM, "jamais-emis"),
-                "Un jeton jamais émis ne doit pas être reconnu");
+        assertFalse(service.isRecognized(idUser, REALM, "never-issued"),
+                "A token never issued must not be recognised");
 
         String issued = service.verifyAndRotate(idUser, REALM, null);
 
-        assertNotNull(issued, "Une première connexion doit émettre un jeton");
-        assertTrue(service.isRecognized(idUser, REALM, issued), "Le jeton émis doit être reconnu ensuite");
+        assertNotNull(issued, "A first login must issue a token");
+        assertTrue(service.isRecognized(idUser, REALM, issued), "The issued token must be recognised afterwards");
     }
 
     @Test
@@ -50,10 +50,10 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         String first = service.verifyAndRotate(idUser, REALM, null);
         String second = service.verifyAndRotate(idUser, REALM, first);
 
-        assertNotEquals(first, second, "Chaque connexion doit émettre un jeton neuf");
-        assertTrue(service.isRecognized(idUser, REALM, second), "Le nouveau jeton doit être reconnu");
+        assertNotEquals(first, second, "Every login must issue a new token");
+        assertTrue(service.isRecognized(idUser, REALM, second), "The new token must be recognised");
         assertFalse(service.isRecognized(idUser, REALM, first),
-                "Le jeton présenté doit être invalidé : à usage unique, jamais réutilisable");
+                "The presented token must be invalidated: single use, never reusable");
     }
 
     @Test
@@ -65,7 +65,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         // must not burn the legitimate device's token.
         assertTrue(service.isRecognized(idUser, REALM, token));
         assertTrue(service.isRecognized(idUser, REALM, token),
-                "Vérifier la reconnaissance ne doit pas consommer le jeton");
+                "Checking recognition must not consume the token");
     }
 
     @Test
@@ -74,14 +74,14 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         String laptop = service.verifyAndRotate(idUser, REALM, null);
         String phone = service.verifyAndRotate(idUser, REALM, null);
 
-        assertTrue(service.isRecognized(idUser, REALM, laptop), "Le premier appareil reste reconnu");
-        assertTrue(service.isRecognized(idUser, REALM, phone), "Le second appareil est reconnu");
+        assertTrue(service.isRecognized(idUser, REALM, laptop), "The first device stays recognised");
+        assertTrue(service.isRecognized(idUser, REALM, phone), "The second device is recognised");
 
         // Rotating one device must leave the other's token alone.
         String laptopRenewed = service.verifyAndRotate(idUser, REALM, laptop);
         assertTrue(service.isRecognized(idUser, REALM, laptopRenewed));
         assertTrue(service.isRecognized(idUser, REALM, phone),
-                "La rotation d'un appareil ne doit pas déconnecter les autres");
+                "Rotating one device must not log out the others");
     }
 
     @Test
@@ -91,9 +91,9 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         String token = service.verifyAndRotate(idUser, REALM, null);
 
         assertFalse(service.isRecognized(T10User, REALM, token),
-                "Le jeton d'un utilisateur ne doit pas être reconnu pour un autre");
+                "A user's token must not be recognised for another");
         assertFalse(service.isRecognized(idUser, "autre-realm", token),
-                "Le jeton d'un realm ne doit pas valoir sur un autre realm");
+                "A realm's token must not hold on another realm");
     }
 
     @Test
@@ -101,7 +101,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
     void unmatchedTokenStillIssues() {
         // Cleared browser storage, or a token from a wiped install: recognition fails, but the
         // login itself already succeeded, so the device must still walk away with a usable token.
-        String issued = service.verifyAndRotate(idUser, REALM, "jeton-inconnu");
+        String issued = service.verifyAndRotate(idUser, REALM, "unknown-token");
 
         assertNotNull(issued);
         assertTrue(service.isRecognized(idUser, REALM, issued));
@@ -116,7 +116,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         assertFalse(service.isRecognized(idUser, null, "peu-importe"));
 
         assertNotNull(service.verifyAndRotate(idUser, REALM, "   "),
-                "Un jeton présenté vide doit être traité comme une première émission");
+                "A blank presented token must be treated as a first issue");
     }
 
     @Test
@@ -140,7 +140,7 @@ class DeviceTokenServiceTest extends DatabaseTestBase {
         String second = capped.verifyAndRotate(idUser, REALM, null);
         String third = capped.verifyAndRotate(idUser, REALM, null);
 
-        assertFalse(capped.isRecognized(idUser, REALM, first), "Le plus ancien appareil doit être oublié");
+        assertFalse(capped.isRecognized(idUser, REALM, first), "The oldest device must be forgotten");
         assertTrue(capped.isRecognized(idUser, REALM, second));
         assertTrue(capped.isRecognized(idUser, REALM, third));
     }

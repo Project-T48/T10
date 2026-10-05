@@ -39,8 +39,8 @@ public final class Admin {
      */
     public static Optional<String> registerAdminAccount(String realmId, String email, String username, String rawPassword) {
         if (KillSwitch.isEngaged()) {
-            LogAPI.warn("Admin", "[T10] Bootstrap admin refusé sur " + realmId
-                    + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY + ").");
+            LogAPI.warn("Admin", "[T10] Bootstrap admin refused on " + realmId
+                    + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
             return Optional.empty();
         }
         AccountVerifiedService requests = AppContext.get().getAccountVerifiedService();
@@ -48,20 +48,20 @@ public final class Admin {
         boolean joins = AppContext.get().getUserService().idUserByEmail(email).isPresent();
         AccountRequest filed = requests.file(realmId, email, username, rawPassword, null, Role.ADMIN, null);
         if (filed.alreadyFiled()) {
-            throw new IllegalArgumentException("Une demande ou un refus se tient déjà sur cette adresse pour ce realm.");
+            throw new IllegalArgumentException("A request or a refusal already stands on this address for this realm.");
         }
         // The realm's agreement is the host's own, given by this very call
         Optional<String> created = requests.approveByHost(filed.idRequest(), filed.email(), !joins || StartupWindow.isOpen());
         if (created.isEmpty()) {
-            LogAPI.warn("Admin", "[T10] Compte administrateur demandé sur " + realmId + " pour une adresse qui "
-                    + "appartient déjà à une identité, après le démarrage : demande " + filed.idRequest()
-                    + " laissée en attente de son titulaire.");
+            LogAPI.warn("Admin", "[T10] Administrator account requested on " + realmId + " for an address that "
+                    + "already belongs to an identity, after startup: request " + filed.idRequest()
+                    + " left waiting for its holder.");
             return Optional.empty();
         }
         String idUser = created.get();
-        LogAPI.info("Admin", "[T10] Compte administrateur provisionné sur " + realmId + " : demande "
-                + filed.idRequest() + " validée"
-                + (joins ? " silencieusement au démarrage, rattachée à l'identité existante " + idUser + "." : "."));
+        LogAPI.info("Admin", "[T10] Administrator account provisioned on " + realmId + ": request "
+                + filed.idRequest() + " validated"
+                + (joins ? " silently at startup, attached to the existing identity " + idUser + "." : "."));
         ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
         Set<Role> after = AppContext.get().getRoleService().getRoles(realmId, idUser);
         ApiSupport.fireRoleChanged(realmId, idUser, EnumSet.noneOf(Role.class), after);
@@ -112,11 +112,11 @@ public final class Admin {
                 ? canBlockGlobally(idUser, session)
                 : Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId);
         if (!allowed) {
-            LogAPI.warn("Admin", "[T10] Blocage refusé pour l'idUser [" + idUser + "] — portée "
-                    + (realmId == null ? "globale" : realmId) + " : rôle ADMIN manquant.");
+            LogAPI.warn("Admin", "[T10] Block refused for idUser [" + idUser + "] — scope "
+                    + (realmId == null ? "global" : realmId) + ": ADMIN role missing.");
             throw new IllegalArgumentException(realmId == null
-                    ? "[T10] Bloquer un compte sur tous les realms exige le rôle ADMIN sur chacun de ses realms."
-                    : "[T10] Bloquer un compte sur ce realm exige d'y être ADMIN.");
+                    ? "[T10] Blocking an account on all realms requires the ADMIN role on each of its realms."
+                    : "[T10] Blocking an account on this realm requires being ADMIN there.");
         }
     }
 
@@ -125,7 +125,7 @@ public final class Admin {
      * an administrator of that realm.
      */
     public static List<AccountRequest> listAccountRequests(String realmId, HttpSession session) {
-        requireRealmAdmin(realmId, session, "consulter les demandes de création de compte");
+        requireRealmAdmin(realmId, session, "Viewing account creation requests");
         return Accounts.listAccountRequestsAwaitingAdmin(realmId);
     }
 
@@ -139,7 +139,7 @@ public final class Admin {
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
                                                           HttpSession session) {
-        requireRealmAdmin(realmId, session, "valider une demande de création de compte");
+        requireRealmAdmin(realmId, session, "Validating an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         return Accounts.validateAccountRequest(realmId, email, idRequest);
     }
@@ -148,7 +148,7 @@ public final class Admin {
      * The realm's refusal of a registration waiting for it — see {@link #validateAccountRequest}.
      */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
-        requireRealmAdmin(realmId, session, "refuser une demande de création de compte");
+        requireRealmAdmin(realmId, session, "Refusing an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.rejectAccountRequest(idRequest, email);
     }
@@ -158,7 +158,7 @@ public final class Admin {
      * the ones an administrator may lift.
      */
     public static List<AccountRequest> listRefusedAccountRequests(String realmId, HttpSession session) {
-        requireRealmAdmin(realmId, session, "consulter les demandes refusées");
+        requireRealmAdmin(realmId, session, "Viewing refused requests");
         return Accounts.listRefusedAccountRequests(realmId);
     }
 
@@ -169,7 +169,7 @@ public final class Admin {
      * another realm, or one no administrator refused
      */
     public static void reopenAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
-        requireRealmAdmin(realmId, session, "lever le refus d'une demande de création de compte");
+        requireRealmAdmin(realmId, session, "Lifting the refusal of an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.reopenAccountRequest(idRequest, email);
     }
@@ -180,18 +180,18 @@ public final class Admin {
      */
     private static void requireRequestOnRealm(String realmId, String email, String idRequest) {
         AccountRequest request = Accounts.getAccountRequest(email, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("[T10] Demande de création de compte introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Account creation request not found."));
         if (!request.realmId().equals(realmId)) {
-            LogAPI.warn("Admin", "[T10] Action refusée sur " + realmId + " : la demande " + idRequest
-                    + " a été déposée sur " + request.realmId() + ".");
-            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur ce realm.");
+            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + ": request " + idRequest
+                    + " was filed on " + request.realmId() + ".");
+            throw new IllegalArgumentException("[T10] This request was not filed on this realm.");
         }
     }
 
     private static void requireRealmAdmin(String realmId, HttpSession session, String action) {
         if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
-            LogAPI.warn("Admin", "[T10] Action refusée sur " + realmId + " (" + action + ") : rôle ADMIN manquant.");
-            throw new IllegalArgumentException("[T10] " + action + " exige le rôle ADMIN sur ce realm.");
+            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): ADMIN role missing.");
+            throw new IllegalArgumentException("[T10] " + action + " requires the ADMIN role on this realm.");
         }
     }
 
@@ -255,7 +255,7 @@ public final class Admin {
 
         if (!actorIsDev) {
             if (requested.contains(Role.DEV) && !targetIsDev) {
-                throw new IllegalArgumentException("[T10] Seul un compte DEV de ce realm peut y accorder le rôle DEV.");
+                throw new IllegalArgumentException("[T10] Only a DEV account of this realm can grant the DEV role there.");
             }
             if (targetIsDev) {
                 requested.add(Role.DEV);

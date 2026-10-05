@@ -72,8 +72,8 @@ public class OidcCallbackServlet extends HttpServlet {
         } catch (RuntimeException e) {
             // A realm or provider in the address that does not exist here: refused like any other
             // failed return, without saying which part was wrong.
-            LogAPI.warn("OidcCallbackServlet", "[T10] Retour OIDC refusé pour " + realmId + "/" + providerId
-                    + " : " + e.getMessage());
+            LogAPI.warn("OidcCallbackServlet", "[T10] OIDC return refused for " + realmId + "/" + providerId
+                    + ": " + e.getMessage());
             result = null;
         }
 

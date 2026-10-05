@@ -100,9 +100,9 @@ public final class RandomText {
         String password = generated.toString();
 
         if (!Password.matches(policy, password)) {
-            throw new IllegalStateException("[T10] La règle de mot de passe de [" + origin
-                    + "] rejette ce que sa propre politique produit — vérifiez PasswordPolicySupport "
-                    + "sur ce realm.");
+            throw new IllegalStateException("[T10] The password rule of [" + origin
+                    + "] rejects what its own policy produces — check PasswordPolicySupport "
+                    + "on this realm.");
         }
         return password;
     }

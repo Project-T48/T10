@@ -34,7 +34,7 @@ public final class KillSwitch {
 
     static String reasonOf(String raw) {
         String trimmed = raw.trim();
-        return trimmed.isEmpty() ? "aucune raison fournie" : trimmed;
+        return trimmed.isEmpty() ? "no reason given" : trimmed;
     }
 
     /** True when this installation must refuse every authentication. */
@@ -55,9 +55,9 @@ public final class KillSwitch {
         if (!ENGAGED) {
             return;
         }
-        String banner = "T10 " + T10Version.version() + " DÉSACTIVÉ par -D" + PROPERTY
-                + " : " + REASON + ". Aucune authentification ne sera acceptée "
-                + "(les routes publiques restent servies). Retirez le flag et redémarrez pour lever.";
+        String banner = "T10 " + T10Version.version() + " DISABLED by -D" + PROPERTY
+                + ": " + REASON + ". No authentication will be accepted "
+                + "(public routes are still served). Remove the flag and restart to lift it.";
         LogAPI.error("KillSwitch", "[T10] " + banner);
         System.out.println("\n========================================================");
         System.out.println("   " + banner);

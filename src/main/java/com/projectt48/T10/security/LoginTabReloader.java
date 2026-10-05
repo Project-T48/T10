@@ -39,7 +39,7 @@ final class LoginTabReloader implements BiConsumer<HttpSession, String> {
                 try {
                     vaadinSession.access(() -> reloadLoginTabs(vaadinSession, realmId, origin));
                 } catch (RuntimeException e) {
-                    LogAPI.warn("LoginTabReloader", "[T10] Rechargement des pages de connexion impossible : " + e);
+                    LogAPI.warn("LoginTabReloader", "[T10] Reloading the login pages failed: " + e);
                 }
             }
         }));

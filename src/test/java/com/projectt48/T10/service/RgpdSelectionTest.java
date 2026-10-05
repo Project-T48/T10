@@ -31,12 +31,12 @@ class RgpdSelectionTest extends AppContextTestBase {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         idUser = Accounts.registerAccount(HOST_REALM, "rgpd-" + unique + "@exemple.test",
                         "rgpd-" + unique, "MotDePasseValide1!")
-                .orElseThrow(() -> new IllegalStateException("Le compte de test n'a pas pu être créé")).idUser();
+                .orElseThrow(() -> new IllegalStateException("The test account could not be created")).idUser();
     }
 
     private RgpdRealmData exportWith(Set<RgpdCategory> categories) {
         List<RgpdRealmData> entries = RgpdService.getUserInfoAllRealm(idUser, categories);
-        assertEquals(1, entries.size(), "Le compte de test n'est lié qu'à un seul realm");
+        assertEquals(1, entries.size(), "The test account is linked to a single realm only");
         return entries.getFirst();
     }
 
@@ -47,7 +47,7 @@ class RgpdSelectionTest extends AppContextTestBase {
 
         assertEquals(RgpdCategory.all(), entry.includedCategories());
         assertTrue(entry.omittedCategories().isEmpty(),
-                "Un export complet ne doit rien déclarer d'omis");
+                "A complete export must declare nothing omitted");
         assertNotNull(entry.email());
         assertNotNull(entry.roles());
         assertNotNull(entry.numberOfKey());
@@ -64,11 +64,11 @@ class RgpdSelectionTest extends AppContextTestBase {
         Set<RgpdCategory> union = EnumSet.copyOf(entry.includedCategories());
         union.addAll(entry.omittedCategories());
         assertEquals(RgpdCategory.all(), union,
-                "Toute catégorie doit être soit déclarée incluse, soit déclarée omise — jamais passée sous silence");
+                "Every category must be either declared included or declared omitted — never passed over in silence");
 
         Set<RgpdCategory> overlap = EnumSet.copyOf(entry.includedCategories());
         overlap.retainAll(entry.omittedCategories());
-        assertTrue(overlap.isEmpty(), "Une catégorie ne peut pas être à la fois incluse et omise");
+        assertTrue(overlap.isEmpty(), "A category cannot be both included and omitted");
     }
 
     @Test
@@ -76,7 +76,7 @@ class RgpdSelectionTest extends AppContextTestBase {
     void omittedFieldsAreNullAndDeclared() {
         RgpdRealmData entry = exportWith(EnumSet.of(RgpdCategory.IDENTITY));
 
-        assertNotNull(entry.email(), "L'identité était demandée");
+        assertNotNull(entry.email(), "The identity was requested");
         assertNotNull(entry.username());
 
         assertNull(entry.roles());
@@ -88,8 +88,8 @@ class RgpdSelectionTest extends AppContextTestBase {
         assertTrue(entry.omittedCategories().containsAll(EnumSet.of(
                         RgpdCategory.ROLES, RgpdCategory.RESCUE_KEYS,
                         RgpdCategory.API_TOKENS, RgpdCategory.PREFERENCES, RgpdCategory.AUTHENTICATION)),
-                "Chaque champ nul doit avoir sa catégorie nommée dans les omissions : "
-                        + "sans ça, nul se lit « rien à déclarer » au lieu de « non exporté »");
+                "Each null field must have its category named in the omissions: "
+                        + "without that, null reads as \"nothing to declare\" instead of \"not exported\"");
     }
 
     @Test
@@ -110,7 +110,7 @@ class RgpdSelectionTest extends AppContextTestBase {
         assertNotNull(entry.levelPasswordCrypt());
         assertNotNull(entry.numberOfKey());
 
-        assertNull(entry.email(), "L'identité n'était pas demandée");
+        assertNull(entry.email(), "The identity was not requested");
         assertNull(entry.username());
         assertTrue(entry.omittedCategories().contains(RgpdCategory.IDENTITY));
     }
@@ -121,7 +121,7 @@ class RgpdSelectionTest extends AppContextTestBase {
         for (Set<RgpdCategory> selection : List.<Set<RgpdCategory>>of(Set.of())) {
             RgpdRealmData entry = exportWith(selection);
             assertEquals(RgpdCategory.all(), entry.includedCategories(),
-                    "Un export vide serait un document sans objet — bien plus probablement une erreur d'appel");
+                    "An empty export would be a document with no purpose — far more likely a calling error");
             assertTrue(entry.omittedCategories().isEmpty());
         }
 

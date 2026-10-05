@@ -37,7 +37,7 @@ public class UserBlockDataBase {
     public void setBlock(String idUser, String idRealmOrNull, String idUserOrderBlock, long timestampStart, long timestampEnd) {
         clearBlock(idUser, idRealmOrNull);
         String sql = "INSERT INTO userBlock (idUser, idRealm, idUserOrderBlock, timestampStart, timestampEnd) VALUES (?, ?, ?, ?, ?)";
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du blocage pour l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Error saving the block for idUser: " + idUser,
                 idUser, idRealmOrNull, idUserOrderBlock, timestampStart, timestampEnd);
     }
 
@@ -47,23 +47,23 @@ public class UserBlockDataBase {
                 ? "DELETE FROM userBlock WHERE idUser = ? AND idRealm IS NULL"
                 : "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
         if (idRealmOrNull == null) {
-            executeUpdate(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser);
+            executeUpdate(dbManager, sql, "Error unblocking idUser: " + idUser, idUser);
         } else {
-            executeUpdate(dbManager, sql, "Erreur lors du déblocage de l'idUser : " + idUser, idUser, idRealmOrNull);
+            executeUpdate(dbManager, sql, "Error unblocking idUser: " + idUser, idUser, idRealmOrNull);
         }
     }
 
     /** For deleting an account on one realm — see RgpdService#deleteRealm. */
     public void deleteForRealm(String idUser, String idRealm) {
         String sql = "DELETE FROM userBlock WHERE idUser = ? AND idRealm = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages du realm " + idRealm
-                + " pour l'idUser : " + idUser, idUser, idRealm);
+        executeUpdate(dbManager, sql, "Error deleting the blocks of realm " + idRealm
+                + " for idUser: " + idUser, idUser, idRealm);
     }
 
     /** For GDPR global identity deletion — see RgpdService#deleteAllRealmsAndUser. */
     public void deleteAll(String idUser) {
         String sql = "DELETE FROM userBlock WHERE idUser = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la suppression des blocages pour l'idUser : " + idUser, idUser);
+        executeUpdate(dbManager, sql, "Error deleting the blocks for idUser: " + idUser, idUser);
     }
 
     private BlockRow mapRow(ResultSet rs) throws SQLException {

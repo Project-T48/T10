@@ -50,10 +50,10 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
 
         assertTrue(issued.token().startsWith(ApiTokenService.TOKEN_PREFIX),
-                "Le préfixe est ce qui rend un jeton T10 reconnaissable dans un journal ou une fuite");
+                "The prefix is what makes a T10 token recognisable in a log or a leak");
 
         Optional<ApiTokenInfo> verified = service.verify(issued.token());
-        assertTrue(verified.isPresent(), "Un jeton fraîchement émis doit se vérifier");
+        assertTrue(verified.isPresent(), "A freshly issued token must verify");
         assertEquals(idUser, verified.get().idUser());
         assertEquals(REALM, verified.get().realmId());
     }
@@ -69,7 +69,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         String secret = issued.token().substring(issued.token().lastIndexOf('_') + 1);
         assertFalse(storedView.contains(secret),
-                "Le secret ne doit apparaître nulle part dans ce que le stockage restitue");
+                "The secret must appear nowhere in what the storage returns");
     }
 
     @Test
@@ -83,7 +83,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         service.revoke(REALM, idUser, first.info().publicId());
         assertTrue(service.verify(second.token()).isPresent(),
-                "Révoquer un jeton ne doit pas toucher les autres");
+                "Revoking a token must not touch the others");
     }
 
     // ===== What must be refused =====
@@ -97,7 +97,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         String forged = ApiTokenService.TOKEN_PREFIX + publicId + "_secretQuiNEstPasLeBon";
 
         assertTrue(service.verify(forged).isEmpty(),
-                "Connaître le publicId ne doit rien donner sans le secret");
+                "Knowing the publicId must give nothing without the secret");
     }
 
     @Test
@@ -105,11 +105,11 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     void malformedRefused() {
         assertTrue(service.verify(null).isEmpty());
         assertTrue(service.verify("").isEmpty());
-        assertTrue(service.verify("pas-un-jeton").isEmpty(), "Sans préfixe");
+        assertTrue(service.verify("not-a-token").isEmpty(), "Without a prefix");
         assertTrue(service.verify(ApiTokenService.TOKEN_PREFIX + "sansSeparateur").isEmpty());
         assertTrue(service.verify(ApiTokenService.TOKEN_PREFIX + "_secretSansPublicId").isEmpty());
         assertTrue(service.verify(ApiTokenService.TOKEN_PREFIX + "publicIdSansSecret_").isEmpty());
-        assertTrue(service.verify(ApiTokenService.TOKEN_PREFIX + "inconnu_secret").isEmpty(), "publicId inconnu");
+        assertTrue(service.verify(ApiTokenService.TOKEN_PREFIX + "inconnu_secret").isEmpty(), "unknown publicId");
     }
 
     @Test
@@ -126,9 +126,9 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         // A ratio, not a wall-clock threshold: both paths run exactly one PBKDF2, so on any machine
         // they should land within a hair of each other.
         assertTrue(unknownIdNanos * 3 >= wrongSecretNanos,
-                "Un publicId inconnu doit coûter autant qu'un mauvais secret — sinon on énumère les "
-                        + "jetons valides au chronomètre. Inconnu : " + unknownIdNanos / 1_000_000
-                        + " ms, mauvais secret : " + wrongSecretNanos / 1_000_000 + " ms");
+                "An unknown publicId must cost as much as a wrong secret — otherwise valid "
+                        + "tokens can be enumerated by stopwatch. Unknown: " + unknownIdNanos / 1_000_000
+                        + " ms, wrong secret: " + wrongSecretNanos / 1_000_000 + " ms");
     }
 
     private static long timeOf(Runnable action) {
@@ -146,18 +146,18 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         assertTrue(service.revoke(REALM, idUser, issued.info().publicId()));
 
         assertTrue(service.verify(issued.token()).isEmpty(),
-                "Une révocation qui laisse le jeton fonctionner ne révoque rien");
+                "A revocation that lets the token work revokes nothing");
     }
 
     @Test
     @DisplayName("An expired token is refused; one with no term stays valid")
     void expiryEnforced() {
-        ApiTokenIssued expired = service.issue(REALM, idUser, "périmé", Set.of(Role.USER),
+        ApiTokenIssued expired = service.issue(REALM, idUser, "expired", Set.of(Role.USER),
                 System.currentTimeMillis() - 1_000);
-        ApiTokenIssued perpetual = service.issue(REALM, idUser, "sans terme", Set.of(Role.USER), -1);
+        ApiTokenIssued perpetual = service.issue(REALM, idUser, "no expiry", Set.of(Role.USER), -1);
 
-        assertTrue(service.verify(expired.token()).isEmpty(), "Passé son terme, un jeton ne vaut plus rien");
-        assertTrue(service.verify(perpetual.token()).isPresent(), "-1 signifie sans terme, pas expiré");
+        assertTrue(service.verify(expired.token()).isEmpty(), "Past its term, a token is worth nothing");
+        assertTrue(service.verify(perpetual.token()).isPresent(), "-1 means no expiry, not expired");
     }
 
     // ===== Roles: a token can do less than its owner, never more =====
@@ -170,7 +170,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.issue(REALM, plainUser, "tentative", Set.of(Role.USER, Role.ADMIN), -1));
-        assertTrue(service.list(REALM, plainUser).isEmpty(), "Aucun jeton ne doit avoir été émis");
+        assertTrue(service.list(REALM, plainUser).isEmpty(), "No token must have been issued");
     }
 
     @Test
@@ -183,7 +183,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         ApiTokenIssued issued = service.issue(REALM, adminOnly, "lecture", Set.of(Role.USER), -1);
 
         assertEquals(Set.of(Role.USER), service.verify(issued.token()).orElseThrow().roles(),
-                "USER doit rester sur le jeton tant que le compte détient ADMIN");
+                "USER must stay on the token as long as the account holds ADMIN");
     }
 
     @Test
@@ -191,32 +191,32 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     void demotionDisarmsExistingTokens() {
         ApiTokenIssued issued = service.issue(REALM, idUser, "admin-ci", Set.of(Role.ADMIN), -1);
         assertTrue(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
-                "Au départ le jeton porte bien ADMIN");
+                "At the start the token does carry ADMIN");
 
         // The account is demoted after the token was handed out
         roleService.setRoles(REALM, idUser, Set.of(Role.USER));
 
         ApiTokenInfo afterDemotion = service.verify(issued.token()).orElseThrow();
         assertFalse(afterDemotion.roles().contains(Role.ADMIN),
-                "Le jeton ne doit plus porter un rôle que son propriétaire n'a plus");
+                "The token must no longer carry a role its owner no longer has");
         assertTrue(service.verify(issued.token()).isPresent(),
-                "Le jeton reste valide : il peut moins, il n'est pas annulé");
+                "The token stays valid: it can do less, it is not cancelled");
     }
 
     @Test
     @DisplayName("A token restricted at creation stays restricted even for an admin owner")
     void restrictionHoldsForPrivilegedOwner() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "lecture seule", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "read only", Set.of(Role.USER), -1);
 
         assertFalse(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
-                "Le propriétaire est ADMIN, mais ce jeton-là ne l'est pas");
+                "The owner is ADMIN, but that token is not");
     }
 
     @Test
     @DisplayName("A token issued with no role grants none, even once its owner is promoted")
     void emptyRoleSelectionGrantsNothing() {
         String plainUser = "user-" + UUID.randomUUID();
-        ApiTokenIssued issued = service.issue(REALM, plainUser, "sans rôle", Set.of(), -1);
+        ApiTokenIssued issued = service.issue(REALM, plainUser, "no role", Set.of(), -1);
         assertEquals(Set.of(), issued.info().roles());
 
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
@@ -229,7 +229,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     void nullRolesTakeTheRolesHeldNow() {
         String plainUser = "user-" + UUID.randomUUID();
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER));
-        ApiTokenIssued issued = service.issue(REALM, plainUser, "mes rôles", null, -1);
+        ApiTokenIssued issued = service.issue(REALM, plainUser, "my roles", null, -1);
 
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
 
@@ -245,11 +245,11 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         String intruder = "user-" + UUID.randomUUID();
 
         assertFalse(service.revoke(REALM, intruder, issued.info().publicId()),
-                "Connaître un publicId ne doit pas suffire à révoquer le jeton d'autrui");
+                "Knowing a publicId must not be enough to revoke someone else's token");
         assertFalse(service.revoke("autre-realm", idUser, issued.info().publicId()),
-                "Ni le franchir depuis un autre realm");
+                "Nor to cross over from another realm");
 
-        assertTrue(service.verify(issued.token()).isPresent(), "Le jeton doit être intact");
+        assertTrue(service.verify(issued.token()).isPresent(), "The token must be intact");
     }
 
     @Test
@@ -260,7 +260,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         service.revoke(REALM, idUser, first.info().publicId());
 
         assertEquals(1, service.revokeAll(REALM, idUser),
-                "Seul le jeton encore vivant compte : le compte rendu sert à dire ce qui a été coupé");
+                "Only the still-living token counts: the count is used to say what was cut");
 
         assertTrue(service.verify(second.token()).isEmpty());
     }
@@ -274,7 +274,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         service.revoke(REALM, idUser, issued.info().publicId());
 
         List<ApiTokenInfo> listed = service.list(REALM, idUser);
-        assertEquals(1, listed.size(), "Un jeton révoqué reste dans l'historique");
+        assertEquals(1, listed.size(), "A revoked token stays in the history");
         assertTrue(listed.getFirst().isRevoked());
     }
 
@@ -287,8 +287,8 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         service.deleteAllForUser(idUser, REALM);
 
-        assertTrue(service.verify(here.token()).isEmpty(), "Supprimé, pas seulement révoqué");
+        assertTrue(service.verify(here.token()).isEmpty(), "Deleted, not only revoked");
         assertTrue(service.verify(elsewhere.token()).isPresent(),
-                "La suppression sur un realm ne doit pas emporter les jetons d'un autre");
+                "Deleting on one realm must not take away another's tokens");
     }
 }

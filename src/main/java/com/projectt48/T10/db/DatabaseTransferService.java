@@ -75,7 +75,7 @@ public class DatabaseTransferService {
      * @throws IllegalStateException if the current database is not H2
      */
     public void exportH2Script(Path target) {
-        requireH2("L'export au format H2");
+        requireH2("The H2-format export");
         try (Connection connection = dbManager.getConnection();
              Statement statement = connection.createStatement();
              ResultSet script = statement.executeQuery("SCRIPT");
@@ -89,9 +89,9 @@ public class DatabaseTransferService {
                 }
                 writer.write("\n");
             }
-            LogAPI.info("DatabaseTransferService", "[T10] Export H2 écrit dans " + target);
+            LogAPI.info("DatabaseTransferService", "[T10] H2 export written to " + target);
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("[T10] Échec de l'export H2 : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] H2 export failed: " + e.getMessage(), e);
         }
     }
 
@@ -166,8 +166,8 @@ public class DatabaseTransferService {
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
-                throw new IllegalStateException("[T10] Restauration de la base « " + dbManager.store().name()
-                        + " » refusée, rien n'a été écrit : " + e.getMessage(), e);
+                throw new IllegalStateException("[T10] Restore of database '" + dbManager.store().name()
+                        + "' refused, nothing was written: " + e.getMessage(), e);
             } finally {
                 closeAll(statements.values());
                 connection.setAutoCommit(autoCommit);
@@ -178,15 +178,15 @@ public class DatabaseTransferService {
                 try {
                     moveIdSequences(connection, tablesWithId);
                 } catch (SQLException e) {
-                    throw new IllegalStateException("[T10] Lignes importées, mais les compteurs d'identifiants n'ont pas "
-                            + "été replacés : " + e.getMessage(), e);
+                    throw new IllegalStateException("[T10] Rows imported, but the identifier counters were not "
+                            + "reset: " + e.getMessage(), e);
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Échec de la restauration de la base « " + dbManager.store().name() + " » : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Failed to restore database '" + dbManager.store().name() + "': " + e.getMessage(), e);
         }
-        LogAPI.info("DatabaseTransferService", "[T10] Base « " + dbManager.store().name() + " » restaurée : "
-                + rows.size() + " ligne(s).");
+        LogAPI.info("DatabaseTransferService", "[T10] Database '" + dbManager.store().name() + "' restored: "
+                + rows.size() + " row(s).");
         return rows.size();
     }
 
@@ -207,17 +207,17 @@ public class DatabaseTransferService {
      */
     public static String readExport(Path source) {
         if (source == null || !Files.isReadable(source)) {
-            throw new IllegalStateException("[T10] Fichier d'import illisible : " + source);
+            throw new IllegalStateException("[T10] Import file unreadable: " + source);
         }
         try {
             long size = Files.size(source);
             if (size > MAX_IMPORT_BYTES) {
-                throw new IllegalStateException("[T10] Fichier d'import trop volumineux : " + size + " octets, au plus "
+                throw new IllegalStateException("[T10] Import file too large: " + size + " bytes, at most "
                         + MAX_IMPORT_BYTES + ".");
             }
             return Files.readString(source, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Fichier d'import illisible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Import file unreadable: " + e.getMessage(), e);
         }
     }
 
@@ -230,8 +230,8 @@ public class DatabaseTransferService {
         Matcher marker = STORE_MARKER.matcher(content);
         boolean named = marker.find();
         if (named && !marker.group(1).equals(store)) {
-            throw new IllegalStateException("[T10] Fichier refusé : c'est un export de la base « " + marker.group(1)
-                    + " », pas de la base « " + store + " ».");
+            throw new IllegalStateException("[T10] File refused: it is an export of database '" + marker.group(1)
+                    + "', not of database '" + store + "'.");
         }
         List<ImportRow> rows = new ArrayList<>();
         for (String statement : statements(content)) {
@@ -243,7 +243,7 @@ public class DatabaseTransferService {
             if (sequence.matches()) {
                 String table = sequence.group(1).toLowerCase(Locale.ROOT);
                 if (!table.equalsIgnoreCase(sequence.group(2)) || !importableTables.contains(table)) {
-                    throw refused("séquence d'une table hors de T10", sql);
+                    throw refused("sequence of a table outside T10", sql);
                 }
                 continue;
             }
@@ -251,8 +251,8 @@ public class DatabaseTransferService {
         }
         // A database may hold nothing (no captcha, no OIDC…): its export says it is that one.
         if (rows.isEmpty() && !named) {
-            throw new IllegalStateException("[T10] Import refusé, rien n'a été écrit : aucune ligne à importer — "
-                    + "ce fichier n'est pas un export de données T10.");
+            throw new IllegalStateException("[T10] Import refused, nothing was written: no row to import — "
+                    + "this file is not a T10 data export.");
         }
         return rows;
     }
@@ -260,24 +260,24 @@ public class DatabaseTransferService {
     private ImportRow parseInsert(String sql) {
         Matcher insert = INSERT_STATEMENT.matcher(sql);
         if (!insert.matches()) {
-            throw refused("instruction autre qu'une insertion", sql);
+            throw refused("statement other than an insert", sql);
         }
         String table = insert.group(1).toLowerCase(Locale.ROOT);
         if (!importableTables.contains(table)) {
-            throw refused("table hors de T10 (" + table + ")", sql);
+            throw refused("table outside T10 (" + table + ")", sql);
         }
         List<String> columns = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (String column : insert.group(2).split(",")) {
             String name = column.strip();
             if (!IDENTIFIER.matcher(name).matches() || !seen.add(name.toLowerCase(Locale.ROOT))) {
-                throw refused("colonne invalide ou répétée (" + name + ")", sql);
+                throw refused("invalid or repeated column (" + name + ")", sql);
             }
             columns.add(name.toLowerCase(Locale.ROOT));
         }
         List<Literal> values = literals(insert.group(3), sql);
         if (values.size() != columns.size()) {
-            throw refused(columns.size() + " colonne(s) pour " + values.size() + " valeur(s)", sql);
+            throw refused(columns.size() + " column(s) for " + values.size() + " value(s)", sql);
         }
         return new ImportRow(table, List.copyOf(columns), List.copyOf(values));
     }
@@ -292,14 +292,14 @@ public class DatabaseTransferService {
         while (true) {
             i = skipSpaces(text, i);
             if (i >= length) {
-                throw refused("valeur manquante", sql);
+                throw refused("missing value", sql);
             }
             if (text.charAt(i) == '\'') {
                 StringBuilder value = new StringBuilder();
                 i++;
                 while (true) {
                     if (i >= length) {
-                        throw refused("texte non refermé", sql);
+                        throw refused("unterminated text", sql);
                     }
                     char c = text.charAt(i);
                     if (c == '\'') {
@@ -327,7 +327,7 @@ public class DatabaseTransferService {
                 return values;
             }
             if (text.charAt(i) != ',') {
-                throw refused("séparateur attendu entre deux valeurs", sql);
+                throw refused("separator expected between two values", sql);
             }
             i++;
         }
@@ -343,7 +343,7 @@ public class DatabaseTransferService {
         if (NUMBER.matcher(word).matches()) {
             return new Literal(Literal.Kind.NUMBER, word);
         }
-        throw refused("valeur qui n'est pas un littéral (" + abbreviate(word) + ")", sql);
+        throw refused("value that is not a literal (" + abbreviate(word) + ")", sql);
     }
 
     /**
@@ -382,7 +382,7 @@ public class DatabaseTransferService {
             }
         }
         if (inText) {
-            throw new IllegalStateException("[T10] Import refusé, rien n'a été écrit : un texte n'est pas refermé en fin de fichier.");
+            throw new IllegalStateException("[T10] Import refused, nothing was written: a text is not terminated at the end of the file.");
         }
         if (!current.toString().isBlank()) {
             statements.add(current.toString());
@@ -399,8 +399,8 @@ public class DatabaseTransferService {
     }
 
     private static IllegalStateException refused(String reason, String sql) {
-        return new IllegalStateException("[T10] Import refusé, rien n'a été écrit : " + reason + " — « "
-                + abbreviate(sql) + " ». Seul un export de données T10 s'importe.");
+        return new IllegalStateException("[T10] Import refused, nothing was written: " + reason + " — '"
+                + abbreviate(sql) + "'. Only a T10 data export can be imported.");
     }
 
     private static String abbreviate(String text) {
@@ -429,7 +429,7 @@ public class DatabaseTransferService {
                                Map<String, Integer> columnTypes) throws SQLException {
         for (String column : row.columns()) {
             if (!columnTypes.containsKey(column)) {
-                throw new IllegalStateException("colonne inconnue " + row.table() + "." + column);
+                throw new IllegalStateException("unknown column " + row.table() + "." + column);
             }
         }
         // Table and column names checked above: the file supplies values only, bound as parameters.
@@ -461,7 +461,7 @@ public class DatabaseTransferService {
             }
             case TEXT -> {
                 if (isNumeric(sqlType) || sqlType == Types.BOOLEAN || sqlType == Types.BIT) {
-                    throw new IllegalStateException("texte pour la colonne " + column + ", qui n'en prend pas");
+                    throw new IllegalStateException("text for column " + column + ", which takes none");
                 }
                 statement.setString(index, value.text());
             }
@@ -513,11 +513,11 @@ public class DatabaseTransferService {
         try (Connection connection = dbManager.getConnection();
              Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
 
-            writer.write("-- T10 — export des données au format PostgreSQL.\n");
+            writer.write("-- T10 — data export in PostgreSQL format.\n");
             writer.write("-- T10 base : " + dbManager.store().name() + "\n");
-            writer.write("-- Données uniquement : le schéma est créé par Flyway au démarrage de T10.\n");
-            writer.write("-- Se restaure depuis l'écran Transfert de base, avec les deux autres bases :\n");
-            writer.write("-- chacune est alors remplacée au démarrage suivant.\n");
+            writer.write("-- Data only: the schema is created by Flyway when T10 starts.\n");
+            writer.write("-- Restored from the Database transfer screen, together with the other two databases:\n");
+            writer.write("-- each one is then replaced at the next startup.\n");
             writer.write("BEGIN;\n\n");
 
             List<String> tablesWithId = new ArrayList<>();
@@ -529,9 +529,9 @@ public class DatabaseTransferService {
             writeSequenceResets(tablesWithId, writer);
 
             writer.write("\nCOMMIT;\n");
-            LogAPI.info("DatabaseTransferService", "[T10] Export PostgreSQL écrit dans " + target);
+            LogAPI.info("DatabaseTransferService", "[T10] PostgreSQL export written to " + target);
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("[T10] Échec de l'export PostgreSQL : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] PostgreSQL export failed: " + e.getMessage(), e);
         }
     }
 
@@ -582,7 +582,7 @@ public class DatabaseTransferService {
         } catch (SQLException e) {
             // A table absent from this installation (an older schema, or one this database never
             // created) must not abort the whole export
-            LogAPI.warn("DatabaseTransferService", "[T10] Table ignorée à l'export (" + table + ") : " + e.getMessage());
+            LogAPI.warn("DatabaseTransferService", "[T10] Table skipped at export (" + table + "): " + e.getMessage());
             return false;
         }
     }
@@ -592,7 +592,7 @@ public class DatabaseTransferService {
         if (tables.isEmpty()) {
             return;
         }
-        writer.write("-- Séquences des colonnes id, placées après les identifiants importés\n");
+        writer.write("-- Sequences of the id columns, placed after the imported identifiers\n");
         for (String table : tables) {
             String name = table.toLowerCase(Locale.ROOT);
             writer.write("SELECT setval(pg_get_serial_sequence('" + name + "', 'id'), "
@@ -617,8 +617,8 @@ public class DatabaseTransferService {
     private void requireH2(String operation) {
         if (dbManager.isPostgreSql()) {
             throw new IllegalStateException("[T10] " + operation
-                    + " n'est possible que sur une base H2 : la base courante est PostgreSQL. "
-                    + "Utilisez l'export des données, ou les outils natifs (pg_dump) pour une sauvegarde complète.");
+                    + " is only possible on an H2 database: the current database is PostgreSQL. "
+                    + "Use the data export, or the native tools (pg_dump) for a full backup.");
         }
     }
 }

@@ -270,12 +270,12 @@ public class OidcConnector extends Composite<VerticalLayout> {
         report.add(rules.createRuleLabelLeft(probe.verdict()));
         report.add(rules.createRuleGuideLine());
         report.add(rules.createRuleLabelLeft(translate("T10OidcProbeResolved", session)));
-        report.add(rules.createRuleLabelLeft("• " + translate("T10Email", session) + " : "
+        report.add(rules.createRuleLabelLeft("• " + translate("T10Email", session) + ": "
                 + orDash(probe.resolvedEmail()) + "   " + probe.emailClaimsTried()));
-        report.add(rules.createRuleLabelLeft("• " + translate("T10OidcRequireEmailVerifiedLabel", session) + " : "
+        report.add(rules.createRuleLabelLeft("• " + translate("T10OidcRequireEmailVerifiedLabel", session) + ": "
                 + (probe.resolvedEmailVerified() == null ? "—" : probe.resolvedEmailVerified())
                 + "   " + probe.emailVerifiedClaimsTried()));
-        report.add(rules.createRuleLabelLeft("• " + translate("T10Username", session) + " : "
+        report.add(rules.createRuleLabelLeft("• " + translate("T10Username", session) + ": "
                 + orDash(probe.resolvedUsername()) + "   " + probe.usernameClaimsTried()));
 
         report.add(rules.createRuleGuideLine());

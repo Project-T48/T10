@@ -37,8 +37,8 @@ public final class RealmConfigValidator {
     public static void validateAtStartup() {
         validateRealms();
         if (!hostRealmRegistered()) {
-            LogAPI.config("RealmConfigValidator", "[T10] Vérification du realm par défaut différée : "
-                    + "aucun realm hôte enregistré, l'absence ne prouverait rien.");
+            LogAPI.config("RealmConfigValidator", "[T10] Default realm check deferred: "
+                    + "no host realm registered, its absence would prove nothing.");
             return;
         }
         AppLifecycleObserver.requireExplicitDefaultRealm();
@@ -73,8 +73,8 @@ public final class RealmConfigValidator {
         }
 
         if (!problems.isEmpty()) {
-            throw new IllegalStateException("[T10] Démarrage refusé : " + problems.size()
-                    + " problème(s) de configuration de realm." + System.lineSeparator()
+            throw new IllegalStateException("[T10] Startup refused: " + problems.size()
+                    + " realm configuration problem(s)." + System.lineSeparator()
                     + String.join(System.lineSeparator(), problems));
         }
     }
@@ -97,22 +97,22 @@ public final class RealmConfigValidator {
         if (config.isTechnicalRealm() && config.getRealmClass() != T10.class) {
             // Legitimate, and not T10's alone: a module can ship views and translations without
             // owning any account
-            LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "] déclaré technique par l'hôte : "
-                    + "aucun compte administrateur ne sera créé pour lui et il n'apparaîtra dans aucun "
-                    + "sélecteur de realm.");
+            LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "] declared technical by the host: "
+                    + "no administrator account will be created for it and it will appear in no "
+                    + "realm selector.");
         }
 
         if (config.isDefaultRealm() && !config.isLoginAllowed()) {
-            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] : realm par défaut avec la connexion "
-                    + "désactivée — tout repli (realmId inconnu, session sans contexte) mène à un realm où "
-                    + "l'authentification est refusée.");
+            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "]: default realm with login "
+                    + "disabled — any fallback (unknown realmId, session without context) leads to a realm where "
+                    + "authentication is refused.");
         }
 
         String adminEmail = config.getAdminEmail();
         if (adminEmail != null && (!adminEmail.contains("@") || adminEmail.chars().anyMatch(Character::isWhitespace))) {
-            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] : adresse administrateur ["
-                    + adminEmail + "] mal formée — AdminAccountBootstrap en fera malgré tout l'identité globale "
-                    + "du compte administrateur créé.");
+            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "]: administrator address ["
+                    + adminEmail + "] malformed — AdminAccountBootstrap will nonetheless make it the global identity "
+                    + "of the administrator account it creates.");
         }
 
         return problems;
@@ -135,23 +135,23 @@ public final class RealmConfigValidator {
 
         List<String> missing = new ArrayList<>();
         if (isBlank(effective.getCaptchaSecretKey())) {
-            missing.add("clé secrète (vérification serveur)");
+            missing.add("secret key (server-side verification)");
         }
         // Only Turnstile renders from a site key (see CaptchaWidget)
         if (provider == CaptchaProvider.TURNSTILE && isBlank(effective.getCaptchaSiteKey())) {
-            missing.add("clé de site (rendu du widget)");
+            missing.add("site key (widget rendering)");
         }
         if (missing.isEmpty()) {
             return;
         }
 
-        String detail = "Realm [" + realmId + "] : captcha " + provider + " configuré sans "
-                + String.join(" ni ", missing) + " — les formulaires protégés refuseront toutes les soumissions.";
+        String detail = "Realm [" + realmId + "]: captcha " + provider + " configured without "
+                + String.join(" or ", missing) + " — protected forms will refuse every submission.";
         if (fromAdminOverride) {
             LogAPI.warn("RealmConfigValidator", "[T10] " + detail
-                    + " Valeurs issues de l'écran d'administration : corrigez-les depuis cet écran.");
+                    + " Values coming from the administration screen: fix them from that screen.");
         } else {
-            problems.add("- " + detail + " Complétez withCaptcha(...) ou retirez-le.");
+            problems.add("- " + detail + " Complete withCaptcha(...) or remove it.");
         }
     }
 
@@ -166,10 +166,10 @@ public final class RealmConfigValidator {
         }
         int declared = Definitions.of(realmClass).passwordMinLength();
         if (declared < PasswordPolicySupport.ABSOLUTE_MIN_LENGTH) {
-            problems.add("- Realm [" + realmId + "] : passwordMinLength() = " + declared
-                    + ", en dessous du minimum absolu de " + PasswordPolicySupport.ABSOLUTE_MIN_LENGTH
-                    + " caractères. La longueur est ce qui porte l'entropie : en dessous, la règle ne "
-                    + "protège plus rien. Voir PasswordPolicySupport.");
+            problems.add("- Realm [" + realmId + "]: passwordMinLength() = " + declared
+                    + ", below the absolute minimum of " + PasswordPolicySupport.ABSOLUTE_MIN_LENGTH
+                    + " characters. Length is what carries entropy: below it, the rule no longer "
+                    + "protects anything. See PasswordPolicySupport.");
         }
     }
 

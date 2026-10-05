@@ -50,8 +50,8 @@ public final class FilePermissions {
             applyAcl(path);
         } catch (IOException | UnsupportedOperationException | SecurityException e) {
             // Never fatal: see the class javadoc.
-            LogAPI.warn("FilePermissions", "[T10] Permissions restrictives non appliquées sur " + path
-                    + " : " + e.getMessage() + ". Protégez le répertoire de données au niveau du système.");
+            LogAPI.warn("FilePermissions", "[T10] Restrictive permissions not applied to " + path
+                    + ": " + e.getMessage() + ". Protect the data directory at the system level.");
         }
     }
 
@@ -71,7 +71,7 @@ public final class FilePermissions {
     private static void applyAcl(Path path) throws IOException {
         AclFileAttributeView acl = Files.getFileAttributeView(path, AclFileAttributeView.class);
         if (acl == null) {
-            throw new UnsupportedOperationException("ni POSIX ni ACL sur ce système de fichiers");
+            throw new UnsupportedOperationException("neither POSIX nor ACL on this file system");
         }
         UserPrincipal owner = Files.getOwner(path);
         AclEntry ownerEntry = AclEntry.newBuilder()

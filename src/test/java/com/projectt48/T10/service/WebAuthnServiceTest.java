@@ -71,8 +71,8 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         String encoded = options.get("challenge").getAsString();
 
         assertTrue(isBase64Url(encoded),
-                "Le challenge doit être en Base64URL, sinon le navigateur rejette la cérémonie : " + encoded);
-        assertTrue(challenge.challenge().length >= 16, "Le challenge doit être suffisamment long");
+                "The challenge must be Base64URL, otherwise the browser rejects the ceremony: " + encoded);
+        assertTrue(challenge.challenge().length >= 16, "The challenge must be long enough");
     }
 
     @Test
@@ -119,7 +119,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
                 service.startAuthentication(RP_ID, List.of()).optionsJSON(), JsonObject.class);
 
         assertTrue(options.getAsJsonArray("allowCredentials").isEmpty(),
-                "Une liste vide doit être transmise telle quelle pour la connexion sans identifiant");
+                "An empty list must be transmitted as it is for the login without an identifier");
     }
 
     @Test
@@ -133,15 +133,15 @@ class WebAuthnServiceTest extends DatabaseTestBase {
     void malformedRegistrationResponseIsRejected() {
         // The response comes straight from the browser, so it is untrusted input: it must fail the
         // ceremony, never surface a parse exception to the login flow.
-        assertFalse(service.finishRegistration(idUser, REALM, "Ma clé", "https://" + RP_ID, RP_ID,
-                new byte[32], "ceci n'est pas du JSON"));
+        assertFalse(service.finishRegistration(idUser, REALM, "My key", "https://" + RP_ID, RP_ID,
+                new byte[32], "this is not JSON"));
     }
 
     @Test
     @DisplayName("A malformed authentication response is rejected rather than throwing")
     void malformedAuthenticationResponseIsRejected() {
         assertTrue(service.finishAuthentication(REALM, "https://" + RP_ID, RP_ID,
-                new byte[32], "ceci n'est pas du JSON").isEmpty());
+                new byte[32], "this is not JSON").isEmpty());
     }
 
     @Test
@@ -162,7 +162,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
 
         // The same device, the same key, a valid signature: refused all the same.
         assertEquals(Optional.empty(), logIn(passkey, passkey.keys(), 2));
-        assertTrue(service.listCredentials(REALM, idUser).isEmpty(), "Une passkey révoquée n'est plus proposée");
+        assertTrue(service.listCredentials(REALM, idUser).isEmpty(), "A revoked passkey is no longer offered");
     }
 
     @Test
@@ -275,9 +275,9 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         SoftwarePasskey passkey = SoftwarePasskey.create();
         WebAuthnRegistrationChallenge registration =
                 service.startRegistration(REALM, idUser,"alice", "Alice", RP_ID, "App", List.of());
-        assertTrue(service.finishRegistration(idUser, REALM, "Ma clé", ORIGIN, RP_ID,
+        assertTrue(service.finishRegistration(idUser, REALM, "My key", ORIGIN, RP_ID,
                         registration.challenge(), registrationResponse(passkey, registration.challenge())),
-                "L'enregistrement d'une passkey valide doit aboutir");
+                "The registration of a valid passkey must succeed");
         return passkey;
     }
 
@@ -298,7 +298,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         SoftwarePasskey passkey = SoftwarePasskey.create();
         WebAuthnRegistrationChallenge registration =
                 service.startRegistration(REALM, idUser,"alice", "Alice", RP_ID, "App", List.of());
-        assertTrue(service.finishRegistration(idUser, realm, "Ma clé", ORIGIN, RP_ID,
+        assertTrue(service.finishRegistration(idUser, realm, "My key", ORIGIN, RP_ID,
                 registration.challenge(), registrationResponse(passkey, registration.challenge())));
 
         assertTrue(service.hasCredentials(realm));
@@ -322,7 +322,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         // Reading it back threw, and the exception reached the login screen.
         SoftwarePasskey passkey = SoftwarePasskey.create();
         new WebAuthnCredentialDataBase(dbManager).save(idUser, REALM,
-                Base64.getEncoder().encodeToString(passkey.credentialId()), "ancienne",
+                Base64.getEncoder().encodeToString(passkey.credentialId()), "old",
                 "{\"attestedCredentialData\":{\"aaguid\":\"00000000-0000-0000-0000-000000000000\"},\"counter\":0}");
 
         assertTrue(logIn(passkey, passkey.keys(), 1).isEmpty());
@@ -335,7 +335,7 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         KeyPair impostor = SoftwarePasskey.create().keys();
 
         assertTrue(logIn(passkey, impostor, 1).isEmpty(),
-                "Une signature qui ne vient pas de la clé enregistrée doit être refusée");
+                "A signature that does not come from the registered key must be refused");
     }
 
     @Test
@@ -349,8 +349,8 @@ class WebAuthnServiceTest extends DatabaseTestBase {
         String onSecondRealm = GSON.fromJson(service.startRegistration("autre-" + REALM, idUser, "alice", "Alice", RP_ID, "App", List.of())
                 .optionsJSON(), JsonObject.class).getAsJsonObject("user").get("id").getAsString();
 
-        assertNotEquals(onFirstRealm, onSecondRealm, "Deux realms, deux passkeys distinctes sur le même appareil");
+        assertNotEquals(onFirstRealm, onSecondRealm, "Two realms, two distinct passkeys on the same device");
         assertNotEquals(base64Url(idUser.getBytes(StandardCharsets.UTF_8)), onFirstRealm,
-                "L'identifiant de l'identité ne doit pas être remis au navigateur");
+                "The identity's identifier must not be handed to the browser");
     }
 }

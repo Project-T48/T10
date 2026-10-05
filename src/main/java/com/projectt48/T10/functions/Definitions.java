@@ -28,13 +28,13 @@ public final class Definitions {
             instance = realmClass.getDeclaredConstructor().newInstance();
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "[T10] Impossible d'instancier la RealmDefinition [" + realmClass.getName()
-                            + "] — un constructeur public sans argument est requis.", e);
+                    "[T10] Unable to instantiate the RealmDefinition [" + realmClass.getName()
+                            + "] — a public no-argument constructor is required.", e);
         }
 
         String id = instance.getRealmId();
         if (id == null || id.isBlank()) {
-            throw new IllegalStateException("[T10] " + realmClass.getName() + ".getRealmId() ne doit pas être vide.");
+            throw new IllegalStateException("[T10] " + realmClass.getName() + ".getRealmId() must not be empty.");
         }
 
         Class<? extends FullRealmDefinition> existing = IDS.putIfAbsent(id, realmClass);
@@ -45,8 +45,8 @@ public final class Definitions {
                 IDS.put(id, realmClass);
             } else {
                 throw new IllegalStateException(
-                        "[T10] Collision de realmId : \"" + id + "\" est déjà utilisé par "
-                                + existing.getName() + ", ne peut pas aussi être utilisé par " + realmClass.getName());
+                        "[T10] realmId collision: \"" + id + "\" is already used by "
+                                + existing.getName() + ", cannot also be used by " + realmClass.getName());
             }
         }
 

@@ -90,7 +90,7 @@ public class DeviceTokenDataBase {
                 } catch (ExecutionException e) {
                     // Reporting a blown-up candidate as "no match" would silently downgrade a
                     // recognised device to an unrecognised one
-                    throw new IllegalStateException("[T10] Échec de la vérification d'un jeton d'appareil", e.getCause());
+                    throw new IllegalStateException("[T10] Failed to verify a device token", e.getCause());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return Optional.empty();
@@ -105,7 +105,7 @@ public class DeviceTokenDataBase {
         String sql = "INSERT INTO userDeviceToken (idUser, idRealm, tokenHash, createdAt, lastUsedAt) VALUES (?, ?, ?, ?, ?)";
         String tokenIdHash = PasswordHasher.hash(vault, rawToken, level, typeHash);
         long now = System.currentTimeMillis();
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du device token pour l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Error saving the device token for idUser: " + idUser,
                 idUser, idRealm, tokenIdHash, now, now);
     }
 
@@ -134,14 +134,14 @@ public class DeviceTokenDataBase {
         }
         // Whatever the listing above could not see (a row inserted meanwhile) still goes.
         String sql = "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ?";
-        executeUpdate(dbManager, sql, "Erreur lors de la suppression des device tokens pour l'idUser : " + idUser,
+        executeUpdate(dbManager, sql, "Error deleting the device tokens for idUser: " + idUser,
                 idUser, idRealm);
     }
 
     /** One row, then its hash. */
     private void deleteRow(String idUser, String idRealm, TokenCandidate row) {
         executeUpdate(dbManager, "DELETE FROM userDeviceToken WHERE idUser = ? AND idRealm = ? AND id = ?",
-                "Erreur lors de la suppression du device token : " + row.id(), idUser, idRealm, row.id());
+                "Error deleting the device token: " + row.id(), idUser, idRealm, row.id());
         new HashVaultDataBase(vault).delete(row.tokenHash());
     }
 }

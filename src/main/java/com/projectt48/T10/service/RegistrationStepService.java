@@ -82,8 +82,8 @@ public class RegistrationStepService {
     /** Records a step as finished — called when its view reports done, and by nothing else. */
     public void markCompleted(String realmId, String idUser, RegistrationStep step) {
         repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
-        LogAPI.config("RegistrationStepService", "[T10] Étape d'inscription " + step.id()
-                + " terminée sur " + realmId + " pour l'identité " + idUser + ".");
+        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+                + " completed on " + realmId + " for identity " + idUser + ".");
     }
 
     /** Forgets this account's record on one realm — see Rgpd. */

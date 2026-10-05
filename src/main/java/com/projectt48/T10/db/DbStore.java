@@ -21,11 +21,11 @@ public record DbStore(String name, String migrations, List<String> tables) {
         Objects.requireNonNull(migrations, "migrations");
         tables = List.copyOf(tables);
         if (!NAME.matcher(name).matches()) {
-            throw new IllegalArgumentException("[T10] Nom de base invalide : [" + name
-                    + "]. Il nomme un fichier, une table et un pool : lettres minuscules, chiffres et _.");
+            throw new IllegalArgumentException("[T10] Invalid database name: [" + name
+                    + "]. It names a file, a table and a pool: lowercase letters, digits and _.");
         }
         if (tables.isEmpty()) {
-            throw new IllegalArgumentException("[T10] Base [" + name + "] sans table.");
+            throw new IllegalArgumentException("[T10] Database [" + name + "] without a table.");
         }
     }
 

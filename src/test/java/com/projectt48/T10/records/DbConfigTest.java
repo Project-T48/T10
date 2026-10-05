@@ -47,12 +47,12 @@ class DbConfigTest {
         // fail later, at the first connection.
         String withoutParameters = toXml(POSTGRES).replaceAll("\\s*<entry key=\"parameters\"\\s*/>", "");
         assertFalse(withoutParameters.contains("parameters"),
-                "Le fichier simulé porte encore des paramètres : " + withoutParameters);
+                "The simulated file still carries parameters: " + withoutParameters);
 
         DbConfig read = fromXml(withoutParameters);
 
         assertEquals(Map.of(), read.parameters());
-        assertEquals("db.interne", read.host(), "Le reste de la cible doit être relu normalement");
+        assertEquals("db.interne", read.host(), "The rest of the target must be read back normally");
     }
 
     @Test
@@ -101,6 +101,6 @@ class DbConfigTest {
         String printed = POSTGRES.toString();
 
         assertFalse(printed.contains("secret"), printed);
-        assertTrue(printed.contains("db.interne"), "Le reste de la configuration reste lisible : " + printed);
+        assertTrue(printed.contains("db.interne"), "The rest of the configuration stays readable: " + printed);
     }
 }

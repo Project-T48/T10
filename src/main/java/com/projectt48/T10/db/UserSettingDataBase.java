@@ -39,17 +39,17 @@ public class UserSettingDataBase {
                 try {
                     int retried = runUpdate(conn, updateSql, value, idUser, key);
                     if (retried == 0) {
-                        throw JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
+                        throw JdbcSupport.failure("Error saving the setting " + key, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
                     // Retry itself failed (not necessarily the race insertFailed assumed)
-                    DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, insertFailed);
+                    DatabaseAccessException ex = JdbcSupport.failure("Error saving the setting " + key, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;
                 }
             }
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Erreur lors de la sauvegarde du paramètre " + key, e);
+            throw JdbcSupport.failure("Error saving the setting " + key, e);
         }
     }
 
@@ -68,7 +68,7 @@ public class UserSettingDataBase {
         try (Connection conn = dbManager.getConnection()) {
             runUpdate(conn, deleteSql, idUser);
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Erreur lors de la suppression des paramètres pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Error deleting the settings for idUser: " + idUser, e);
         }
     }
 
@@ -88,7 +88,7 @@ public class UserSettingDataBase {
                 }
             }
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Erreur lors de la lecture du thème pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Error reading the theme for idUser: " + idUser, e);
         }
         return Optional.empty();
     }
@@ -119,7 +119,7 @@ public class UserSettingDataBase {
                 }
             }
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Erreur lors de la lecture des paramètres utilisateur pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Error reading the user settings for idUser: " + idUser, e);
         }
 
         if (!found) {

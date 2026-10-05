@@ -66,11 +66,11 @@ class RoleServiceTest extends DatabaseTestBase {
 
         // Found on the runtime walkthrough: an ADMIN-only token was refused a USER endpoint.
         assertTrue(roleService.hasRole(REALM, idUser, Role.USER),
-                "ADMIN doit satisfaire une exigence USER");
+                "ADMIN must satisfy a USER requirement");
 
         roleService.setRoles(REALM, idUser, EnumSet.of(Role.USER));
         assertFalse(roleService.hasRole(REALM, idUser, Role.ADMIN),
-                "USER ne doit jamais satisfaire une exigence ADMIN");
+                "USER must never satisfy an ADMIN requirement");
     }
 
     @Test
@@ -82,7 +82,7 @@ class RoleServiceTest extends DatabaseTestBase {
 
         roleService.setRoles(REALM, idUser, EnumSet.of(Role.USER, Role.ADMIN));
         assertFalse(roleService.hasRole(REALM, idUser, Role.DEV),
-                "Administrer un realm ne donne pas la main sur l'installation");
+                "Administering a realm gives no say over the installation");
     }
 
     @Test
@@ -91,7 +91,7 @@ class RoleServiceTest extends DatabaseTestBase {
         roleService.setRoles(REALM, idUser, EnumSet.of(Role.GUEST, Role.USER));
 
         assertEquals(EnumSet.of(Role.USER), roleService.getRoles(REALM, idUser),
-                "GUEST ne doit jamais être persisté");
+                "GUEST must never be persisted");
     }
 
     @Test
@@ -102,7 +102,7 @@ class RoleServiceTest extends DatabaseTestBase {
 
         assertEquals(EnumSet.of(Role.USER), roleService.getRoles(REALM, idUser));
         assertFalse(roleService.hasRole(REALM, idUser, Role.ADMIN),
-                "Retirer ADMIN via setRoles doit bien révoquer l'accès admin");
+                "Removing ADMIN via setRoles must really revoke the admin access");
     }
 
     @Test
@@ -151,7 +151,7 @@ class RoleServiceTest extends DatabaseTestBase {
         // Being an admin on one realm must never grant admin on another
         assertTrue(roleService.hasRole(REALM, idUser, Role.ADMIN));
         assertFalse(roleService.hasRole(OTHER_REALM, idUser, Role.ADMIN),
-                "Un rôle ne doit valoir que sur son propre realm");
+                "A role must only hold on its own realm");
         assertTrue(roleService.getRoles(OTHER_REALM, idUser).isEmpty());
     }
 

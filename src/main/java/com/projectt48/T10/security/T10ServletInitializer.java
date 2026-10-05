@@ -34,14 +34,14 @@ public class T10ServletInitializer implements ServletContainerInitializer {
         try {
             context.addListener(new ConnectionSessionListener());
         } catch (RuntimeException e) {
-            LogAPI.warn("T10ServletInitializer", "[T10] Écouteur de fin de session non enregistré : " + e
-                    + ". Une session expirée restera listée dans Mon compte → Connexions jusqu'à ce qu'on la lise.");
+            LogAPI.warn("T10ServletInitializer", "[T10] End-of-session listener not registered: " + e
+                    + ". An expired session will stay listed in My account → Connections until it is read.");
         }
 
         // Already there: a host that declared it explicitly in web.xml keeps its own declaration,
         // rather than getting a second copy of the filter running on every request.
         if (context.getFilterRegistration(FILTER_NAME) != null) {
-            LogAPI.info("T10ServletInitializer", "[T10] Filtre servlet déjà déclaré par l'hôte : conservé tel quel.");
+            LogAPI.info("T10ServletInitializer", "[T10] Servlet filter already declared by the host: kept as is.");
             return;
         }
 
@@ -50,12 +50,12 @@ public class T10ServletInitializer implements ServletContainerInitializer {
             // Never expected, but a guard that failed to install must say so loudly: the
             // alternative is protected endpoints answering unguarded in silence.
             LogAPI.error("T10ServletInitializer",
-                    "[T10] Le filtre de sécurité servlet n'a pas pu être enregistré — les servlets PRIVATE ne sont PAS protégés.");
+                    "[T10] The servlet security filter could not be registered — PRIVATE servlets are NOT protected.");
             return;
         }
         registration.setAsyncSupported(true);
         registration.addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), false, "/*");
-        LogAPI.info("T10ServletInitializer", "[T10] Filtre de sécurité servlet enregistré sur /*.");
+        LogAPI.info("T10ServletInitializer", "[T10] Servlet security filter registered on /*.");
     }
 
     /**

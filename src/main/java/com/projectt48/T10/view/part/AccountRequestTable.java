@@ -335,10 +335,10 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
         Rules rule = new Rules();
         FormComponent detail = new FormComponent();
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsDetailIntro")));
-        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnRealm") + " : " + line.realmName()));
-        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnUsername") + " : "
+        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnRealm") + ": " + line.realmName()));
+        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnUsername") + ": "
                 + nonNull(line.request().usernameRequested())));
-        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnContext") + " : "
+        detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsColumnContext") + ": "
                 + nonNull(line.request().browserContext())));
         detail.add(rule.createRuleLabelLeft(translate("T10AccountRequestsFiledOn") + " "
                 + WHEN.format(Instant.ofEpochMilli(line.request().createdAt()))));

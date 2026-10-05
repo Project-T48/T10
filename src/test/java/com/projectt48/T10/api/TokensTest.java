@@ -25,7 +25,7 @@ class TokensTest extends AppContextTestBase {
     private static String register() {
         return Accounts.registerAccount(HOST_REALM, "tokens-" + UUID.randomUUID() + "@example.com",
                         "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
     }
 
     @Test
@@ -39,7 +39,7 @@ class TokensTest extends AppContextTestBase {
         try {
             // Found on the runtime walkthrough: sessions and logins honoured the block, tokens did
             // not.
-            assertTrue(Tokens.verify(token).isEmpty(), "Un compte bloqué ne doit plus rien ouvrir avec ses jetons");
+            assertTrue(Tokens.verify(token).isEmpty(), "A blocked account must open nothing any more with its tokens");
         } finally {
             Admin.unblockAccount(HOST_REALM, idUser);
         }
@@ -59,7 +59,7 @@ class TokensTest extends AppContextTestBase {
         try {
             // Told only after a right secret, "blocked" confirmed the secret.
             ApiTokenCheck check = Tokens.check(wrongSecret);
-            assertEquals(ApiTokenCheck.Status.BLOCKED, check.status(), "Bloqué, quel que soit le secret présenté");
+            assertEquals(ApiTokenCheck.Status.BLOCKED, check.status(), "Blocked, whatever the secret presented");
             assertEquals(HOST_REALM, check.info().realmId());
             assertEquals(ApiTokenCheck.Status.BLOCKED, Tokens.check(token).status());
         } finally {

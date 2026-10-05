@@ -113,7 +113,7 @@ public final class IpRateLimiter {
             byte[] digest = mac.doFinal(ip.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(digest);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("[T10] Impossible de calculer le HMAC de l'IP", e);
+            throw new IllegalStateException("[T10] Unable to compute the HMAC of the IP", e);
         }
     }
 

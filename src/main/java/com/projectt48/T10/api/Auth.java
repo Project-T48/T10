@@ -147,25 +147,25 @@ public final class Auth {
             return false;
         }
         if (KillSwitch.isEngaged()) {
-            LogAPI.config("Auth", "[T10] Session refusée après inscription sur " + realmId
-                    + " : installation coupée par son exploitant.");
+            LogAPI.config("Auth", "[T10] Session refused after registration on " + realmId
+                    + ": installation shut down by its operator.");
             return false;
         }
         if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
-            LogAPI.config("Auth", "[T10] Session refusée après inscription sur " + realmId
-                    + " : ce realm n'autorise pas la connexion.");
+            LogAPI.config("Auth", "[T10] Session refused after registration on " + realmId
+                    + ": this realm does not allow login.");
             return false;
         }
         if (blockedResult(realmId, idUser).isPresent()) {
-            LogAPI.warn("Auth", "[T10] Session refusée après inscription sur " + realmId
-                    + " pour l'identité " + idUser + " : compte bloqué.");
+            LogAPI.warn("Auth", "[T10] Session refused after registration on " + realmId
+                    + " for identity " + idUser + ": account blocked.");
             return false;
         }
         ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session);
         ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
         notePendingAccountRequests(realmId, idUser, session);
-        LogAPI.config("Auth", "[T10] Session ouverte à la suite de l'inscription sur " + realmId
-                + " pour l'identité " + idUser + ".");
+        LogAPI.config("Auth", "[T10] Session opened following the registration on " + realmId
+                + " for identity " + idUser + ".");
         return true;
     }
 
@@ -220,8 +220,8 @@ public final class Auth {
         }
         if (ApiSupport.isDisabledBootstrapAdmin(realmId, idUser)) {
             // Permanent by construction: only the host's own code can re-enable it.
-            LogAPI.warn("Auth", "[T10] Connexion refusée sur " + realmId
-                    + " : le compte admin de bootstrap est désactivé par l'hôte.");
+            LogAPI.warn("Auth", "[T10] Login refused on " + realmId
+                    + ": the bootstrap admin account is disabled by the host.");
             return Optional.of(new AuthResult.Blocked(-1));
         }
         return Optional.empty();
@@ -240,8 +240,8 @@ public final class Auth {
             int waiting = AppContext.get().getAccountVerifiedService().getAwaitingUserForEmail(email).size();
             TargetUrlCache.markPendingAccountRequests(session, waiting);
         } catch (RuntimeException failure) {
-            LogAPI.config("Auth", "[T10] Demandes de création de compte non comptées pour la session sur "
-                    + realmId + " : " + failure.getMessage());
+            LogAPI.config("Auth", "[T10] Account creation requests not counted for the session on "
+                    + realmId + ": " + failure.getMessage());
         }
         noteWaitingOrders(realmId, idUser, session);
     }
@@ -261,8 +261,8 @@ public final class Auth {
         } catch (RuntimeException failure) {
             // A login that otherwise succeeded must not fail over this: the order stays in the
             // table and the next connection offers it again.
-            LogAPI.config("Auth", "[T10] Ordres en attente non relevés pour la session sur "
-                    + realmId + " : " + failure.getMessage());
+            LogAPI.config("Auth", "[T10] Pending orders not collected for the session on "
+                    + realmId + ": " + failure.getMessage());
         }
     }
 

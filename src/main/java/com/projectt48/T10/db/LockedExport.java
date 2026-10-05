@@ -43,8 +43,8 @@ public final class LockedExport {
             Path locked = fileLock.lockFile(export, passphrase, fileLockOptions.defaults());
             return Files.readAllBytes(locked);
         } catch (IOException | fileLockException e) {
-            throw new IllegalStateException("[T10] Export verrouillé de la base « " + transfer.store().name()
-                    + " » impossible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Locked export of database '" + transfer.store().name()
+                    + "' failed: " + e.getMessage(), e);
         } finally {
             deleteTree(folder);
         }
@@ -59,7 +59,7 @@ public final class LockedExport {
                 Files.deleteIfExists(path);
             }
         } catch (IOException e) {
-            LogAPI.warn("LockedExport", "[T10] Dossier temporaire non supprimé : " + root + " — " + e.getMessage());
+            LogAPI.warn("LockedExport", "[T10] Temporary folder not deleted: " + root + " — " + e.getMessage());
         }
     }
 }

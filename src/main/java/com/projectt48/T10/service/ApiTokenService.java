@@ -63,7 +63,7 @@ public class ApiTokenService {
      */
     public ApiTokenIssued issue(String realmId, String idUser, String label, Set<Role> roles, long expiresAt) {
         if (idUser == null || idUser.isBlank()) {
-            throw new IllegalArgumentException("[T10] Un jeton d'API exige un idUser.");
+            throw new IllegalArgumentException("[T10] An API token requires an idUser.");
         }
         Set<Role> held = roleService.getRoles(realmId, idUser);
         // Null is written down as the roles held at this moment.
@@ -75,10 +75,10 @@ public class ApiTokenService {
         if (!notHeld.isEmpty()) {
             // Refused, no longer quietly narrowed: an account must not be able to declare a right
             // it does not have, even one that would have been dropped from the token.
-            LogAPI.warn("ApiTokenService", "[T10] Émission de jeton refusée pour l'idUser [" + idUser
-                    + "] sur le realm [" + realmId + "] : rôles demandés sans être détenus " + notHeld + ".");
-            throw new IllegalArgumentException("[T10] Jeton d'API refusé : le compte ne détient pas les rôles "
-                    + notHeld + " sur le realm " + realmId + ".");
+            LogAPI.warn("ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
+                    + "] on realm [" + realmId + "]: roles requested but not held: " + notHeld + ".");
+            throw new IllegalArgumentException("[T10] API token refused: the account does not hold the roles "
+                    + notHeld + " on realm " + realmId + ".");
         }
 
         String publicId = globalEncrypt.generateToken(PUBLIC_ID_SHAPE);
@@ -90,9 +90,9 @@ public class ApiTokenService {
                 System.currentTimeMillis(), -1, expiresAt, -1);
         repository.insert(info, secretHash);
 
-        LogAPI.info("ApiTokenService", "[T10] Jeton d'API émis pour l'idUser [" + idUser + "] sur le realm ["
-                + realmId + "] — publicId [" + publicId + "], rôles " + granted
-                + (expiresAt == -1 ? ", sans terme." : "."));
+        LogAPI.info("ApiTokenService", "[T10] API token issued for idUser [" + idUser + "] on realm ["
+                + realmId + "] — publicId [" + publicId + "], roles " + granted
+                + (expiresAt == -1 ? ", no expiry." : "."));
 
         return new ApiTokenIssued(TOKEN_PREFIX + publicId + PART_SEPARATOR + secret, info);
     }
@@ -165,7 +165,7 @@ public class ApiTokenService {
             return false;
         }
         repository.revoke(publicId, System.currentTimeMillis());
-        LogAPI.info("ApiTokenService", "[T10] Jeton d'API révoqué — publicId [" + publicId
+        LogAPI.info("ApiTokenService", "[T10] API token revoked — publicId [" + publicId
                 + "], idUser [" + idUser + "], realm [" + realmId + "].");
         return true;
     }
@@ -174,8 +174,8 @@ public class ApiTokenService {
     public int revokeAll(String realmId, String idUser) {
         int revoked = repository.revokeAllForUser(idUser, realmId, System.currentTimeMillis());
         if (revoked > 0) {
-            LogAPI.warn("ApiTokenService", "[T10] " + revoked + " jeton(s) d'API révoqué(s) d'un coup pour l'idUser ["
-                    + idUser + "] sur le realm [" + realmId + "].");
+            LogAPI.warn("ApiTokenService", "[T10] " + revoked + " API token(s) revoked at once for idUser ["
+                    + idUser + "] on realm [" + realmId + "].");
         }
         return revoked;
     }

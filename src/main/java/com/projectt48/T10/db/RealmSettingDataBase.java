@@ -29,12 +29,12 @@ public class RealmSettingDataBase {
         String json = GSON.toJson(Objects.requireNonNull(value, "value"));
         int updated = executeUpdate(dbManager,
                 "UPDATE confRealmSetting SET settingJson = ? WHERE realmId = ? AND settingName = ?",
-                "Erreur lors de l'enregistrement du réglage " + settingName + " du realm " + realmId,
+                "Error saving the setting " + settingName + " of the realm " + realmId,
                 json, realmId, settingName);
         if (updated == 0) {
             executeUpdate(dbManager,
                     "INSERT INTO confRealmSetting (realmId, settingName, settingJson) VALUES (?, ?, ?)",
-                    "Erreur lors de l'enregistrement du réglage " + settingName + " du realm " + realmId,
+                    "Error saving the setting " + settingName + " of the realm " + realmId,
                     realmId, settingName, json);
         }
     }
@@ -53,8 +53,8 @@ public class RealmSettingDataBase {
         try {
             return Optional.ofNullable(GSON.fromJson(json.get(), type));
         } catch (JsonParseException | IllegalArgumentException unreadable) {
-            LogAPI.warn("RealmSettingDataBase", "[T10] Réglage " + settingName + " du realm " + realmId
-                    + " illisible, ignoré : le code du realm décide. " + unreadable.getMessage());
+            LogAPI.warn("RealmSettingDataBase", "[T10] Setting " + settingName + " of the realm " + realmId
+                    + " unreadable, ignored: the realm's code decides. " + unreadable.getMessage());
             return Optional.empty();
         }
     }
@@ -62,7 +62,7 @@ public class RealmSettingDataBase {
     /** Forgets this setting of this realm: its code decides again. */
     public void remove(String realmId, String settingName) {
         executeUpdate(dbManager, "DELETE FROM confRealmSetting WHERE realmId = ? AND settingName = ?",
-                "Erreur lors de la suppression du réglage " + settingName + " du realm " + realmId,
+                "Error deleting the setting " + settingName + " of the realm " + realmId,
                 realmId, settingName);
     }
 }

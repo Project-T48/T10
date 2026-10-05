@@ -39,7 +39,7 @@ public final class JdbcSupport {
             }
             return Optional.empty();
         } catch (SQLException e) {
-            throw failure("Erreur d'exécution SQL : " + sql, e);
+            throw failure("Error executing SQL: " + sql, e);
         }
     }
 
@@ -60,7 +60,7 @@ public final class JdbcSupport {
             }
             return results;
         } catch (SQLException e) {
-            throw failure("Erreur d'exécution SQL : " + sql, e);
+            throw failure("Error executing SQL: " + sql, e);
         }
     }
 

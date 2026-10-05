@@ -136,8 +136,8 @@ public final class TargetUrlCache {
             // Nothing could be asked
             case UNKNOWN -> target;
             case MISSING -> {
-                LogAPI.config("TargetUrlCache", "[T10] Destination enregistrée [" + target + "] introuvable "
-                        + "dans les routes : repli sur [" + defaultFallback + "].");
+                LogAPI.config("TargetUrlCache", "[T10] Saved destination [" + target + "] not found "
+                        + "in the routes: falling back to [" + defaultFallback + "].");
                 yield defaultFallback;
             }
         };
@@ -536,7 +536,7 @@ public final class TargetUrlCache {
                     return (Class<? extends FullRealmDefinition>) loaded;
                 }
             } catch (ClassNotFoundException e) {
-                LogAPI.config("TargetUrlCache", "[T10] Classe de Realm non trouvée : " + rawAttr);
+                LogAPI.config("TargetUrlCache", "[T10] Realm class not found: " + rawAttr);
             }
         }
         return null;

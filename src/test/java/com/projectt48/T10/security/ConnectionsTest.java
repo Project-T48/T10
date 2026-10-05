@@ -51,7 +51,7 @@ class ConnectionsTest extends AppContextTestBase {
     private static Account newAccount() {
         String email = "connexions-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "c-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return new Account(idUser, email);
     }
 
@@ -67,7 +67,7 @@ class ConnectionsTest extends AppContextTestBase {
                 .filter(connection -> !connection.current())
                 .map(ConnectionInfo::connectionId)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Aucune autre connexion dans la liste"));
+                .orElseThrow(() -> new AssertionError("No other connection in the list"));
     }
 
     private static String currentId(HttpSession session) {
@@ -88,8 +88,8 @@ class ConnectionsTest extends AppContextTestBase {
 
         List<ConnectionInfo> listed = Connections.list(HOST_REALM, first);
 
-        assertEquals(2, listed.size(), "Les deux connexions du compte, rien d'autre : " + listed);
-        assertTrue(listed.getFirst().current(), "La sienne d'abord");
+        assertEquals(2, listed.size(), "The account's two connections, nothing else: " + listed);
+        assertTrue(listed.getFirst().current(), "Its own first");
         assertFalse(listed.get(1).current());
         assertEquals(1, Connections.list(HOST_REALM, stranger).size());
         assertTrue(Auth.isAuthenticated(HOST_REALM, second));
@@ -104,13 +104,13 @@ class ConnectionsTest extends AppContextTestBase {
         String target = otherConnection(mine);
 
         assertThrows(IdentityProofRefusedException.class,
-                () -> Connections.close(HOST_REALM, target, "CLE-INVENTEE", mine));
-        assertTrue(Auth.isAuthenticated(HOST_REALM, other), "Une mauvaise clé ne coupe rien");
+                () -> Connections.close(HOST_REALM, target, "INVENTED-KEY", mine));
+        assertTrue(Auth.isAuthenticated(HOST_REALM, other), "A wrong key cuts nothing");
 
         assertTrue(Connections.close(HOST_REALM, target, rescueKeyOf(HOST_REALM, mine), mine));
 
         assertFalse(Auth.isAuthenticated(HOST_REALM, other));
-        assertTrue(Auth.isAuthenticated(HOST_REALM, mine), "Seule la connexion visée est coupée");
+        assertTrue(Auth.isAuthenticated(HOST_REALM, mine), "Only the targeted connection is cut");
         assertEquals(Optional.of(Connections.CLOSED_BY_HOLDER), Auth.consumeConnectionClosed(HOST_REALM, other));
         assertEquals(1, Connections.list(HOST_REALM, mine).size());
     }
@@ -129,7 +129,7 @@ class ConnectionsTest extends AppContextTestBase {
 
         assertTrue(Auth.isAuthenticated(HOST_REALM, stranger));
         assertEquals(keysBefore, RescueKeys.countRemainingRescueKeys(HOST_REALM, account.idUser()),
-                "Rien à couper : la clé n'est pas dépensée");
+                "Nothing to cut: the key is not spent");
     }
 
     @Test
@@ -142,16 +142,16 @@ class ConnectionsTest extends AppContextTestBase {
         try {
             Connections.emergencyLock(HOST_REALM, rescueKeyOf(HOST_REALM, mine), mine);
 
-            assertFalse(Auth.isAuthenticated(HOST_REALM, mine), "Celle qui verrouille aussi");
+            assertFalse(Auth.isAuthenticated(HOST_REALM, mine), "The one that locks too");
             assertFalse(Auth.isAuthenticated(HOST_REALM, other));
             assertEquals(Optional.of(Connections.CLOSED_BY_EMERGENCY_LOCK), Auth.consumeConnectionClosed(HOST_REALM, other));
 
             AccountBlock block = Admin.getActiveBlock(HOST_REALM, account.idUser()).orElseThrow();
-            assertTrue(Connections.isEmergencyLock(account.idUser(), block), "Posé par le titulaire lui-même");
-            assertEquals(HOST_REALM, block.idRealm(), "Ce realm seulement");
+            assertTrue(Connections.isEmergencyLock(account.idUser(), block), "Set by the holder themselves");
+            assertEquals(HOST_REALM, block.idRealm(), "This realm only");
             long expectedEnd = before + BlockDuration.ONE_DAY.getMillis();
             assertTrue(block.timestampEnd() >= expectedEnd && block.timestampEnd() < expectedEnd + 60_000L,
-                    "La durée par défaut : un jour");
+                    "The default duration: one day");
 
             assertInstanceOf(AuthResult.Blocked.class,
                     Auth.login(HOST_REALM, account.email(), PASSWORD, null, null, new FakeHttpSession()));
@@ -176,7 +176,7 @@ class ConnectionsTest extends AppContextTestBase {
             CurrentHttpRequest.set(previous);
         }
 
-        assertTrue(Auth.isAuthenticated(HOST_REALM, changing), "La session qui change le mot de passe reste");
+        assertTrue(Auth.isAuthenticated(HOST_REALM, changing), "The session that changes the password stays");
         assertFalse(Auth.isAuthenticated(HOST_REALM, other));
         assertEquals(Optional.of(UserService.CLOSED_BY_PASSWORD_CHANGE), Auth.consumeConnectionClosed(HOST_REALM, other));
         // Its next requests do not close it either: it is dated from the cut.
@@ -194,7 +194,7 @@ class ConnectionsTest extends AppContextTestBase {
 
         // A rescue: changed with no session of the account making it.
         assertTrue(Accounts.updatePassword(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
-        assertTrue(Auth.isAuthenticated(HOST_REALM, unlisted), "Hors de la liste : pas fermée sur le coup");
+        assertTrue(Auth.isAuthenticated(HOST_REALM, unlisted), "Outside the list: not closed on the spot");
 
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(unlisted));
         assertFalse(Auth.isAuthenticated(HOST_REALM, unlisted));
@@ -214,7 +214,7 @@ class ConnectionsTest extends AppContextTestBase {
         HttpSession restored = login(account, PASSWORD);
         String before = currentId(restored);
         ConnectionRegistry.sessionEnded(restored);
-        assertEquals(1, Connections.list(HOST_REALM, mine).size(), "Une session finie quitte la liste");
+        assertEquals(1, Connections.list(HOST_REALM, mine).size(), "A finished session leaves the list");
 
         SessionRules.closeBlockedRealms(restored);
 
@@ -228,7 +228,7 @@ class ConnectionsTest extends AppContextTestBase {
         assertEquals(BlockDuration.ONE_DAY, new AppConfig(T11.class).getEmergencyLock());
         assertEquals(BlockDuration.SEVEN_DAYS,
                 new AppConfig(T11.class).withEmergencyLock(BlockDuration.SEVEN_DAYS).withAppName("Autre").getEmergencyLock(),
-                "Gardée par les autres réglages");
+                "Kept by the other settings");
         assertThrows(IllegalArgumentException.class,
                 () -> new AppConfig(T11.class).withEmergencyLock(BlockDuration.UNBLOCK));
     }

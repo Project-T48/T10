@@ -58,24 +58,24 @@ class AltchaVerifierTest {
     @DisplayName("A payload produced by altcha's own library is accepted")
     void libraryPayloadIsAccepted() {
         assertTrue(new AltchaVerifier(REFERENCE_SECRET).verify(REFERENCE_PAYLOAD, null),
-                "Une réponse produite par la bibliothèque d'Altcha 3 doit être acceptée");
+                "An answer produced by the Altcha 3 library must be accepted");
     }
 
     @Test
     @DisplayName("A payload produced by the Altcha 3 widget, web workers and all, is accepted")
     void widgetPayloadIsAccepted() {
         assertTrue(new AltchaVerifier(REFERENCE_SECRET).verify(WIDGET_PAYLOAD, null),
-                "La réponse que le widget envoie réellement doit être acceptée");
+                "The answer the widget really sends must be accepted");
     }
 
     @Test
     @DisplayName("The key derivation is PBKDF2-HMAC-SHA256, as the JDK computes it")
     void derivationMatchesTheJdk() throws Exception {
         // 64 bytes: two PBKDF2 blocks, so the block counter is exercised too.
-        byte[] ours = AltchaVerifier.pbkdf2Sha256("mot de passe".getBytes(StandardCharsets.UTF_8),
+        byte[] ours = AltchaVerifier.pbkdf2Sha256("password".getBytes(StandardCharsets.UTF_8),
                 "sel".getBytes(StandardCharsets.UTF_8), 1000, 64);
         byte[] jdk = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(new PBEKeySpec("mot de passe".toCharArray(), "sel".getBytes(StandardCharsets.UTF_8), 1000, 64 * 8))
+                .generateSecret(new PBEKeySpec("password".toCharArray(), "sel".getBytes(StandardCharsets.UTF_8), 1000, 64 * 8))
                 .getEncoded();
 
         assertArrayEquals(jdk, ours);
@@ -87,7 +87,7 @@ class AltchaVerifierTest {
         AltchaVerifier verifier = verifier();
 
         assertTrue(verifier.verify(solve(verifier.generateChallenge()), null),
-                "Une solution calculée exactement comme le widget doit être acceptée");
+                "A solution computed exactly like the widget must be accepted");
     }
 
     @Test
@@ -109,12 +109,12 @@ class AltchaVerifierTest {
 
         assertEquals(Set.of("parameters", "signature"), challenge.keySet());
         assertEquals(Set.of("algorithm", "cost", "expiresAt", "keyLength", "keyPrefix", "nonce", "salt"),
-                parameters.keySet(), "Ni compteur ni clé dérivée : il ne resterait rien à prouver");
+                parameters.keySet(), "Neither counter nor derived key: there would be nothing left to prove");
         assertEquals(AltchaVerifier.ALGORITHM, parameters.get("algorithm").getAsString());
         assertEquals(AltchaVerifier.KEY_PREFIX, parameters.get("keyPrefix").getAsString());
         long remaining = parameters.get("expiresAt").getAsLong() - Instant.now().getEpochSecond();
         assertTrue(remaining > 0 && remaining <= AltchaVerifier.CHALLENGE_LIFETIME.toSeconds(),
-                "L'échéance doit tomber dans la durée de vie d'un défi : " + remaining + " s");
+                "The deadline must fall within a challenge's lifetime: " + remaining + " s");
     }
 
     @Test
@@ -132,7 +132,7 @@ class AltchaVerifierTest {
         }
 
         assertFalse(verifier.verify(payload(challenge, counter, key), null),
-                "La clé exacte d'un compteur qui ne donne pas le préfixe ne prouve aucun travail");
+                "The exact key of a counter that does not give the prefix proves no work");
     }
 
     @Test
@@ -146,7 +146,7 @@ class AltchaVerifierTest {
         forged.addProperty("signature", "deadbeef");
 
         assertFalse(verifier().verify(solve(forged.toString()), null),
-                "Un défi fabriqué par le client, jamais émis par ce serveur, doit être refusé");
+                "A challenge forged by the client, never issued by this server, must be refused");
     }
 
     @Test
@@ -155,7 +155,7 @@ class AltchaVerifierTest {
         String token = solve(new AltchaVerifier("secret-of-realm-A", TEST_COST).generateChallenge());
 
         assertFalse(new AltchaVerifier("secret-of-realm-B", TEST_COST).verify(token, null),
-                "Un défi signé avec un autre secret ne doit pas être accepté");
+                "A challenge signed with another secret must not be accepted");
     }
 
     @Test
@@ -177,7 +177,7 @@ class AltchaVerifierTest {
         JsonObject solved = decode(solve(verifier.generateChallenge()));
         solved.getAsJsonObject("challenge").getAsJsonObject("parameters").addProperty("cost", 1);
 
-        assertFalse(verifier.verify(encode(solved), null), "La signature couvre chaque paramètre");
+        assertFalse(verifier.verify(encode(solved), null), "The signature covers every parameter");
     }
 
     @Test
@@ -186,10 +186,10 @@ class AltchaVerifierTest {
         AltchaVerifier verifier = verifier();
         String token = solve(verifier.generateChallenge());
 
-        assertTrue(verifier.verify(token, null), "La première réponse doit être acceptée");
-        assertFalse(verifier.verify(token, null), "La même réponse, rejouée, doit être refusée");
+        assertTrue(verifier.verify(token, null), "The first answer must be accepted");
+        assertFalse(verifier.verify(token, null), "The same answer, replayed, must be refused");
         assertFalse(new AltchaVerifier(SECRET, TEST_COST).verify(token, null),
-                "…par une autre instance du vérificateur aussi : chaque requête en crée une");
+                "…by another instance of the verifier too: every request creates one");
     }
 
     @Test
@@ -198,7 +198,7 @@ class AltchaVerifierTest {
         AltchaVerifier verifier = verifier();
         String token = solve(verifier.generateChallenge(Instant.now().minusSeconds(1)));
 
-        assertFalse(verifier.verify(token, null), "Un défi expiré ne doit plus ouvrir la porte");
+        assertFalse(verifier.verify(token, null), "An expired challenge must no longer open the gate");
     }
 
     @Test
@@ -209,7 +209,7 @@ class AltchaVerifierTest {
                 + "\"salt\":\"ffeeddccbbaa99887766554433221100\"}";
 
         assertFalse(verifier().verify(solve(signed(parameters).toString()), null),
-                "Rien ne mettrait jamais fin à un défi sans échéance");
+                "Nothing would ever end a challenge without a deadline");
     }
 
     @Test
@@ -237,16 +237,16 @@ class AltchaVerifierTest {
     void malformedTokensAreRefused() {
         AltchaVerifier verifier = verifier();
 
-        assertFalse(verifier.verify(null, null), "jeton null");
-        assertFalse(verifier.verify("", null), "jeton vide");
-        assertFalse(verifier.verify("not-valid-base64!!!", null), "base64 invalide");
-        assertFalse(verifier.verify(base64("not json"), null), "JSON invalide");
-        assertFalse(verifier.verify(base64("[1,2]"), null), "pas un objet");
-        assertFalse(verifier.verify(base64("{}"), null), "champs manquants");
+        assertFalse(verifier.verify(null, null), "null token");
+        assertFalse(verifier.verify("", null), "empty token");
+        assertFalse(verifier.verify("not-valid-base64!!!", null), "invalid base64");
+        assertFalse(verifier.verify(base64("not json"), null), "invalid JSON");
+        assertFalse(verifier.verify(base64("[1,2]"), null), "not an object");
+        assertFalse(verifier.verify(base64("{}"), null), "missing fields");
         assertFalse(verifier.verify(base64("{\"challenge\":{\"parameters\":\"x\"},\"solution\":{\"counter\":1.5}}"), null),
-                "types inattendus");
+                "unexpected types");
         assertFalse(verifier.verify(base64("{\"algorithm\":\"SHA-256\",\"challenge\":\"abc\",\"number\":1,"
-                + "\"salt\":\"x\",\"signature\":\"y\"}"), null), "réponse au format de la version 1");
+                + "\"salt\":\"x\",\"signature\":\"y\"}"), null), "answer in the version 1 format");
     }
 
     @Test
@@ -255,7 +255,7 @@ class AltchaVerifierTest {
         String token = solve(verifier().generateChallenge());
 
         assertFalse(new AltchaVerifier(null, TEST_COST).verify(token, null), "secret null");
-        assertFalse(new AltchaVerifier("", TEST_COST).verify(token, null), "secret vide");
+        assertFalse(new AltchaVerifier("", TEST_COST).verify(token, null), "empty secret");
     }
 
     // ===== Widget simulation =====
@@ -275,7 +275,7 @@ class AltchaVerifierTest {
                 return payload(challenge, counter, key);
             }
         }
-        throw new AssertionError("Défi insoluble : le préfixe " + prefix + " n'apparaît pour aucun compteur");
+        throw new AssertionError("Unsolvable challenge: the prefix " + prefix + " appears for no counter");
     }
 
     private static String derive(JsonObject parameters, long counter) throws Exception {

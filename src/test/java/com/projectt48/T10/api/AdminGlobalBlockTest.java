@@ -74,7 +74,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         assertFalse(Admin.canBlockGlobally(target, session));
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.blockAccount(null, target, hostAdministrator.idUser(), MINUTE, session));
-        assertTrue(Admin.getActiveBlock(SECOND_HOST_REALM, target).isEmpty(), "Un refus ne doit rien écrire");
+        assertTrue(Admin.getActiveBlock(SECOND_HOST_REALM, target).isEmpty(), "A refusal must not write anything");
 
         // Its own realm, it administers.
         Admin.blockAccount(HOST_REALM, target, hostAdministrator.idUser(), MINUTE, session);
@@ -97,7 +97,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         assertTrue(Admin.canBlockGlobally(target, session));
         Admin.blockAccount(null, target, "blocage-global", MINUTE, session);
         try {
-            assertNull(Admin.getActiveBlock(SECOND_HOST_REALM, target).orElseThrow().idRealm(), "Un blocage global");
+            assertNull(Admin.getActiveBlock(SECOND_HOST_REALM, target).orElseThrow().idRealm(), "A global block");
         } finally {
             Admin.unblockAccount(null, target, session);
         }

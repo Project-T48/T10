@@ -85,17 +85,17 @@ public class AccountVerifiedService {
         AppConfig config = config(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN) {
-            throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
+            throw new SelfRegistrationDisabledException("Public registration is disabled on this realm.");
         }
         String normalizedEmail = normalizeEmail(email);
         if (normalizedEmail == null || normalizedEmail.isBlank()) {
-            throw new IllegalArgumentException("Une adresse e-mail est requise.");
+            throw new IllegalArgumentException("An email address is required.");
         }
 
         UserDataBase users = new UserDataBase(dbManager, vault);
         Optional<String> existingIdUser = users.findIdUserByEmail(normalizedEmail);
         if (existingIdUser.isPresent() && users.isRegisteredOnRealm(config.getRealmId(), existingIdUser.get())) {
-            throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
+            throw new IllegalArgumentException("This email is already registered on this realm.");
         }
         boolean joinsExistingIdentity = existingIdUser.isPresent();
 
@@ -120,14 +120,14 @@ public class AccountVerifiedService {
                 .ifPresent(expired -> delete(expired.idRequest(), expired.email()));
 
         if (username == null || username.isBlank()) {
-            throw new IllegalArgumentException("Un nom d'utilisateur est requis.");
+            throw new IllegalArgumentException("A user name is required.");
         }
         UserService userService = AppContext.get().getUserService();
         if (userService.existsByUsername(config.getRealmId(), username)) {
-            throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
+            throw new IllegalArgumentException("The user name is already used in this realm.");
         }
         if (!Password.isValid(config.getRealmId(), rawPassword)) {
-            throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
+            throw new IllegalArgumentException("The password does not meet the security requirements.");
         }
 
         // Hashed here, exactly as an existing account's password is, and the password is not kept:
@@ -160,11 +160,11 @@ public class AccountVerifiedService {
                 StatusAccountInVerify.noVerified, userApproval, adminApproval, null, username, browserContext,
                 now, expiryOf(config, now), false);
         if (joinsExistingIdentity || config.isAccountVerificationRequired()) {
-            LogAPI.info("AccountVerifiedService", "[T10] Demande de création de compte " + idRequest
-                    + " sur " + config.getRealmId() + " en attente de l'accord "
+            LogAPI.info("AccountVerifiedService", "[T10] Account creation request " + idRequest
+                    + " on " + config.getRealmId() + " is waiting for the approval of "
                     + (joinsExistingIdentity && config.isAccountVerificationRequired()
-                    ? "du propriétaire de l'identité et d'un administrateur du realm."
-                    : joinsExistingIdentity ? "du propriétaire de l'identité." : "d'un administrateur du realm."));
+                    ? "the identity owner and a realm administrator."
+                    : joinsExistingIdentity ? "the identity owner." : "a realm administrator."));
         }
         return filed;
     }
@@ -182,9 +182,9 @@ public class AccountVerifiedService {
         AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, null, browserContext, true);
         if (filed.alreadyFiled()) {
             throw new IllegalArgumentException(filed.refusedByAdmin()
-                    ? "Un administrateur de ce realm a refusé cette adresse : lui seul peut lever ce refus."
-                    : "Une demande est déjà en attente pour cette adresse sur ce realm : réglez-la d'abord dans"
-                    + " les demandes de possession.");
+                    ? "A realm administrator has refused this address: only they can lift this refusal."
+                    : "A request is already pending for this address on this realm: settle it first in"
+                    + " the ownership requests.");
         }
         if (filed.awaitsUser()) {
             accountVerifiedRepository.updateApprovalUser(filed.idRequest(), filed.email(), StatusAccountInVerify.verified);
@@ -293,8 +293,8 @@ public class AccountVerifiedService {
         StoredAccountRequest request = requireNotExpired(requirePending(idRequest, normalizedEmail));
         if (byUser ? !request.awaitsUser() : !request.awaitsAdmin()) {
             throw new IllegalArgumentException(byUser
-                    ? "Cette demande n'attend pas l'accord du titulaire de l'adresse."
-                    : "Cette demande n'attend pas l'accord d'un administrateur de ce realm.");
+                    ? "This request is not waiting for the agreement of the address holder."
+                    : "This request is not waiting for the agreement of a realm administrator.");
         }
         if (byUser) {
             accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.verified);
@@ -304,12 +304,12 @@ public class AccountVerifiedService {
 
         // Read again: the other agreement may have been given at the same moment.
         StoredAccountRequest now = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("Account creation request not found."));
         if (now.awaitsUser() || now.awaitsAdmin()) {
-            LogAPI.info("AccountVerifiedService", "[T10] Demande " + idRequest + " : accord "
-                    + (byUser ? "du propriétaire de l'identité" : "d'un administrateur du realm")
-                    + " enregistré, en attente de l'accord "
-                    + (now.awaitsUser() ? "du propriétaire de l'identité." : "d'un administrateur du realm."));
+            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + ": approval by "
+                    + (byUser ? "the identity owner" : "a realm administrator")
+                    + " recorded, waiting for the approval of "
+                    + (now.awaitsUser() ? "the identity owner." : "a realm administrator."));
             return Optional.empty();
         }
         try {
@@ -333,7 +333,7 @@ public class AccountVerifiedService {
     private String createFrom(String idRequest, String normalizedEmail) {
         StoredAccountRequest request = requireNotExpired(requirePending(idRequest, normalizedEmail));
         String blob = accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
+                .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
         return create(new ConsumedRequest(request, unseal(blob)));
     }
 
@@ -344,7 +344,7 @@ public class AccountVerifiedService {
     private StoredAccountRequest requireNotExpired(StoredAccountRequest request) {
         if (isExpired(request)) {
             delete(request.idRequest(), request.email());
-            throw new IllegalArgumentException("Cette demande de création de compte a expiré.");
+            throw new IllegalArgumentException("This account creation request has expired.");
         }
         return request;
     }
@@ -360,13 +360,13 @@ public class AccountVerifiedService {
         String normalizedEmail = normalizeEmail(email);
         StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         if (!request.awaitsUser()) {
-            throw new IllegalArgumentException("Cette demande n'attend pas l'accord du titulaire de l'adresse.");
+            throw new IllegalArgumentException("This request is not waiting for the agreement of the address holder.");
         }
         // Refused and emptied in one statement: see the repository
         String blob = accountVerifiedRepository.selectAndRefuseByUser(idRequest, normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
-        LogAPI.info("AccountVerifiedService", "[T10] Détail de la demande " + idRequest
-                + " remis à son destinataire : demande refusée tant qu'elle n'est pas explicitement validée.");
+                .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
+        LogAPI.info("AccountVerifiedService", "[T10] Details of request " + idRequest
+                + " handed to its recipient: request refused until it is explicitly validated.");
         return new ConsumedRequest(request, unseal(blob));
     }
 
@@ -382,13 +382,13 @@ public class AccountVerifiedService {
         StoredAccountRequest row = accountVerifiedRepository.findRecordNoBlob(consumed.email(), consumed.idRequest())
                 .filter(StoredAccountRequest::refusedByUser)
                 .filter(request -> !request.isPending())
-                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte a déjà été traitée."));
+                .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
         if (row.requestApprovalAdmin() == StatusAccountInVerify.noVerified) {
             accountVerifiedRepository.restoreApprovedByUser(consumed.idRequest(), consumed.email(),
                     seal(consumed.document()));
-            LogAPI.info("AccountVerifiedService", "[T10] Demande " + consumed.idRequest()
-                    + " : accord du propriétaire de l'identité enregistré après lecture du détail, en attente de"
-                    + " l'accord d'un administrateur du realm.");
+            LogAPI.info("AccountVerifiedService", "[T10] Request " + consumed.idRequest()
+                    + ": approval by the identity owner recorded after the details were read, waiting for"
+                    + " the approval of a realm administrator.");
             return Optional.empty();
         }
         accountVerifiedRepository.updateApprovalUser(consumed.idRequest(), consumed.email(), StatusAccountInVerify.verified);
@@ -422,8 +422,8 @@ public class AccountVerifiedService {
         StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         if (byUser ? !request.awaitsUser() : !request.awaitsAdmin()) {
             throw new IllegalArgumentException(byUser
-                    ? "Cette demande n'attend pas l'accord du titulaire de l'adresse."
-                    : "Cette demande n'attend pas l'accord d'un administrateur de ce realm.");
+                    ? "This request is not waiting for the agreement of the address holder."
+                    : "This request is not waiting for the agreement of a realm administrator.");
         }
         accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
                 .map(this::unseal)
@@ -434,8 +434,8 @@ public class AccountVerifiedService {
         } else {
             accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
         }
-        LogAPI.info("AccountVerifiedService", "[T10] Demande de création de compte " + idRequest + " refusée par "
-                + (byUser ? "le propriétaire de l'identité." : "un administrateur du realm."));
+        LogAPI.info("AccountVerifiedService", "[T10] Account creation request " + idRequest + " refused by "
+                + (byUser ? "the identity owner." : "a realm administrator."));
     }
 
     /**
@@ -458,16 +458,16 @@ public class AccountVerifiedService {
             String idUser = AppContext.get().getUserService().createAccountFromRequest(pending);
             // The vault material is the account's now: forgotten here, never deleted.
             accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
-            LogAPI.info("AccountVerifiedService", "[T10] Demande " + consumed.idRequest()
-                    + " validée : compte créé sur " + pending.realmId() + " pour l'identité " + idUser + ".");
+            LogAPI.info("AccountVerifiedService", "[T10] Request " + consumed.idRequest()
+                    + " validated: account created on " + pending.realmId() + " for identity " + idUser + ".");
             return idUser;
         } catch (RuntimeException failure) {
             // Nobody refused: the account can no longer be created (its identifier was taken while
             // it waited).
             releaseVaultEntries(pending);
             accountVerifiedRepository.deleteOneEntry(consumed.idRequest(), consumed.email());
-            LogAPI.warn("AccountVerifiedService", "[T10] Demande " + consumed.idRequest() + " supprimée : le compte"
-                    + " n'a pas pu être créé sur " + pending.realmId() + " (" + failure.getMessage() + ").");
+            LogAPI.warn("AccountVerifiedService", "[T10] Request " + consumed.idRequest() + " deleted: the account"
+                    + " could not be created on " + pending.realmId() + " (" + failure.getMessage() + ").");
             throw failure;
         }
     }
@@ -497,20 +497,20 @@ public class AccountVerifiedService {
     private void reopen(String idRequest, String email, boolean byUser) {
         String normalizedEmail = normalizeEmail(email);
         StoredAccountRequest row = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Cette demande de création de compte est introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("This account creation request cannot be found."));
         if (byUser ? !row.refusedByUser() : !row.refusedByAdmin()) {
             throw new IllegalArgumentException(byUser
-                    ? "Seule une demande que vous avez refusée peut être rouverte par vous."
-                    : "Seule une demande refusée par un administrateur de ce realm peut être rouverte ici.");
+                    ? "Only a request that you refused can be reopened by you."
+                    : "Only a request refused by an administrator of this realm can be reopened here.");
         }
         if (byUser) {
             accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.reopened);
         } else {
             accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.reopened);
         }
-        LogAPI.info("AccountVerifiedService", "[T10] Refus levé sur la demande " + idRequest + " par "
-                + (byUser ? "le propriétaire de l'identité" : "un administrateur du realm")
-                + " : l'adresse peut à nouveau s'inscrire sur " + row.realmId() + ".");
+        LogAPI.info("AccountVerifiedService", "[T10] Refusal lifted on request " + idRequest + " by "
+                + (byUser ? "the identity owner" : "a realm administrator")
+                + ": the address can register again on " + row.realmId() + ".");
     }
 
     /** Deletes a request still waiting, and everything it put in the vaults. */
@@ -521,7 +521,7 @@ public class AccountVerifiedService {
             return;
         }
         if (!row.get().isPending()) {
-            throw new IllegalArgumentException("Une demande déjà traitée est conservée : elle ne se supprime pas.");
+            throw new IllegalArgumentException("A request that has been processed is kept: it cannot be deleted.");
         }
         deleteRow(row.get());
     }
@@ -565,8 +565,8 @@ public class AccountVerifiedService {
         }
         if (!expired.isEmpty()) {
             LogAPI.info("AccountVerifiedService", "[T10] " + expired.size()
-                    + " demande(s) de création de compte supprimée(s) sur " + config.getRealmId()
-                    + " : durée maximale de conservation atteinte.");
+                    + " account creation request(s) deleted on " + config.getRealmId()
+                    + ": maximum retention period reached.");
         }
         return expired.size();
     }
@@ -592,8 +592,8 @@ public class AccountVerifiedService {
         }
         if (!abandoned.isEmpty()) {
             LogAPI.info("AccountVerifiedService", "[T10] " + abandoned.size()
-                    + " demande(s) réglée(s) sur " + config.getRealmId()
-                    + " : matériel de coffre abandonné supprimé.");
+                    + " request(s) settled on " + config.getRealmId()
+                    + ": abandoned vault material deleted.");
         }
         return abandoned.size();
     }
@@ -714,9 +714,9 @@ public class AccountVerifiedService {
 
     private StoredAccountRequest requirePending(String idRequest, String normalizedEmail) {
         StoredAccountRequest request = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Demande de création de compte introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("Account creation request not found."));
         if (!request.isPending()) {
-            throw new IllegalArgumentException("Cette demande de création de compte a déjà été traitée.");
+            throw new IllegalArgumentException("This account creation request has already been processed.");
         }
         return request;
     }
@@ -743,7 +743,7 @@ public class AccountVerifiedService {
         PendingAccount pending = ModelUnify.importData(
                 ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build());
         if (pending == null) {
-            throw new IllegalStateException("[T10] Document de demande de création de compte illisible.");
+            throw new IllegalStateException("[T10] Account creation request document unreadable.");
         }
         return pending;
     }

@@ -64,7 +64,7 @@ class AccountVerificationTest extends AppContextTestBase {
         // No session opened
         assertInstanceOf(AuthResult.AwaitingValidation.class,
                 Auth.login(VERIFYING_REALM, email, PASSWORD, null, null, new FakeHttpSession()),
-                "Tant que la demande attend, il n'y a pas de compte à ouvrir");
+                "As long as the request waits, there is no account to open");
     }
 
     @Test
@@ -108,15 +108,15 @@ class AccountVerificationTest extends AppContextTestBase {
                 .map(StoredAccountRequest::blobAccount)
                 .orElseThrow();
 
-        assertTrue(SecretCipher.isSealed(blob), "Le document est scellé en base");
+        assertTrue(SecretCipher.isSealed(blob), "The document is sealed in the database");
         assertFalse(blob.contains(PASSWORD));
         PendingAccount pending = ModelUnify.importData(
                 ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build());
         assertNotNull(pending);
-        assertFalse(SecretCipher.unseal(blob).contains(PASSWORD), "Le document ouvert ne contient pas le mot de passe");
+        assertFalse(SecretCipher.unseal(blob).contains(PASSWORD), "The opened document does not contain the password");
         assertNotNull(pending.passwordIdHash());
         assertTrue(new HashVaultDataBase(vault).load(pending.passwordIdHash()).isPresent(),
-                "Le haché est au coffre dès le dépôt de la demande");
+                "The hash is in the vault as soon as the request is filed");
     }
 
     @Test
@@ -130,9 +130,9 @@ class AccountVerificationTest extends AppContextTestBase {
 
         assertTrue(AccountRequestPurge.runOnce() >= 1);
 
-        assertTrue(service().getRecordNoBlob(email, request.idRequest()).isEmpty(), "La ligne est supprimée");
+        assertTrue(service().getRecordNoBlob(email, request.idRequest()).isEmpty(), "The row is deleted");
         assertTrue(new HashVaultDataBase(vault).load(idHash).isEmpty(),
-                "Le haché du mot de passe part avec la demande");
+                "The password's hash goes with the request");
     }
 
     @Test
@@ -161,7 +161,7 @@ class AccountVerificationTest extends AppContextTestBase {
         AccountRequest second = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow();
 
-        assertFalse(second.alreadyFiled(), "La demande expirée ne bloque plus l'adresse");
+        assertFalse(second.alreadyFiled(), "The expired request no longer blocks the address");
         assertFalse(second.idRequest().equals(first.idRequest()));
     }
 
@@ -178,7 +178,7 @@ class AccountVerificationTest extends AppContextTestBase {
         long keptFor = AppContext.get().getConfig(VERIFYING_REALM).getAccountRequestMaxKeep().getMillis();
         com.projectt48.T10.db.JdbcSupport.executeUpdate(dbManager,
                 "UPDATE confAccountBlobVerif SET createdAt = ? WHERE idRequest = ? AND email = ?",
-                "Impossible de vieillir la demande de test",
+                "Unable to age the test request",
                 System.currentTimeMillis() - keptFor - 1000, idRequest, email);
     }
 }

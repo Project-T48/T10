@@ -34,7 +34,7 @@ public final class Connections {
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static List<ConnectionInfo> list(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Liste des connexions");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Listing connections");
         return ConnectionRegistry.of(idUser, realmId, session);
     }
 
@@ -52,12 +52,12 @@ public final class Connections {
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static boolean close(String realmId, String connectionId, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Coupure d'une connexion");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Closing a connection");
         if (ConnectionRegistry.of(idUser, realmId, session).stream()
                 .noneMatch(connection -> connection.connectionId().equals(connectionId))) {
             return false;
         }
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Coupure d'une connexion");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Closing a connection");
         return ConnectionRegistry.close(idUser, realmId, connectionId, CLOSED_BY_HOLDER);
     }
 
@@ -75,15 +75,15 @@ public final class Connections {
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static void emergencyLock(String realmId, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Verrou d'urgence");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Verrou d'urgence");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Emergency lock");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Emergency lock");
         BlockDuration duration = emergencyLockDuration(realmId);
         // The block first: a request racing the cut finds the account blocked, whichever server it
         // reaches.
         AppContext.get().getUserBlockService().setBlock(idUser, realmId, idUser, duration.getMillis());
         int closed = AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_EMERGENCY_LOCK);
-        LogAPI.warn("Connections", "[T10] Verrou d'urgence posé par " + idUser + " sur " + realmId + " ("
-                + duration.name() + ") : " + closed + " connexion(s) fermée(s) sur ce serveur.");
+        LogAPI.warn("Connections", "[T10] Emergency lock set by " + idUser + " on " + realmId + " ("
+                + duration.name() + "): " + closed + " connection(s) closed on this server.");
     }
 
     /** VaadinSession overload of {@link #emergencyLock(String, String, HttpSession)}. */

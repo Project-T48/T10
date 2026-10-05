@@ -88,7 +88,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     private static String registerOnHost() {
         String email = "filter-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return email;
     }
 
@@ -160,7 +160,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         run(vaadin(session, "v-r=uidl&v-uiId=0"), new FakeHttp.Response());
 
         assertEquals(earlier, RealmIdleExpiry.lastActivity(session, TECHNICAL_REALM),
-                "Travailler sur une page d'un realm ne doit pas garder un autre realm ouvert");
+                "Working on a page of one realm must not keep another realm open");
     }
 
     @Test
@@ -274,13 +274,13 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         FakeHttp.Response wrongPassword = new FakeHttp.Response();
         FakeHttp.Response unknownAccount = new FakeHttp.Response();
 
-        run(basic(registerOnHost(), "pas-le-bon-mot-de-passe"), wrongPassword);
-        run(basic("inconnu-" + UUID.randomUUID() + "@example.com", PASSWORD), unknownAccount);
+        run(basic(registerOnHost(), "not-the-right-password"), wrongPassword);
+        run(basic("unknown-" + UUID.randomUUID() + "@example.com", PASSWORD), unknownAccount);
 
         assertEquals(401, wrongPassword.status());
         assertTrue(wrongPassword.body().contains("\"invalid_credentials\""), wrongPassword.body());
         assertEquals(wrongPassword.body(), unknownAccount.body(),
-                "Rien ne doit distinguer un compte inconnu d'un mauvais mot de passe");
+                "Nothing must distinguish an unknown account from a wrong password");
     }
 
     @Test
@@ -292,7 +292,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         try {
             FakeHttp.Response response = new FakeHttp.Response();
 
-            RecordingChain chain = run(basic(email, "pas-le-bon-mot-de-passe"), response);
+            RecordingChain chain = run(basic(email, "not-the-right-password"), response);
 
             assertFalse(chain.reached);
             assertEquals(403, response.status());
@@ -350,8 +350,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         FakeHttp.Response response = new FakeHttp.Response();
         // Wrapped, as a servlet lets it out: the filter looks through the causes.
         FilterChain failing = (request, resp) -> {
-            throw new ServletException(new DatabaseAccessException("[T10] base indisponible",
-                    new SQLException("Base indisponible (simulée)", "08001")));
+            throw new ServletException(new DatabaseAccessException("[T10] database unavailable",
+                    new SQLException("Database unavailable (simulated)", "08001")));
         };
 
         filter.doFilter(new FakeHttp.Request().servlet("public", PublicServlet.class).build(), response.build(), failing);
@@ -364,7 +364,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     @DisplayName("Any other failure goes up as it is")
     void otherFailuresGoUp() {
         FilterChain failing = (request, resp) -> {
-            throw new IllegalStateException("autre chose");
+            throw new IllegalStateException("something else");
         };
 
         assertThrows(IllegalStateException.class, () -> filter.doFilter(
@@ -397,7 +397,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         // Found on the runtime walkthrough: credentials a browser replayed reopened the realm, its
         // pages included, right after a logout.
         assertFalse(Auth.isAuthenticated(HOST_REALM, visitor),
-                "Un appel Basic ne doit pas connecter la session du visiteur");
+                "A Basic call must not log in the visitor's session");
         assertEquals(0, request.sessionIdChanges());
     }
 
@@ -419,7 +419,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         assertTrue(Auth.getAuthenticatedRealms(visitor).isEmpty());
         assertEquals(SecurityContext.AuthStatus.ANONYMOUS,
                 SecurityContext.getHttp(visitor, AppContext.get().getConfig(HOST_REALM), HOST_REALM).getStatus(),
-                "Aucune attente de code ne doit rester dans la session");
+                "No code wait must remain in the session");
     }
 
     @Test
@@ -433,6 +433,6 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         RecordingChain chain = run(new FakeHttp.Request().servlet("private", PrivateServlet.class)
                 .header("Authorization", "Bearer " + token), new FakeHttp.Response());
 
-        assertTrue(chain.reached, "ADMIN inclut USER");
+        assertTrue(chain.reached, "ADMIN includes USER");
     }
 }

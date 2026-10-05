@@ -85,7 +85,7 @@ class RgpdScopeTest extends AppContextTestBase {
         assertTrue(export.contains(HOST_REALM));
         assertFalse(export.contains(SECOND_HOST_REALM));
         assertTrue(Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), next).isEmpty(),
-                "L'ordre est consommé : un second export demande une nouvelle reconnexion");
+                "The order is consumed: a second export asks for a new sign-in");
     }
 
     @Test
@@ -109,7 +109,7 @@ class RgpdScopeTest extends AppContextTestBase {
 
         UserService users = AppContext.get().getUserService();
         assertEquals(List.of(SECOND_HOST_REALM), users.realmIds(idUser));
-        assertTrue(users.email(idUser).equalsIgnoreCase(email), "L'identité reste, tant qu'un realm y est lié");
+        assertTrue(users.email(idUser).equalsIgnoreCase(email), "The identity stays, as long as a realm is linked to it");
         assertFalse(Auth.isAuthenticated(HOST_REALM, next));
     }
 
@@ -117,7 +117,7 @@ class RgpdScopeTest extends AppContextTestBase {
     @DisplayName("An application that refuses an erasure stops it: nothing erased, order kept")
     void aRefusingApplicationStopsTheErasure() {
         T10Callbacks.AccountErasureRequestedListener refusing = (realmId, user) -> {
-            throw new IllegalStateException("pas prête");
+            throw new IllegalStateException("not ready");
         };
         ApiSupport.ACCOUNT_ERASURE_LISTENERS.add(refusing);
         try {
@@ -126,7 +126,7 @@ class RgpdScopeTest extends AppContextTestBase {
             assertFalse(Rgpd.eraseAccount(HOST_REALM, next));
 
             assertTrue(AppContext.get().getUserService().realmIds(idUser).contains(HOST_REALM),
-                    "L'application passe la première : si elle refuse, T10 n'efface rien");
+                    "The application goes first: if it refuses, T10 erases nothing");
             assertTrue(AppContext.get().getPendingOrderService().waitingFor(HOST_REALM, idUser).stream()
                     .anyMatch(order -> order.type() == PendingOrderType.eraseAccount));
         } finally {

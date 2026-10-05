@@ -34,20 +34,20 @@ class KeyDataBaseTest extends DatabaseTestBase {
     @Test
     @DisplayName("A generated key verifies and returns its row id")
     void generatedKeyVerifies() {
-        keyDataBase.generateKey(idUser, REALM, "CLE-DE-SECOURS-1",
+        keyDataBase.generateKey(idUser, REALM, "RESCUE-KEY-1",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-DE-SECOURS-1"),
-                "La clé générée doit être reconnue");
+        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "RESCUE-KEY-1"),
+                "The generated key must be recognised");
     }
 
     @Test
     @DisplayName("A wrong key is rejected")
     void wrongKeyIsRejected() {
-        keyDataBase.generateKey(idUser, REALM, "CLE-DE-SECOURS-1",
+        keyDataBase.generateKey(idUser, REALM, "RESCUE-KEY-1",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "MAUVAISE-CLE"));
+        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "WRONG-KEY"));
     }
 
     @Test
@@ -55,41 +55,41 @@ class KeyDataBaseTest extends DatabaseTestBase {
     void correctKeyIsFoundAmongSeveral() {
         // The realistic case: a user holds a batch of rescue keys and presents one of them.
         for (int i = 1; i <= 5; i++) {
-            keyDataBase.generateKey(idUser, REALM, "CLE-" + i,
+            keyDataBase.generateKey(idUser, REALM, "KEY-" + i,
                     PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
         }
 
-        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-1"), "première clé");
-        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-5"), "dernière clé");
-        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-6"), "clé inexistante");
+        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-1"), "first key");
+        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-5"), "last key");
+        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-6"), "nonexistent key");
     }
 
     @Test
     @DisplayName("Keys are scoped to their user and realm")
     void keysAreScopedToUserAndRealm() {
         String T10User = "user-" + UUID.randomUUID();
-        keyDataBase.generateKey(idUser, REALM, "CLE-PARTAGEE",
+        keyDataBase.generateKey(idUser, REALM, "SHARED-KEY",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        assertNull(keyDataBase.verifyKeyByUser(T10User, REALM, "CLE-PARTAGEE"),
-                "La clé d'un utilisateur ne doit pas ouvrir le compte d'un autre");
-        assertNull(keyDataBase.verifyKeyByUser(idUser, "autre-realm", "CLE-PARTAGEE"),
-                "La clé d'un realm ne doit pas valoir sur un autre realm");
+        assertNull(keyDataBase.verifyKeyByUser(T10User, REALM, "SHARED-KEY"),
+                "A user's key must not open another user's account");
+        assertNull(keyDataBase.verifyKeyByUser(idUser, "autre-realm", "SHARED-KEY"),
+                "A realm's key must not hold on another realm");
     }
 
     @Test
     @DisplayName("Consuming a key removes exactly that one")
     void deletingOneKeyLeavesTheOthers() {
-        keyDataBase.generateKey(idUser, REALM, "CLE-A",
+        keyDataBase.generateKey(idUser, REALM, "KEY-A",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
-        keyDataBase.generateKey(idUser, REALM, "CLE-B",
+        keyDataBase.generateKey(idUser, REALM, "KEY-B",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 
-        String idKeyA = keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-A");
+        String idKeyA = keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-A");
         keyDataBase.deleteKey(idUser, REALM, idKeyA);
 
-        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-A"), "La clé consommée doit disparaître");
-        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "CLE-B"), "Les autres clés doivent rester");
+        assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-A"), "The consumed key must disappear");
+        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-B"), "The other keys must remain");
         assertEquals(1, keyDataBase.countKeysByUser(idUser, REALM));
     }
 
@@ -99,7 +99,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
         assertEquals(0, keyDataBase.countKeysByUser(idUser, REALM));
 
         for (int i = 1; i <= 3; i++) {
-            keyDataBase.generateKey(idUser, REALM, "CLE-" + i,
+            keyDataBase.generateKey(idUser, REALM, "KEY-" + i,
                     PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
         }
         assertEquals(3, keyDataBase.countKeysByUser(idUser, REALM));

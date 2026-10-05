@@ -55,17 +55,17 @@ public class RoleDataBase {
                 try {
                     int retried = runUpdate(conn, updateSql, serialized, realmId, idUser);
                     if (retried == 0) {
-                        throw JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
+                        throw JdbcSupport.failure("Error saving the roles for idUser: " + idUser, insertFailed);
                     }
                 } catch (SQLException retryFailed) {
                     // Retry itself failed (not necessarily the race insertFailed assumed)
-                    DatabaseAccessException ex = JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, insertFailed);
+                    DatabaseAccessException ex = JdbcSupport.failure("Error saving the roles for idUser: " + idUser, insertFailed);
                     ex.addSuppressed(retryFailed);
                     throw ex;
                 }
             }
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Erreur lors de l'enregistrement des rôles pour l'idUser : " + idUser, e);
+            throw JdbcSupport.failure("Error saving the roles for idUser: " + idUser, e);
         }
     }
 
@@ -80,7 +80,7 @@ public class RoleDataBase {
 
     public void deleteByUser(String realmId, String idUser) {
         String deleteSQL = "DELETE FROM confUserRole WHERE idRealm = ? AND idUser = ?";
-        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des rôles pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSQL, "Error deleting the roles for idUser: " + idUser,
                 realmId, idUser);
     }
 
@@ -98,7 +98,7 @@ public class RoleDataBase {
                     roles.add(role);
                 }
             } catch (IllegalArgumentException e) {
-                LogAPI.warn("RoleDataBase", "[T10] Rôle inconnu ignoré en base (confUserRole.listRole) : " + trimmed);
+                LogAPI.warn("RoleDataBase", "[T10] Unknown role ignored in the database (confUserRole.listRole): " + trimmed);
             }
         }
         return roles;

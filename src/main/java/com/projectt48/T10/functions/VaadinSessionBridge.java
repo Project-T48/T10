@@ -26,26 +26,26 @@ public final class VaadinSessionBridge {
     public static HttpSession toHttpSession(VaadinSession session) {
         if (session == null) {
             throw new IllegalStateException(
-                    "[T10] VaadinSession nulle : impossible d'obtenir la HttpSession sous-jacente. "
-                            + "Vérifiez que l'appel se fait bien dans le thread de traitement d'une requête "
-                            + "Vaadin (UI.access()/session.access() sinon).");
+                    "[T10] VaadinSession is null: unable to obtain the underlying HttpSession. "
+                            + "Check that the call is made on the request-processing thread "
+                            + "of Vaadin (otherwise UI.access()/session.access()).");
         }
 
         WrappedSession wrapped = session.getSession();
         if (wrapped == null) {
-            throw new IllegalStateException("[T10] VaadinSession sans WrappedSession sous-jacente (session peut-être déjà invalidée).");
+            throw new IllegalStateException("[T10] VaadinSession without an underlying WrappedSession (session possibly already invalidated).");
         }
 
         if (!(wrapped instanceof WrappedHttpSession)) {
             throw new IllegalStateException(
-                    "[T10] Déploiement Vaadin non servlet-based : WrappedHttpSession attendu, obtenu "
-                            + wrapped.getClass().getName() + ". Le moteur T10 (HttpSession) n'est pas utilisable "
-                            + "tel quel dans ce contexte.");
+                    "[T10] Vaadin deployment not servlet-based: WrappedHttpSession expected, got "
+                            + wrapped.getClass().getName() + ". The T10 engine (HttpSession) cannot be used "
+                            + "as is in this context.");
         }
 
         HttpSession httpSession = ((WrappedHttpSession) wrapped).getHttpSession();
         if (httpSession == null) {
-            throw new IllegalStateException("[T10] HttpSession sous-jacente nulle.");
+            throw new IllegalStateException("[T10] Underlying HttpSession is null.");
         }
 
         return httpSession;

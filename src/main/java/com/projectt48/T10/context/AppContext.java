@@ -134,9 +134,9 @@ public class AppContext {
             instance = new AppContext(null, new HashMap<>(), databases, keyService);
         } else if (!databases.equals(instance.databases) || keyService != instance.keyService) {
             // Every call after the first silently ignores its own databases/keyService
-            LogAPI.warn("AppContext", "[T10] registerRealm() appelé avec des bases/keyService différents de "
-                    + "celui déjà en place — ignoré : AppContext reste sur la première "
-                    + "configuration enregistrée. Vérifiez l'ordre d'initialisation.");
+            LogAPI.warn("AppContext", "[T10] registerRealm() called with databases/keyService different from "
+                    + "the ones already in place — ignored: AppContext stays on the first "
+                    + "registered configuration. Check the initialization order.");
         }
         // Subsequent calls just add their realm.
         instance.registerAppConfig(config);
@@ -145,7 +145,7 @@ public class AppContext {
     /** Read-only access to the global application context. */
     public static AppContext get() {
         if (instance == null) {
-            throw new IllegalStateException("AppContext n'est pas initialisé. Vérifiez votre démarrage applicatif.");
+            throw new IllegalStateException("AppContext is not initialized. Check your application startup.");
         }
         return instance;
     }
@@ -244,8 +244,8 @@ public class AppContext {
         // The password rule an administrator tightened is configuration too, and stored the same
         // way.
         passwordPolicyOverrideService.remove(realmId);
-        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "] : configuration persistée "
-                + "effacée à l'enregistrement (withDeleteOldConfig) — les valeurs du code font foi.");
+        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "]: persisted configuration "
+                + "erased at registration (withDeleteOldConfig) — the values in code prevail.");
     }
 
     /**
@@ -309,9 +309,9 @@ public class AppContext {
             }
             if (found != null && !found.getRealmId().equals(config.getRealmId())) {
                 throw new IllegalStateException(
-                        "[T10] Plusieurs realms revendiquent d'être le realm par défaut (withDefaultRealm()) : \""
-                                + found.getRealmId() + "\" et \"" + config.getRealmId()
-                                + "\". Un seul realm peut être marqué par défaut.");
+                        "[T10] Several realms claim to be the default realm (withDefaultRealm()): \""
+                                + found.getRealmId() + "\" and \"" + config.getRealmId()
+                                + "\". Only one realm can be marked as default.");
             }
             found = config;
         }
@@ -338,14 +338,14 @@ public class AppContext {
         if (config == null) {
             AppConfig fallback = resolveDefaultRealm().orElse(null);
             if (fallback != null && requestedRealmMissing) {
-                LogAPI.warn("AppContext", "[T10] Realm inconnu demandé : '" + realmId + "' — repli sur le realm par défaut '" + fallback.getRealmId() + "'.");
+                LogAPI.warn("AppContext", "[T10] Unknown realm requested: '" + realmId + "' — falling back to the default realm '" + fallback.getRealmId() + "'.");
             }
             config = fallback;
         }
 
         if (config == null) {
-            throw new IllegalStateException("Aucune AppConfig enregistrée pour le realm : " + realmId
-                    + " — et aucun realm par défaut déclaré (AppConfig.withDefaultRealm()).");
+            throw new IllegalStateException("No AppConfig registered for realm: " + realmId
+                    + " — and no default realm declared (AppConfig.withDefaultRealm()).");
         }
 
         return config;
@@ -379,9 +379,9 @@ public class AppContext {
         AppConfig config = realmDefinitionConfigs.get(resolvedClass);
         if (config == null) {
             throw new IllegalStateException(
-                    "Aucun module enregistré pour la RealmDefinition [" + resolvedClass.getName() + "]. "
-                            + "Avez-vous appelé .realmDefinition(" + resolvedClass.getSimpleName()
-                            + ".class) au démarrage du module correspondant ?"
+                    "No module registered for RealmDefinition [" + resolvedClass.getName() + "]. "
+                            + "Did you call .realmDefinition(" + resolvedClass.getSimpleName()
+                            + ".class) at the startup of the matching module?"
             );
         }
         return config;
@@ -533,8 +533,8 @@ public class AppContext {
         if (target.isTechnicalRealm()) {
             // A technical realm (see AppConfig#isTechnicalRealm) has login disabled and owns no
             // accounts
-            throw new IllegalArgumentException("[T10] Le realm technique interne [" + realmId
-                    + "] ne peut pas être défini comme realm par défaut : la connexion y est impossible.");
+            throw new IllegalArgumentException("[T10] The internal technical realm [" + realmId
+                    + "] cannot be set as the default realm: login is impossible there.");
         }
 
         Optional<AppConfig> currentDefault = resolveDefaultRealm();
@@ -627,7 +627,7 @@ public class AppContext {
      * Backup and H2→PostgreSQL migration of one of T10's databases — see DatabaseTransferService.
      */
     public DatabaseTransferService getDatabaseTransferService(DbStore store) {
-        return Objects.requireNonNull(databaseTransfers.get(store), "[T10] Base inconnue : " + store);
+        return Objects.requireNonNull(databaseTransfers.get(store), "[T10] Unknown database: " + store);
     }
 
     /**

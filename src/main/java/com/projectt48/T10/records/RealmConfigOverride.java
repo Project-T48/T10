@@ -38,7 +38,7 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
 
     public RealmConfigOverride {
         if (realmId == null || realmId.isBlank()) {
-            throw new IllegalArgumentException("realmId est obligatoire pour un RealmConfigOverride.");
+            throw new IllegalArgumentException("realmId is required for a RealmConfigOverride.");
         }
         // Stored as a plain minute count rather than the SessionTimeout constant: a file written
         // before this setting existed has no such element and deserializes to 0.

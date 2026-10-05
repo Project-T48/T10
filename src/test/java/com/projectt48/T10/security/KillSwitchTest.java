@@ -32,16 +32,16 @@ class KillSwitchTest extends AppContextTestBase {
 
     @Test
     @DisabledIfSystemProperty(named = KillSwitch.PROPERTY, matches = ".*",
-            disabledReason = "Le run porte volontairement -Dt10.disabled : voir engagedRefusesEverything")
+            disabledReason = "The run deliberately carries -Dt10.disabled: see engagedRefusesEverything")
     @DisplayName("An ordinary run has the switch off and authenticates normally")
     void offByDefault() {
-        assertFalse(KillSwitch.isEngaged(), "Aucun -Dt10.disabled n'est posé sur ce run de test");
-        assertNull(KillSwitch.reason(), "Pas de raison tant que le coupe-circuit est levé");
+        assertFalse(KillSwitch.isEngaged(), "No -Dt10.disabled is set on this test run");
+        assertNull(KillSwitch.reason(), "No reason as long as the switch is lifted");
 
         HttpSession session = new FakeHttpSession();
         String email = "killswitch-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
 
         assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
@@ -63,7 +63,7 @@ class KillSwitchTest extends AppContextTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "  ", "true", "CVE-2026-1234", "faille OIDC, correctif vendredi", "0"})
+    @ValueSource(strings = {"", "  ", "true", "CVE-2026-1234", "OIDC flaw, fix on Friday", "0"})
     @DisplayName("Anything else engages it, including an empty value")
     void anythingElseEngages(String raw) {
         // An operator in a hurry writes -Dt10.disabled with no value at all.
@@ -73,8 +73,8 @@ class KillSwitchTest extends AppContextTestBase {
     @Test
     @DisplayName("An empty value still yields a stated reason rather than a blank one")
     void emptyValueGetsAPlaceholderReason() {
-        assertEquals("aucune raison fournie", KillSwitch.reasonOf(""));
-        assertEquals("aucune raison fournie", KillSwitch.reasonOf("   "));
+        assertEquals("no reason given", KillSwitch.reasonOf(""));
+        assertEquals("no reason given", KillSwitch.reasonOf("   "));
         assertEquals("CVE-2026-1234", KillSwitch.reasonOf("  CVE-2026-1234  "));
     }
 
@@ -109,15 +109,15 @@ class KillSwitchTest extends AppContextTestBase {
     void versionIsResolved() {
         String version = T10Version.version();
 
-        assertNotEquals("inconnue", version, "app.properties doit être filtré par Maven");
+        assertNotEquals("unknown", version, "app.properties must be filtered by Maven");
         assertFalse(version.startsWith("${"),
-                "Un ${project.version} non filtré serait pire qu'une version inconnue");
-        assertTrue(version.matches("\\d+\\.\\d+.*"), "Version inattendue : " + version);
+                "An unfiltered ${project.version} would be worse than an unknown version");
+        assertTrue(version.matches("\\d+\\.\\d+.*"), "Unexpected version: " + version);
     }
 
     @Test
     @DisplayName("The build reports its artifact name")
     void nameIsResolved() {
-        assertNotEquals("inconnue", T10Version.name());
+        assertNotEquals("unknown", T10Version.name());
     }
 }

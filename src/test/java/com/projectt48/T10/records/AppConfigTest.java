@@ -58,7 +58,7 @@ class AppConfigTest {
                 new Case("withLoginEnabled", AppConfig::withLoginEnabled, "login"),
                 new Case("withDefaultRealm", AppConfig::withDefaultRealm, "defaultRealm"),
                 new Case("withDefaultRealmCleared", AppConfig::withDefaultRealmCleared, "defaultRealm"),
-                new Case("withAppName", c -> c.withAppName("Autre Nom"), "appName"),
+                new Case("withAppName", c -> c.withAppName("Other Name"), "appName"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
                 new Case("withCaptcha", c -> c.withCaptcha(CaptchaProvider.ALTCHA, "s2", "k2"), "captcha"),
                 // withTechnicalRealm is deliberately absent: it is the one wither that changes more
@@ -71,7 +71,7 @@ class AppConfigTest {
 
         for (Case testCase : cases) {
             AppConfig result = testCase.wither().apply(base);
-            String where = testCase.name() + " ne doit pas altérer ";
+            String where = testCase.name() + " must not alter ";
 
             assertEquals(base.getRealmClass(), result.getRealmClass(), where + "realmClass");
             assertEquals(base.getRealmId(), result.getRealmId(), where + "realmId");
@@ -130,9 +130,9 @@ class AppConfigTest {
                 .withDefaultRealm()
                 .withTechnicalRealm();
 
-        assertFalse(technical.isSelfRegistrationAllowed(), "aucune création de compte");
-        assertFalse(technical.isLoginAllowed(), "aucune connexion");
-        assertFalse(technical.isDefaultRealm(), "jamais le realm par défaut");
+        assertFalse(technical.isSelfRegistrationAllowed(), "no account creation");
+        assertFalse(technical.isLoginAllowed(), "no login");
+        assertFalse(technical.isDefaultRealm(), "never the default realm");
     }
 
     @Test
@@ -149,7 +149,7 @@ class AppConfigTest {
         assertFalse(technical.isLoginAllowed());
         assertFalse(technical.isDefaultRealm());
         assertTrue(technical.isTechnicalRealm());
-        assertEquals("Console", technical.getAppName(), "le reste de la configuration reste libre");
+        assertEquals("Console", technical.getAppName(), "the rest of the configuration stays free");
     }
 
     @Test
@@ -177,18 +177,18 @@ class AppConfigTest {
     void adminEmailIsNullWhenUnset() {
         assertNull(new AppConfig(T11.class).withAppName("App").getAdminEmail());
         assertNull(new AppConfig(T11.class).withAppName("App").withAdminEmail("   ").getAdminEmail(),
-                "Une adresse vide doit compter comme non configurée, pas comme une adresse vide");
+                "An empty address must count as not configured, not as an empty address");
     }
 
     @Test
     @DisplayName("Withers return a new instance rather than mutating in place")
     void withersAreImmutable() {
         AppConfig base = new AppConfig(T11.class).withAppName("Base");
-        AppConfig renamed = base.withAppName("Renommé");
+        AppConfig renamed = base.withAppName("Renamed");
 
         assertNotSame(base, renamed);
-        assertEquals("Base", base.getAppName(), "L'instance d'origine ne doit pas être modifiée");
-        assertEquals("Renommé", renamed.getAppName());
+        assertEquals("Base", base.getAppName(), "The original instance must not be modified");
+        assertEquals("Renamed", renamed.getAppName());
     }
 
     @Test
@@ -196,12 +196,12 @@ class AppConfigTest {
     void defaultsAreAsDocumented() {
         AppConfig config = new AppConfig(T11.class).withAppName("App");
 
-        assertTrue(config.isSelfRegistrationAllowed(), "L'inscription est ouverte par défaut");
-        assertTrue(config.isLoginAllowed(), "La connexion est ouverte par défaut");
-        assertFalse(config.isDefaultRealm(), "Le realm par défaut doit être déclaré explicitement");
-        assertFalse(config.isTechnicalRealm(), "Un realm hôte n'est jamais technique par défaut");
+        assertTrue(config.isSelfRegistrationAllowed(), "Registration is open by default");
+        assertTrue(config.isLoginAllowed(), "Login is open by default");
+        assertFalse(config.isDefaultRealm(), "The default realm must be declared explicitly");
+        assertFalse(config.isTechnicalRealm(), "A host realm is never technical by default");
         assertEquals(CaptchaProvider.NONE, config.getCaptchaProvider(),
-                "Sans withCaptcha(), aucun captcha ne doit être exigé");
+                "Without withCaptcha(), no captcha must be required");
     }
 
     @Test
@@ -236,6 +236,6 @@ class AppConfigTest {
         mutable.put("b", "2"); // mutation after the fact
 
         assertEquals(1, config.getTranslationFiles().size(),
-                "AppConfig ne doit pas refléter une mutation externe de la map fournie");
+                "AppConfig must not reflect an external mutation of the supplied map");
     }
 }

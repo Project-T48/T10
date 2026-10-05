@@ -211,7 +211,7 @@ public final class ConnectionRegistry {
             // (StaleTabReloader).
             SecurityContext.getHttp(session, config, live.realmId()).logout(session);
             TargetUrlCache.markConnectionClosed(session, live.realmId(), messageKey);
-            LogAPI.warn("ConnectionRegistry", "[T10] Connexion " + live.stamp().connectionId() + " fermée sur "
+            LogAPI.warn("ConnectionRegistry", "[T10] Connection " + live.stamp().connectionId() + " closed on "
                     + live.realmId() + " (" + messageKey + ").");
         } catch (IllegalStateException invalidated) {
             // Ended meanwhile: nothing left to close.

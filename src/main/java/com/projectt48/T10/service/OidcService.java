@@ -82,8 +82,8 @@ public class OidcService {
 
         JsonObject chosen = matched != null ? matched : (rsaKeyCount == 1 ? fallbackSingleRsaKey : null);
         if (chosen == null) {
-            throw new OidcVerificationException("[T10] Aucune clé de signature JWKS correspondante (kid=" + kid
-                    + ") pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] No matching JWKS signing key (kid=" + kid
+                    + ") for provider " + config.providerId());
         }
         return chosen;
     }
@@ -121,7 +121,7 @@ public class OidcService {
                                                String clientId, String clientSecret, List<String> scopes,
                                                boolean requireEmailVerified, OidcPrompt prompt) {
         if (issuerUrl == null || issuerUrl.isBlank()) {
-            throw new OidcVerificationException("[T10] issuerUrl est obligatoire pour la découverte OIDC du fournisseur " + providerId);
+            throw new OidcVerificationException("[T10] issuerUrl is required for the OIDC discovery of provider " + providerId);
         }
         String normalizedIssuer = issuerUrl.replaceAll("/+$", "");
         String discoveryUrl = normalizedIssuer + "/.well-known/openid-configuration";
@@ -137,36 +137,36 @@ public class OidcService {
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Échec réseau lors de la découverte OIDC (" + discoveryUrl + ") pour le fournisseur " + providerId, e);
+            throw new OidcVerificationException("[T10] Network failure during OIDC discovery (" + discoveryUrl + ") for provider " + providerId, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] Découverte OIDC interrompue pour le fournisseur " + providerId, e);
+            throw new OidcVerificationException("[T10] OIDC discovery interrupted for provider " + providerId, e);
         }
 
         if (response.statusCode() != 200) {
-            throw new OidcVerificationException("[T10] Document de découverte OIDC refusé (HTTP " + response.statusCode()
-                    + ") pour le fournisseur " + providerId + " à " + discoveryUrl);
+            throw new OidcVerificationException("[T10] OIDC discovery document refused (HTTP " + response.statusCode()
+                    + ") for provider " + providerId + " at " + discoveryUrl);
         }
 
         JsonObject document;
         try {
             document = gson.fromJson(response.body(), JsonObject.class);
         } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] Document de découverte OIDC illisible pour le fournisseur " + providerId, e);
+            throw new OidcVerificationException("[T10] OIDC discovery document unreadable for provider " + providerId, e);
         }
 
         String discoveredIssuer = optString(document, "issuer");
         String normalizedDiscoveredIssuer = discoveredIssuer == null ? null : discoveredIssuer.replaceAll("/+$", "");
         if (normalizedDiscoveredIssuer == null || !normalizedDiscoveredIssuer.equals(normalizedIssuer)) {
-            throw new OidcVerificationException("[T10] L'émetteur du document de découverte (" + discoveredIssuer
-                    + ") ne correspond pas à l'issuerUrl attendu (" + normalizedIssuer + ") pour le fournisseur " + providerId);
+            throw new OidcVerificationException("[T10] The issuer of the discovery document (" + discoveredIssuer
+                    + ") does not match the expected issuerUrl (" + normalizedIssuer + ") for provider " + providerId);
         }
 
         String authorizationEndpoint = optString(document, "authorization_endpoint");
         String tokenEndpoint = optString(document, "token_endpoint");
         String jwksUri = optString(document, "jwks_uri");
         if (authorizationEndpoint == null || tokenEndpoint == null || jwksUri == null) {
-            throw new OidcVerificationException("[T10] Document de découverte OIDC incomplet (authorization_endpoint/token_endpoint/jwks_uri) pour le fournisseur " + providerId);
+            throw new OidcVerificationException("[T10] OIDC discovery document incomplete (authorization_endpoint/token_endpoint/jwks_uri) for provider " + providerId);
         }
         // Optional: not all providers expose one, and it's only a fallback for when the ID token
         // itself omits email/email_verified (see fetchUserInfoClaims + Oidc#handleOidcCallback).
@@ -226,28 +226,28 @@ public class OidcService {
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Échec réseau lors de l'échange de code OIDC pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Network failure during the OIDC code exchange for provider " + config.providerId(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] Échange de code OIDC interrompu pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] OIDC code exchange interrupted for provider " + config.providerId(), e);
         }
 
         if (response.statusCode() != 200) {
-            LogAPI.warn("OidcService", "[T10] Échange de code OIDC refusé par " + config.providerId()
-                    + " (HTTP " + response.statusCode() + ") : " + response.body());
-            throw new OidcVerificationException("[T10] Échange de code OIDC refusé par le fournisseur " + config.providerId());
+            LogAPI.warn("OidcService", "[T10] OIDC code exchange refused by " + config.providerId()
+                    + " (HTTP " + response.statusCode() + "): " + response.body());
+            throw new OidcVerificationException("[T10] OIDC code exchange refused by provider " + config.providerId());
         }
 
         JsonObject json;
         try {
             json = gson.fromJson(response.body(), JsonObject.class);
         } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] Réponse de token OIDC illisible pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] OIDC token response unreadable for provider " + config.providerId(), e);
         }
 
         String idToken = optString(json, "id_token");
         if (idToken == null) {
-            throw new OidcVerificationException("[T10] Réponse du fournisseur OIDC " + config.providerId() + " sans id_token.");
+            throw new OidcVerificationException("[T10] Response of OIDC provider " + config.providerId() + " without id_token.");
         }
         return new TokenResponse(optString(json, "access_token"), idToken, optString(json, "refresh_token"));
     }
@@ -261,21 +261,21 @@ public class OidcService {
     public Map<String, Object> verifyIdToken(OidcProviderConfig config, String idToken, String expectedNonce) {
         String[] parts = idToken.split("\\.");
         if (parts.length != 3) {
-            throw new OidcVerificationException("[T10] ID token OIDC malformé pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Malformed OIDC ID token for provider " + config.providerId());
         }
 
-        JsonObject header = parseJsonSegment(parts[0], config, "en-tête");
+        JsonObject header = parseJsonSegment(parts[0], config, "header");
         String alg = header.has("alg") ? header.get("alg").getAsString() : null;
         if (!"RS256".equals(alg)) {
-            throw new OidcVerificationException("[T10] Algorithme de signature ID token non supporté (" + alg
-                    + ") — seul RS256 est implémenté, fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Unsupported ID token signature algorithm (" + alg
+                    + ") — only RS256 is implemented, provider " + config.providerId());
         }
         String kid = header.has("kid") ? header.get("kid").getAsString() : null;
 
         RSAPublicKey signingKey = resolveSigningKey(config, kid);
         verifySignature(signingKey, parts, config);
 
-        JsonObject payload = parseJsonSegment(parts[1], config, "charge utile");
+        JsonObject payload = parseJsonSegment(parts[1], config, "payload");
         validateClaims(config, payload, expectedNonce);
 
         return flattenClaims(payload);
@@ -301,28 +301,28 @@ public class OidcService {
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Échec réseau lors de l'appel UserInfo OIDC pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Network failure during the OIDC UserInfo call for provider " + config.providerId(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] Appel UserInfo OIDC interrompu pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] OIDC UserInfo call interrupted for provider " + config.providerId(), e);
         }
 
         if (response.statusCode() != 200) {
-            throw new OidcVerificationException("[T10] Endpoint UserInfo OIDC refusé (HTTP " + response.statusCode()
-                    + ") pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] OIDC UserInfo endpoint refused (HTTP " + response.statusCode()
+                    + ") for provider " + config.providerId());
         }
 
         JsonObject document;
         try {
             document = gson.fromJson(response.body(), JsonObject.class);
         } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] Réponse UserInfo OIDC illisible pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] OIDC UserInfo response unreadable for provider " + config.providerId(), e);
         }
 
         String sub = optString(document, "sub");
         if (sub == null || !sub.equals(expectedSub)) {
-            throw new OidcVerificationException("[T10] Le \"sub\" de la réponse UserInfo (" + sub
-                    + ") ne correspond pas à l'ID token (" + expectedSub + ") pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] The \"sub\" of the UserInfo response (" + sub
+                    + ") does not match the ID token's (" + expectedSub + ") for provider " + config.providerId());
         }
 
         return flattenClaims(document);
@@ -334,7 +334,7 @@ public class OidcService {
         try {
             signature = Base64.getUrlDecoder().decode(parts[2]);
         } catch (IllegalArgumentException e) {
-            throw new OidcVerificationException("[T10] Signature ID token illisible pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] ID token signature unreadable for provider " + config.providerId(), e);
         }
 
         try {
@@ -342,41 +342,41 @@ public class OidcService {
             verifier.initVerify(signingKey);
             verifier.update(signedContent);
             if (!verifier.verify(signature)) {
-                throw new OidcVerificationException("[T10] Signature ID token OIDC invalide pour le fournisseur " + config.providerId());
+                throw new OidcVerificationException("[T10] Invalid OIDC ID token signature for provider " + config.providerId());
             }
         } catch (GeneralSecurityException e) {
-            throw new OidcVerificationException("[T10] Échec technique de vérification de signature ID token pour " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Technical failure verifying the ID token signature for " + config.providerId(), e);
         }
     }
 
     private void validateClaims(OidcProviderConfig config, JsonObject payload, String expectedNonce) {
         String issuer = payload.has("iss") ? payload.get("iss").getAsString() : null;
         if (!config.issuer().equals(issuer)) {
-            throw new OidcVerificationException("[T10] Émetteur ID token inattendu (" + issuer + ") pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Unexpected ID token issuer (" + issuer + ") for provider " + config.providerId());
         }
 
         if (!audienceContains(payload, config.clientId())) {
-            throw new OidcVerificationException("[T10] Audience ID token inattendue pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Unexpected ID token audience for provider " + config.providerId());
         }
 
         String nonce = payload.has("nonce") ? payload.get("nonce").getAsString() : null;
         if (expectedNonce != null && !expectedNonce.equals(nonce)) {
-            throw new OidcVerificationException("[T10] Nonce ID token invalide (rejeu possible ?) pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Invalid ID token nonce (possible replay?) for provider " + config.providerId());
         }
 
         // Required, as OIDC Core makes it: a token without an expiry never stops being valid, and
         // was accepted as such.
         if (!payload.has("exp")) {
-            throw new OidcVerificationException("[T10] ID token OIDC sans date d'expiration (exp) pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] OIDC ID token without expiry date (exp) for provider " + config.providerId());
         }
         long exp;
         try {
             exp = payload.get("exp").getAsLong();
         } catch (RuntimeException unreadable) {
-            throw new OidcVerificationException("[T10] Date d'expiration (exp) illisible dans l'ID token du fournisseur " + config.providerId(), unreadable);
+            throw new OidcVerificationException("[T10] Expiry date (exp) unreadable in the ID token of provider " + config.providerId(), unreadable);
         }
         if (Instant.now().getEpochSecond() > exp) {
-            throw new OidcVerificationException("[T10] ID token OIDC expiré pour le fournisseur " + config.providerId());
+            throw new OidcVerificationException("[T10] Expired OIDC ID token for provider " + config.providerId());
         }
     }
 
@@ -414,7 +414,7 @@ public class OidcService {
             byte[] decoded = Base64.getUrlDecoder().decode(base64UrlSegment);
             return gson.fromJson(new String(decoded, StandardCharsets.UTF_8), JsonObject.class);
         } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] " + segmentLabel + " de l'ID token illisible pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] " + segmentLabel + " of the ID token unreadable for provider " + config.providerId(), e);
         }
     }
 
@@ -435,7 +435,7 @@ public class OidcService {
             KeyFactory keyFactory = KeyFactory.getInstance("RSA");
             return (RSAPublicKey) keyFactory.generatePublic(new RSAPublicKeySpec(modulus, exponent));
         } catch (GeneralSecurityException | RuntimeException e) {
-            throw new OidcVerificationException("[T10] Clé de signature JWKS invalide pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Invalid JWKS signing key for provider " + config.providerId(), e);
         }
     }
 
@@ -475,17 +475,17 @@ public class OidcService {
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                throw new OidcVerificationException("[T10] Récupération JWKS refusée par le fournisseur " + config.providerId() + " (HTTP " + response.statusCode() + ")");
+                throw new OidcVerificationException("[T10] JWKS retrieval refused by provider " + config.providerId() + " (HTTP " + response.statusCode() + ")");
             }
             JsonObject json = gson.fromJson(response.body(), JsonObject.class);
             JsonArray keys = json.getAsJsonArray("keys");
             jwksCache.put(config.jwksUri(), new CachedJwks(keys, Instant.now()));
             return keys;
         } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Échec réseau lors de la récupération JWKS pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Network failure during JWKS retrieval for provider " + config.providerId(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] Récupération JWKS interrompue pour le fournisseur " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] JWKS retrieval interrupted for provider " + config.providerId(), e);
         }
     }
 
@@ -501,7 +501,7 @@ public class OidcService {
             byte[] hash = digest.digest(value.getBytes(StandardCharsets.US_ASCII));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("[T10] SHA-256 indisponible", e);
+            throw new IllegalStateException("[T10] SHA-256 unavailable", e);
         }
     }
 

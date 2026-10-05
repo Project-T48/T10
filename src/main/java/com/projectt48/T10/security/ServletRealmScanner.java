@@ -32,8 +32,8 @@ public final class ServletRealmScanner {
             return;
         }
         if (!hostRealmRegistered()) {
-            LogAPI.config("ServletRealmScanner", "[T10] Scan des servlets différé : aucun realm hôte "
-                    + "enregistré, la liste des dispenses serait incomplète.");
+            LogAPI.config("ServletRealmScanner", "[T10] Servlet scan deferred: no host realm "
+                    + "registered, the list of exemptions would be incomplete.");
             return;
         }
         scan(context);
@@ -57,7 +57,7 @@ public final class ServletRealmScanner {
         if (context == null) {
             // No servlet container (unit tests, or an embedding that never registered T10's
             // initializer).
-            LogAPI.config("ServletRealmScanner", "[T10] Aucun ServletContext : scan des servlets ignoré.");
+            LogAPI.config("ServletRealmScanner", "[T10] No ServletContext: servlet scan skipped.");
             return;
         }
 
@@ -75,13 +75,13 @@ public final class ServletRealmScanner {
             // Unresolvable: a programmatically registered instance exposes no class name, and a
             // class the application loader cannot see is not one the host can annotate either.
             if (servletClass == null) {
-                LogAPI.config("ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] non résoluble en classe : ignoré par le scan.");
+                LogAPI.config("ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] cannot be resolved to a class: skipped by the scan.");
                 continue;
             }
 
             if (UnguardedServlets.isExcluded(servletClass)) {
-                LogAPI.config("ServletRealmScanner", "[T10] Servlet dispensé de @AccountRealm : "
-                        + servletClass.getName() + " — joignable sans vérification T10.");
+                LogAPI.config("ServletRealmScanner", "[T10] Servlet exempted from @AccountRealm: "
+                        + servletClass.getName() + " — reachable without T10 verification.");
                 continue;
             }
 
@@ -93,15 +93,15 @@ public final class ServletRealmScanner {
 
         if (!missing.isEmpty()) {
             throw new IllegalStateException(
-                    "[T10] Démarrage refusé : " + missing.size() + " servlet(s) sans @AccountRealm — "
+                    "[T10] Startup refused: " + missing.size() + " servlet(s) without @AccountRealm — "
                             + String.join(", ", missing)
-                            + ". Chaque servlet doit déclarer qui peut l'atteindre : @AccountRealm(access = PUBLIC) "
-                            + "pour un endpoint ouvert, access = PRIVATE (avec requiredRole si besoin) pour un "
-                            + "endpoint protégé. Un servlet d'une bibliothèque tierce, impossible à annoter, se "
-                            + "déclare dans unguardedServlets() du realm.");
+                            + ". Every servlet must declare who can reach it: @AccountRealm(access = PUBLIC) "
+                            + "for an open endpoint, access = PRIVATE (with requiredRole if needed) for a "
+                            + "protected endpoint. A servlet from a third-party library, impossible to annotate, is "
+                            + "declared in the realm's unguardedServlets().");
         }
 
-        LogAPI.info("ServletRealmScanner", "[T10] Scan des servlets : " + checked
-                + " servlet(s) vérifié(s), tous annotés @AccountRealm.");
+        LogAPI.info("ServletRealmScanner", "[T10] Servlet scan: " + checked
+                + " servlet(s) checked, all annotated @AccountRealm.");
     }
 }

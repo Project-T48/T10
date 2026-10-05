@@ -9,6 +9,6 @@ package com.projectt48.T10.interfaces;
 public class IdentityProofRefusedException extends IllegalArgumentException {
 
     public IdentityProofRefusedException() {
-        super("Mot de passe du compte existant refusé : le rattachement n'est pas fait.");
+        super("Password of the existing account refused: the link is not made.");
     }
 }

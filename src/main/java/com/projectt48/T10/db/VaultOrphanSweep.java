@@ -46,9 +46,9 @@ public final class VaultOrphanSweep {
                 () -> {
                     Result result = sweep.pass(databases.get(), System.currentTimeMillis());
                     if (result.total() > 0) {
-                        LogAPI.info("VaultOrphanSweep", "[T10] Coffre : " + result.hashes() + " empreinte(s), "
-                                + result.keys() + " clé(s) et " + result.strayParameters()
-                                + " paramètre(s) orphelins supprimés.");
+                        LogAPI.info("VaultOrphanSweep", "[T10] Vault cleanup: " + result.hashes() + " hash(es), "
+                                + result.keys() + " key(s) and " + result.strayParameters()
+                                + " orphan parameter(s) deleted.");
                     }
                 });
     }
@@ -113,7 +113,7 @@ public final class VaultOrphanSweep {
         // Parameters whose hash is gone: a deletion stopped between its two statements.
         int strayParameters = executeUpdate(vault,
                 "DELETE FROM confHashParameterVault WHERE idHash NOT IN (SELECT idHash FROM confHashValueVault)",
-                "Erreur lors du ramassage des paramètres d'empreinte orphelins");
+                "Error sweeping the orphan hash parameters");
 
         suspectHashes = Set.copyOf(oldHashes);
         suspectKeys = Set.copyOf(oldKeys);
@@ -125,12 +125,12 @@ public final class VaultOrphanSweep {
         try {
             String key = GlobalEncryptCipher.vaultRefOf(encrypted);
             if (key == null) {
-                throw new IllegalStateException("aucune clé nommée");
+                throw new IllegalStateException("no named key");
             }
             return key;
         } catch (RuntimeException unreadable) {
-            LogAPI.warn("VaultOrphanSweep", "[T10] Valeur chiffrée illisible dans " + reference.table() + "."
-                    + reference.column() + " : aucune clé du coffre n'est supprimée tant qu'elle ne se relit pas.");
+            LogAPI.warn("VaultOrphanSweep", "[T10] Encrypted value unreadable in " + reference.table() + "."
+                    + reference.column() + ": no vault key is deleted until the value can be read again.");
             return null;
         }
     }

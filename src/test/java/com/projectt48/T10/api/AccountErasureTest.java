@@ -52,7 +52,7 @@ class AccountErasureTest extends AppContextTestBase {
         String tokenHash = single("SELECT secretHash FROM userApiToken WHERE publicId = ?", publicId);
         Admin.blockAccount(HOST_REALM, idUser, "effacement", MINUTE);
         long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
-        assertFalse(rescueKeyHashes.isEmpty(), "préparation : clés de secours");
+        assertFalse(rescueKeyHashes.isEmpty(), "preparation: rescue keys");
 
         com.projectt48.T10.service.RgpdService.deleteRealm(HOST_REALM, idUser);
 
@@ -60,9 +60,9 @@ class AccountErasureTest extends AppContextTestBase {
         rescueKeyHashes.forEach(AccountErasureTest::assertHashDeleted);
         assertHashDeleted(tokenHash);
         assertEquals(encryptionKeys - 1, countInVault("SELECT COUNT(*) FROM confEncryptKeyVault"),
-                "La clé du secret de double authentification doit partir avec le compte");
+                "The key of the two-factor secret must go with the account");
         assertEquals(0, count("SELECT COUNT(*) FROM userBlock WHERE idUser = ?", idUser),
-                "Les blocages du compte sur ce realm partent avec lui");
+                "The account's blocks on this realm go with it");
     }
 
     @Test
@@ -87,11 +87,11 @@ class AccountErasureTest extends AppContextTestBase {
         assertTrue(Otp.updateTwoFactorSecret(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
 
         assertEquals(encryptionKeys, countInVault("SELECT COUNT(*) FROM confEncryptKeyVault"),
-                "Une clé ajoutée pour le nouveau secret, celle de l'ancien supprimée");
+                "A key added for the new secret, the old one's deleted");
     }
 
     private static void assertHashDeleted(String idHash) {
-        assertNotNull(idHash, "préparation : un hash à suivre");
+        assertNotNull(idHash, "preparation: a hash to follow");
         try {
             assertEquals(0, countInVault("SELECT COUNT(*) FROM confHashValueVault WHERE idHash = ?", idHash), idHash);
             assertEquals(0, countInVault("SELECT COUNT(*) FROM confHashParameterVault WHERE idHash = ?", idHash), idHash);

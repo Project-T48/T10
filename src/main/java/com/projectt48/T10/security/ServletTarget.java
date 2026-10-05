@@ -52,7 +52,7 @@ public final class ServletTarget {
         try {
             return Class.forName(className, false, loader);
         } catch (ClassNotFoundException | LinkageError e) {
-            LogAPI.warn("ServletTarget", "[T10] Classe de servlet introuvable : " + className
+            LogAPI.warn("ServletTarget", "[T10] Servlet class not found: " + className
                     + " (" + e.getClass().getSimpleName() + ")");
             return null;
         }

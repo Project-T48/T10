@@ -70,7 +70,7 @@ class CaptchaGuardTest extends AppContextTestBase {
     private static String registerOnHost() {
         String email = "captcha-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return email;
     }
 

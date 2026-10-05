@@ -44,7 +44,7 @@ class DevRoleTest extends AppContextTestBase {
     private String register(String prefix) {
         String email = prefix + "-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         // Authenticating the actor is the point: the rule reads the session's roles, not the
         // caller's word for them.
         if (prefix.equals("admin")) {
@@ -61,7 +61,7 @@ class DevRoleTest extends AppContextTestBase {
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.DEV), adminSession));
         assertFalse(Roles.hasRole(HOST_REALM, targetIdUser, Role.DEV),
-                "Un refus ne doit rien écrire");
+                "A refusal must not write anything");
     }
 
     @Test
@@ -114,13 +114,13 @@ class DevRoleTest extends AppContextTestBase {
         List<AdminPageDisplay> dev = AdminPageDisplay.forRole(Role.DEV);
 
         assertEquals(AdminPageDisplay.values().length, admin.size() + dev.size(),
-                "Un écran sans panel serait inatteignable, et un écran dans les deux annulerait la séparation");
+                "A screen without a panel would be unreachable, and a screen in both would cancel the separation");
         assertTrue(dev.containsAll(List.of(AdminPageDisplay.dbConf, AdminPageDisplay.dbTransfer,
                         AdminPageDisplay.realmConf, AdminPageDisplay.docT10)),
-                "Ce qui touche à l'installation est côté développeur : " + dev);
+                "What touches the installation is on the developer side: " + dev);
         assertTrue(admin.contains(AdminPageDisplay.passwordPolicy),
-                "La politique de mot de passe reste côté administration : elle ne peut que durcir "
-                        + "ce que le code impose");
+                "The password policy stays on the administration side: it can only tighten "
+                        + "what the code imposes");
         assertTrue(admin.contains(AdminPageDisplay.userManagement));
     }
 }

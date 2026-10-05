@@ -26,9 +26,9 @@ class RescueKeyLockTest extends DatabaseTestBase {
             // Held by the test thread while another thread checks a key.
             synchronized (keys) {
                 Future<Boolean> check = executor.submit(() ->
-                        keys.verifyRescueKey("user-" + UUID.randomUUID(), "realm-verrou", "cle-inexistante", false));
+                        keys.verifyRescueKey("user-" + UUID.randomUUID(), "realm-lock", "nonexistent-key", false));
                 assertFalse(check.get(20, TimeUnit.SECONDS),
-                        "La vérification doit aboutir sans attendre le moniteur du service");
+                        "The verification must complete without waiting for the service's monitor");
             }
         } finally {
             executor.shutdownNow();

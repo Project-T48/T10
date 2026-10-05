@@ -25,38 +25,38 @@ class AdminAuditLoggerTest {
     @DisplayName("A logged action is readable back with all its fields")
     void loggedActionRoundTrips() {
         String marker = "marqueur-" + UUID.randomUUID();
-        AdminAuditLogger.log("admin-1", "realm-A", "realm.save", "champ=appName " + marker);
+        AdminAuditLogger.log("admin-1", "realm-A", "realm.save", "field=appName " + marker);
 
         List<AdminAuditLogger.Entry> found = entriesTagged(marker);
-        assertEquals(1, found.size(), "L'entrée doit être relue exactement une fois");
+        assertEquals(1, found.size(), "The entry must be read back exactly once");
 
         AdminAuditLogger.Entry entry = found.getFirst();
         assertEquals("admin-1", entry.adminIdUser());
         assertEquals("realm-A", entry.realmId());
         assertEquals("realm.save", entry.action());
-        assertTrue(entry.timestampEpochMs() > 0, "L'horodatage doit être renseigné");
+        assertTrue(entry.timestampEpochMs() > 0, "The timestamp must be set");
     }
 
     @Test
     @DisplayName("Entries are returned oldest-first")
     void entriesAreChronological() {
         String marker = "ordre-" + UUID.randomUUID();
-        AdminAuditLogger.log("admin-1", "realm-A", "action.1", "premiere " + marker);
-        AdminAuditLogger.log("admin-1", "realm-A", "action.2", "deuxieme " + marker);
-        AdminAuditLogger.log("admin-1", "realm-A", "action.3", "troisieme " + marker);
+        AdminAuditLogger.log("admin-1", "realm-A", "action.1", "first " + marker);
+        AdminAuditLogger.log("admin-1", "realm-A", "action.2", "second " + marker);
+        AdminAuditLogger.log("admin-1", "realm-A", "action.3", "third " + marker);
 
         List<AdminAuditLogger.Entry> found = entriesTagged(marker);
 
         assertEquals(List.of("action.1", "action.2", "action.3"),
                 found.stream().map(AdminAuditLogger.Entry::action).toList(),
-                "readAll() rend les entrées de la plus ancienne à la plus récente (AuditLogViewer les inverse)");
+                "readAll() returns the entries from the oldest to the most recent (AuditLogViewer reverses them)");
     }
 
     @Test
     @DisplayName("An unresolvable admin is recorded as \"unknown\" rather than dropped")
     void nullAdminBecomesUnknown() {
         // A failed identity lookup must never suppress the audit entry itself
-        String marker = "admin-inconnu-" + UUID.randomUUID();
+        String marker = "admin-unknown-" + UUID.randomUUID();
         AdminAuditLogger.log(null, "realm-A", "db.save", marker);
 
         assertEquals("unknown", entriesTagged(marker).getFirst().adminIdUser());
@@ -66,7 +66,7 @@ class AdminAuditLoggerTest {
     @DisplayName("A host-wide action may carry no realm")
     void nullRealmIsAllowed() {
         // Changing the DB target isn't scoped to any single realm.
-        String marker = "sans-realm-" + UUID.randomUUID();
+        String marker = "no-realm-" + UUID.randomUUID();
         AdminAuditLogger.log("admin-1", null, "db.save", marker);
 
         AdminAuditLogger.Entry entry = entriesTagged(marker).getFirst();
@@ -79,7 +79,7 @@ class AdminAuditLoggerTest {
     void detailsWithSpecialCharactersSurvive() {
         // Each entry is one JSON object per line
         String marker = "special-" + UUID.randomUUID();
-        String details = marker + " roles=[\"USER\",\"ADMIN\"] motif=\"changement d'équipe\"";
+        String details = marker + " roles=[\"USER\",\"ADMIN\"] reason=\"team change\"";
         AdminAuditLogger.log("admin-1", "realm-A", "user.roleChange", details);
 
         assertEquals(details, entriesTagged(marker).getFirst().details());
@@ -112,8 +112,8 @@ class AdminAuditLoggerTest {
                 .toList();
 
         assertEquals(List.of("a " + marker), forAdministrator,
-                "Ni un autre realm, ni l'installation, pour un administrateur");
+                "Neither another realm, nor the installation, for an administrator");
         assertEquals(List.of("a " + marker, "installation " + marker), forDeveloper,
-                "Son realm et l'installation pour un développeur, jamais un autre realm");
+                "Its realm and the installation for a developer, never another realm");
     }
 }

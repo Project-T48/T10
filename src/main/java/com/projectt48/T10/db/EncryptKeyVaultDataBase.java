@@ -20,7 +20,7 @@ public class EncryptKeyVaultDataBase {
     public void storeKey(String idTransaction, String keySymmetric) {
         String insertSQL = "INSERT INTO confEncryptKeyVault (idTransaction, keySymmetric, createdAt) VALUES (?, ?, ?)";
         executeUpdate(dbManager, insertSQL,
-                "Erreur lors de l'enregistrement de la clé pour la transaction : " + idTransaction,
+                "Error saving the key for the transaction: " + idTransaction,
                 idTransaction, keySymmetric, System.currentTimeMillis());
     }
 
@@ -36,7 +36,7 @@ public class EncryptKeyVaultDataBase {
     public void deleteKey(String idTransaction) {
         String deleteSQL = "DELETE FROM confEncryptKeyVault WHERE idTransaction = ?";
         executeUpdate(dbManager, deleteSQL,
-                "Erreur lors de la suppression de la clé pour la transaction : " + idTransaction,
+                "Error deleting the key for the transaction: " + idTransaction,
                 idTransaction);
     }
 }

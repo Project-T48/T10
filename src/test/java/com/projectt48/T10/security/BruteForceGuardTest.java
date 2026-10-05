@@ -39,7 +39,7 @@ class BruteForceGuardTest {
 
         TooManyAttemptsException blocked = assertThrows(TooManyAttemptsException.class,
                 () -> BruteForceGuard.assertNotBlocked(key));
-        assertTrue(blocked.getRetryAfterSeconds() > 0, "Le délai communiqué doit être exploitable par l'UI");
+        assertTrue(blocked.getRetryAfterSeconds() > 0, "The communicated delay must be usable by the UI");
     }
 
     @Test
@@ -57,7 +57,7 @@ class BruteForceGuardTest {
         // The point of exponential backoff: a persistent attacker faces a rapidly rising cost,
         // rather than a flat delay they can simply wait out at a fixed rate.
         assertTrue(afterThree > afterOne,
-                "Le délai après 3 échecs (" + afterThree + "s) doit dépasser celui après 1 (" + afterOne + "s)");
+                "The delay after 3 failures (" + afterThree + "s) must exceed the one after 1 (" + afterOne + "s)");
     }
 
     @Test
@@ -72,7 +72,7 @@ class BruteForceGuardTest {
 
         // A legitimate user who eventually types the right password must not stay throttled.
         assertDoesNotThrow(() -> BruteForceGuard.assertNotBlocked(key),
-                "Une authentification réussie doit lever le verrou");
+                "A successful authentication must lift the lock");
     }
 
     @Test
@@ -87,7 +87,7 @@ class BruteForceGuardTest {
 
         assertThrows(TooManyAttemptsException.class, () -> BruteForceGuard.assertNotBlocked(targeted));
         assertDoesNotThrow(() -> BruteForceGuard.assertNotBlocked(bystander),
-                "Attaquer un compte ne doit pas verrouiller les autres");
+                "Attacking one account must not lock the others");
     }
 
     @Test
@@ -100,10 +100,10 @@ class BruteForceGuardTest {
         BruteForceGuard.ActiveLockout lockout = BruteForceGuard.listActiveLockouts().stream()
                 .filter(l -> l.key().equals(key))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Le verrou actif devrait apparaître dans la vue admin"));
+                .orElseThrow(() -> new AssertionError("The active lock should appear in the admin view"));
 
-        assertEquals(2, lockout.failureCount(), "Le nombre d'échecs doit être exact");
-        assertTrue(lockout.retryAfterSeconds() > 0, "Le délai restant doit être positif");
+        assertEquals(2, lockout.failureCount(), "The number of failures must be exact");
+        assertTrue(lockout.retryAfterSeconds() > 0, "The remaining delay must be positive");
     }
 
     @Test
@@ -117,7 +117,7 @@ class BruteForceGuardTest {
 
         // The admin panel refreshes this view freely
         assertThrows(TooManyAttemptsException.class, () -> BruteForceGuard.assertNotBlocked(key),
-                "Consulter la liste ne doit pas lever le verrou");
+                "Consulting the list must not lift the lock");
     }
 
     @Test
@@ -133,7 +133,7 @@ class BruteForceGuardTest {
 
         assertDoesNotThrow(() -> BruteForceGuard.assertNotBlocked(key));
         assertTrue(BruteForceGuard.listActiveLockouts().stream().noneMatch(l -> l.key().equals(key)),
-                "La clé débloquée doit disparaître de la vue admin");
+                "The unblocked key must disappear from the admin view");
     }
 
     @Test
@@ -157,8 +157,8 @@ class BruteForceGuardTest {
     @DisplayName("A key's realm is its second segment, whatever follows it")
     void realmIsTheSecondSegment() {
         assertEquals("T11", BruteForceGuard.realmOf("login:T11:someone@example.com"));
-        assertEquals("T11", BruteForceGuard.realmOf("rescue:T11:un:identifiant"));
-        assertNull(BruteForceGuard.realmOf("test:sans-realm"), "Une clé d'une autre forme n'appartient à aucun realm");
+        assertEquals("T11", BruteForceGuard.realmOf("rescue:T11:an:identifier"));
+        assertNull(BruteForceGuard.realmOf("test:no-realm"), "A key of another form belongs to no realm");
         assertNull(BruteForceGuard.realmOf(null));
     }
 
@@ -166,7 +166,7 @@ class BruteForceGuardTest {
         return BruteForceGuard.listActiveLockouts().stream()
                 .filter(l -> l.key().equals(key))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Clé attendue bloquée : " + key))
+                .orElseThrow(() -> new AssertionError("Key expected to be blocked: " + key))
                 .retryAfterSeconds();
     }
 }

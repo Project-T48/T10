@@ -61,7 +61,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
                 .withSelfRegistrationDisabled()).isEmpty());
 
         assertTrue(problems(new AppConfig(T12.class).withTechnicalRealm()).isEmpty(),
-                "Le seul marqueur technique ne rend pas une configuration invalide");
+                "The technical marker alone does not make a configuration invalid");
     }
 
     @Test
@@ -86,23 +86,23 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         // The verifiers fail closed on a missing secret (see CaptchaVerifierFactoryTest), so this
         // realm gates its anonymous forms and then rejects every submission to them.
         List<String> found = problems(new AppConfig(T12.class)
-                .withCaptcha(CaptchaProvider.TURNSTILE, "cle-site", null));
+                .withCaptcha(CaptchaProvider.TURNSTILE, "site-key", null));
 
-        assertEquals(1, found.size(), "Attendu un seul problème : " + found);
-        assertTrue(found.get(0).contains("secrète"), found.get(0));
+        assertEquals(1, found.size(), "Expected a single problem: " + found);
+        assertTrue(found.get(0).contains("secret"), found.get(0));
     }
 
     @Test
     @DisplayName("Turnstile without a site key is refused, Altcha without one is not")
     void onlyTurnstileNeedsASiteKey() {
         List<String> turnstile = problems(new AppConfig(T12.class)
-                .withCaptcha(CaptchaProvider.TURNSTILE, "  ", "cle-secrete"));
-        assertEquals(1, turnstile.size(), "Attendu un seul problème : " + turnstile);
+                .withCaptcha(CaptchaProvider.TURNSTILE, "  ", "secret-key"));
+        assertEquals(1, turnstile.size(), "Expected a single problem: " + turnstile);
         assertTrue(turnstile.get(0).contains("site"), turnstile.get(0));
 
         // Altcha's challenge is served by T10 itself
         assertTrue(problems(new AppConfig(T12.class)
-                .withCaptcha(CaptchaProvider.ALTCHA, null, "cle-secrete")).isEmpty());
+                .withCaptcha(CaptchaProvider.ALTCHA, null, "secret-key")).isEmpty());
     }
 
     @Test
@@ -111,7 +111,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         // The realm's rule is its own
         List<String> found = problems(new AppConfig(T13.class));
 
-        assertEquals(1, found.size(), "Attendu un seul problème : " + found);
+        assertEquals(1, found.size(), "Expected a single problem: " + found);
         assertTrue(found.get(0).contains("passwordMinLength"), found.get(0));
         assertTrue(found.get(0).contains(String.valueOf(PasswordPolicySupport.ABSOLUTE_MIN_LENGTH)), found.get(0));
     }
@@ -127,10 +127,10 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     void adminSavedCaptchaIsNeverBlocking() {
         // Refusing to boot over a value someone saved from inside the application would lock them
         // out of the screen where they would undo it.
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.TURNSTILE, "cle-site", "   ");
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.TURNSTILE, "site-key", "   ");
 
         assertTrue(problems(AppContext.get().getConfig(HOST_REALM)).isEmpty(),
-                "Une valeur venue de l'écran d'administration ne doit jamais bloquer le démarrage");
+                "A value coming from the administration screen must never block startup");
     }
 
     @Test
@@ -140,25 +140,25 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         // the code from then on, so a realm that gave up withDefaultRealm() stayed default and a
         // rename never took.
         AppContext.get().getRealmConfigOverrideService().setOverride(new RealmConfigOverride(
-                UNREGISTERED_REALM, "Ancien nom", true, false, true, true, 15));
+                UNREGISTERED_REALM, "Old name", true, false, true, true, 15));
 
         AppContext.registerRealm(new AppConfig(T12.class)
-                        .withAppName("Nouveau nom")
+                        .withAppName("New name")
                         .withDeleteOldConfig(),
                 databases, AppContext.get().getKeyService());
 
         AppConfig registered = AppContext.get().getConfig(UNREGISTERED_REALM);
-        assertEquals("Nouveau nom", registered.getAppName(), "Le nom du code doit l'emporter");
-        assertFalse(registered.isDefaultRealm(), "Le drapeau par défaut persisté doit avoir disparu");
-        assertTrue(registered.isLoginAllowed(), "La connexion désactivée persistée doit avoir disparu");
+        assertEquals("New name", registered.getAppName(), "The code's name must win");
+        assertFalse(registered.isDefaultRealm(), "The persisted default flag must have disappeared");
+        assertTrue(registered.isLoginAllowed(), "The persisted disabled login must have disappeared");
 
         RealmConfigOverride reseeded = AppContext.get().getRealmConfigOverrideService().getOverride(UNREGISTERED_REALM)
-                .orElseThrow(() -> new AssertionError("Un override neuf doit être réamorcé"));
-        assertEquals("Nouveau nom", reseeded.appName(), "Le réglage doit être réécrit depuis le code");
+                .orElseThrow(() -> new AssertionError("A fresh override must be re-seeded"));
+        assertEquals("New name", reseeded.appName(), "The setting must be rewritten from the code");
         assertFalse(reseeded.defaultRealm());
 
         assertFalse(registered.isDeleteOldConfig(),
-                "La directive doit être consommée : sinon chaque enregistrement effacerait "
-                        + "l'enregistrement admin qui vient d'avoir lieu");
+                "The directive must be consumed: otherwise every registration would erase "
+                        + "the admin registration that has just taken place");
     }
 }

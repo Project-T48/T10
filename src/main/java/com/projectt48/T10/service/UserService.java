@@ -104,8 +104,8 @@ public class UserService {
             }
 
         } catch (Exception e) {
-            LogAPI.error("User", "[T10] Erreur lors de la génération du QR Code 2FA pour l'utilisateur: " + username, e);
-            throw new IllegalStateException("Erreur lors de la génération du QR Code 2FA", e);
+            LogAPI.error("User", "[T10] Error generating the 2FA QR code for user: " + username, e);
+            throw new IllegalStateException("Error generating the 2FA QR code", e);
         }
     }
 
@@ -124,7 +124,7 @@ public class UserService {
             return MessageDigest.isEqual(totp.at(at).getBytes(StandardCharsets.UTF_8),
                     codeSaisi.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            LogAPI.warn("User", "[T10] Échec lors de la validation du code TOTP : " + e);
+            LogAPI.warn("User", "[T10] TOTP code validation failed: " + e);
             return false;
         }
     }
@@ -193,7 +193,7 @@ public class UserService {
     public Optional<UserCredentials> authenticate(String realmId, String email, String rawPassword) {
         AppConfig config = getConfig(realmId);
         if (!config.isLoginAllowed()) {
-            throw new RealmLoginDisabledException("La connexion est désactivée sur ce realm.");
+            throw new RealmLoginDisabledException("Login is disabled on this realm.");
         }
         String guardKey = "login:" + config.getRealmId() + ":" + normalizeGuardKey(email);
 
@@ -217,7 +217,7 @@ public class UserService {
                         return Optional.empty();
                     }
                     BruteForceGuard.recordSuccess(guardKey);
-                    throw new AccountAwaitingValidationException("L'inscription de ce compte attend sa validation.");
+                    throw new AccountAwaitingValidationException("The registration of this account is awaiting validation.");
                 }
             }
 
@@ -335,8 +335,8 @@ public class UserService {
                                      @Nullable String verifiedSecret, @Nullable Role role) {
         AppConfig config = requireRegistrable(realmId, username, rawPassword, role);
         if (userRepository.findIdUserByEmail(email).isPresent()) {
-            throw new AddressHasIdentityException("Cette adresse appartient déjà à une identité : un compte ne s'y "
-                    + "rattache que par une demande validée par son titulaire, ou par le titulaire lui-même.");
+            throw new AddressHasIdentityException("This address already belongs to an identity: an account can only "
+                    + "be attached to it through a request validated by its holder, or by the holder in person.");
         }
         String idUser = RandomText.generate(Length.idLong);
         userRepository.createGlobalUser(idUser, email);
@@ -356,10 +356,10 @@ public class UserService {
                                      @Nullable String verifiedSecret, @Nullable Role role) {
         AppConfig config = requireRegistrable(realmId, username, rawPassword, role);
         if (idUser == null || email(idUser).isEmpty()) {
-            throw new IllegalArgumentException("Identité inconnue.");
+            throw new IllegalArgumentException("Unknown identity.");
         }
         if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
-            throw new IllegalArgumentException("Cette identité a déjà un compte sur ce realm.");
+            throw new IllegalArgumentException("This identity already has an account on this realm.");
         }
         return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
     }
@@ -369,12 +369,12 @@ public class UserService {
         AppConfig config = getConfig(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN)
-            throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
+            throw new SelfRegistrationDisabledException("Public registration is disabled on this realm.");
         if (existsByUsername(realmId, username)) {
-            throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
+            throw new IllegalArgumentException("The user name is already used in this realm.");
         }
         if (!Password.isValid(config.getRealmId(), rawPassword)) {
-            throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
+            throw new IllegalArgumentException("The password does not meet the security requirements.");
         }
         return config;
     }
@@ -409,13 +409,13 @@ public class UserService {
         AppConfig config = getConfig(pending.realmId());
         Role role = (pending.role() != null) ? Role.valueOf(pending.role()) : Role.USER;
         if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN) {
-            throw new SelfRegistrationDisabledException("L'inscription publique est désactivée sur ce realm.");
+            throw new SelfRegistrationDisabledException("Public registration is disabled on this realm.");
         }
         if (pending.username() == null || pending.username().isBlank()) {
-            throw new IllegalArgumentException("Un nom d'utilisateur est requis.");
+            throw new IllegalArgumentException("A user name is required.");
         }
         if (existsByUsername(config.getRealmId(), pending.username())) {
-            throw new IllegalArgumentException("Le nom d'utilisateur est déjà utilisé dans ce realm.");
+            throw new IllegalArgumentException("The user name is already used in this realm.");
         }
 
         Optional<String> existingIdUser = userRepository.findIdUserByEmail(pending.email());
@@ -423,7 +423,7 @@ public class UserService {
         if (existingIdUser.isPresent()) {
             idUser = existingIdUser.get();
             if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
-                throw new IllegalArgumentException("Cet email est déjà inscrit sur ce realm.");
+                throw new IllegalArgumentException("This email is already registered on this realm.");
             }
         } else {
             idUser = RandomText.generate(Length.idLong);
@@ -454,7 +454,7 @@ public class UserService {
 
         if (newPassword != null && !newPassword.isEmpty() && newPassword.equals(confirmPassword)) {
             if (!Password.isValid(config.getRealmId(), newPassword)) {
-                throw new IllegalArgumentException("Le mot de passe ne respecte pas les exigences de sécurité.");
+                throw new IllegalArgumentException("The password does not meet the security requirements.");
             }
             PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
             userRepository.updatePasswordUser(config.getRealmId(), idUser, newPassword,

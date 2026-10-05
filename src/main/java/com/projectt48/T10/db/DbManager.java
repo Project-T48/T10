@@ -41,7 +41,7 @@ import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
  */
 public class DbManager {
 
-    private static final String CLOSED_MESSAGE = "[T10] DbManager fermé (close() déjà appelé) : plus aucune connexion ne peut être obtenue.";
+    private static final String CLOSED_MESSAGE = "[T10] DbManager closed (close() already called): no connection can be obtained any more.";
     /** The PostgreSQL database T10 uses on a server when its target names none. */
     public static final String POSTGRESQL_DATABASE = "t10";
     /**
@@ -258,7 +258,7 @@ public class DbManager {
         this.engineDescription = engine.description();
         this.ownsDataSource = false;
         this.dataSource = supplied;
-        LogAPI.info("DbManager", "[T10] Base fournie par l'application : " + engine.description() + ".");
+        LogAPI.info("DbManager", "[T10] Database supplied by the application: " + engine.description() + ".");
     }
 
     private void buildDescribed(DbConfig config) {
@@ -309,27 +309,27 @@ public class DbManager {
             if (current instanceof SQLException sql && sql.getSQLState() != null) {
                 String state = sql.getSQLState();
                 if (state.startsWith("08")) {
-                    return "serveur injoignable";
+                    return "server unreachable";
                 }
                 if (state.startsWith("28")) {
-                    return "connexion refusée au compte";
+                    return "connection refused for the account";
                 }
                 if (state.equals("3D000")) {
-                    return "base introuvable sur le serveur";
+                    return "database not found on the server";
                 }
                 if (state.startsWith("57P")) {
-                    return "serveur en arrêt";
+                    return "server shutting down";
                 }
                 if (state.startsWith("53")) {
-                    return "ressources du serveur épuisées";
+                    return "server resources exhausted";
                 }
-                return "état SQL " + state;
+                return "SQL state " + state;
             }
             if (current.getCause() == current) {
                 break;
             }
         }
-        return "serveur injoignable";
+        return "server unreachable";
     }
 
     /**
@@ -337,8 +337,8 @@ public class DbManager {
      * by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
      */
     private static com.projectt48.T10.interfaces.DatabaseAccessException unreachable(DbStore store, Throwable failure) {
-        String message = "[T10] Base « " + store.name() + " » injoignable (" + outageKind(failure) + ") : "
-                + failure.getMessage() + " Nouvel essai dans quelques secondes.";
+        String message = "[T10] Database '" + store.name() + "' unreachable (" + outageKind(failure) + "): "
+                + failure.getMessage() + " Retrying in a few seconds.";
         LogAPI.error("DbManager", message, failure);
         return new com.projectt48.T10.interfaces.DatabaseAccessException(message, failure);
     }
@@ -373,8 +373,8 @@ public class DbManager {
         String schema = (config.schema() != null && !config.schema().isBlank()) ? config.schema() : store.name();
         // Lower case only: PostgreSQL folds unquoted names down, H2 up
         if (!DbTargetRules.isValidSchema(schema)) {
-            throw new IllegalArgumentException("[T10] Schéma refusé pour la base « " + store.name() + " » : [" + schema
-                    + "]. Lettres minuscules, chiffres et _, commençant par une lettre.");
+            throw new IllegalArgumentException("[T10] Schema refused for database '" + store.name() + "': [" + schema
+                    + "]. Lowercase letters, digits and _, starting with a letter.");
         }
         return schema;
     }
@@ -385,7 +385,7 @@ public class DbManager {
      */
     public static DbIdentity identityOf(DbStore store, DbConfig config) {
         if (config.type() == DatabaseType.H2_LOCAL) {
-            throw new IllegalArgumentException("[T10] Une base H2 locale n'a pas d'identité décrite : T10 génère son compte.");
+            throw new IllegalArgumentException("[T10] A local H2 database has no described identity: T10 generates its own account.");
         }
         return new DbIdentity(config.host() + ":" + config.port(), databaseOf(store, config), schemaOf(store, config),
                 String.valueOf(config.user()), config.password());
@@ -441,8 +441,8 @@ public class DbManager {
                 // way.
                 throw unreachable(store, e);
             }
-            throw new IllegalStateException("[T10] Schéma « " + schema + " » impossible à créer : "
-                    + e.getMessage() + " Créez-le, ou donnez à ce compte le droit de le faire.", e);
+            throw new IllegalStateException("[T10] Schema '" + schema + "' cannot be created: "
+                    + e.getMessage() + " Create it, or give this account the right to do so.", e);
         }
     }
 
@@ -466,7 +466,7 @@ public class DbManager {
             try {
                 Class.forName("org.postgresql.Driver");
             } catch (ClassNotFoundException e) {
-                throw new IllegalStateException("Le driver PostgreSQL (org.postgresql.Driver) est introuvable dans le classpath.", e);
+                throw new IllegalStateException("The PostgreSQL driver (org.postgresql.Driver) was not found on the classpath.", e);
             }
             hikariConfig.setJdbcUrl(String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), databaseOf(config)));
             hikariConfig.setUsername(config.user());
@@ -477,7 +477,7 @@ public class DbManager {
             try {
                 Class.forName("org.h2.Driver");
             } catch (ClassNotFoundException e) {
-                throw new IllegalStateException("Le driver H2 (org.h2.Driver) est introuvable dans le classpath.", e);
+                throw new IllegalStateException("The H2 driver (org.h2.Driver) was not found on the classpath.", e);
             }
             hikariConfig.setJdbcUrl(String.format("jdbc:h2:tcp://%s:%d/%s", config.host(), config.port(), databaseOf(config)));
             hikariConfig.setUsername(config.user());
@@ -496,7 +496,7 @@ public class DbManager {
             try {
                 Class.forName("org.h2.Driver");
             } catch (ClassNotFoundException e) {
-                throw new IllegalStateException("Le driver H2 (org.h2.Driver) est introuvable dans le classpath.", e);
+                throw new IllegalStateException("The H2 driver (org.h2.Driver) was not found on the classpath.", e);
             }
 
             // Its own login per file: the three local databases share neither a file, nor a user,
@@ -515,9 +515,9 @@ public class DbManager {
 
         if (config.type() == DatabaseType.H2_LOCAL) {
             if (!config.parameters().isEmpty()) {
-                LogAPI.warn("DbManager", "[T10] Paramètres de connexion ignorés pour H2_LOCAL : "
-                        + config.parameters().keySet() + ". Son URL porte le chiffrement du fichier, qu'un "
-                        + "paramètre pourrait désactiver.");
+                LogAPI.warn("DbManager", "[T10] Connection parameters ignored for H2_LOCAL: "
+                        + config.parameters().keySet() + ". Its URL carries the file encryption, which a "
+                        + "parameter could disable.");
             }
         } else {
             // Handed to the driver as connection properties
@@ -553,9 +553,9 @@ public class DbManager {
         // Exact key: it is the one the driver reads, so a misspelt one is rightly warned about.
         String sslMode = config.parameters().get("sslmode");
         if (sslMode == null || !VERIFIED_SSL_MODES.contains(sslMode.trim().toLowerCase(Locale.ROOT))) {
-            LogAPI.warn("DbManager", "[T10] Connexion PostgreSQL sans vérification du certificat serveur (sslmode="
-                    + (sslMode == null ? "absent" : sslMode) + ") : identifiants et données des comptes exposés à une "
-                    + "interception. Ajoutez withParameter(\"sslmode\", \"verify-full\") à l'DbConfig.");
+            LogAPI.warn("DbManager", "[T10] PostgreSQL connection without server certificate verification (sslmode="
+                    + (sslMode == null ? "absent" : sslMode) + "): account credentials and data exposed to "
+                    + "interception. Add withParameter(\"sslmode\", \"verify-full\") to the DbConfig.");
         }
     }
 
@@ -574,8 +574,8 @@ public class DbManager {
             if ("H2".equalsIgnoreCase(product)) {
                 return new Engine(false, description);
             }
-            throw new IllegalStateException("[T10] Base fournie par l'application non prise en charge : " + description
-                    + ". T10 fonctionne sur H2 ou PostgreSQL — son schéma et ses requêtes sont écrits pour ces deux moteurs.");
+            throw new IllegalStateException("[T10] Database supplied by the application not supported: " + description
+                    + ". T10 runs on H2 or PostgreSQL — its schema and queries are written for these two engines.");
         } catch (SQLException e) {
             throw unreachable(store, e);
         }
@@ -588,13 +588,13 @@ public class DbManager {
     private void refuseForeignData(DataSource ds) {
         try (Connection connection = ds.getConnection()) {
             if (tableExists(connection, store.markerTable()) && !tableExists(connection, store.historyTable())) {
-                throw new IllegalStateException("[T10] Base « " + store.name() + " » : la table " + store.markerTable()
-                        + " est déjà là, sans l'historique " + store.historyTable() + ". Ce sont les données d'une "
-                        + "ancienne base unique de T10 (avant ses trois bases) ou d'une autre installation : T10 ne "
-                        + "s'ouvre pas par-dessus. Supprimez-les, ou donnez à cette base une cible vide.");
+                throw new IllegalStateException("[T10] Database '" + store.name() + "': table " + store.markerTable()
+                        + " is already there, without the history " + store.historyTable() + ". It is the data of a "
+                        + "former single T10 database (before its three databases) or of another installation: T10 does not "
+                        + "open on top of it. Delete them, or give this database an empty target.");
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Lecture du schéma de la base « " + store.name() + " » impossible : "
+            throw new IllegalStateException("[T10] Reading the schema of database '" + store.name() + "' failed: "
                     + e.getMessage(), e);
         }
     }

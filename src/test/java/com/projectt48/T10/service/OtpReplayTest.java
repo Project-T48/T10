@@ -44,8 +44,8 @@ class OtpReplayTest extends AppContextTestBase {
                 .now();
 
         assertEquals(secret, users.verify2FaCode(HOST_REALM, idUser, code),
-                "Le code doit ouvrir le second facteur une première fois");
+                "The code must open the second factor a first time");
         assertNull(users.verify2FaCode(HOST_REALM, idUser, code),
-                "Le même code, rejoué dans sa période, doit être refusé");
+                "The same code, replayed within its period, must be refused");
     }
 }

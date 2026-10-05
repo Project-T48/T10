@@ -40,7 +40,7 @@ public class KeyDataBase {
     public void generateKey(String idUser, String idRealm, String valueKey, enumLevel level, enumTypeHash typeHash) {
         String insertSQL = "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)";
         String valueKeyIdHash = PasswordHasher.hash(vault, valueKey, level, typeHash);
-        executeUpdate(dbManager, insertSQL, "Erreur lors de la génération d'une clé de secours pour l'idUser : " + idUser,
+        executeUpdate(dbManager, insertSQL, "Error generating a rescue key for idUser: " + idUser,
                 idUser, idRealm, RandomText.generate(Length.idShort), valueKeyIdHash);
     }
 
@@ -87,7 +87,7 @@ public class KeyDataBase {
                 } catch (ExecutionException e) {
                     // One candidate that blew up must not be reported as "no match": that would
                     // silently reject a key the user typed correctly.
-                    throw new IllegalStateException("[T10] Échec de la vérification d'une clé de secours", e.getCause());
+                    throw new IllegalStateException("[T10] Failed to verify a rescue key", e.getCause());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return null;
@@ -102,7 +102,7 @@ public class KeyDataBase {
         String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ? AND idKey = ?";
         Optional<String> hash = querySingle(dbManager, selectSQL, rs -> rs.getString("valueKey"), idUser, idRealm, idKey);
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ? AND idKey = ?";
-        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression de la clé de secours : " + idKey,
+        executeUpdate(dbManager, deleteSQL, "Error deleting the rescue key: " + idKey,
                 idUser, idRealm, idKey);
         hash.ifPresent(new HashVaultDataBase(vault)::delete);
     }
@@ -115,7 +115,7 @@ public class KeyDataBase {
         String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?";
         List<String> hashes = queryList(dbManager, selectSQL, rs -> rs.getString("valueKey"), idUser, idRealm);
         String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ?";
-        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des clés de secours pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSQL, "Error deleting the rescue keys for idUser: " + idUser,
                 idUser, idRealm);
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         hashes.forEach(hashVault::delete);

@@ -63,8 +63,8 @@ public final class ReadyOrdersPopup {
                 }
             } catch (RuntimeException failure) {
                 // The order stays: Mon compte offers it again, and so does the next connection.
-                LogAPI.warn("ReadyOrdersPopup", "[T10] Remise des clés à la connexion échouée sur " + realmId
-                        + " : " + failure.getMessage());
+                LogAPI.warn("ReadyOrdersPopup", "[T10] Handing over the keys at login failed on " + realmId
+                        + ": " + failure.getMessage());
             }
         }
         if (Orders.isReady(realmId, PendingOrderType.exportData, session)) {

@@ -673,7 +673,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             Accounts.discardRegistration(this.filedIdRequest, this.filedEmail);
         } catch (RuntimeException failure) {
             // Already gone, or settled meanwhile: nothing to undo, and nothing worth stopping for.
-            LogAPI.config("LoginView", "[T10] Document d'inscription déjà retiré : " + failure.getMessage());
+            LogAPI.config("LoginView", "[T10] Registration document already removed: " + failure.getMessage());
         }
         this.filedIdRequest = null;
         this.filedEmail = null;

@@ -68,7 +68,7 @@ class ClassTypeAdapterTest {
                 () -> GSON.fromJson("\"java.lang.Runtime\"", Class.class));
 
         assertEquals(true, refused.getMessage().contains("FullRealmDefinition"),
-                "Le refus doit dire pourquoi : " + refused.getMessage());
+                "The refusal must say why: " + refused.getMessage());
     }
 
     @Test

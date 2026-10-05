@@ -52,7 +52,7 @@ public final class Realms {
 
     public static void setRequestedRealm(String realmId, HttpSession session) {
         AppConfig config = getRealmConfig(realmId)
-                .orElseThrow(() -> new IllegalArgumentException("[T10] Realm inconnu : " + realmId));
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Unknown realm: " + realmId));
         TargetUrlCache.saveRequestedRealmClass(session, config.getRealmClass());
         // Chosen on purpose: the tab doing it follows it, whatever it followed before
         TabRealm.choose(session, config.getRealmId());

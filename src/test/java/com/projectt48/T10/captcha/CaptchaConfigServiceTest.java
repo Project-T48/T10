@@ -30,16 +30,16 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
     @Test
     @DisplayName("A saved configuration is read back, secret included")
     void configurationRoundTrips() {
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.TURNSTILE, "cle-site", "cle-secrete");
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.TURNSTILE, "site-key", "secret-key");
 
         CaptchaConfig stored = AppContext.get().getCaptchaConfigOverride(HOST_REALM)
-                .orElseThrow(() -> new AssertionError("La configuration doit être relue"));
+                .orElseThrow(() -> new AssertionError("The configuration must be read back"));
 
         assertEquals(CaptchaProvider.TURNSTILE, stored.provider());
-        assertEquals("cle-site", stored.siteKey());
+        assertEquals("site-key", stored.siteKey());
         // Encrypted at rest via GlobalEncryptCipher, so a correct round-trip also proves the
         // decryption path works for this table.
-        assertEquals("cle-secrete", stored.secretKey());
+        assertEquals("secret-key", stored.secretKey());
     }
 
     @Test
@@ -58,7 +58,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
         assertEquals(CaptchaProvider.ALTCHA, stored.provider());
         assertEquals("site-2", stored.siteKey());
         assertEquals(1, AppContext.get().getCaptchaConfigOverride(HOST_REALM).stream().count(),
-                "Une seule configuration doit subsister pour ce realm");
+                "Only one configuration must remain for this realm");
     }
 
     @Test
@@ -81,10 +81,10 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
         AppConfig effective = AppContext.get().resolveCaptchaConfig(staticConfig, false);
 
         assertEquals(CaptchaProvider.ALTCHA, effective.getCaptchaProvider(),
-                "L'édition admin doit primer sur la valeur statique de l'hôte");
+                "The admin edit must take precedence over the host's static value");
         assertEquals("secret-admin", effective.getCaptchaSecretKey(),
-                "Le secret effectif doit être celui de l'admin — c'est le bug qui cassait Altcha "
-                        + "silencieusement après une édition");
+                "The effective secret must be the admin's — this is the bug that broke Altcha "
+                        + "silently after an edit");
     }
 
     @Test
@@ -96,7 +96,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
                 AppContext.get().getConfig(HOST_REALM), false);
 
         assertEquals(CaptchaProvider.NONE, effective.getCaptchaProvider(),
-                "allRealm=false : aucun repli sur la configuration d'un autre realm");
+                "allRealm=false: no fallback on another realm's configuration");
     }
 
     @Test
@@ -109,7 +109,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
                 AppContext.get().getConfig(HOST_REALM), true);
 
         assertEquals(CaptchaProvider.TURNSTILE, effective.getCaptchaProvider(),
-                "allRealm=true doit emprunter une configuration existante");
+                "allRealm=true must borrow an existing configuration");
         assertEquals("secret-emprunte", effective.getCaptchaSecretKey());
     }
 
@@ -120,6 +120,6 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
                 AppContext.get().getConfig(HOST_REALM), true);
 
         assertEquals(CaptchaProvider.NONE, effective.getCaptchaProvider(),
-                "Sans aucune configuration, le repli ne doit rien inventer");
+                "Without any configuration, the fallback must not invent anything");
     }
 }

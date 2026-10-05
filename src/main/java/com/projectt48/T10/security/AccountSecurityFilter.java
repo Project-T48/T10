@@ -140,10 +140,10 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
         // 1. @AccountRealm is mandatory on application views
         if (!targetClass.isAnnotationPresent(AccountRealm.class)) {
-            LogAPI.error("AccountSecurityFilter", "[T10] La vue [" + targetClass.getName() + "] n'est pas annotée @AccountRealm. Accès refusé.");
+            LogAPI.error("AccountSecurityFilter", "[T10] The view [" + targetClass.getName() + "] is not annotated @AccountRealm. Access denied.");
             throw new IllegalArgumentException(
-                    "Configuration manquante : La vue [" + targetClass.getName() +
-                            "] doit être annotée avec @AccountRealm."
+                    "Missing configuration: the view [" + targetClass.getName() +
+                            "] must be annotated with @AccountRealm."
             );
         }
 
@@ -215,8 +215,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                 // The role on at least one realm it is logged into, each realm asked about its own
                 // account (Roles#authenticatedRealmsWithRole)
                 if (usableRealms.isEmpty()) {
-                    LogAPI.warn("AccountSecurityFilter", "[T10] Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
-                            + SecurityContext.getSharedUserId(httpSession) + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur au moins un realm authentifié.");
+                    LogAPI.warn("AccountSecurityFilter", "[T10] Access denied to [" + targetClass.getName() + "] for idUser ["
+                            + SecurityContext.getSharedUserId(httpSession) + "]: role [" + annotation.requiredRoleForNoPublicAccess() + "] required on at least one authenticated realm.");
                     Forward.to(event, TargetUrlCache.defaultLandingPath());
                     return;
                 }
@@ -249,8 +249,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
         // 7b. Registration not finished.
         if (targetClass != CompleteAccountView.class
                 && !AppContext.get().getRegistrationStepService().isUsable(resolvedRealmId, secContext.getUserId())) {
-            LogAPI.config("AccountSecurityFilter", "[T10] Accès à [" + targetClass.getName()
-                    + "] différé pour l'idUser [" + secContext.getUserId() + "] : inscription non terminée sur ["
+            LogAPI.config("AccountSecurityFilter", "[T10] Access to [" + targetClass.getName()
+                    + "] postponed for idUser [" + secContext.getUserId() + "]: registration not finished on ["
                     + resolvedRealmId + "].");
             // Logged in there, and sent on to finish: the realm is the visitor's to work in.
             rememberForNewTabs(tabSession, resolvedRealmId);
@@ -260,8 +260,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
 
         // 8. Role-based access control (per-realm RBAC).
         if (!Roles.hasRole(resolvedRealmId, secContext.getUserId(), annotation.requiredRoleForNoPublicAccess())) {
-            LogAPI.warn("AccountSecurityFilter", "[T10] Accès refusé à [" + targetClass.getName() + "] pour l'idUser ["
-                    + secContext.getUserId() + "] : rôle [" + annotation.requiredRoleForNoPublicAccess() + "] requis sur le realm [" + resolvedRealmId + "].");
+            LogAPI.warn("AccountSecurityFilter", "[T10] Access denied to [" + targetClass.getName() + "] for idUser ["
+                    + secContext.getUserId() + "]: role [" + annotation.requiredRoleForNoPublicAccess() + "] required on realm [" + resolvedRealmId + "].");
             Forward.to(event, TargetUrlCache.defaultLandingPath());
             return;
         }

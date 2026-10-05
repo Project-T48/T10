@@ -85,8 +85,8 @@ public final class AppConfig {
             // A placeholder, not a realm (see DefaultRealm): given an AppConfig of its own, "the
             // default realm" would become one more realm, and every page naming none could land on
             // that empty shell.
-            throw new IllegalArgumentException("[T10] DefaultRealm n'est pas un realm : il désigne le realm "
-                    + "par défaut de l'application dans @AccountRealm. Déclarez votre propre classe de realm.");
+            throw new IllegalArgumentException("[T10] DefaultRealm is not a realm: it stands for the application's "
+                    + "default realm in @AccountRealm. Declare your own realm class.");
         }
         this.realmClass = (realmClass == null) ? T10.class : realmClass;
         this.appName = (appName != null && !appName.isBlank()) ? appName : "T10";
@@ -113,8 +113,8 @@ public final class AppConfig {
         // the answers this setting may give.
         this.accountRequestMaxKeep = (accountRequestMaxKeep != null) ? accountRequestMaxKeep : AutomaticDeleteVerifiedAccount.DEFAULT;
         if (emergencyLock == BlockDuration.UNBLOCK) {
-            throw new IllegalArgumentException("[T10] Verrou d'urgence refusé : UNBLOCK ne verrouille rien. "
-                    + "Choisissez une durée de BlockDuration (ONE_HOUR, ONE_DAY…, PERMANENT).");
+            throw new IllegalArgumentException("[T10] Emergency lock refused: UNBLOCK locks nothing. "
+                    + "Choose a BlockDuration (ONE_HOUR, ONE_DAY…, PERMANENT).");
         }
         this.emergencyLock = (emergencyLock != null) ? emergencyLock : BlockDuration.ONE_DAY;
     }

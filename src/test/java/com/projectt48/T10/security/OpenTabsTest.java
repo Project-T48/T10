@@ -37,7 +37,7 @@ class OpenTabsTest extends AppContextTestBase {
     private static String loginOnHost(HttpSession session) {
         String email = "tab-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, null, session)).idUser();
     }
@@ -149,8 +149,8 @@ class OpenTabsTest extends AppContextTestBase {
 
         assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 0));
         assertEquals(TECHNICAL_REALM, OpenTabs.activityRealmOf(session, SERVLET, 1));
-        assertNull(OpenTabs.activityRealmOf(session, SERVLET, 2), "Un onglet pas encore navigué ne compte pour aucun realm");
-        assertNull(OpenTabs.activityRealmOf(session, SERVLET, 3), "Un onglet non déclaré non plus");
+        assertNull(OpenTabs.activityRealmOf(session, SERVLET, 2), "A tab not yet navigated counts for no realm");
+        assertNull(OpenTabs.activityRealmOf(session, SERVLET, 3), "An undeclared tab neither");
     }
 
     @Test
@@ -181,7 +181,7 @@ class OpenTabsTest extends AppContextTestBase {
         OpenTabs.followRealm(session, SERVLET, 1, SECOND_HOST_REALM);
 
         assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 0));
-        assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 1), "Une page d'un realm reste à son realm");
+        assertEquals(HOST_REALM, OpenTabs.activityRealmOf(session, SERVLET, 1), "A page of a realm stays with its realm");
     }
 
     @Test

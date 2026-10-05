@@ -32,7 +32,7 @@ class ReturnLocationTest {
         TargetUrlCache.saveLocation(session, REALM, "files?essai=oidc");
 
         assertEquals("files?essai=oidc", TargetUrlCache.consumeLocation(session, REALM, FALLBACK),
-                "Une destination invérifiable doit être suivie, pas remplacée");
+                "An unverifiable destination must be followed, not replaced");
     }
 
     @Test
@@ -51,7 +51,7 @@ class ReturnLocationTest {
         // One-shot in both branches: a destination kept after a failed attempt would follow the
         // visitor around, and a stale one is exactly what this guards against.
         HttpSession session = new FakeHttpSession();
-        TargetUrlCache.saveLocation(session, REALM, "route-qui-n-existe-plus");
+        TargetUrlCache.saveLocation(session, REALM, "route-that-no-longer-exists");
 
         TargetUrlCache.consumeLocation(session, REALM, FALLBACK);
 
@@ -68,13 +68,13 @@ class ReturnLocationTest {
 
         Location replayed = new Location(requested.getPathWithQueryParameters());
 
-        assertEquals("parametres", replayed.getPath(), "Seule la route sert à la résolution");
+        assertEquals("parametres", replayed.getPath(), "Only the route serves for the resolution");
         assertEquals(requested.getQueryParameters(), replayed.getQueryParameters());
         assertEquals(List.of("setting"), replayed.getQueryParameters().getParameters().get("code"));
         assertEquals(List.of("a", "b"), replayed.getQueryParameters().getParameters().get("tag"),
-                "Un paramètre répété garde toutes ses valeurs");
+                "A repeated parameter keeps all its values");
         assertEquals(List.of("/a b"), replayed.getQueryParameters().getParameters().get("suivant"),
-                "Une valeur encodée revient décodée, pas encodée deux fois");
+                "An encoded value comes back decoded, not encoded twice");
     }
 
     @Test
@@ -84,13 +84,13 @@ class ReturnLocationTest {
         // spend it, or the login itself would land on the default page.
         HttpSession session = new FakeHttpSession();
         TargetUrlCache.saveLocation(session, REALM, "notes");
-        session.setAttribute("T10_AUTRE_CHOSE", "sans rapport");
+        session.setAttribute("T10_AUTRE_CHOSE", "unrelated");
 
         assertEquals(Map.of(REALM, "/notes"), TargetUrlCache.pendingPathsForDisplay(session));
         assertEquals(Map.of(REALM, "/notes"), TargetUrlCache.pendingPathsForDisplay(session));
         assertEquals("notes", TargetUrlCache.consumeLocation(session, REALM, FALLBACK));
         assertEquals(Map.of(), TargetUrlCache.pendingPathsForDisplay(session),
-                "Une fois consommée, il n'y a plus rien à montrer");
+                "Once consumed, there is nothing left to show");
         assertEquals(Map.of(), TargetUrlCache.pendingPathsForDisplay(null));
     }
 
@@ -115,13 +115,13 @@ class ReturnLocationTest {
         HttpSession session = new FakeHttpSession();
         TargetUrlCache.saveLocation(session, "Alpha", "notes");
         TargetUrlCache.saveLocation(session, "Beta", "beta");
-        session.setAttribute("T10_AUTRE_CHOSE", "sans rapport");
+        session.setAttribute("T10_AUTRE_CHOSE", "unrelated");
 
         TargetUrlCache.forgetAllLocations(session);
 
         assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Alpha", FALLBACK));
         assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Beta", FALLBACK));
-        assertEquals("sans rapport", session.getAttribute("T10_AUTRE_CHOSE"), "Le reste de la session n'est pas touché");
+        assertEquals("unrelated", session.getAttribute("T10_AUTRE_CHOSE"), "The rest of the session is not touched");
         TargetUrlCache.forgetAllLocations(null);
     }
 
@@ -135,7 +135,7 @@ class ReturnLocationTest {
         // Asked from Alpha's login, answered by Beta's: it leads there all the same.
         assertEquals("adminCenter", TargetUrlCache.consumeLocation(session, "Beta", FALLBACK));
         assertEquals(FALLBACK, TargetUrlCache.consumeLocation(session, "Alpha", FALLBACK),
-                "Une fois suivie, elle ne revient pas à la connexion suivante");
+                "Once followed, it does not come back at the next login");
 
         // The realm's own destination comes first, and the one spanning realms is answered with it.
         TargetUrlCache.saveLocation(session, TargetUrlCache.ANY_REALM, "adminCenter");

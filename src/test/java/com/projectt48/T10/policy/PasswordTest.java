@@ -58,8 +58,8 @@ class PasswordTest {
         String oneShort = "Abcdefghijk1@";
         String exactly = "Abcdefghijkl1@";
 
-        assertFalse(Password.matches(DEFAULT, oneShort), oneShort.length() + " caractères doit être refusé");
-        assertTrue(Password.matches(DEFAULT, exactly), exactly.length() + " caractères doit être accepté");
+        assertFalse(Password.matches(DEFAULT, oneShort), oneShort.length() + " characters must be refused");
+        assertTrue(Password.matches(DEFAULT, exactly), exactly.length() + " characters must be accepted");
     }
 
     @Test
@@ -82,9 +82,9 @@ class PasswordTest {
             }
         };
 
-        assertTrue(Password.matches(relaxed, "abcdefgH"), "8 lettres suffisent sous cette règle");
-        assertFalse(Password.matches(DEFAULT, "abcdefgH"), "et restent refusées sous celle de T10");
-        assertFalse(Password.matches(relaxed, "abcdefg"), "la longueur reste appliquée");
+        assertTrue(Password.matches(relaxed, "abcdefgH"), "8 letters suffice under this rule");
+        assertFalse(Password.matches(DEFAULT, "abcdefgH"), "and remain refused under T10's");
+        assertFalse(Password.matches(relaxed, "abcdefg"), "the length is still enforced");
     }
 
     @Test
@@ -99,7 +99,7 @@ class PasswordTest {
 
         assertTrue(Password.matches(onlyDots, "MotDePasse2024."));
         assertFalse(Password.matches(onlyDots, "MotDePasse2024!"),
-                "un caractère spécial hors de la liste du realm ne compte pas");
+                "a special character outside the realm's list does not count");
     }
 
     @Test
@@ -114,11 +114,11 @@ class PasswordTest {
         };
 
         // No 'a' and no 'z' anywhere in these, so only the intended character decides.
-        assertTrue(Password.matches(hostile, "MotDePosse2024]"), "']' appartient à l'ensemble");
-        assertTrue(Password.matches(hostile, "MotDePosse2024-"), "'-' aussi");
+        assertTrue(Password.matches(hostile, "MotDePosse2024]"), "']' belongs to the set");
+        assertTrue(Password.matches(hostile, "MotDePosse2024-"), "'-' too");
         // Contains o, s, e
         assertFalse(Password.matches(hostile, "MotDePosse2024#"),
-                "'#' n'y est pas, et 'a-z' ne doit pas être lu comme un intervalle");
+                "'#' is not in it, and 'a-z' must not be read as a range");
     }
 
     @Test
@@ -133,7 +133,7 @@ class PasswordTest {
         };
 
         assertEquals(PasswordPolicySupport.ABSOLUTE_MIN_LENGTH, Password.effectiveMinLength(tooShort));
-        assertFalse(Password.matches(tooShort, "Ab1@"), "4 caractères restent refusés");
+        assertFalse(Password.matches(tooShort, "Ab1@"), "4 characters remain refused");
     }
 
     @Test
@@ -160,11 +160,11 @@ class PasswordTest {
 
             String fromCustom = RandomText.password(custom, 20);
             assertTrue(Password.matches(custom, fromCustom), fromCustom);
-            assertEquals(24, fromCustom.length(), "la longueur demandée est relevée au minimum du realm");
+            assertEquals(24, fromCustom.length(), "the requested length is raised to the realm's minimum");
             assertTrue(fromCustom.chars().anyMatch(c -> "._-".indexOf(c) >= 0),
-                    "le caractère spécial doit venir de l'ensemble du realm : " + fromCustom);
+                    "the special character must come from the realm's set: " + fromCustom);
             assertTrue(fromCustom.chars().noneMatch(c -> "@$!%*?&#+=^§".indexOf(c) >= 0),
-                    "et aucun autre ne doit apparaître : " + fromCustom);
+                    "and no other must appear: " + fromCustom);
         }
     }
 

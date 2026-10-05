@@ -36,9 +36,9 @@ public abstract class DatabaseTestBase {
         String dataDir = System.getenv("T10_DATA_DIR");
         if (dataDir == null || dataDir.isBlank()) {
             throw new IllegalStateException(
-                    "T10_DATA_DIR n'est pas défini : les tests écriraient dans l'installation T10 réelle "
-                            + "(%ProgramData%\\T10 ou /var/lib/t10). Lancez-les via Maven — surefire le "
-                            + "positionne sur target/t10-test-data (voir pom.xml).");
+                    "T10_DATA_DIR is not defined: the tests would write into the real T10 installation "
+                            + "(%ProgramData%\\T10 or /var/lib/t10). Run them through Maven — surefire "
+                            + "sets it to target/t10-test-data (see pom.xml).");
         }
     }
 }

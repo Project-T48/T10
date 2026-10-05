@@ -55,7 +55,7 @@ public class AltchaChallengeServlet extends HttpServlet {
             resp.setCharacterEncoding("UTF-8");
             resp.getWriter().write(challengeJson);
         } catch (GeneralSecurityException e) {
-            LogAPI.error("AltchaChallengeServlet", "[T10] Échec de génération du challenge Altcha pour le realm " + realmId, e);
+            LogAPI.error("AltchaChallengeServlet", "[T10] Failed to generate the Altcha challenge for realm " + realmId, e);
             resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }

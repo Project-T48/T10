@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("platform")
 class DbTargetConfigStoreTest {
 
-    private static final String PASSWORD = "mot-de-passe-de-la-base";
+    private static final String PASSWORD = "database-password";
     private static final DbStore STORE = T10Databases.ACCOUNTS;
     private static final String FILE = "target-accounts";
 
@@ -48,13 +48,13 @@ class DbTargetConfigStoreTest {
     void clearForgetsAnAppliedTarget() {
         DbTargetConfigStore.saveTempo(STORE, target());
 
-        assertTrue(DbTargetConfigStore.load(STORE).isPresent(), "La cible enregistrée doit être prise au démarrage suivant");
-        assertTrue(DbTargetConfigStore.load(STORE).isPresent(), "…et le rester aux démarrages d'après");
+        assertTrue(DbTargetConfigStore.load(STORE).isPresent(), "The registered target must be taken at the next startup");
+        assertTrue(DbTargetConfigStore.load(STORE).isPresent(), "…and stay so at the startups after");
 
         DbTargetConfigStore.clear(STORE);
 
         assertTrue(DbTargetConfigStore.load(STORE).isEmpty(),
-                "Revenir à la base de l'hôte doit oublier aussi la cible déjà appliquée");
+                "Going back to the host's database must also forget the target already applied");
     }
 
     @Test
@@ -63,7 +63,7 @@ class DbTargetConfigStoreTest {
         DbTargetConfigStore.saveTempo(STORE, target().withSchema("accounts_t10"));
 
         assertTrue(DbTargetConfigStore.load(T10Databases.VAULT).isEmpty(),
-                "La cible d'une base ne doit pas devenir celle d'une autre");
+                "One database's target must not become another's");
         assertEquals("accounts_t10", DbTargetConfigStore.load(STORE).orElseThrow().schema());
     }
 
@@ -73,7 +73,7 @@ class DbTargetConfigStoreTest {
         DbTargetConfigStore.saveTempo(STORE, target());
 
         assertEquals(PASSWORD, DbTargetConfigStore.next(STORE).orElseThrow().password());
-        assertNull(applied(), "Lire la cible à venir ne doit pas l'appliquer");
+        assertNull(applied(), "Reading the upcoming target must not apply it");
     }
 
     @Test
@@ -83,11 +83,11 @@ class DbTargetConfigStoreTest {
 
         DbConfig pending = (DbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, FILE,
                 DbConfig.class);
-        assertTrue(SecretCipher.isSealed(pending.password()), "Le mot de passe ne doit pas être écrit en clair");
+        assertTrue(SecretCipher.isSealed(pending.password()), "The password must not be written in clear");
         assertFalse(pending.password().contains(PASSWORD));
 
         assertEquals(PASSWORD, DbTargetConfigStore.load(STORE).orElseThrow().password());
-        assertTrue(SecretCipher.isSealed(applied().password()), "…ni dans la cible appliquée");
+        assertTrue(SecretCipher.isSealed(applied().password()), "…nor in the applied target");
     }
 
     @Test

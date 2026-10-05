@@ -35,18 +35,18 @@ public class ClassTypeAdapter implements JsonSerializer<Class<?>>, JsonDeseriali
         try {
             resolved = Class.forName(className, false, loader);
         } catch (ClassNotFoundException e) {
-            throw new JsonParseException("[T10] Classe introuvable lors de la désérialisation : " + className, e);
+            throw new JsonParseException("[T10] Class not found during deserialization: " + className, e);
         }
 
         if (!FullRealmDefinition.class.isAssignableFrom(resolved)) {
-            throw new JsonParseException("[T10] Classe refusée lors de la désérialisation (n'implémente pas FullRealmDefinition) : " + className);
+            throw new JsonParseException("[T10] Class refused during deserialization (does not implement FullRealmDefinition): " + className);
         }
 
         // Reload with initialization now that the type is validated
         try {
             return Class.forName(className, true, loader);
         } catch (ClassNotFoundException e) {
-            throw new JsonParseException("[T10] Classe introuvable lors de la désérialisation : " + className, e);
+            throw new JsonParseException("[T10] Class not found during deserialization: " + className, e);
         }
     }
 

@@ -47,8 +47,8 @@ class VaadinProtocolTest {
     @DisplayName("The Vaadin values T10 relies on are the ones it was checked against")
     void pinnedProtocol() {
         assertEquals(VaadinProtocol.VERIFIED_VERSION, Version.getFullVersion(),
-                "Vaadin a changé de version : revérifier la réaction du navigateur aux refus (VaadinProtocol)"
-                        + " avant de mettre à jour VERIFIED_VERSION.");
+                "Vaadin has changed version: re-check the browser's reaction to refusals (VaadinProtocol)"
+                        + " before updating VERIFIED_VERSION.");
         assertEquals("v-r", ApplicationConstants.REQUEST_TYPE_PARAMETER);
         assertEquals("init", ApplicationConstants.REQUEST_TYPE_INIT);
         assertEquals("webcomponent-resync", ApplicationConstants.REQUEST_TYPE_WEBCOMPONENT_RESYNC);

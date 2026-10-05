@@ -41,9 +41,9 @@ public final class ViewErrorHandler implements ErrorHandler {
         // A database out of reach is no unexpected error: it says so, and asks for a little time.
         DatabaseAccessException outage = DatabaseAccessException.findIn(event.getThrowable());
         if (outage != null) {
-            LogAPI.warn("ViewErrorHandler", "[T10] Base de données en échec pendant une action d'écran : " + outage.getMessage());
+            LogAPI.warn("ViewErrorHandler", "[T10] Database failure during a screen action: " + outage.getMessage());
         } else {
-            LogAPI.error("ViewErrorHandler", "[T10] Erreur non traitée dans un écran T10", event.getThrowable());
+            LogAPI.error("ViewErrorHandler", "[T10] Unhandled error in a T10 screen", event.getThrowable());
         }
         String realmId = Optional.ofNullable(Realms.getCurrentRealmConfig(VaadinSession.getCurrent()))
                 .map(AppConfig::getRealmId)

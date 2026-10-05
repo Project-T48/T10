@@ -29,11 +29,11 @@ public class HashVaultDataBase {
      */
     public void store(hashOutput output) {
         executeUpdate(dbManager, "INSERT INTO confHashValueVault (idHash, hashData, createdAt) VALUES (?, ?, ?)",
-                "Erreur lors de l'enregistrement du hash : " + output.idHash(),
+                "Error saving the hash: " + output.idHash(),
                 output.idHash(), output.hashData(), System.currentTimeMillis());
         executeUpdate(dbManager,
                 "INSERT INTO confHashParameterVault (idHash, parametersJson, verifyCount) VALUES (?, ?, 0)",
-                "Erreur lors de l'enregistrement des paramètres de hash : " + output.idHash(),
+                "Error saving the hash parameters: " + output.idHash(),
                 output.idHash(), toParametersJson(output));
     }
 
@@ -58,11 +58,11 @@ public class HashVaultDataBase {
      */
     public void update(hashOutput output) {
         executeUpdate(dbManager, "UPDATE confHashValueVault SET hashData = ? WHERE idHash = ?",
-                "Erreur lors de la mise à jour du hash : " + output.idHash(),
+                "Error updating the hash: " + output.idHash(),
                 output.hashData(), output.idHash());
         executeUpdate(dbManager,
                 "UPDATE confHashParameterVault SET parametersJson = ? WHERE idHash = ?",
-                "Erreur lors de la mise à jour des paramètres de hash : " + output.idHash(),
+                "Error updating the hash parameters: " + output.idHash(),
                 toParametersJson(output), output.idHash());
     }
 
@@ -85,7 +85,7 @@ public class HashVaultDataBase {
                 rs -> rs.getLong("verifyCount"), idHash).orElse(0L);
         long updated = current + 1;
         executeUpdateQuiet(dbManager, "UPDATE confHashParameterVault SET verifyCount = ? WHERE idHash = ?",
-                "Erreur lors de la mise à jour du compteur de vérification : " + idHash,
+                "Error updating the verification counter: " + idHash,
                 updated, idHash);
         return updated;
     }
@@ -97,7 +97,7 @@ public class HashVaultDataBase {
      */
     public void resetVerifyCount(String idHash) {
         executeUpdateQuiet(dbManager, "UPDATE confHashParameterVault SET verifyCount = 0 WHERE idHash = ?",
-                "Erreur lors de la réinitialisation du compteur de vérification : " + idHash,
+                "Error resetting the verification counter: " + idHash,
                 idHash);
     }
 
@@ -107,8 +107,8 @@ public class HashVaultDataBase {
             return;
         }
         executeUpdate(dbManager, "DELETE FROM confHashValueVault WHERE idHash = ?",
-                "Erreur lors de la suppression du hash : " + idHash, idHash);
+                "Error deleting the hash: " + idHash, idHash);
         executeUpdate(dbManager, "DELETE FROM confHashParameterVault WHERE idHash = ?",
-                "Erreur lors de la suppression des paramètres de hash : " + idHash, idHash);
+                "Error deleting the hash parameters: " + idHash, idHash);
     }
 }

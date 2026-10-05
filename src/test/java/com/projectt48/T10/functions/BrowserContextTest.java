@@ -33,8 +33,8 @@ class BrowserContextTest {
     @DisplayName("Nothing in the line is a word of any language")
     void theLineCarriesNoTranslatableWord() {
         String line = BrowserContext.describe(FIREFOX_WINDOWS, "de-DE,de;q=0.9");
-        assertTrue(line.matches("[A-Za-z0-9 ·-]+"), "La ligne est stockée telle quelle : " + line);
-        assertFalse(line.contains(" sur "), line);
+        assertTrue(line.matches("[A-Za-z0-9 ·-]+"), "The line is stored as it is: " + line);
+        assertFalse(line.contains(" on "), line);
         assertFalse(line.contains(" on "), line);
         assertFalse(line.contains(" auf "), line);
     }
@@ -73,6 +73,6 @@ class BrowserContextTest {
         String flood = "Mozilla/5.0 (Windows NT 10.0) Firefox/128.0 " + "X".repeat(10_000);
         String line = BrowserContext.describe(flood, "a".repeat(8) + "-" + "b".repeat(8));
         assertEquals("Firefox · Windows · aaaaaaaa-bbbbbbbb", line);
-        assertTrue(line.length() <= 255, "La colonne fait 255 (voir V4__account_lifecycle.sql)");
+        assertTrue(line.length() <= 255, "The column is 255 wide (see V4__account_lifecycle.sql)");
     }
 }

@@ -28,7 +28,7 @@ class RealmConfigOverrideTest {
         RealmConfigOverride legacy = with(0);
 
         assertEquals(0, legacy.sessionTimeoutMinutes());
-        assertFalse(legacy.hasSessionTimeout(), "0 doit se lire comme « jamais réglé »");
+        assertFalse(legacy.hasSessionTimeout(), "0 must read as \"never set\"");
     }
 
     @Test
@@ -46,7 +46,7 @@ class RealmConfigOverrideTest {
     void deliberateDefaultIsNotAbsent() {
         RealmConfigOverride explicit = with(30);
 
-        assertTrue(explicit.hasSessionTimeout(), "30 posé exprès doit rester un choix, pas un vide");
+        assertTrue(explicit.hasSessionTimeout(), "A 30 set on purpose must remain a choice, not a void");
         assertEquals(SessionTimeout.THIRTY_MINUTES, explicit.sessionTimeout());
     }
 

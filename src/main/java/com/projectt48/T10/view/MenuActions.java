@@ -36,8 +36,8 @@ public final class MenuActions {
      */
     public static void logout(MenuEntry entry) {
         if (!entry.canLogout()) {
-            throw new IllegalArgumentException("[T10] Déconnexion impossible : « " + entry.label()
-                    + " » n'est pas un realm où le visiteur est connecté.");
+            throw new IllegalArgumentException("[T10] Cannot log out: '" + entry.label()
+                    + "' is not a realm where the visitor is signed in.");
         }
         VaadinSession session = VaadinSession.getCurrent();
         boolean leavingTheCurrentPage = entry.realmId().equals(Realms.getCurrentRealmId(session));

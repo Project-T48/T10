@@ -48,7 +48,7 @@ class SessionTimeoutLeakTest {
         // If someone ever adds a zero-minute option, this fails
         for (SessionTimeout timeout : SessionTimeout.values()) {
             assertTrue(timeout.getMinutes() != RealmConfigOverride.SESSION_TIMEOUT_UNSET,
-                    timeout.name() + " entre en collision avec le marqueur « non réglé »");
+                    timeout.name() + " collides with the \"unset\" marker");
         }
     }
 
@@ -58,7 +58,7 @@ class SessionTimeoutLeakTest {
         RealmConfigOverride unset = with(RealmConfigOverride.SESSION_TIMEOUT_UNSET);
 
         assertEquals(SessionTimeout.DEFAULT, unset.sessionTimeout(),
-                "L'affichage doit rester lisible même sans choix enregistré");
+                "The display must stay readable even without a saved choice");
         assertTrue(unset.sessionTimeout().getSeconds() > 0);
     }
 }

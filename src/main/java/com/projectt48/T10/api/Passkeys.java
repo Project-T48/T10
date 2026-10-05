@@ -116,8 +116,8 @@ public final class Passkeys {
     public static boolean registerPasskey(String realmId, String label, String origin, String rpId,
                                                     String registrationResponseJSON, String rescueKey,
                                                     HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Ajout de passkey");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Ajout de passkey");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Adding a passkey");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Adding a passkey");
         return finishPasskeyRegistration(realmId, idUser, label, origin, rpId, registrationResponseJSON, session);
     }
 
@@ -132,8 +132,8 @@ public final class Passkeys {
     /** Revokes a passkey of the account this session holds — one rescue key. */
     public static void revokePasskey(String realmId, String credentialIdBase64, String rescueKey,
                                      HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de passkey");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de passkey");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Revoking a passkey");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Revoking a passkey");
         revokePasskey(realmId, idUser, credentialIdBase64);
     }
 

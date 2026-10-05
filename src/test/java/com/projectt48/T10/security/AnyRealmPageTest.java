@@ -56,7 +56,7 @@ class AnyRealmPageTest extends AppContextTestBase {
     private static String loginOn(String realmId, HttpSession session) {
         String email = "page-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(realmId, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué"));
+                .orElseThrow(() -> new AssertionError("Creating the test account failed"));
         return assertInstanceOf(AuthResult.Success.class,
                 Auth.login(realmId, email, PASSWORD, null, null, session)).idUser();
     }

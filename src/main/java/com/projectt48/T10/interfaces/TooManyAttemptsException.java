@@ -9,7 +9,7 @@ public class TooManyAttemptsException extends RuntimeException {
     private final long retryAfterSeconds;
 
     public TooManyAttemptsException(long retryAfterSeconds) {
-        super("Trop de tentatives. Réessayez dans " + retryAfterSeconds + " secondes.");
+        super("Too many attempts. Try again in " + retryAfterSeconds + " seconds.");
         this.retryAfterSeconds = retryAfterSeconds;
     }
 

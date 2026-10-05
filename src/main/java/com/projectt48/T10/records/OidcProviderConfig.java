@@ -71,16 +71,16 @@ public record OidcProviderConfig(
         emailVerifiedClaims = claimNames(emailVerifiedClaims, DEFAULT_EMAIL_VERIFIED_CLAIMS);
         usernameClaims = claimNames(usernameClaims, DEFAULT_USERNAME_CLAIMS);
         if (providerId == null || providerId.isBlank()) {
-            throw new IllegalArgumentException("providerId est obligatoire pour un OidcProviderConfig.");
+            throw new IllegalArgumentException("providerId is required for an OidcProviderConfig.");
         }
         if (displayName == null || displayName.isBlank()) {
             displayName = providerId;
         }
         if (clientId == null || clientId.isBlank()) {
-            throw new IllegalArgumentException("clientId est obligatoire pour un OidcProviderConfig.");
+            throw new IllegalArgumentException("clientId is required for an OidcProviderConfig.");
         }
         if (authorizationEndpoint == null || tokenEndpoint == null || jwksUri == null || issuer == null) {
-            throw new IllegalArgumentException("authorizationEndpoint, tokenEndpoint, jwksUri et issuer sont obligatoires.");
+            throw new IllegalArgumentException("authorizationEndpoint, tokenEndpoint, jwksUri and issuer are required.");
         }
         scopes = (scopes == null || scopes.isEmpty()) ? List.of("openid", "email", "profile") : List.copyOf(scopes);
     }

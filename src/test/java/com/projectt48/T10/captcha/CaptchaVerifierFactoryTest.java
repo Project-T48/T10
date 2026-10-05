@@ -66,8 +66,8 @@ class CaptchaVerifierFactoryTest {
         CaptchaVerifier altcha = CaptchaVerifier.forConfig(
                 realm().withCaptcha(CaptchaProvider.ALTCHA, "site", "  "));
 
-        assertFalse(turnstile.verify("un-token", null), "Turnstile sans secret doit refuser");
-        assertFalse(altcha.verify("un-token", null), "Altcha sans secret doit refuser");
+        assertFalse(turnstile.verify("a-token", null), "Turnstile without a secret must refuse");
+        assertFalse(altcha.verify("a-token", null), "Altcha without a secret must refuse");
     }
 
     @Test

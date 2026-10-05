@@ -97,9 +97,9 @@ public final class AdminAccountBootstrap {
                 .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
                 .ifPresent(idUser -> {
                     Roles.addRole(realmId, idUser, Role.DEV);
-                    LogAPI.info("AdminAccountBootstrap", "[T10] Rôle DEV accordé au compte primaire du realm ["
-                            + realmId + "] — accès au panel développeur (cible de base, transfert, "
-                            + "déclaration du realm).");
+                    LogAPI.info("AdminAccountBootstrap", "[T10] DEV role granted to the primary account of realm ["
+                            + realmId + "] — access to the developer panel (database target, transfer, "
+                            + "realm declaration).");
                 });
     }
 
@@ -129,12 +129,12 @@ public final class AdminAccountBootstrap {
         try {
             Optional<String> registered = Admin.registerAdminAccount(realmId, adminEmail, ADMIN_USERNAME, initialPassword);
             if (registered.isEmpty()) {
-                LogAPI.warn("AdminAccountBootstrap", "[T10] Bootstrap du compte admin ignoré pour le realm [" + realmId + "] : échec inattendu de l'inscription.");
+                LogAPI.warn("AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: unexpected registration failure.");
                 return;
             }
             idUser = registered.get();
         } catch (IllegalArgumentException e) {
-            LogAPI.warn("AdminAccountBootstrap", "[T10] Bootstrap du compte admin ignoré pour le realm [" + realmId + "] : " + e.getMessage());
+            LogAPI.warn("AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: " + e.getMessage());
             return;
         }
         Roles.addRole(realmId, idUser, Role.USER);
@@ -156,13 +156,13 @@ public final class AdminAccountBootstrap {
         StringBuilder builder = new StringBuilder();
 
         builder.append("\n========================================================");
-        builder.append("\n   COMPTE ADMINISTRATEUR INITIAL CRÉÉ — REALM : " + realmId);
+        builder.append("\n INITIAL ADMINISTRATOR ACCOUNT CREATED — REALM: " + realmId);
         builder.append("\n========================================================");
         builder.append("\nEmail        : " + adminEmail);
-        builder.append("\n⚠️  le mot de passe est disponible en clair dans le fichier de");
-        builder.append("\n   configuration admin (" + CommonDir.adminAccountConf.getValue() + ") : protégez ce");
-        builder.append("\n   fichier au niveau du système de fichiers, puis changez ce mot de");
-        builder.append("\n   passe dès la première connexion.");
+        builder.append("\n⚠️ the password is readable in clear text in the admin");
+        builder.append("\n   configuration admin (" + CommonDir.adminAccountConf.getValue() + "): protect this");
+        builder.append("\n file at the file system level, then change this");
+        builder.append("\n password at the first sign-in.");
         builder.append("\n========================================================\n");
 
         System.out.println(builder);

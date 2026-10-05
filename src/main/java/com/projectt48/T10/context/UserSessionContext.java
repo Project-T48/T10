@@ -41,7 +41,7 @@ public class UserSessionContext {
         AppConfig config = AppContext.get().getConfig(realmId);
 
         if (session == null) {
-            throw new IllegalStateException("HttpSession nulle.");
+            throw new IllegalStateException("HttpSession is null.");
         }
 
         // Reuses the per-realm isolated factory, with the config that actually matches this

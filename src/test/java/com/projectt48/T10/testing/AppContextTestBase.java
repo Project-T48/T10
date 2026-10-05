@@ -42,7 +42,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
                     .withLoginDisabled()
                     .withTechnicalRealm(), databases, keyService);
 
-            AppContext.registerRealm(new AppConfig(T11.class).withAppName("Application Hôte")
+            AppContext.registerRealm(new AppConfig(T11.class).withAppName("Host Application")
                     .withDefaultRealm(), databases, keyService);
 
             // As a host's register() does once its databases are known.
@@ -58,7 +58,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     protected static void registerSecondHostRealm() {
         synchronized (AppContextTestBase.class) {
             if (!AppContext.get().isRealmRegistered(SECOND_HOST_REALM)) {
-                AppContext.registerRealm(new AppConfig(T14.class).withAppName("Second realm hôte"),
+                AppContext.registerRealm(new AppConfig(T14.class).withAppName("Second host realm"),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }
@@ -71,7 +71,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     protected static void registerVerifyingHostRealm() {
         synchronized (AppContextTestBase.class) {
             if (!AppContext.get().isRealmRegistered(VERIFYING_REALM)) {
-                AppContext.registerRealm(new AppConfig(T15.class).withAppName("Realm à validation")
+                AppContext.registerRealm(new AppConfig(T15.class).withAppName("Realm with validation")
                                 .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_DAY),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
@@ -89,9 +89,9 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     protected static String joinRealmAsOwner(String targetRealmId, String email, String username, String password,
                                              String fromRealmId, HttpSession session) {
         AccountRequest request = Accounts.registerAccount(targetRealmId, email, username, password)
-                .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être déposée"));
+                .orElseThrow(() -> new AssertionError("The account request could not be filed"));
         return Accounts.approveAccountRequest(fromRealmId, request.idRequest(), rescueKeyOf(fromRealmId, session), session)
-                .orElseThrow(() -> new AssertionError("La demande de compte n'a pas pu être validée"));
+                .orElseThrow(() -> new AssertionError("The account request could not be validated"));
     }
 
     /**
@@ -100,7 +100,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
      */
     protected static String rescueKeyOf(String realmId, HttpSession session) {
         String idUser = Accounts.getCurrentUser(realmId, session)
-                .orElseThrow(() -> new AssertionError("La session n'est pas connectée à " + realmId))
+                .orElseThrow(() -> new AssertionError("The session is not logged in to " + realmId))
                 .idUser();
         return RescueKeys.regenerateRescueKeys(realmId, idUser, false).getFirst();
     }

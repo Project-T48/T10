@@ -13,7 +13,7 @@ public record RegistrationStep(Class<? extends Component> view, boolean required
 
     public RegistrationStep {
         if (view == null) {
-            throw new IllegalArgumentException("[T10] Une étape d'inscription doit nommer sa vue.");
+            throw new IllegalArgumentException("[T10] A registration step must name its view.");
         }
     }
 

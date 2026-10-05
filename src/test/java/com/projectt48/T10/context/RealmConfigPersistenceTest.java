@@ -29,7 +29,7 @@ class RealmConfigPersistenceTest {
         AppConfig sealed = AppLifecycleObserver.sealed(config);
         AppConfig restored = AppLifecycleObserver.unsealed(new Gson().fromJson(new Gson().toJson(sealed), AppConfig.class));
 
-        assertFalse(new Gson().toJson(sealed).contains(SECRET), "Le secret ne doit pas apparaître dans la copie");
+        assertFalse(new Gson().toJson(sealed).contains(SECRET), "The secret must not appear in the copy");
         assertEquals(SECRET, restored.getCaptchaSecretKey());
         assertEquals(CaptchaProvider.ALTCHA, restored.getCaptchaProvider());
     }

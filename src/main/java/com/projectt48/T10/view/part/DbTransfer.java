@@ -146,7 +146,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 locked = LockedExport.of(AppContext.get().getDatabaseTransferService(T10Databases.VAULT),
                         passphrase[0].toCharArray());
             } catch (RuntimeException e) {
-                LogAPI.error("DbTransfer", "[T10] Échec de l'export du coffre : " + e.getMessage(), e);
+                LogAPI.error("DbTransfer", "[T10] Vault export failed: " + e.getMessage(), e);
                 new SnackBar(translate("T10DataBaseVaultExportFailed"), SnackBar.Type.ERROR).show();
                 popup.close();
                 return;
@@ -154,7 +154,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 passphrase[0] = null;
             }
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.export",
-                    "base=vault, verrouillé, octets=" + locked.length);
+                    "database=vault, locked, bytes=" + locked.length);
             String fileName = LockedExport.fileName(T10Databases.VAULT);
             form.clear();
             form.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultReady")));
@@ -219,7 +219,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                             if (file != null) {
                                 PendingRestore.deposit(transfer, file.toPath());
                                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.restore.deposit",
-                                        "base=" + store.name() + ", fichier=" + fileName);
+                                        "database=" + store.name() + ", file=" + fileName);
                                 refreshRestoreStatus();
                             }
                         })
@@ -260,7 +260,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 PendingRestore.depositVault(AppContext.get().getDatabaseTransferService(T10Databases.VAULT), copy,
                         passphraseField.getValue().toCharArray());
                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.restore.deposit",
-                        "base=vault, fichier=" + fileName);
+                        "database=vault, file=" + fileName);
                 new SnackBar(translate("T10DataBaseRestoreDeposited"), SnackBar.Type.SUCCESS).show();
             } catch (RuntimeException e) {
                 new SnackBar(translate("T10DataBaseRestoreFailed") + " " + e.getMessage(), SnackBar.Type.ERROR).show();
@@ -327,7 +327,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
             Files.copy(uploaded, copy, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return copy;
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Fichier reçu illisible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Received file unreadable: " + e.getMessage(), e);
         }
     }
 
@@ -348,11 +348,11 @@ public class DbTransfer extends Composite<VerticalLayout> {
             byte[] content = Files.readAllBytes(temp);
 
             AdminAuditLogger.log(adminIdUser, realmId, "db.export",
-                    "fichier=" + fileName + " ,octets=" + content.length);
+                    "file=" + fileName + ", bytes=" + content.length);
             return new DownloadResponse(new ByteArrayInputStream(content), fileName,
                     "application/sql", content.length);
         } catch (IOException | RuntimeException e) {
-            LogAPI.error("DbTransfer", "[T10] Échec de l'export " + fileName + " : " + e);
+            LogAPI.error("DbTransfer", "[T10] Export failed for " + fileName + ": " + e);
             return DownloadResponse.error(HttpStatusCode.INTERNAL_SERVER_ERROR, e.getMessage());
         } finally {
             // The dump holds every secret in the installation: never leave it on disk.

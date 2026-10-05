@@ -45,7 +45,7 @@ public class ApiTokenDataBase {
         executeUpdate(dbManager,
                 "INSERT INTO userApiToken (publicId, secretHash, idUser, idRealm, label, roles, createdAt, lastUsedAt, expiresAt, revokedAt)"
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                "Erreur lors de la création du jeton d'API pour l'idUser : " + info.idUser(),
+                "Error creating the API token for idUser: " + info.idUser(),
                 info.publicId(), secretHash, info.idUser(), info.realmId(), info.label(),
                 joinRoles(info.roles()), info.createdAt(),
                 nullIfAbsent(info.lastUsedAt()), nullIfAbsent(info.expiresAt()), nullIfAbsent(info.revokedAt()));
@@ -54,13 +54,13 @@ public class ApiTokenDataBase {
     /** Records a successful use. */
     public void touchLastUsed(String publicId, long epochMillis) {
         executeUpdateQuiet(dbManager, "UPDATE userApiToken SET lastUsedAt = ? WHERE publicId = ?",
-                "Erreur lors de la mise à jour de lastUsedAt du jeton : " + publicId, epochMillis, publicId);
+                "Error updating lastUsedAt of the token: " + publicId, epochMillis, publicId);
     }
 
     /** Marks a token revoked. */
     public void revoke(String publicId, long epochMillis) {
         executeUpdate(dbManager, "UPDATE userApiToken SET revokedAt = ? WHERE publicId = ?",
-                "Erreur lors de la révocation du jeton : " + publicId, epochMillis, publicId);
+                "Error revoking the token: " + publicId, epochMillis, publicId);
     }
 
     /**
@@ -70,7 +70,7 @@ public class ApiTokenDataBase {
     public int revokeAllForUser(String idUser, String realmId, long epochMillis) {
         return executeUpdate(dbManager,
                 "UPDATE userApiToken SET revokedAt = ? WHERE idUser = ? AND idRealm = ? AND revokedAt IS NULL",
-                "Erreur lors de la révocation des jetons de l'idUser : " + idUser, epochMillis, idUser, realmId);
+                "Error revoking the tokens of idUser: " + idUser, epochMillis, idUser, realmId);
     }
 
     /**
@@ -94,7 +94,7 @@ public class ApiTokenDataBase {
         List<String> hashes = queryList(dbManager, "SELECT secretHash FROM userApiToken" + where,
                 rs -> rs.getString("secretHash"), params);
         executeUpdate(dbManager, "DELETE FROM userApiToken" + where,
-                "Erreur lors de la suppression des jetons de l'idUser : " + idUser, params);
+                "Error deleting the tokens of idUser: " + idUser, params);
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         hashes.forEach(hashVault::delete);
     }

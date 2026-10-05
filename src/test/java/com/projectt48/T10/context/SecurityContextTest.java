@@ -145,7 +145,7 @@ class SecurityContextTest {
     @Test
     @DisplayName("The same realm yields the same instance within one session")
     void sameRealmYieldsSameInstance() {
-        assertSame(ctx(realmA), ctx(realmA), "Le contexte doit être mémorisé dans la session");
+        assertSame(ctx(realmA), ctx(realmA), "The context must be remembered in the session");
     }
 
     @Test
@@ -175,7 +175,7 @@ class SecurityContextTest {
         // The core multi-realm guarantee: one browser session, independent authentications.
         assertTrue(ctx(realmA).isAuthenticated());
         assertFalse(ctx(realmB).isAuthenticated(),
-                "S'authentifier sur un realm ne doit jamais authentifier l'autre");
+                "Authenticating on one realm must never authenticate the other");
         assertNull(ctx(realmB).getUserId());
     }
 
@@ -188,8 +188,8 @@ class SecurityContextTest {
         assertEquals(SecurityContext.AuthStatus.AWAITING_2FA, context.getStatus());
         // Decisive: a half-finished login must never pass an access check.
         assertFalse(context.isAuthenticated(),
-                "Un login en attente d'OTP ne doit pas compter comme authentifié");
-        assertEquals("user-1", context.getUserId(), "L'idUser en attente reste connu pour verifyOtp");
+                "A login awaiting OTP must not count as authenticated");
+        assertEquals("user-1", context.getUserId(), "The idUser awaiting stays known for verifyOtp");
     }
 
     @Test
@@ -214,7 +214,7 @@ class SecurityContextTest {
 
         assertFalse(ctx(realmA).isAuthenticated());
         assertTrue(ctx(realmB).isAuthenticated(),
-                "Se déconnecter d'un realm ne doit pas déconnecter des autres");
+                "Logging out of one realm must not log out of the others");
     }
 
     @Test
@@ -227,7 +227,7 @@ class SecurityContextTest {
 
         ctx(realmA).logout(session);
         assertFalse(SecurityContext.isAnyRealmAuthenticated(session),
-                "Le registre doit repasser à faux une fois le dernier realm déconnecté");
+                "The registry must go back to false once the last realm is logged out");
     }
 
     @Test
@@ -240,11 +240,11 @@ class SecurityContextTest {
         ctx(realmA).logout(session);
         // Still signed in on B: cross-realm preferences (theme, language) must keep resolving.
         assertEquals("user-1", SecurityContext.getSharedUserId(session),
-                "L'identité partagée doit subsister tant qu'un realm reste authentifié");
+                "The shared identity must remain as long as a realm stays authenticated");
 
         ctx(realmB).logout(session);
         assertNull(SecurityContext.getSharedUserId(session),
-                "L'identité partagée doit disparaître une fois tous les realms déconnectés");
+                "The shared identity must disappear once all the realms are logged out");
     }
 
     @Test

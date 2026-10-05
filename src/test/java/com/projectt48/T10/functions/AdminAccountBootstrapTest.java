@@ -44,7 +44,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         if (AppContext.get().getUserService().idUserByEmail(adminEmail)
                 .filter(id -> AppContext.get().getUserService().realmIds(id).contains(HOST_REALM)).isEmpty()) {
             Accounts.registerAccount(HOST_REALM, adminEmail, "bootstrap-admin", PASSWORD)
-                    .orElseThrow(() -> new AssertionError("La création du compte admin de test a échoué")).idUser();
+                    .orElseThrow(() -> new AssertionError("Creating the test admin account failed")).idUser();
         }
         adminIdUser = AppContext.get().getUserService().idUserForRescue(HOST_REALM, adminEmail).idUser();
     }
@@ -85,7 +85,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         // -1 is the permanent-block marker: only the host's own code can lift this one.
         assertEquals(-1, blocked.unblockAtEpochMs());
         assertFalse(Auth.isAuthenticated(HOST_REALM, session),
-                "La session ne doit pas être authentifiée après un refus");
+                "The session must not be authenticated after a refusal");
     }
 
     @Test
@@ -94,7 +94,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         session = new FakeHttpSession();
         String email = "ordinaire-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
 
         Admin.setBootstrapAdminEnabled(false);
 
@@ -124,7 +124,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     void unconfiguredRealmUsesDerivedAddress() {
         // No AppConfig#withAdminEmail on the test realms, so the derived form applies.
         assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM));
-        assertEquals("admin-inconnu@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("INCONNU"));
+        assertEquals("admin-unknown@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("UNKNOWN"));
     }
 
     @Test
@@ -136,7 +136,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         try {
             AdminAccountBootstrap.ensureDevRole(realm);
             assertFalse(Roles.hasRole(HOST_REALM, adminIdUser, Role.DEV),
-                    "Un compte sans ADMIN ne doit pas recevoir DEV sur la seule foi de son adresse");
+                    "An account without ADMIN must not receive DEV on the strength of its address alone");
 
             // The bootstrap account is created ADMIN: that one does get DEV.
             Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.USER, Role.ADMIN));

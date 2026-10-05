@@ -13,7 +13,7 @@ public record CaptchaConfig(String realmId, CaptchaProvider provider, String sit
 
     public CaptchaConfig {
         if (realmId == null || realmId.isBlank()) {
-            throw new IllegalArgumentException("realmId est obligatoire pour un CaptchaConfig.");
+            throw new IllegalArgumentException("realmId is required for a CaptchaConfig.");
         }
         provider = (provider != null) ? provider : CaptchaProvider.NONE;
     }

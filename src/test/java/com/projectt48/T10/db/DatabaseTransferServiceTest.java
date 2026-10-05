@@ -90,7 +90,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
             java.util.Set<String> exported = new java.util.TreeSet<>();
             store.tables().forEach(t -> exported.add(t.toLowerCase(java.util.Locale.ROOT)));
 
-            assertEquals(schema, exported, "Base " + store.name());
+            assertEquals(schema, exported, "Database " + store.name());
         }
     }
 
@@ -101,11 +101,11 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         transferService.exportH2Script(target);
 
-        assertTrue(Files.isRegularFile(target), "Le script H2 doit exister");
+        assertTrue(Files.isRegularFile(target), "The H2 script must exist");
         String script = Files.readString(target, StandardCharsets.UTF_8);
         // SCRIPT emits DDL as well as data
-        assertTrue(script.contains("CREATE"), "Le dump H2 doit contenir le schéma");
-        assertTrue(script.contains("INSERT INTO"), "Le dump H2 doit contenir les données");
+        assertTrue(script.contains("CREATE"), "The H2 dump must contain the schema");
+        assertTrue(script.contains("INSERT INTO"), "The H2 dump must contain the data");
     }
 
     @Test
@@ -116,14 +116,14 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         transferService.exportPostgresData(target);
 
         String script = Files.readString(target, StandardCharsets.UTF_8);
-        assertTrue(script.startsWith("--"), "Le fichier commence par son en-tête explicatif");
-        assertTrue(script.contains("BEGIN;"), "Les INSERT sont enveloppés dans une transaction");
-        assertTrue(script.trim().endsWith("COMMIT;"), "…et la transaction est refermée");
-        assertTrue(script.contains("INSERT INTO confuser"), "Les utilisateurs doivent être exportés");
+        assertTrue(script.startsWith("--"), "The file starts with its explanatory header");
+        assertTrue(script.contains("BEGIN;"), "The INSERTs are wrapped in a transaction");
+        assertTrue(script.trim().endsWith("COMMIT;"), "…and the transaction is closed again");
+        assertTrue(script.contains("INSERT INTO confuser"), "The users must be exported");
 
         // The schema belongs to Flyway: emitting DDL here would drift from the migration files.
-        assertFalse(script.contains("CREATE TABLE"), "Le schéma est créé par Flyway, pas par l'export");
-        assertFalse(script.contains("ALTER TABLE"), "Aucun DDL ne doit être émis");
+        assertFalse(script.contains("CREATE TABLE"), "The schema is created by Flyway, not by the export");
+        assertFalse(script.contains("ALTER TABLE"), "No DDL must be emitted");
     }
 
     @Test
@@ -136,9 +136,9 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         // 'o''1234abcd@example.com'
         assertTrue(script.contains("'o''" + RUN_ID + "@example.com'"),
-                "L'apostrophe doit être doublée dans le littéral SQL");
+                "The apostrophe must be doubled in the SQL literal");
         assertFalse(script.contains("\\'"),
-                "Aucun échappement par antislash : il corromprait les blobs chiffrés");
+                "No backslash escaping: it would corrupt the encrypted blobs");
     }
 
     @Test
@@ -151,9 +151,9 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         int globalUser = script.indexOf("INSERT INTO confuser ");
         int realmLink = script.indexOf("INSERT INTO confuserrealm ");
-        assertTrue(globalUser >= 0 && realmLink >= 0, "Les deux tables doivent apparaître");
+        assertTrue(globalUser >= 0 && realmLink >= 0, "Both tables must appear");
         assertTrue(globalUser < realmLink,
-                "confUser doit précéder confUserRealm, qui le référence");
+                "confUser must precede confUserRealm, which references it");
     }
 
     @Test
@@ -166,7 +166,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         // Copying it over would make Flyway believe migrations ran on the target that never did.
         assertFalse(script.toLowerCase().contains("t10_history"),
-                "La table d'historique Flyway ne doit jamais être exportée");
+                "The Flyway history table must never be exported");
     }
 
     @Test
@@ -185,7 +185,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
             try (var rs = statement.executeQuery(
                     "SELECT COUNT(*) FROM confUser WHERE email IS NOT NULL")) {
                 assertTrue(rs.next());
-                assertTrue(rs.getInt(1) > 0, "Le dump rejoué doit contenir des utilisateurs");
+                assertTrue(rs.getInt(1) > 0, "The replayed dump must contain users");
             }
             statement.execute("SHUTDOWN");
         }
@@ -200,7 +200,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         assertFalse(script.contains("'null'"),
-                "Une colonne vide doit produire NULL, pas le littéral 'null'");
+                "An empty column must produce NULL, not the literal 'null'");
     }
 
     @Test
@@ -211,14 +211,14 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         try (Connection connection = dbManager.getConnection();
              Statement statement = connection.createStatement()) {
             statement.executeUpdate("INSERT INTO userApiToken (publicId, secretHash, idUser, idRealm, label, roles, createdAt) "
-                    + "VALUES ('" + publicId + "', 'hash-" + RUN_ID + "', 'user-" + RUN_ID + "', '" + REALM + "', 'jeton', 'USER', 1)");
+                    + "VALUES ('" + publicId + "', 'hash-" + RUN_ID + "', 'user-" + RUN_ID + "', '" + REALM + "', 'token', 'USER', 1)");
         }
         Path target = tempDir.resolve("export-tokens.sql");
 
         transferService.exportPostgresData(target);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
-        assertTrue(script.contains("INSERT INTO userapitoken "), "Les jetons d'API doivent être exportés");
+        assertTrue(script.contains("INSERT INTO userapitoken "), "The API tokens must be exported");
         assertTrue(script.contains("'" + publicId + "'"));
     }
 
@@ -235,18 +235,18 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         int lastInsert = script.lastIndexOf("INSERT INTO ");
         int firstReset = script.indexOf("SELECT setval(pg_get_serial_sequence('confuser', 'id')");
         int commit = script.lastIndexOf("COMMIT;");
-        assertTrue(firstReset > lastInsert, "Les séquences se replacent après toutes les lignes");
-        assertTrue(commit > firstReset, "…et avant la fin de la transaction");
+        assertTrue(firstReset > lastInsert, "The sequences are reset after all the rows");
+        assertTrue(commit > firstReset, "…and before the end of the transaction");
         assertTrue(script.contains("setval(pg_get_serial_sequence('userapitoken', 'id')"));
         assertFalse(script.contains("pg_get_serial_sequence('confencryptkeyvault'"),
-                "Une table sans colonne id n'a pas de séquence à replacer");
+                "A table without an id column has no sequence to reset");
     }
 
     // ===== Restore =====
     // A restore empties the database it replaces: each test below works on a accounts database of
     // its own, never on the one the other tests share.
 
-    private static final String ACCOUNTS_EXPORT = "-- T10 — export des données au format PostgreSQL.\n"
+    private static final String ACCOUNTS_EXPORT = "-- T10 — data export in PostgreSQL format.\n"
             + "-- T10 base : accounts\nBEGIN;\n\n";
 
     private static DbManager isolatedAccounts() {
@@ -288,7 +288,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         IllegalStateException error = assertThrows(IllegalStateException.class,
                 () -> transferService.replaceData(missing));
-        assertTrue(error.getMessage().contains("illisible"));
+        assertTrue(error.getMessage().contains("unreadable"));
     }
 
     @Test
@@ -303,20 +303,20 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         assertTrue(rows.stream().anyMatch(row -> row.table().equals("confuser")));
         assertTrue(rows.stream().flatMap(row -> row.values().stream())
                         .anyMatch(value -> QUOTED_EMAIL.equals(value.text())),
-                "L'apostrophe doublée redevient une apostrophe");
+                "The doubled apostrophe becomes an apostrophe again");
     }
 
     @Test
     @DisplayName("A restore replaces the database: what the export does not carry is gone")
     void restoreReplacesTheDatabase() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         String restored = "restaure-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
 
         assertEquals(1, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + insertUser(restored) + "\nCOMMIT;\n"));
 
         assertTrue(hasUser(accounts, restored));
-        assertFalse(hasUser(accounts, before), "Une restauration remplace la base, elle ne s'y ajoute pas");
+        assertFalse(hasUser(accounts, before), "A restore replaces the database, it does not add to it");
     }
 
     @Test
@@ -335,7 +335,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("The export of an empty database restores to an empty one")
     void emptyExportEmptiesTheDatabase() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
 
         assertEquals(0, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + "COMMIT;\n"));
@@ -345,7 +345,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("Another database's export is refused, even an empty one")
     void anotherDatabasesExportIsRefused() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
@@ -364,7 +364,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("SQL that is not data is refused, and nothing changes — CREATE ALIAS was code run on the server")
     void sqlThatIsNotDataIsRefused() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
         String content = ACCOUNTS_EXPORT + insertUser("imp-" + UUID.randomUUID())
                 + "CREATE ALIAS T10_EXEC AS 'String exec(String c) { return c; }';\n";
@@ -372,8 +372,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> new DatabaseTransferService(accounts).replaceData(content));
 
-        assertTrue(refused.getMessage().contains("rien n'a été écrit"), refused.getMessage());
-        assertTrue(hasUser(accounts, before), "Rien n'est vidé quand le fichier est refusé");
+        assertTrue(refused.getMessage().contains("nothing was written"), refused.getMessage());
+        assertTrue(hasUser(accounts, before), "Nothing is emptied when the file is refused");
     }
 
     @Test
@@ -386,7 +386,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A column the table does not have is refused, and the database is left as it was")
     void unknownColumnIsRefused() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
         String idUser = "imp-" + UUID.randomUUID();
         String content = ACCOUNTS_EXPORT + insertUser(idUser)
@@ -394,14 +394,14 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         assertThrows(IllegalStateException.class, () -> new DatabaseTransferService(accounts).replaceData(content));
 
-        assertTrue(hasUser(accounts, before), "Les suppressions sont reprises avec le reste");
+        assertTrue(hasUser(accounts, before), "The deletions are carried over with the rest");
         assertFalse(hasUser(accounts, idUser));
     }
 
     @Test
     @DisplayName("One refused row takes back every change before it")
     void restoreIsAllOrNothing() throws SQLException {
-        String before = "avant-" + UUID.randomUUID();
+        String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
         String idUser = "imp-" + UUID.randomUUID();
         String content = ACCOUNTS_EXPORT + insertUser(idUser)
@@ -424,7 +424,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
         String other = "imp-" + UUID.randomUUID();
         new UserSettingDataBase(accounts).saveOrUpdateSetting(other, "theme", "false");
-        assertTrue(idOf(accounts, other) > restored, "Une ligne ajoutée après la restauration ne doit pas reprendre un identifiant restauré");
+        assertTrue(idOf(accounts, other) > restored, "A row added after the restore must not reuse a restored identifier");
     }
 
     private static long idOf(DbManager accounts, String idUser) throws SQLException {

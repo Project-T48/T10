@@ -45,8 +45,8 @@ class LocalFilesTest {
         LocalFiles.writeObjectFormatXML(CommonDir.configurationT10, name, original);
         Object reread = LocalFiles.readObjectFromModelXML(CommonDir.configurationT10, name, RealmConfigOverride.class);
 
-        assertNotNull(reread, "Le modèle doit être relisible");
-        assertEquals(original, reread, "Le round-trip XML doit préserver tous les champs");
+        assertNotNull(reread, "The model must be readable again");
+        assertEquals(original, reread, "The XML round-trip must preserve all the fields");
     }
 
     @Test
@@ -74,7 +74,7 @@ class LocalFilesTest {
     @Test
     @DisplayName("Deleting an absent file is harmless")
     void deletingAbsentFileIsHarmless() {
-        LocalFiles.deleteXML(CommonDir.configurationT10, "jamais-ecrit-" + UUID.randomUUID());
+        LocalFiles.deleteXML(CommonDir.configurationT10, "never-written-" + UUID.randomUUID());
     }
 
     @Test
@@ -88,7 +88,7 @@ class LocalFilesTest {
         RealmConfigOverride reread = (RealmConfigOverride) LocalFiles.readObjectFromModelXML(
                 CommonDir.configurationT10, name, RealmConfigOverride.class);
 
-        assertEquals("Second", reread.appName(), "La réécriture doit remplacer, pas fusionner");
+        assertEquals("Second", reread.appName(), "The rewrite must replace, not merge");
         assertTrue(reread.darkTheme());
     }
 
@@ -97,20 +97,20 @@ class LocalFilesTest {
     void appendLineAccumulatesInOrder() {
         // The audit trail is append-only by design: it must survive the DB being unreachable, so it
         // never goes through the database at all.
-        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "premiere");
-        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "deuxieme");
-        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "troisieme");
+        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "first");
+        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "second");
+        LocalFiles.appendLine(CommonDir.adminAuditLog, name, "third");
 
         List<String> lines = LocalFiles.readLines(CommonDir.adminAuditLog, name);
 
-        assertEquals(List.of("premiere", "deuxieme", "troisieme"), lines,
-                "L'ordre chronologique doit être préservé");
+        assertEquals(List.of("first", "second", "third"), lines,
+                "Chronological order must be preserved");
     }
 
     @Test
     @DisplayName("Reading an audit file that does not exist yields an empty list")
     void readingAbsentLogYieldsEmptyList() {
-        assertTrue(LocalFiles.readLines(CommonDir.adminAuditLog, "jamais-ecrit-" + UUID.randomUUID()).isEmpty());
+        assertTrue(LocalFiles.readLines(CommonDir.adminAuditLog, "never-written-" + UUID.randomUUID()).isEmpty());
     }
 
     @Test
@@ -129,13 +129,13 @@ class LocalFilesTest {
         DbCredentials first = LocalFiles.generatePasswordBase(CommonDir.configurationT10, name, null);
         DbCredentials second = LocalFiles.generatePasswordBase(CommonDir.configurationT10, name, null);
 
-        assertEquals(first, second, "Les identifiants d'une base ne doivent jamais changer d'un démarrage à l'autre");
+        assertEquals(first, second, "A database's credentials must never change from one startup to the next");
     }
 
     @Test
     @DisplayName("Credentials that are there but cannot be read are never generated over")
     void unreadableCredentialsAreNotGeneratedOver() throws IOException {
-        String damaged = "ceci n'est pas un fichier d'identifiants";
+        String damaged = "this is not a credentials file";
         Path file = Path.of(I18n.getPath(CommonDir.configurationT10, "credential-" + name + ".xml"));
         Files.createDirectories(file.getParent());
         Files.writeString(file, damaged, StandardCharsets.UTF_8);
@@ -143,6 +143,6 @@ class LocalFilesTest {
         assertThrows(RuntimeException.class,
                 () -> LocalFiles.generatePasswordBase(CommonDir.configurationT10, name, null));
         assertEquals(damaged, Files.readString(file, StandardCharsets.UTF_8),
-                "Le fichier existant ne doit pas être remplacé");
+                "The existing file must not be replaced");
     }
 }

@@ -91,10 +91,10 @@ class DefinitionsTest {
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> Definitions.idOf(AlsoColliding.class));
 
-        assertTrue(failure.getMessage().contains("Collision"),
-                "Le message doit nommer explicitement la collision : " + failure.getMessage());
+        assertTrue(failure.getMessage().contains("collision"),
+                "The message must explicitly name the collision: " + failure.getMessage());
         assertTrue(failure.getMessage().contains("id-en-collision"),
-                "Le message doit citer l'identifiant fautif");
+                "The message must quote the offending identifier");
     }
 
     @Test

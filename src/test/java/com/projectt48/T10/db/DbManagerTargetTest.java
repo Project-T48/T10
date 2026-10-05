@@ -71,15 +71,15 @@ class DbManagerTargetTest {
             return DbTarget.of(supplied);
         });
 
-        assertEquals(0, asked.get(), "La cible ne doit pas être demandée à la construction");
+        assertEquals(0, asked.get(), "The target must not be asked for at construction");
         assertFalse(manager.isResolved());
 
         manager.getConnection().close();
         manager.getConnection().close();
 
-        assertEquals(1, asked.get(), "Décidée une fois, à la première utilisation");
+        assertEquals(1, asked.get(), "Decided once, at the first use");
         assertTrue(manager.isSuppliedByApplication());
-        assertTrue(manager.describedConfig().isEmpty(), "Une base fournie n'a pas de description");
+        assertTrue(manager.describedConfig().isEmpty(), "A supplied database has no description");
     }
 
     @Test
@@ -94,12 +94,12 @@ class DbManagerTargetTest {
 
         new DbManager(T10Databases.ACCOUNTS, supplied).getConnection().close();
 
-        assertTrue(tableExists(supplied, "confUser"), "Le schéma de T10 doit être créé malgré les tables de l'application");
-        assertTrue(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "Historique de T10 dans sa table dédiée");
+        assertTrue(tableExists(supplied, "confUser"), "T10's schema must be created despite the application's tables");
+        assertTrue(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "T10's history in its dedicated table");
         try (Connection connection = supplied.getConnection(); Statement statement = connection.createStatement();
              ResultSet count = statement.executeQuery("SELECT COUNT(*) FROM \"flyway_schema_history\"")) {
             count.next();
-            assertEquals(0, count.getInt(1), "L'historique de l'application ne doit pas être touché");
+            assertEquals(0, count.getInt(1), "The application's history must not be touched");
         }
     }
 
@@ -116,8 +116,8 @@ class DbManagerTargetTest {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> new DbManager(T10Databases.ACCOUNTS, supplied).getConnection());
 
-        assertTrue(refused.getMessage().contains("ancienne base unique"), refused.getMessage());
-        assertFalse(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "Rien n'est écrit par-dessus");
+        assertTrue(refused.getMessage().contains("former single T10 database"), refused.getMessage());
+        assertFalse(tableExists(supplied, T10Databases.ACCOUNTS.historyTable()), "Nothing is written on top");
     }
 
     @Test
@@ -130,7 +130,7 @@ class DbManagerTargetTest {
         }
 
         for (DbStore store : List.of(T10Databases.ACCOUNTS, T10Databases.VAULT, T10Databases.CONFIGURATION)) {
-            assertTrue(tableExists(supplied, store.historyTable()), "Historique de " + store.name());
+            assertTrue(tableExists(supplied, store.historyTable()), "History of " + store.name());
             for (String table : store.tables()) {
                 assertTrue(tableExists(supplied, table), table + " (" + store.name() + ")");
             }
@@ -149,7 +149,7 @@ class DbManagerTargetTest {
 
         assertTrue(refused.getMessage().contains("vault") && refused.getMessage().contains("accounts"),
                 refused.getMessage());
-        assertFalse(tableExists(supplied, T10Databases.VAULT.historyTable()), "Le coffre n'est pas créé à côté");
+        assertFalse(tableExists(supplied, T10Databases.VAULT.historyTable()), "The vault is not created alongside");
     }
 
     @Test
@@ -162,7 +162,7 @@ class DbManagerTargetTest {
 
             assertTrue(DbManager.schemaExists(connection, "accounts"));
             assertFalse(DbManager.schemaExists(connection, "vault"));
-            assertFalse(DbManager.schemaExists(connection, "account"), "Le nom exact, pas un motif");
+            assertFalse(DbManager.schemaExists(connection, "account"), "The exact name, not a pattern");
         }
     }
 
@@ -186,8 +186,8 @@ class DbManagerTargetTest {
 
         com.projectt48.T10.interfaces.DatabaseAccessException outage = assertThrows(
                 com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
-        assertTrue(outage.getMessage().contains("vault") && outage.getMessage().contains("injoignable"), outage.getMessage());
-        assertFalse(outage.getMessage().contains("Créez-le"), "Un serveur absent n'est pas un droit manquant");
+        assertTrue(outage.getMessage().contains("vault") && outage.getMessage().contains("unreachable"), outage.getMessage());
+        assertFalse(outage.getMessage().contains("Create it"), "An absent server is not a missing right");
 
         // Tried again at the next call, on the same target: one saved meanwhile waits for the
         // restart.
@@ -205,7 +205,7 @@ class DbManagerTargetTest {
             if (method.getName().equals("getConnection")) {
                 tries.incrementAndGet();
                 if (down.get()) {
-                    throw new SQLException("Connexion refusée (essai)", "08001");
+                    throw new SQLException("Connection refused (trial)", "08001");
                 }
             }
             try {
@@ -223,8 +223,8 @@ class DbManagerTargetTest {
         down.set(false);
         com.projectt48.T10.interfaces.DatabaseAccessException resting = assertThrows(
                 com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
-        assertTrue(resting.getMessage().contains("injoignable"), resting.getMessage());
-        assertEquals(afterTheFirst, tries.get(), "Pendant le repos, la base n'est pas retentée");
+        assertTrue(resting.getMessage().contains("unreachable"), resting.getMessage());
+        assertEquals(afterTheFirst, tries.get(), "During the rest, the database is not retried");
 
         manager.setOutageRestMillis(0);
         try (Connection connection = manager.getConnection()) {
@@ -237,7 +237,7 @@ class DbManagerTargetTest {
     @DisplayName("A supplied pool that refuses connections is an outage too")
     void suppliedPoolDownIsAnOutage() {
         DataSource down = proxy(DataSource.class, (self, method, args) -> switch (method.getName()) {
-            case "getConnection" -> throw new SQLException("Connexion refusée (essai)", "08001");
+            case "getConnection" -> throw new SQLException("Connection refused (trial)", "08001");
             default -> unsupported(self, method.getName(), args);
         });
 
@@ -259,11 +259,11 @@ class DbManagerTargetTest {
 
             manager.close();
 
-            assertFalse(applicationPool.isClosed(), "Le pool de l'application doit rester ouvert");
+            assertFalse(applicationPool.isClosed(), "The application's pool must stay open");
             try (Connection stillUsable = applicationPool.getConnection()) {
                 assertTrue(stillUsable.isValid(1));
             }
-            assertThrows(IllegalStateException.class, manager::getConnection, "Le gestionnaire, lui, est fermé");
+            assertThrows(IllegalStateException.class, manager::getConnection, "The manager, for its part, is closed");
         }
     }
 

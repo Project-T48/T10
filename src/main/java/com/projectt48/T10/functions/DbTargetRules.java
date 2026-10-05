@@ -96,24 +96,24 @@ public final class DbTargetRules {
             return;
         }
         if (!isValidHost(config.host())) {
-            throw new IllegalArgumentException("[T10] Hôte de base refusé : [" + config.host()
-                    + "] n'est ni un nom d'hôte ni une adresse IP.");
+            throw new IllegalArgumentException("[T10] Database host refused: [" + config.host()
+                    + "] is neither a host name nor an IP address.");
         }
         if (!isValidPort(config.port())) {
-            throw new IllegalArgumentException("[T10] Port de base refusé : " + config.port() + ".");
+            throw new IllegalArgumentException("[T10] Database port refused: " + config.port() + ".");
         }
         if (!isValidDatabaseName(config.database())) {
-            throw new IllegalArgumentException("[T10] Nom de base refusé : [" + config.database()
-                    + "]. Lettres, chiffres, _ et -.");
+            throw new IllegalArgumentException("[T10] Database name refused: [" + config.database()
+                    + "]. Letters, digits, _ and -.");
         }
         if (!isValidSchema(config.schema())) {
-            throw new IllegalArgumentException("[T10] Schéma refusé : [" + config.schema()
-                    + "]. Lettres minuscules, chiffres et _, commençant par une lettre.");
+            throw new IllegalArgumentException("[T10] Schema refused: [" + config.schema()
+                    + "]. Lowercase letters, digits and _, starting with a letter.");
         }
         Set<String> refused = refusedParameters(config.type(), config.parameters());
         if (!refused.isEmpty()) {
-            throw new IllegalArgumentException("[T10] Paramètres de connexion refusés pour " + config.type() + " : "
-                    + refused + ". Autorisés : " + allowedParameters(config.type()) + ".");
+            throw new IllegalArgumentException("[T10] Connection parameters refused for " + config.type() + ": "
+                    + refused + ". Allowed: " + allowedParameters(config.type()) + ".");
         }
     }
 }

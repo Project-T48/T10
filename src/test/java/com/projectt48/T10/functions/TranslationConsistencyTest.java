@@ -45,7 +45,7 @@ class TranslationConsistencyTest {
         Properties properties = new Properties();
         try (InputStream in = TranslationConsistencyTest.class.getClassLoader().getResourceAsStream(fileName)) {
             if (in == null) {
-                fail("Fichier de traduction introuvable dans le classpath : " + fileName);
+                fail("Translation file not found on the classpath: " + fileName);
             }
             // Properties.load(Reader) so the accented French/German/Italian values read correctly.
             properties.load(new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
@@ -57,7 +57,7 @@ class TranslationConsistencyTest {
     @DisplayName("Every locale file declares exactly the same keys")
     void everyLocaleHasTheSameKeys() throws IOException {
         Set<String> reference = new TreeSet<>(load(BASE).stringPropertyNames());
-        assertTrue(reference.size() > 100, "Le fichier de référence devrait être conséquent");
+        assertTrue(reference.size() > 100, "The reference file should be substantial");
 
         List<String> problems = new ArrayList<>();
         for (String locale : LOCALES) {
@@ -69,15 +69,15 @@ class TranslationConsistencyTest {
             extra.removeAll(reference);
 
             if (!missing.isEmpty()) {
-                problems.add(locale + " : " + missing.size() + " clé(s) manquante(s) → " + missing);
+                problems.add(locale + ": " + missing.size() + " key(s) missing → " + missing);
             }
             if (!extra.isEmpty()) {
-                problems.add(locale + " : " + extra.size() + " clé(s) en trop → " + extra);
+                problems.add(locale + ": " + extra.size() + " extra key(s) → " + extra);
             }
         }
 
         if (!problems.isEmpty()) {
-            fail("Dérive entre les fichiers de traduction :\n  " + String.join("\n  ", problems));
+            fail("Drift between the translation files:\n  " + String.join("\n  ", problems));
         }
     }
 
@@ -96,7 +96,7 @@ class TranslationConsistencyTest {
 
         if (!problems.isEmpty()) {
             // An empty value renders as a blank label
-            fail("Clé(s) sans valeur :\n  " + String.join("\n  ", problems));
+            fail("Key(s) without a value:\n  " + String.join("\n  ", problems));
         }
     }
 
@@ -104,7 +104,7 @@ class TranslationConsistencyTest {
     @DisplayName("Every key referenced in Java exists in the translation files")
     void noOrphanKeysReferencedFromJava() throws IOException {
         Path sourceRoot = Path.of("src", "main", "java");
-        assertTrue(Files.isDirectory(sourceRoot), "Les sources doivent être lisibles depuis le répertoire du module");
+        assertTrue(Files.isDirectory(sourceRoot), "The sources must be readable from the module's directory");
 
         Set<String> declared = load(BASE).stringPropertyNames();
         Set<String> orphans = new LinkedHashSet<>();
@@ -122,7 +122,7 @@ class TranslationConsistencyTest {
         }
 
         if (!orphans.isEmpty()) {
-            fail("Clé(s) orpheline(s) — référencées en Java, absentes des .properties :\n  "
+            fail("Orphan key(s) — referenced in Java, absent from the .properties:\n  "
                     + String.join("\n  ", orphans));
         }
     }

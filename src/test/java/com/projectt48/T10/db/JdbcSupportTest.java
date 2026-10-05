@@ -22,7 +22,7 @@ class JdbcSupportTest {
     private static final DbManager DOWN = new DbManager(T10Databases.ACCOUNTS, DbConfig.h2Local()) {
         @Override
         public Connection getConnection() throws SQLException {
-            throw new SQLException("Base indisponible (simulée)", "08001");
+            throw new SQLException("Database unavailable (simulated)", "08001");
         }
     };
 
@@ -37,13 +37,13 @@ class JdbcSupportTest {
     @DisplayName("A write that fails is an error")
     void failedWritesThrow() {
         assertThrows(DatabaseAccessException.class,
-                () -> JdbcSupport.executeUpdate(DOWN, "DELETE FROM userBlock WHERE idUser = ?", "échec", "u"));
+                () -> JdbcSupport.executeUpdate(DOWN, "DELETE FROM userBlock WHERE idUser = ?", "failure", "u"));
     }
 
     @Test
     @DisplayName("Bookkeeping alone stays quiet")
     void bookkeepingStaysQuiet() {
-        assertEquals(0, JdbcSupport.executeUpdateQuiet(DOWN, "UPDATE userApiToken SET lastUsedAt = 1", "échec"));
+        assertEquals(0, JdbcSupport.executeUpdateQuiet(DOWN, "UPDATE userApiToken SET lastUsedAt = 1", "failure"));
     }
 
     @Test

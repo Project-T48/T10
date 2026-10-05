@@ -85,15 +85,15 @@ public final class Oidc {
      */
     public static String buildOidcProbeUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
         if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
-            LogAPI.warn("Oidc", "[T10] Sonde OIDC refusée sur " + realmId + " : rôle ADMIN manquant.");
-            throw new IllegalArgumentException("[T10] Sonder un fournisseur exige le rôle ADMIN sur ce realm.");
+            LogAPI.warn("Oidc", "[T10] OIDC probe refused on " + realmId + ": ADMIN role missing.");
+            throw new IllegalArgumentException("[T10] Probing a provider requires the ADMIN role on this realm.");
         }
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
         OidcService.AuthorizationRequest authRequest = AppContext.get().getOidcService().buildAuthorizationUrl(config, redirectUri);
         session.setAttribute(ApiSupport.oidcStateKey(realmId, providerId), authRequest);
         session.setAttribute(ApiSupport.oidcProbeKey(realmId, providerId), Boolean.TRUE);
-        LogAPI.info("Oidc", "[T10] Sonde OIDC lancée sur " + realmId + "/" + providerId
-                + " : ce retour n'ouvrira aucune session.");
+        LogAPI.info("Oidc", "[T10] OIDC probe launched on " + realmId + "/" + providerId
+                + ": this return will open no session.");
         return authRequest.url();
     }
 
@@ -121,7 +121,7 @@ public final class Oidc {
         if (!(storedRequest instanceof OidcService.AuthorizationRequest authRequest)
                 || !authRequest.state().equals(state)) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "L'état renvoyé ne correspond pas à la demande partie d'ici."));
+                    "The returned state does not match the request that left from here."));
         }
 
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
@@ -158,10 +158,10 @@ public final class Oidc {
 
         } catch (OidcVerificationException e) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "Jeton refusé à la vérification : " + e.getMessage()));
+                    "Token rejected at verification: " + e.getMessage()));
         } catch (RuntimeException e) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "Échange impossible : " + e.getMessage()));
+                    "Exchange failed: " + e.getMessage()));
         }
     }
 
@@ -189,15 +189,15 @@ public final class Oidc {
     private static String verdictOf(OidcProviderConfig config, String email, boolean trusted,
                                     Map<String, Object> claims) {
         if (email == null || email.isBlank()) {
-            return "Aucune adresse sous " + config.emailClaims() + " : la connexion serait refusée. "
-                    + "Le fournisseur a envoyé " + claims.keySet() + " — déclarez le bon nom avec withClaimNames.";
+            return "No address under " + config.emailClaims() + ": the login would be refused. "
+                    + "The provider sent " + claims.keySet() + " — declare the right name with withClaimNames.";
         }
         if (!trusted) {
-            return "Adresse trouvée (" + email + ") mais donnée pour non vérifiée sous "
-                    + config.emailVerifiedClaims() + " : la connexion serait refusée"
-                    + (config.requireEmailVerified() ? " (requireEmailVerified actif)." : ".");
+            return "Address found (" + email + ") but reported as unverified under "
+                    + config.emailVerifiedClaims() + ": the login would be refused"
+                    + (config.requireEmailVerified() ? " (requireEmailVerified active)." : ".");
         }
-        return "La connexion aboutirait, sur l'adresse " + email + ".";
+        return "The login would succeed, on the address " + email + ".";
     }
 
     private static Map<String, String> asText(Map<String, Object> claims) {
@@ -212,8 +212,8 @@ public final class Oidc {
         }
         Object storedRequest = session.getAttribute(ApiSupport.oidcStateKey(realmId, providerId));
         if (!(storedRequest instanceof OidcService.AuthorizationRequest authRequest) || !authRequest.state().equals(state)) {
-            LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
-                    + " : state manquant ou expiré (session invalide au retour du fournisseur)");
+            LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                    + ": state missing or expired (invalid session on return from the provider)");
             return new AuthResult.InvalidCredentials();
         }
         session.removeAttribute(ApiSupport.oidcStateKey(realmId, providerId));
@@ -237,11 +237,11 @@ public final class Oidc {
             String email = ApiSupport.emailOf(config, claims);
             if (email == null || email.isBlank() || !ApiSupport.emailTrustedEnough(config, claims)) {
                 // Names both sides: what T10 looked for, and what the provider actually sent.
-                LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
-                        + " : aucune adresse utilisable. Noms cherchés " + config.emailClaims()
-                        + ", vérification cherchée sous " + config.emailVerifiedClaims()
+                LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                        + ": no usable address. Names looked for " + config.emailClaims()
+                        + ", verification looked for under " + config.emailVerifiedClaims()
                         + " (requireEmailVerified=" + config.requireEmailVerified()
-                        + ") — claims reçus : " + claims.keySet() + ".");
+                        + ") — claims received: " + claims.keySet() + ".");
                 ApiSupport.fireLoginFailure(realmId, providerId);
                 return new AuthResult.InvalidCredentials();
             }
@@ -249,14 +249,14 @@ public final class Oidc {
             Optional<ApiSupport.FederatedArrival> arrival =
                     ApiSupport.resolveOrCreateFederatedAccount(realmId, email, claims, config);
             if (arrival.isEmpty()) {
-                LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée pour " + realmId + "/" + providerId
-                        + " : impossible de résoudre/créer le compte pour " + email + " (inscription libre désactivée ?)");
+                LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                        + ": unable to resolve/create the account for " + email + " (open registration disabled?)");
                 ApiSupport.fireLoginFailure(realmId, providerId);
                 return new AuthResult.InvalidCredentials();
             }
             if (arrival.get().waiting()) {
-                LogAPI.info("Oidc", "[T10] Arrivée OIDC sur " + realmId + " via " + providerId
-                        + " : inscription déposée, en attente de validation — aucune session ouverte.");
+                LogAPI.info("Oidc", "[T10] OIDC arrival on " + realmId + " via " + providerId
+                        + ": registration filed, awaiting validation — no session opened.");
                 return new AuthResult.AwaitingValidation();
             }
             Optional<String> idUser = Optional.of(arrival.get().idUser());
@@ -268,8 +268,8 @@ public final class Oidc {
             }
 
             if (ApiSupport.isDisabledBootstrapAdmin(realmId, idUser.get())) {
-                LogAPI.warn("Oidc", "[T10] Connexion OIDC refusée sur " + realmId
-                        + " : le compte admin de bootstrap est désactivé par l'hôte.");
+                LogAPI.warn("Oidc", "[T10] OIDC login refused on " + realmId
+                        + ": the bootstrap admin account is disabled by the host.");
                 return new AuthResult.Blocked(-1);
             }
 
@@ -291,7 +291,7 @@ public final class Oidc {
             return success;
 
         } catch (OidcVerificationException | IllegalArgumentException e) {
-            LogAPI.warn("Oidc", "[T10] Échec de la connexion OIDC via " + providerId + " : " + e);
+            LogAPI.warn("Oidc", "[T10] OIDC login failed via " + providerId + ": " + e);
             ApiSupport.fireLoginFailure(realmId, providerId);
             return new AuthResult.InvalidCredentials();
         }

@@ -35,11 +35,11 @@ class ThemePreferenceTest extends DatabaseTestBase {
         settings.saveUserSetting(idUser, UserSettings.KEY_LANGUAGE, "fr");
 
         assertTrue(settings.getThemePreference(idUser).isEmpty(),
-                "Une ligne de langue ne doit pas valoir choix de thème");
+                "A language row must not count as a theme choice");
 
         // The record still answers
         assertNotNull(settings.getUserSetting(idUser),
-                "L'enregistrement existe bien : c'est sa réponse sur le thème qui est inventée");
+                "The record does exist: it is its answer on the theme that is invented");
     }
 
     @Test

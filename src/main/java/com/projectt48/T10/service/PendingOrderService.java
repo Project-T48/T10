@@ -32,8 +32,8 @@ public class PendingOrderService {
         if (type.isErasure()) {
             repository.deleteForAccount(realmId, idUser);
         } else if (current.stream().anyMatch(PendingOrderType::isErasure)) {
-            LogAPI.config("PendingOrderService", "[T10] Ordre " + type + " refusé sur " + realmId + " pour " + idUser
-                    + " : une suppression est en attente.");
+            LogAPI.config("PendingOrderService", "[T10] Order " + type + " refused on " + realmId + " for " + idUser
+                    + ": a deletion is pending.");
             return false;
         } else if (type == PendingOrderType.resetKey) {
             repository.consume(realmId, idUser, PendingOrderType.addKey);
@@ -41,7 +41,7 @@ public class PendingOrderService {
             return true;
         }
         repository.place(realmId, idUser, type, System.currentTimeMillis());
-        LogAPI.config("PendingOrderService", "[T10] Ordre " + type + " déposé sur " + realmId + " pour " + idUser + ".");
+        LogAPI.config("PendingOrderService", "[T10] Order " + type + " placed on " + realmId + " for " + idUser + ".");
         return true;
     }
 
@@ -63,7 +63,7 @@ public class PendingOrderService {
             return false;
         }
         repository.consume(realmId, idUser, type);
-        LogAPI.config("PendingOrderService", "[T10] Ordre " + type + " retiré sur " + realmId + " pour " + idUser + ".");
+        LogAPI.config("PendingOrderService", "[T10] Order " + type + " withdrawn on " + realmId + " for " + idUser + ".");
         return true;
     }
 
@@ -95,7 +95,7 @@ public class PendingOrderService {
 
     public void consume(String realmId, String idUser, PendingOrderType type) {
         repository.consume(realmId, idUser, type);
-        LogAPI.config("PendingOrderService", "[T10] Ordre " + type + " exécuté sur " + realmId + " pour " + idUser + ".");
+        LogAPI.config("PendingOrderService", "[T10] Order " + type + " executed on " + realmId + " for " + idUser + ".");
     }
 
     /** Called by the sweep. */

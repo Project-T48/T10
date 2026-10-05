@@ -43,7 +43,7 @@ class OidcProviderRegistryTest extends AppContextTestBase {
         AppContext.get().registerOidcProvider(HOST_REALM, config("Mon IdP", "secret-client", true));
 
         OidcProviderConfig stored = AppContext.get().getOidcProvider(HOST_REALM, providerId)
-                .orElseThrow(() -> new AssertionError("Le fournisseur doit être relu"));
+                .orElseThrow(() -> new AssertionError("The provider must be read back"));
 
         assertEquals("Mon IdP", stored.displayName());
         assertEquals("client-id", stored.clientId());
@@ -56,17 +56,17 @@ class OidcProviderRegistryTest extends AppContextTestBase {
     @Test
     @DisplayName("Re-registering the same provider updates instead of duplicating")
     void reRegistrationUpserts() {
-        AppContext.get().registerOidcProvider(HOST_REALM, config("Nom Initial", "secret-1", true));
-        AppContext.get().registerOidcProvider(HOST_REALM, config("Nom Modifié", "secret-2", false));
+        AppContext.get().registerOidcProvider(HOST_REALM, config("Initial Name", "secret-1", true));
+        AppContext.get().registerOidcProvider(HOST_REALM, config("Modified Name", "secret-2", false));
 
         OidcProviderConfig stored = AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow();
-        assertEquals("Nom Modifié", stored.displayName());
+        assertEquals("Modified Name", stored.displayName());
         assertEquals("secret-2", stored.clientSecret());
-        assertFalse(stored.requireEmailVerified(), "Le réglage email vérifié doit suivre la mise à jour");
+        assertFalse(stored.requireEmailVerified(), "The verified-email setting must follow the update");
 
         assertEquals(1, AppContext.get().getOidcProviders(HOST_REALM).stream()
                         .filter(p -> p.providerId().equals(providerId)).count(),
-                "Un réenregistrement ne doit pas créer de second fournisseur");
+                "A re-registration must not create a second provider");
     }
 
     @Test
@@ -86,25 +86,25 @@ class OidcProviderRegistryTest extends AppContextTestBase {
         AppContext.get().registerOidcProvider(HOST_REALM, singleSignOn);
         assertEquals(OidcPrompt.DEFAULT,
                 AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow().prompt(),
-                "Le réglage doit suivre la mise à jour, y compris le retour au défaut");
+                "The setting must follow the update, including the return to the default");
     }
 
     @Test
     @DisplayName("Providers are listed per realm")
     void providersAreListedPerRealm() {
-        AppContext.get().registerOidcProvider(HOST_REALM, config("IdP Hôte", "secret", true));
+        AppContext.get().registerOidcProvider(HOST_REALM, config("Host IdP", "secret", true));
 
         assertTrue(AppContext.get().getOidcProviders(HOST_REALM).stream()
                 .anyMatch(p -> p.providerId().equals(providerId)));
         assertFalse(AppContext.get().getOidcProviders(TECHNICAL_REALM).stream()
                         .anyMatch(p -> p.providerId().equals(providerId)),
-                "Un fournisseur ne doit pas apparaître sur un realm où il n'est pas enregistré");
+                "A provider must not appear on a realm where it is not registered");
     }
 
     @Test
     @DisplayName("Unregistering removes the provider")
     void unregisteringRemovesTheProvider() {
-        AppContext.get().registerOidcProvider(HOST_REALM, config("À supprimer", "secret", true));
+        AppContext.get().registerOidcProvider(HOST_REALM, config("To delete", "secret", true));
         AppContext.get().unregisterOidcProvider(HOST_REALM, providerId);
 
         assertTrue(AppContext.get().getOidcProvider(HOST_REALM, providerId).isEmpty());
@@ -113,13 +113,13 @@ class OidcProviderRegistryTest extends AppContextTestBase {
     @Test
     @DisplayName("Unregistering an unknown provider is harmless")
     void unregisteringUnknownProviderIsHarmless() {
-        AppContext.get().unregisterOidcProvider(HOST_REALM, "jamais-enregistre-" + UUID.randomUUID());
+        AppContext.get().unregisterOidcProvider(HOST_REALM, "never-registered-" + UUID.randomUUID());
     }
 
     @Test
     @DisplayName("An unknown provider resolves to empty")
     void unknownProviderResolvesToEmpty() {
-        assertTrue(AppContext.get().getOidcProvider(HOST_REALM, "inconnu-" + UUID.randomUUID()).isEmpty());
+        assertTrue(AppContext.get().getOidcProvider(HOST_REALM, "unknown-" + UUID.randomUUID()).isEmpty());
     }
 
     @Test
@@ -144,6 +144,6 @@ class OidcProviderRegistryTest extends AppContextTestBase {
         OidcProviderConfig stored = AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow();
         assertTrue(stored.scopes().contains("openid"));
         assertTrue(stored.scopes().contains("email"),
-                "Sans le scope email, aucun compte ne pourrait être résolu au retour du fournisseur");
+                "Without the email scope, no account could be resolved when the provider returns");
     }
 }

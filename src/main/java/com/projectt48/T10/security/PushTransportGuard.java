@@ -24,10 +24,10 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
         Class<? extends AppShellConfigurator> shell = AppShellRegistry.getInstance(context).getShell();
         Push push = (shell != null) ? shell.getAnnotation(Push.class) : null;
         if (push != null && push.transport() == Transport.WEBSOCKET) {
-            throw new IllegalStateException("[T10] Démarrage refusé : " + shell.getName()
-                    + " déclare @Push(transport = Transport.WEBSOCKET). Dans ce mode, les messages du navigateur"
-                    + " passent par le websocket et échappent au filtre de sécurité HTTP de T10. Retirez"
-                    + " « transport » (WEBSOCKET_XHR est le défaut de Vaadin) ou choisissez LONG_POLLING.");
+            throw new IllegalStateException("[T10] Startup refused: " + shell.getName()
+                    + " declares @Push(transport = Transport.WEBSOCKET). In this mode, the browser's messages"
+                    + " go through the websocket and bypass T10's HTTP security filter. Remove"
+                    + " 'transport' (WEBSOCKET_XHR is Vaadin's default) or choose LONG_POLLING.");
         }
     }
 
@@ -52,9 +52,9 @@ final class PushTransportGuard implements VaadinRequestInterceptor {
             if (ui == null || ui.getPushConfiguration().getTransport() != Transport.WEBSOCKET) {
                 return;
             }
-            LogAPI.error("PushTransportGuard", "[T10] Onglet " + tabId + " fermé : le code de l'application a"
-                    + " passé son push en Transport.WEBSOCKET, ce qui ferait passer ses messages hors du filtre de"
-                    + " sécurité HTTP. Utilisez WEBSOCKET_XHR (défaut de Vaadin) ou LONG_POLLING.");
+            LogAPI.error("PushTransportGuard", "[T10] Tab " + tabId + " closed: the application's code has"
+                    + " switched its push to Transport.WEBSOCKET, which would send its messages outside the HTTP"
+                    + " security filter. Use WEBSOCKET_XHR (Vaadin's default) or LONG_POLLING.");
             // Vaadin's own way of dropping a tab (VaadinService#removeClosedUIs): removeUI expects
             // that tab to be current, which accessSynchronously arranges.
             ui.accessSynchronously(() -> session.removeUI(ui));

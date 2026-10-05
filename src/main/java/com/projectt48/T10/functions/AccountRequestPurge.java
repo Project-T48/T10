@@ -42,7 +42,7 @@ public final class AccountRequestPurge {
         try {
             realmIds.addAll(service.realmIdsWithRequests());
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountRequestPurge", "[T10] Suppression des demandes de création de compte reportée : "
+            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of account creation requests postponed: "
                     + failure.getMessage());
             return 0;
         }
@@ -56,8 +56,8 @@ public final class AccountRequestPurge {
                 service.releaseAbandonedVaultMaterial(realmId);
             } catch (RuntimeException failure) {
                 // One realm's failure must not stop the others from being swept.
-                LogAPI.warn("AccountRequestPurge", "[T10] Suppression des demandes de création de compte"
-                        + " impossible sur " + realmId + " : " + failure.getMessage());
+                LogAPI.warn("AccountRequestPurge", "[T10] Deletion of account creation requests"
+                        + " failed on " + realmId + ": " + failure.getMessage());
             }
         }
         // Orders waiting for a connection that never came, on the same delay and for the same
@@ -66,7 +66,7 @@ public final class AccountRequestPurge {
         try {
             AppContext.get().getPendingOrderService().deleteExpired();
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountRequestPurge", "[T10] Suppression des ordres expirés reportée : "
+            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of expired orders postponed: "
                     + failure.getMessage());
         }
         return deleted;

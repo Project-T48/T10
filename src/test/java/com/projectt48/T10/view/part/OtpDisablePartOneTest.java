@@ -25,7 +25,7 @@ class OtpDisablePartOneTest extends AppContextTestBase {
     private static Account register() {
         String email = "otp-off-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return new Account(email, idUser);
     }
 
@@ -36,7 +36,7 @@ class OtpDisablePartOneTest extends AppContextTestBase {
         Account other = register();
 
         assertTrue(OtpDisablePartOne.confirmedAccount(HOST_REALM, other.email(), PASSWORD, loggedIn.idUser()).isEmpty(),
-                "Le mot de passe d'un autre compte ne doit pas désactiver son second facteur depuis ce compte-ci");
+                "Another account's password must not disable its second factor from this account");
     }
 
     @Test

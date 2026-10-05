@@ -48,7 +48,7 @@ class VaultOutageTest extends AppContextTestBase {
         return (DataSource) Proxy.newProxyInstance(VaultOutageTest.class.getClassLoader(), new Class<?>[]{DataSource.class},
                 (self, method, args) -> {
                     if (method.getName().equals("getConnection") && down.get()) {
-                        throw new SQLException("Connexion refusée (essai : coffre coupé)", "08001");
+                        throw new SQLException("Connection refused (trial: vault cut)", "08001");
                     }
                     try {
                         return method.invoke(real, args);
@@ -86,13 +86,13 @@ class VaultOutageTest extends AppContextTestBase {
                 () -> service.file(HOST_REALM, email, username, PASSWORD, null, null, null));
 
         assertEquals(0, rows(accounts, "SELECT COUNT(*) FROM confAccountBlobVerif WHERE email = ?", email),
-                "Aucune demande : le coffre s'écrit avant la ligne qui y renvoie");
+                "No request: the vault is written before the row that points to it");
         assertEquals(0, rows(accounts, "SELECT COUNT(*) FROM confUser WHERE email = ?", email));
 
         down.set(false);
         AccountRequest filed = service.file(HOST_REALM, email, username, PASSWORD, null, null, null);
 
-        assertFalse(filed.alreadyFiled(), "Le coffre revenu, l'inscription passe, sans redémarrage");
+        assertFalse(filed.alreadyFiled(), "The vault back, the registration goes through, without a restart");
         assertEquals(1, rows(accounts, "SELECT COUNT(*) FROM confAccountBlobVerif WHERE email = ?", email));
     }
 }

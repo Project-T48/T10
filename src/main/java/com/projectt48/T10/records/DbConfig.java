@@ -169,12 +169,12 @@ public record DbConfig(
         for (Map.Entry<String, String> entry : parameters.entrySet()) {
             String key = (entry.getKey() == null) ? "" : entry.getKey().trim();
             if (key.isEmpty()) {
-                throw new IllegalArgumentException("[T10] Paramètre de connexion sans nom.");
+                throw new IllegalArgumentException("[T10] Connection parameter without a name.");
             }
             if (key.toLowerCase(Locale.ROOT).contains("password")) {
-                throw new IllegalArgumentException("[T10] Paramètre de connexion refusé : [" + key + "]. Un secret ne "
-                        + "passe pas par les paramètres — ils sont affichés dans l'écran d'administration et "
-                        + "enregistrés en clair.");
+                throw new IllegalArgumentException("[T10] Connection parameter refused: [" + key + "]. A secret does not "
+                        + "go through the parameters — they are displayed in the administration screen and "
+                        + "stored in clear text.");
             }
             copy.put(key, Objects.requireNonNullElse(entry.getValue(), ""));
         }

@@ -112,7 +112,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
         if (store.equals(CONFIGURATION)) {
             return configuration;
         }
-        throw new IllegalArgumentException("[T10] Base inconnue : " + store.name());
+        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
     }
 
     /** Closes the three pools. */
@@ -130,10 +130,10 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
         for (String name : LEGACY_FILES) {
             File legacy = new File(getPath(dbConf, null), name);
             if (legacy.exists()) {
-                throw new IllegalStateException("[T10] Ancienne base unique trouvée : " + legacy.getAbsolutePath()
-                        + ". T10 range désormais ses données dans trois bases (accounts, vault, configuration) et ne "
-                        + "reprend pas l'ancienne. Supprimez le dossier de données de T10 pour repartir d'une "
-                        + "installation neuve.");
+                throw new IllegalStateException("[T10] Legacy single database found: " + legacy.getAbsolutePath()
+                        + ". T10 now keeps its data in three databases (accounts, vault, configuration) and does not "
+                        + "take over the old one. Delete T10's data folder to start again from a "
+                        + "fresh installation.");
             }
         }
     }

@@ -37,7 +37,7 @@ public class RoleService {
     /** Replaces idUser's entire role list on this realm. */
     public synchronized void setRoles(String realmId, String idUser, Set<Role> roles) {
         if (idUser == null || idUser.isBlank()) {
-            throw new IllegalArgumentException("idUser ne peut pas être vide.");
+            throw new IllegalArgumentException("idUser cannot be empty.");
         }
         Set<Role> sanitized = EnumSet.noneOf(Role.class);
         if (roles != null) {

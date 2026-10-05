@@ -33,7 +33,7 @@ public class OidcProviderDataBase {
                 + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement du fournisseur OIDC : " + config.providerId(),
+        executeUpdate(dbManager, sql, "Error saving the OIDC provider: " + config.providerId(),
                 realmId, config.providerId(), config.displayName(), config.clientId(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
@@ -49,7 +49,7 @@ public class OidcProviderDataBase {
                 + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ? "
                 + "WHERE realmId = ? AND providerId = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Erreur lors de la mise à jour du fournisseur OIDC : " + config.providerId(),
+        executeUpdate(dbManager, sql, "Error updating the OIDC provider: " + config.providerId(),
                 config.displayName(), config.clientId(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
@@ -67,7 +67,7 @@ public class OidcProviderDataBase {
                 realmId, providerId);
 
         String deleteSql = "DELETE FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
-        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression du fournisseur OIDC : " + providerId,
+        executeUpdate(dbManager, deleteSql, "Error deleting the OIDC provider: " + providerId,
                 realmId, providerId);
         rawSecret.ifPresent(secret -> GlobalEncryptCipher.deleteVaultEntry(vault, secret));
     }

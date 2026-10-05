@@ -111,7 +111,7 @@ class CurrentHttpRequestTest {
         List<Boolean> committedWhenRun = new ArrayList<>();
 
         CurrentHttpRequest.afterResponse(() -> committedWhenRun.add(response.committed()));
-        assertEquals(List.of(), committedWhenRun, "Rien ne doit partir avant la réponse");
+        assertEquals(List.of(), committedWhenRun, "Nothing must leave before the response");
 
         CurrentHttpRequest.completeResponse(request, built);
         // The renewed session cookie travels on that response: it has to leave first.

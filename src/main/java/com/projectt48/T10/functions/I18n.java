@@ -108,7 +108,7 @@ public class I18n {
 
         if (newBundle == null) {
             throw new MissingResourceException(
-                    "Aucun fichier de traduction trouvé (ni externe, ni embarqué dans T10) pour : " + baseName,
+                    "No translation file found (neither external nor embedded in T10) for: " + baseName,
                     baseName, "");
         }
 
@@ -157,7 +157,7 @@ public class I18n {
             try {
                 loader.close();
             } catch (java.io.IOException e) {
-                LogAPI.warn("I18n", "[T10] Impossible de fermer le class loader de ressources pour " + baseName + " : " + e.getMessage());
+                LogAPI.warn("I18n", "[T10] Unable to close the resource class loader for " + baseName + ": " + e.getMessage());
             }
         }
     }
@@ -290,7 +290,7 @@ public class I18n {
                 // re-instantiating, prefer config.getRealmInstance()
                 return java.util.Optional.of((LocaleSupport) cls.getDeclaredConstructor().newInstance());
             } catch (Exception e) {
-                LogAPI.warn("I18n", "[T10] Impossible d'instancier la classe du realm [" + cls.getName() + "] pour LocaleSupport : " + e.getMessage());
+                LogAPI.warn("I18n", "[T10] Unable to instantiate the realm class [" + cls.getName() + "] for LocaleSupport: " + e.getMessage());
                 return java.util.Optional.empty();
             }
         });
@@ -375,11 +375,11 @@ public class I18n {
             ResourceBundle resourceBundle = internaliseByProp(nameFile, resolvedLocale);
             return resourceBundle.getString(key);
         } catch (MissingResourceException e) {
-            LogAPI.warn("I18n", String.format("[T10] Clé manquante : '%s' dans le fichier '%s_%s.properties'",
+            LogAPI.warn("I18n", String.format("[T10] Missing key: '%s' in file '%s_%s.properties'",
                     key, nameFile, resolvedLocale));
             return String.format("[%s: %s]", nameFile, key);
         } catch (Exception e) {
-            LogAPI.error("I18n", "[T10] Erreur critique sur " + nameFile + " -> " + key);
+            LogAPI.error("I18n", "[T10] Critical error on " + nameFile + " -> " + key);
             return "[Error]";
         }
     }

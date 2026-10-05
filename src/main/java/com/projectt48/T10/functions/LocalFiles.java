@@ -53,7 +53,7 @@ public class LocalFiles {
         try {
             writeXml(filePath, object);
         } catch (IOException e) {
-            LogAPI.error("LocalFiles", "[T10] Échec de l'écriture atomique du fichier XML : " + filePath, e);
+            LogAPI.error("LocalFiles", "[T10] Atomic write of the XML file failed: " + filePath, e);
         }
         return filePath.normalize().toString();
     }
@@ -113,7 +113,7 @@ public class LocalFiles {
                 return ModelUnify.importData(ParameterImport.builder(xml, type).build());
             }
         } catch (IOException e) {
-            LogAPI.error("LocalFiles", "[T10] Échec de la lecture du fichier XML : " + filePath, e);
+            LogAPI.error("LocalFiles", "[T10] Reading the XML file failed: " + filePath, e);
         } finally {
             readLock.unlock();
         }
@@ -128,7 +128,7 @@ public class LocalFiles {
         try {
             Files.deleteIfExists(filePath);
         } catch (IOException e) {
-            LogAPI.error("LocalFiles", "[T10] Échec de la suppression du fichier XML : " + filePath, e);
+            LogAPI.error("LocalFiles", "[T10] Deleting the XML file failed: " + filePath, e);
         } finally {
             writeLock.unlock();
         }
@@ -154,7 +154,7 @@ public class LocalFiles {
                 FilePermissions.restrictToOwner(filePath);
             }
         } catch (IOException e) {
-            LogAPI.error("LocalFiles", "[T10] Échec de l'ajout au fichier journal : " + filePath, e);
+            LogAPI.error("LocalFiles", "[T10] Appending to the log file failed: " + filePath, e);
         } finally {
             writeLock.unlock();
         }
@@ -173,7 +173,7 @@ public class LocalFiles {
                 return Files.readAllLines(filePath);
             }
         } catch (IOException e) {
-            LogAPI.error("LocalFiles", "[T10] Échec de la lecture du fichier journal : " + filePath, e);
+            LogAPI.error("LocalFiles", "[T10] Reading the log file failed: " + filePath, e);
         } finally {
             readLock.unlock();
         }
@@ -191,13 +191,13 @@ public class LocalFiles {
         );
 
         if (credentials == null && Files.exists(credentialFile)) {
-            throw new IllegalStateException("[T10] Fichier d'identifiants présent mais illisible : " + credentialFile
-                    + ". Il n'est pas régénéré : la base chiffrée et les secrets qui en dépendent seraient perdus. "
-                    + "Vérifiez qu'aucun autre processus ne le verrouille, ou restaurez-le depuis une sauvegarde.");
+            throw new IllegalStateException("[T10] Credentials file present but unreadable: " + credentialFile
+                    + ". It is not regenerated: the encrypted database and the secrets that depend on it would be lost. "
+                    + "Check that no other process is locking it, or restore it from a backup.");
         }
         if (credentials != null && (isBlank(credentials.filePasswordHex()) || isBlank(credentials.userPassword()))) {
-            throw new IllegalStateException("[T10] Fichier d'identifiants incomplet : " + credentialFile
-                    + ". Il n'est pas régénéré, pour la même raison qu'un fichier illisible — restaurez-le.");
+            throw new IllegalStateException("[T10] Credentials file incomplete: " + credentialFile
+                    + ". It is not regenerated, for the same reason as an unreadable file — restore it.");
         }
 
         if (credentials == null) {
@@ -209,8 +209,8 @@ public class LocalFiles {
             try {
                 writeXml(credentialFile, credentials);
             } catch (IOException e) {
-                throw new IllegalStateException("[T10] Impossible d'enregistrer les identifiants générés : "
-                        + credentialFile + " — ils ne sont pas utilisés, faute de pouvoir être relus au prochain démarrage.", e);
+                throw new IllegalStateException("[T10] Unable to save the generated credentials: "
+                        + credentialFile + " — they are not used, since they could not be read back at the next startup.", e);
             }
         }
         if (config != null) {

@@ -44,7 +44,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         // otherwise throttle the next test's legitimate login.
         email = "login-" + UUID.randomUUID() + "@example.com";
         idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
     }
 
     private AuthResult login(String password) {
@@ -72,7 +72,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     void unknownEmailIsIndistinguishable() {
         // Deliberately identical: distinguishing them would turn the login form into an
         // account-enumeration oracle.
-        AuthResult result = Auth.login(HOST_REALM, "inconnu-" + UUID.randomUUID() + "@example.com",
+        AuthResult result = Auth.login(HOST_REALM, "unknown-" + UUID.randomUUID() + "@example.com",
                 PASSWORD, null, null, session);
 
         assertInstanceOf(AuthResult.InvalidCredentials.class, result);
@@ -83,7 +83,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     void loginDisabledRealmRefuses() {
         assertInstanceOf(AuthResult.LoginDisabled.class,
                 Auth.login(TECHNICAL_REALM, email, PASSWORD, null, null, session),
-                "Le realm technique doit refuser toute connexion");
+                "The technical realm must refuse every login");
     }
 
     /** A login whose client sent the device-token header — blank, the way a client enrols. */
@@ -97,7 +97,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice());
 
         assertNotNull(success.deviceToken(),
-                "Un client qui envoie l'en-tête doit recevoir un jeton");
+                "A client sending the header must receive a token");
         assertTrue(AppContext.get().getDeviceTokenService()
                 .isRecognized(idUser, HOST_REALM, success.deviceToken()));
     }
@@ -109,7 +109,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         // of its logins cost a hash and a stored row every time, for ever.
         AuthResult.Success success = assertInstanceOf(AuthResult.Success.class, login(PASSWORD));
 
-        assertEquals(null, success.deviceToken(), "Sans l'en-tête, aucun jeton ne doit être émis");
+        assertEquals(null, success.deviceToken(), "Without the header, no token must be issued");
     }
 
     @Test
@@ -120,9 +120,9 @@ class T10ApiLoginTest extends AppContextTestBase {
         AuthResult.Success second = assertInstanceOf(AuthResult.Success.class,
                 Auth.login(HOST_REALM, email, PASSWORD, null, first, new FakeHttpSession()));
 
-        assertNotEquals(first, second.deviceToken(), "Chaque connexion doit émettre un jeton neuf");
+        assertNotEquals(first, second.deviceToken(), "Every login must issue a new token");
         assertFalse(AppContext.get().getDeviceTokenService().isRecognized(idUser, HOST_REALM, first),
-                "L'ancien jeton doit être invalidé : usage unique");
+                "The old token must be invalidated: single use");
     }
 
     @Test
@@ -135,7 +135,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         // Otherwise one wrong keystroke would de-recognize a legitimate device and silently tighten
         // its rate limit from then on.
         assertTrue(AppContext.get().getDeviceTokenService().isRecognized(idUser, HOST_REALM, token),
-                "Un mot de passe erroné ne doit pas invalider le jeton de l'appareil");
+                "A wrong password must not invalidate the device's token");
     }
 
     @Test
@@ -144,7 +144,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         String token = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice()).deviceToken();
 
         assertFalse(AppContext.get().getDeviceTokenService().isRecognized(idUser, TECHNICAL_REALM, token),
-                "Un jeton émis sur un realm ne doit pas être reconnu sur un autre");
+                "A token issued on one realm must not be recognised on another");
     }
 
     @Test
@@ -153,12 +153,12 @@ class T10ApiLoginTest extends AppContextTestBase {
         AppContext.get().getUserBlockService().setBlock(idUser, HOST_REALM, "admin-1", 3_600_000L);
 
         AuthResult.Blocked blocked = assertInstanceOf(AuthResult.Blocked.class, login(PASSWORD),
-                "Un compte bloqué doit être refusé même avec le bon mot de passe");
+                "A blocked account must be refused even with the right password");
 
         assertTrue(blocked.unblockAtEpochMs() > System.currentTimeMillis(),
-                "L'échéance communiquée doit être dans le futur");
+                "The communicated deadline must be in the future");
         assertFalse(Auth.isAuthenticated(HOST_REALM, session),
-                "Aucune session ne doit être ouverte pour un compte bloqué");
+                "No session must be opened for a blocked account");
     }
 
     @Test
@@ -189,7 +189,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         AppContext.get().getUserBlockService().clearBlock(idUser, HOST_REALM);
 
         assertInstanceOf(AuthResult.Success.class, login(PASSWORD),
-                "Une fois débloqué, le compte doit pouvoir se reconnecter");
+                "Once unblocked, the account must be able to log in again");
     }
 
     @Test
@@ -200,7 +200,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         // BruteForceGuard throttles from the first failure onwards, so the immediate retry comes
         // back as Locked with a delay rather than as another InvalidCredentials.
         AuthResult.Locked locked = assertInstanceOf(AuthResult.Locked.class, login("Mauvais2!"),
-                "Une seconde tentative immédiate doit être temporisée");
+                "A second immediate attempt must be delayed");
 
         assertTrue(locked.retryAfterSeconds() > 0);
     }
@@ -220,12 +220,12 @@ class T10ApiLoginTest extends AppContextTestBase {
     @Test
     @DisplayName("getCurrentUser exposes the authenticated identity")
     void currentUserIsExposedAfterLogin() {
-        assertTrue(Accounts.getCurrentUser(HOST_REALM, session).isEmpty(), "avant connexion");
+        assertTrue(Accounts.getCurrentUser(HOST_REALM, session).isEmpty(), "before login");
 
         login(PASSWORD);
 
         var user = Accounts.getCurrentUser(HOST_REALM, session)
-                .orElseThrow(() -> new AssertionError("L'utilisateur connecté doit être exposé"));
+                .orElseThrow(() -> new AssertionError("The logged-in user must be exposed"));
         assertEquals(idUser, user.idUser());
         assertEquals(HOST_REALM, user.realmId());
     }
@@ -247,20 +247,20 @@ class T10ApiLoginTest extends AppContextTestBase {
 
         assertTrue(Roles.hasRole(HOST_REALM, idUser, Role.ADMIN));
         assertFalse(Roles.hasRole(TECHNICAL_REALM, idUser, Role.ADMIN),
-                "Un rôle ne doit pas traverser les realms");
+                "A role must not cross realms");
     }
 
     @Test
     @DisplayName("Rescue keys authenticate once and are then consumed")
     void rescueKeysAreSingleUse() {
         List<String> keys = RescueKeys.regenerateRescueKeys(HOST_REALM, idUser);
-        assertFalse(keys.isEmpty(), "La régénération doit produire des clés");
+        assertFalse(keys.isEmpty(), "Regeneration must produce keys");
 
         String key = keys.getFirst();
         assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, true),
-                "La clé doit être acceptée une première fois");
+                "The key must be accepted a first time");
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, true),
-                "Une clé de secours consommée ne doit plus être réutilisable");
+                "A consumed rescue key must no longer be reusable");
     }
 
     @Test
@@ -272,7 +272,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         String key = RescueKeys.regenerateRescueKeys(HOST_REALM, otherIdUser).getFirst();
 
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, false),
-                "La clé d'un compte ne doit jamais déverrouiller un autre compte");
+                "One account's key must never unlock another account");
     }
 
     @Test
@@ -282,10 +282,10 @@ class T10ApiLoginTest extends AppContextTestBase {
         // reason to the user, and an empty Optional would be indistinguishable from the
         // registration-closed case.
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> Accounts.registerAccount(HOST_REALM, email, "autre-nom", PASSWORD));
+                () -> Accounts.registerAccount(HOST_REALM, email, "other-name", PASSWORD));
 
         assertTrue(refused.getMessage().toLowerCase().contains("email"),
-                "Le message doit désigner l.email en cause : " + refused.getMessage());
+                "The message must name the email concerned: " + refused.getMessage());
     }
 
     @Test

@@ -52,14 +52,14 @@ class RegistrationWaitsTest extends AppContextTestBase {
         String email = address();
         AccountRequest filed = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow();
-        assertTrue(filed.isPending(), "Le realm valide ses inscriptions : la demande doit attendre");
+        assertTrue(filed.isPending(), "The realm validates its registrations: the request must wait");
 
         // Found on the runtime walkthrough: the right password was answered "wrong credentials".
         assertInstanceOf(AuthResult.AwaitingValidation.class,
                 Auth.login(VERIFYING_REALM, email, PASSWORD, null, null, new FakeHttpSession()));
         assertInstanceOf(AuthResult.InvalidCredentials.class,
-                Auth.login(VERIFYING_REALM, email, "pas-le-bon-mot-de-passe", null, null, new FakeHttpSession()),
-                "Sans le bon mot de passe, rien ne doit dire qu'une inscription attend");
+                Auth.login(VERIFYING_REALM, email, "not-the-right-password", null, null, new FakeHttpSession()),
+                "Without the right password, nothing must reveal that a registration is waiting");
     }
 
     @Test
@@ -74,11 +74,11 @@ class RegistrationWaitsTest extends AppContextTestBase {
         ApiSupport.FederatedArrival arrival = ApiSupport.resolveOrCreateFederatedAccount(SECOND_HOST_REALM, email,
                 Map.of("email", email), PROVIDER).orElseThrow();
 
-        assertTrue(arrival.waiting(), "Aucun compte ne doit exister avant l'accord du titulaire");
+        assertTrue(arrival.waiting(), "No account must exist before the holder's agreement");
         assertTrue(Accounts.idUserForRescue(SECOND_HOST_REALM, email).isEmpty());
         assertTrue(AppContext.get().getAccountVerifiedService().getPendingForRealm(SECOND_HOST_REALM).stream()
                         .anyMatch(request -> request.email().equals(email)),
-                "La demande doit attendre le titulaire, comme une inscription par mot de passe");
+                "The request must wait for the holder, like a registration by password");
         assertEquals(owner, Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser());
     }
 
@@ -95,7 +95,7 @@ class RegistrationWaitsTest extends AppContextTestBase {
                 () -> Accounts.validateAccountRequest(SECOND_HOST_REALM, email, join.idRequest()));
         assertTrue(Accounts.idUserForRescue(SECOND_HOST_REALM, email).isEmpty());
         assertTrue(Accounts.getAccountRequest(email, join.idRequest()).orElseThrow().isPending(),
-                "La demande doit toujours attendre son titulaire");
+                "The request must still wait for its holder");
     }
 
     @Test

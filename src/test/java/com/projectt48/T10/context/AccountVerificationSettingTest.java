@@ -35,7 +35,7 @@ class AccountVerificationSettingTest extends AppContextTestBase {
             if (!AppContext.get().isRealmRegistered(REALM)) {
                 // withDeleteOldConfig: every run starts from the code's declaration, whatever a
                 // previous run saved.
-                AppContext.registerRealm(new AppConfig(T16.class).withAppName("Realm réglé à l'écran").withDeleteOldConfig(),
+                AppContext.registerRealm(new AppConfig(T16.class).withAppName("Realm set on screen").withDeleteOldConfig(),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }
@@ -57,7 +57,7 @@ class AccountVerificationSettingTest extends AppContextTestBase {
     @DisplayName("Turned on from the screen, a new address's registration waits for the realm")
     void turningItOnMakesRegistrationsWait() {
         setValidation(false, AutomaticDeleteVerifiedAccount.DEFAULT);
-        assertTrue(register().isCreated(), "Sans validation, le compte est créé aussitôt");
+        assertTrue(register().isCreated(), "Without validation, the account is created at once");
 
         setValidation(true, AutomaticDeleteVerifiedAccount.FIFTEEN_MINUTES);
 
@@ -65,8 +65,8 @@ class AccountVerificationSettingTest extends AppContextTestBase {
         assertTrue(config.isAccountVerificationRequired());
         assertEquals(AutomaticDeleteVerifiedAccount.FIFTEEN_MINUTES, config.getAccountRequestMaxKeep());
         AccountRequest filed = register();
-        assertTrue(filed.awaitsAdmin(), "La demande attend l'administrateur du realm");
-        assertFalse(filed.awaitsUser(), "Adresse neuve : aucun titulaire à attendre");
+        assertTrue(filed.awaitsAdmin(), "The request waits for the realm administrator");
+        assertFalse(filed.awaitsUser(), "New address: no holder to wait for");
     }
 
     @Test
@@ -79,7 +79,7 @@ class AccountVerificationSettingTest extends AppContextTestBase {
 
         assertFalse(AppContext.get().getConfig(REALM).isAccountVerificationRequired());
         assertTrue(Accounts.getAccountRequest(waiting.email(), waiting.idRequest()).orElseThrow().awaitsAdmin(),
-                "Une demande déjà déposée garde la règle de son dépôt");
+                "A request already filed keeps the rule it was filed under");
         assertTrue(register().isCreated());
     }
 

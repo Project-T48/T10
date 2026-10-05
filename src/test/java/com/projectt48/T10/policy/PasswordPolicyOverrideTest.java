@@ -49,9 +49,9 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
     void minLengthOnlyGoesUp() {
         assertEquals(20, merged(override(20, false, false, false, null)).passwordMinLength());
         assertEquals(14, merged(override(8, false, false, false, null)).passwordMinLength(),
-                "Une valeur plus faible ne doit rien changer");
+                "A weaker value must change nothing");
         assertEquals(14, merged(override(PasswordPolicyOverride.MIN_LENGTH_UNSET, false, false, false, null))
-                .passwordMinLength(), "Aucune valeur ne doit rien changer");
+                .passwordMinLength(), "No value must change nothing");
     }
 
     @Test
@@ -86,7 +86,7 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
                 merged(override(0, false, false, false, enumLevel.critical)).passwordHashLevel());
         assertEquals(enumLevel.high,
                 merged(override(0, false, false, false, enumLevel.low)).passwordHashLevel(),
-                "Un niveau plus faible ne doit pas s'appliquer");
+                "A weaker level must not apply");
         assertEquals(enumLevel.high,
                 merged(override(0, false, false, false, null)).passwordHashLevel());
     }
@@ -117,29 +117,29 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
     void weakerValuesAreRefusedOutright() {
         assertThrows(IllegalArgumentException.class,
                 () -> Accounts.setPasswordPolicyOverride(HOST_REALM, 10, false, false, false, null),
-                "Une longueur inférieure à celle du realm doit être refusée");
+                "A length below the realm's must be refused");
         assertThrows(IllegalArgumentException.class,
                 () -> Accounts.setPasswordPolicyOverride(HOST_REALM, 0, false, false, false, enumLevel.low),
-                "Un niveau de hachage inférieur doit être refusé");
+                "A lower hash level must be refused");
 
         assertTrue(Accounts.getPasswordPolicyOverride(HOST_REALM).isEmpty(),
-                "Un refus ne doit rien enregistrer");
+                "A refusal must record nothing");
     }
 
     @Test
     @DisplayName("What the panel saves applies immediately, to validation and to generation")
     void savedPolicyAppliesEverywhere() {
-        assertTrue(Accounts.isPasswordValid(HOST_REALM, "MotDePasse2024!"), "14 caractères passent avant");
+        assertTrue(Accounts.isPasswordValid(HOST_REALM, "MotDePasse2024!"), "14 characters pass before");
 
         Accounts.setPasswordPolicyOverride(HOST_REALM, 20, false, false, false, null);
 
         assertFalse(Accounts.isPasswordValid(HOST_REALM, "MotDePasse2024!"),
-                "et ne passent plus après le durcissement");
+                "and no longer pass after the hardening");
         assertEquals(20, Accounts.getPasswordPolicy(HOST_REALM).passwordMinLength());
         assertEquals(14, Accounts.getDeclaredPasswordPolicy(HOST_REALM).passwordMinLength(),
-                "La règle du code, elle, n'a pas bougé");
+                "The code's rule, for its part, has not moved");
         assertEquals(20, RandomText.password(HOST_REALM, 14).length(),
-                "Le générateur suit la règle durcie, sinon le compte admin d'un nouveau realm serait refusé");
+                "The generator follows the hardened rule, otherwise a new realm's admin account would be refused");
     }
 
     @Test

@@ -45,7 +45,7 @@ public final class SecretCipher {
 
             return Base64.getEncoder().encodeToString(iv) + "$" + Base64.getEncoder().encodeToString(encrypted);
         } catch (Exception e) {
-            throw new IllegalStateException("Impossible de chiffrer la valeur.", e);
+            throw new IllegalStateException("Unable to encrypt the value.", e);
         }
     }
 
@@ -107,8 +107,8 @@ public final class SecretCipher {
         String decrypted = decrypt(encrypted);
         // decrypt() hands back what it could not decrypt
         if (decrypted.equals(encrypted)) {
-            throw new IllegalStateException("[T10] Valeur scellée indéchiffrable : la clé " + KEY_FILE_NAME
-                    + " a changé, ou la valeur a été modifiée.");
+            throw new IllegalStateException("[T10] Sealed value cannot be decrypted: the key " + KEY_FILE_NAME
+                    + " has changed, or the value was modified.");
         }
         return decrypted;
     }

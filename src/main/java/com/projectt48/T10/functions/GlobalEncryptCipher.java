@@ -43,12 +43,12 @@ public final class GlobalEncryptCipher {
 
         String serializedModel = globalEncrypt.encryptData(param);
         if (serializedModel == null || serializedModel.isBlank()) {
-            throw new IllegalStateException("[T10] Échec du chiffrement GlobalEncrypt : résultat vide.");
+            throw new IllegalStateException("[T10] GlobalEncrypt encryption failed: empty result.");
         }
 
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(serializedModel, encryptOutput.class).build());
         if (output == null) {
-            throw new IllegalStateException("[T10] Échec du chiffrement GlobalEncrypt : réponse non désérialisable.");
+            throw new IllegalStateException("[T10] GlobalEncrypt encryption failed: response cannot be deserialized.");
         }
 
         String idTransaction = output.getIdTransactionCallEncrypt();
@@ -77,13 +77,13 @@ public final class GlobalEncryptCipher {
 
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
         if (output == null) {
-            throw new IllegalStateException("[T10] Échec du déchiffrement GlobalEncrypt : blob non désérialisable.");
+            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: blob cannot be deserialized.");
         }
 
         String idTransaction = output.getIdTransactionCallEncrypt();
         String key = new EncryptKeyVaultDataBase(dbManager).getKey(idTransaction)
                 .orElseThrow(() -> new IllegalStateException(
-                        "[T10] Clé de déchiffrement introuvable dans le coffre pour la transaction : " + idTransaction));
+                        "[T10] Decryption key not found in the vault for the transaction: " + idTransaction));
 
         output.getSymmetricEncrypt().setKeySymmetricEncrypt(key);
         String reassembledModel = ModelUnify.exportModel(ParameterExport.builder(output)
@@ -94,7 +94,7 @@ public final class GlobalEncryptCipher {
         try {
             return globalEncrypt.decryptData(reassembledModel);
         } catch (globalEncryptException e) {
-            throw new IllegalStateException("[T10] Échec du déchiffrement GlobalEncrypt : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: " + e.getMessage(), e);
         }
     }
 

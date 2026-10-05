@@ -38,7 +38,7 @@ final class ApiSupport {
                 try {
                     listener.onUserRegistered(realmId, user);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onUserRegistered en erreur (ignoré) : " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback onUserRegistered failed (ignored): " + e);
                 }
             });
         }
@@ -50,7 +50,7 @@ final class ApiSupport {
                 try {
                     listener.onLoginSuccess(realmId, user);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginSuccess en erreur (ignoré) : " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginSuccess failed (ignored): " + e);
                 }
             });
         }
@@ -62,7 +62,7 @@ final class ApiSupport {
                 try {
                     listener.onRoleChanged(realmId, idUser, previousRoles, newRoles);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onRoleChanged en erreur (ignoré) : " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback onRoleChanged failed (ignored): " + e);
                 }
             });
         }
@@ -74,7 +74,7 @@ final class ApiSupport {
                 try {
                     listener.onLoginFailure(realmId, identifier);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginFailure en erreur (ignoré) : " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginFailure failed (ignored): " + e);
                 }
             });
         }
@@ -86,7 +86,7 @@ final class ApiSupport {
                 try {
                     listener.onAccountLocked(realmId, identifier, retryAfterSeconds);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onAccountLocked en erreur (ignoré) : " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback onAccountLocked failed (ignored): " + e);
                 }
             });
         }
@@ -120,8 +120,8 @@ final class ApiSupport {
             }
             return true;
         } catch (Exception refused) {
-            LogAPI.warn("ApiSupport", "[T10] Ordre " + type + " refusé par l'application sur " + realmId
-                    + " pour " + idUser + " : " + refused + ". Conservé pour la prochaine connexion.");
+            LogAPI.warn("ApiSupport", "[T10] Order " + type + " refused by the application on " + realmId
+                    + " for " + idUser + ": " + refused + ". Kept for the next sign-in.");
             return false;
         }
     }
@@ -150,7 +150,7 @@ final class ApiSupport {
         SecurityContext context = securityContext(realmId, session);
         String idUser = context.getUserId();
         if (!context.isAuthenticated() || idUser == null) {
-            throw new IllegalArgumentException("[T10] " + operation + " refusé : la session n'est pas connectée au realm "
+            throw new IllegalArgumentException("[T10] " + operation + " refused: the session is not signed in to realm "
                     + realmId + ".");
         }
         return idUser;
@@ -165,8 +165,8 @@ final class ApiSupport {
         String idUser = securityContext(realmId, session).getUserId();
         if (rescueKey == null || rescueKey.isBlank()
                 || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
-            LogAPI.warn("ApiSupport", "[T10] " + operation + " refusé sur " + realmId
-                    + " : clé de secours invalide.");
+            LogAPI.warn("ApiSupport", "[T10] " + operation + " refused on " + realmId
+                    + ": invalid rescue key.");
             throw new IdentityProofRefusedException();
         }
     }
@@ -176,9 +176,9 @@ final class ApiSupport {
     }
 
     static AuthResult refuseBecauseDisabled(String realmId, String operation) {
-        LogAPI.warn("ApiSupport", "[T10] " + operation + " refusé sur " + realmId
-                + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY
-                + ") — raison : " + KillSwitch.reason());
+        LogAPI.warn("ApiSupport", "[T10] " + operation + " refused on " + realmId
+                + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY
+                + ") — reason: " + KillSwitch.reason());
         return new AuthResult.SystemDisabled();
     }
 
@@ -258,8 +258,8 @@ final class ApiSupport {
     static OidcProviderConfig requireOidcProvider(String realmId, String providerId) {
         return AppContext.get().getOidcProvider(realmId, providerId)
                 .orElseThrow(() -> new IllegalStateException(
-                        "[T10] Aucun fournisseur OIDC '" + providerId + "' enregistré pour le realm " + realmId
-                                + " — voir AppContext.registerOidcProvider()."));
+                        "[T10] No OIDC provider '" + providerId + "' registered for realm " + realmId
+                                + " — see AppContext.registerOidcProvider()."));
     }
 
     static String oidcStateKey(String realmId, String providerId) {

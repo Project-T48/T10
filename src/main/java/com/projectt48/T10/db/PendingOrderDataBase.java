@@ -39,7 +39,7 @@ public class PendingOrderDataBase {
         }
         executeUpdate(dbManager,
                 "INSERT INTO userPendingOrder (idUser, realmId, orderType, createdAt) VALUES (?, ?, ?, ?)",
-                "Erreur lors de l'enregistrement de l'ordre " + type + " pour l'idUser : " + idUser,
+                "Error saving the order " + type + " for idUser: " + idUser,
                 idUser, realmId, type.name(), createdAt);
     }
 
@@ -47,7 +47,7 @@ public class PendingOrderDataBase {
     public void consume(String realmId, String idUser, PendingOrderType type) {
         executeUpdate(dbManager,
                 "DELETE FROM userPendingOrder WHERE realmId = ? AND idUser = ? AND orderType = ?",
-                "Erreur lors de la consommation de l'ordre " + type + " pour l'idUser : " + idUser,
+                "Error consuming the order " + type + " for idUser: " + idUser,
                 realmId, idUser, type.name());
     }
 
@@ -55,7 +55,7 @@ public class PendingOrderDataBase {
     public void deleteExpired(String realmId, PendingOrderType type, long createdBefore) {
         executeUpdate(dbManager,
                 "DELETE FROM userPendingOrder WHERE realmId = ? AND orderType = ? AND createdAt < ?",
-                "Erreur lors de la suppression des ordres expirés du realm : " + realmId,
+                "Error deleting the expired orders of the realm: " + realmId,
                 realmId, type.name(), createdBefore);
     }
 
@@ -63,7 +63,7 @@ public class PendingOrderDataBase {
     public void deleteForAccount(String realmId, String idUser) {
         executeUpdate(dbManager,
                 "DELETE FROM userPendingOrder WHERE realmId = ? AND idUser = ?",
-                "Erreur lors de la suppression des ordres pour l'idUser : " + idUser,
+                "Error deleting the orders for idUser: " + idUser,
                 realmId, idUser);
     }
 
@@ -71,7 +71,7 @@ public class PendingOrderDataBase {
     public void deleteForIdentity(String idUser) {
         executeUpdate(dbManager,
                 "DELETE FROM userPendingOrder WHERE idUser = ?",
-                "Erreur lors de la suppression des ordres pour l'idUser : " + idUser,
+                "Error deleting the orders for idUser: " + idUser,
                 idUser);
     }
 

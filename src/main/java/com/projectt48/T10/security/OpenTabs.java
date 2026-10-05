@@ -90,8 +90,8 @@ final class OpenTabs {
         HttpSession session = httpSessionOf(ui.getSession());
         if (servletName == null || session == null) {
             // The filter will refuse this tab
-            LogAPI.warn("OpenTabs", "[T10] Onglet " + ui.getUIId()
-                    + " non déclaré : aucun servlet Vaadin ou aucune session HTTP associé.");
+            LogAPI.warn("OpenTabs", "[T10] Tab " + ui.getUIId()
+                    + " not declared: no Vaadin servlet or HTTP session associated with it.");
             return;
         }
         declare(session, servletName, ui.getUIId(), requirement);

@@ -65,12 +65,12 @@ public class Documentation extends Composite<VerticalLayout> {
         }
         try (InputStream in = Documentation.class.getClassLoader().getResourceAsStream(page.getResourcePath())) {
             if (in == null) {
-                LogAPI.warn("Documentation", "[T10] Page de documentation absente du jar : " + page.getResourcePath());
+                LogAPI.warn("Documentation", "[T10] Documentation page missing from the jar: " + page.getResourcePath());
                 return "> " + translate("T10AdminDocumentationUnavailable") + " (`" + page.getResourcePath() + "`)";
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            LogAPI.warn("Documentation", "[T10] Lecture impossible de " + page.getResourcePath() + " : " + e.getMessage());
+            LogAPI.warn("Documentation", "[T10] Cannot read " + page.getResourcePath() + ": " + e.getMessage());
             return "> " + translate("T10AdminDocumentationUnavailable") + " (" + e.getMessage() + ")";
         }
     }

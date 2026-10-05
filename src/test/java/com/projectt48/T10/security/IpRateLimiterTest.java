@@ -36,12 +36,12 @@ class IpRateLimiterTest {
         for (int i = 0; i < cap; i++) {
             int attempt = i + 1;
             assertDoesNotThrow(() -> IpRateLimiter.assertNotRateLimited(action, IP, false),
-                    "La tentative " + attempt + "/" + cap + " doit passer");
+                    "Attempt " + attempt + "/" + cap + " must pass");
         }
 
         assertThrows(TooManyAttemptsException.class,
                 () -> IpRateLimiter.assertNotRateLimited(action, IP, false),
-                "La tentative " + (cap + 1) + " doit être refusée");
+                "Attempt " + (cap + 1) + " must be refused");
     }
 
     @Test
@@ -51,7 +51,7 @@ class IpRateLimiterTest {
         int strictCap = IpRateLimiter.getStrictCap();
         int relaxedCap = IpRateLimiter.getRelaxedCap();
 
-        assertTrue(relaxedCap > strictCap, "Le seuil assoupli doit être strictement supérieur au strict");
+        assertTrue(relaxedCap > strictCap, "The relaxed threshold must be strictly above the strict one");
 
         // Past the strict cap but under the relaxed one: a recognized device still gets through.
         for (int i = 0; i < strictCap + 1; i++) {
@@ -65,7 +65,7 @@ class IpRateLimiterTest {
         }
         assertThrows(TooManyAttemptsException.class,
                 () -> IpRateLimiter.assertNotRateLimited(action, IP, true),
-                "Le seuil assoupli doit rester un plafond, pas une exemption");
+                "The relaxed threshold must remain a ceiling, not an exemption");
     }
 
     @Test
@@ -82,7 +82,7 @@ class IpRateLimiterTest {
 
         // Exhausting "login" must not lock the user out of OTP verification too.
         assertDoesNotThrow(() -> IpRateLimiter.assertNotRateLimited(actionB, IP, false),
-                "Une action saturée ne doit pas bloquer les autres actions");
+                "A saturated action must not block the other actions");
     }
 
     @Test
@@ -97,7 +97,7 @@ class IpRateLimiterTest {
                 () -> IpRateLimiter.assertNotRateLimited(action, "198.51.100.1", false));
 
         assertDoesNotThrow(() -> IpRateLimiter.assertNotRateLimited(action, "198.51.100.2", false),
-                "Une IP saturée ne doit pas bloquer les autres IP");
+                "A saturated IP must not block the other IPs");
     }
 
     @Test
@@ -124,13 +124,13 @@ class IpRateLimiterTest {
         var window = IpRateLimiter.listActiveWindows().stream()
                 .filter(w -> w.key().startsWith(action + ":"))
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("La fenêtre active devrait être listée"));
+                .orElseThrow(() -> new AssertionError("The active window should be listed"));
 
-        assertEquals(2, window.count(), "Le compteur doit refléter les tentatives enregistrées");
+        assertEquals(2, window.count(), "The counter must reflect the recorded attempts");
         // The whole point of hashing the IP: the admin panel can show volume per anonymous source,
         // never which source.
-        assertTrue(window.key().startsWith(action + ":"), "La clé doit rester préfixée par l'action");
-        assertFalse(window.key().contains(ip), "La clé ne doit jamais contenir l'IP en clair");
+        assertTrue(window.key().startsWith(action + ":"), "The key must remain prefixed by the action");
+        assertFalse(window.key().contains(ip), "The key must never contain the IP in clear");
     }
 
     @Test
@@ -143,7 +143,7 @@ class IpRateLimiterTest {
 
         var seenFromA = IpRateLimiter.listActiveWindows(realmA);
 
-        assertEquals(1, seenFromA.size(), "Une seule fenêtre appartient au realm A");
+        assertEquals(1, seenFromA.size(), "Only one window belongs to realm A");
         assertTrue(seenFromA.getFirst().key().startsWith("login:" + realmA + ":"));
     }
 }

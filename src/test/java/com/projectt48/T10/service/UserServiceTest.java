@@ -75,7 +75,7 @@ class UserServiceTest extends AppContextTestBase {
     void selfRegistrationCanBeDisabled() {
         assertThrows(SelfRegistrationDisabledException.class,
                 () -> userService.registerNewAccount(TECHNICAL_REALM, email, username, PASSWORD, null, Role.USER),
-                "Le realm technique a l'inscription désactivée");
+                "The technical realm has registration disabled");
     }
 
     @Test
@@ -96,7 +96,7 @@ class UserServiceTest extends AppContextTestBase {
 
         assertThrows(RealmLoginDisabledException.class,
                 () -> userService.authenticate(TECHNICAL_REALM, email, PASSWORD),
-                "Un compte valide ne doit pas pouvoir se connecter si le realm interdit la connexion");
+                "A valid account must not be able to log in if the realm forbids login");
     }
 
     @Test
@@ -118,7 +118,7 @@ class UserServiceTest extends AppContextTestBase {
         // Nothing must have been created on the way to the rejection.
         assertTrue(userService.email(userService.idUserForRescue(HOST_REALM, email) == null
                 ? "" : userService.idUserForRescue(HOST_REALM, email).idUser()).isEmpty(),
-                "Aucune identité ne doit subsister après un refus");
+                "No identity must remain after a refusal");
     }
 
     @Test
@@ -131,13 +131,13 @@ class UserServiceTest extends AppContextTestBase {
         String second = Admin.registerAdminAccount(TECHNICAL_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow();
 
-        assertEquals(first, second, "Un même email doit conserver un idUser unique");
-        assertEquals(2, userService.realmIds(first).size(), "Les deux liaisons de realm doivent exister");
+        assertEquals(first, second, "The same email must keep a single idUser");
+        assertEquals(2, userService.realmIds(first).size(), "Both realm links must exist");
         assertTrue(AppContext.get().getRoleService().hasRole(TECHNICAL_REALM, second, Role.ADMIN));
         assertTrue(AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
                         .anyMatch(request -> request.realmId().equals(TECHNICAL_REALM)
                                 && request.statusRequest() == StatusAccountInVerify.verified),
-                "La demande validée doit rester comme trace du rattachement");
+                "The validated request must remain as a trace of the link");
     }
 
     @Test
@@ -147,11 +147,11 @@ class UserServiceTest extends AppContextTestBase {
         StartupWindowTesting.serving();
 
         assertTrue(Admin.registerAdminAccount(TECHNICAL_REALM, email, "u-" + UUID.randomUUID(), PASSWORD).isEmpty(),
-                "Hors démarrage, rien ne doit être rattaché sans le titulaire");
+                "Outside startup, nothing must be attached without the holder");
         assertEquals(1, userService.realmIds(first).size());
         assertTrue(AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
                         .anyMatch(request -> request.realmId().equals(TECHNICAL_REALM) && request.isPending()),
-                "La demande doit attendre le titulaire, comme toute autre");
+                "The request must wait for the holder, like any other");
     }
 
     @Test
@@ -173,7 +173,7 @@ class UserServiceTest extends AppContextTestBase {
         // method, its owner never asked.
         assertThrows(AddressHasIdentityException.class, () -> userService.registerNewAccount(SECOND_HOST_REALM,
                 email, "u-" + UUID.randomUUID(), PASSWORD, null, Role.USER));
-        assertEquals(1, userService.realmIds(first).size(), "Rien ne doit avoir été rattaché");
+        assertEquals(1, userService.realmIds(first).size(), "Nothing must have been attached");
 
         // The owner, proven by the caller, joins by identity.
         String second = userService.addRealmToIdentity(SECOND_HOST_REALM, first, "u-" + UUID.randomUUID(),
@@ -190,7 +190,7 @@ class UserServiceTest extends AppContextTestBase {
         // The same username is free on another realm...
         String otherEmail = "autre-" + UUID.randomUUID() + "@example.com";
         assertFalse(userService.registerNewAccount(TECHNICAL_REALM, otherEmail, username, PASSWORD, null, Role.ADMIN)
-                .isBlank(), "Le même nom d'utilisateur doit être libre sur un autre realm");
+                .isBlank(), "The same user name must be free on another realm");
 
         // ...whereas the email resolves to one identity regardless of realm.
         assertTrue(userService.email(userService.idUserForRescue(HOST_REALM, email).idUser())
@@ -213,9 +213,9 @@ class UserServiceTest extends AppContextTestBase {
         assertTrue(Accounts.updatePassword(HOST_REALM, idUser, newPassword, newPassword));
 
         assertTrue(userService.authenticate(HOST_REALM, email, newPassword).isPresent(),
-                "Le nouveau mot de passe doit fonctionner");
+                "The new password must work");
         assertTrue(userService.authenticate(HOST_REALM, email, PASSWORD).isEmpty(),
-                "L'ancien mot de passe ne doit plus fonctionner");
+                "The old password must no longer work");
     }
 
     @Test
@@ -225,7 +225,7 @@ class UserServiceTest extends AppContextTestBase {
 
         assertFalse(Accounts.updatePassword(HOST_REALM, idUser, "NouveauMotDePasse2024!", "AutreMotDePasse2024!"));
         assertTrue(userService.authenticate(HOST_REALM, email, PASSWORD).isPresent(),
-                "Le mot de passe d'origine doit rester valable après un refus");
+                "The original password must remain valid after a refusal");
     }
 
     @Test
@@ -241,15 +241,15 @@ class UserServiceTest extends AppContextTestBase {
         register();
 
         assertFalse(userService.idUserForRescue(HOST_REALM, email) == null,
-                "Le compte doit être résolu sur son propre realm");
+                "The account must be resolved on its own realm");
         assertTrue(userService.idUserForRescue(TECHNICAL_REALM, email) == null,
-                "Il ne doit pas être résolu sur un realm où il n'est pas inscrit");
+                "It must not be resolved on a realm where it is not registered");
     }
 
     @Test
     @DisplayName("An unknown email resolves to nothing rather than throwing")
     void unknownEmailResolvesToNothing() {
-        assertTrue(userService.idUserForRescue(HOST_REALM, "jamais-vu-" + UUID.randomUUID() + "@example.com") == null);
+        assertTrue(userService.idUserForRescue(HOST_REALM, "never-seen-" + UUID.randomUUID() + "@example.com") == null);
         assertTrue(userService.idUserForRescue(HOST_REALM, null) == null);
         assertTrue(userService.idUserForRescue(HOST_REALM, "  ") == null);
     }
@@ -260,7 +260,7 @@ class UserServiceTest extends AppContextTestBase {
         // Used by the enrolment flow before the secret is persisted: the user must prove they can
         // already produce a valid code, otherwise 2FA would be enabled on an unusable secret.
         assertFalse(userService.verifyTemporary2FaCode("JBSWY3DPEHPK3PXP", "000000"),
-                "Un code arbitraire ne doit pas valider un secret");
+                "An arbitrary code must not validate a secret");
         assertFalse(userService.verifyTemporary2FaCode(null, "123456"));
         assertFalse(userService.verifyTemporary2FaCode("JBSWY3DPEHPK3PXP", null));
     }

@@ -36,7 +36,7 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
         String blob = GlobalEncryptCipher.encrypt(vault, SECRET,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES);
 
-        assertFalse(blob.contains(SECRET), "Le blob stocké ne doit pas contenir le secret en clair");
+        assertFalse(blob.contains(SECRET), "The stored blob must not contain the secret in clear");
     }
 
     @Test
@@ -49,7 +49,7 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
         GlobalEncryptCipher.deleteVaultEntry(vault, blob);
 
         assertThrows(IllegalStateException.class, () -> GlobalEncryptCipher.decrypt(vault, blob),
-                "Sans son entrée de coffre, le blob ne doit plus être déchiffrable");
+                "Without its vault entry, the blob must no longer be decryptable");
     }
 
     @Test
@@ -91,7 +91,7 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
     @DisplayName("An unreadable blob is rejected rather than silently decrypted")
     void unreadableBlobIsRejected() {
         assertThrows(IllegalStateException.class,
-                () -> GlobalEncryptCipher.decrypt(vault, "ceci n'est pas un blob"));
+                () -> GlobalEncryptCipher.decrypt(vault, "this is not a blob"));
     }
 
     @Test
@@ -103,6 +103,6 @@ class GlobalEncryptCipherTest extends DatabaseTestBase {
 
         assertNull(GlobalEncryptCipher.encrypt(vault, null,
                 GlobalEncryptCipher.DEFAULT_LEVEL, enumAlgoSymmetric.AES),
-                "null doit rester la façon d'exprimer l'absence de secret");
+                "null must remain the way to express the absence of a secret");
     }
 }

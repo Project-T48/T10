@@ -74,7 +74,7 @@ class RegistrationStepServiceTest extends AppContextTestBase {
         steps.markCompleted(HOST_REALM, idUser, RegistrationStep.required(ProfileStep.class));
 
         assertTrue(steps.isUsable(HOST_REALM, other),
-                "Le realm ne déclare rien : les deux comptes sont utilisables, quoi qu'on enregistre");
+                "The realm declares nothing: both accounts are usable, whatever is registered");
     }
 
     @Test
@@ -108,7 +108,7 @@ class RegistrationStepServiceTest extends AppContextTestBase {
         // Nothing is left to skip with: an address that comes back is a new account, and answers
         // the realm's steps again.
         assertTrue(steps.nextStepOwedBy(HOST_REALM, idUser).isEmpty(),
-                "Le realm ne déclare rien ici — ce que ce test protège est l'effacement lui-même");
+                "The realm declares nothing here — what this test protects is the erasure itself");
         steps.markCompleted(HOST_REALM, idUser, RegistrationStep.required(ProfileStep.class));
         steps.forgetEverywhere(idUser);
     }
@@ -119,7 +119,7 @@ class RegistrationStepServiceTest extends AppContextTestBase {
         // The whole point of the public question: a host must not have to guess.
         assertTrue(Accounts.isRegistrationComplete(HOST_REALM, idUser));
         assertTrue(Accounts.getUserInfo(HOST_REALM, idUser).orElseThrow().registrationComplete(),
-                "Le drapeau doit être rempli depuis le service, pas laissé à sa valeur par défaut");
+                "The flag must be filled in from the service, not left at its default value");
         assertTrue(Accounts.pendingRegistrationStep(HOST_REALM, idUser).isEmpty());
 
         // Nobody signed in is not "finished": the question is about an account, and there is none.

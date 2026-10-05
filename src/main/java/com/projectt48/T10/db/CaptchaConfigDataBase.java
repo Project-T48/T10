@@ -33,7 +33,7 @@ public class CaptchaConfigDataBase {
         String sql = "INSERT INTO confCaptchaConfig (realmId, captchaProvider, captchaSiteKey, captchaSecretKey, "
                 + "captchaSecretKeyLevel, captchaSecretKeyAlgo) VALUES (?, ?, ?, ?, ?, ?)";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.secretKey(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Erreur lors de l'enregistrement de la config captcha pour le realm : " + config.realmId(),
+        executeUpdate(dbManager, sql, "Error saving the captcha config for realm: " + config.realmId(),
                 config.realmId(), config.provider().name(), config.siteKey(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null);
     }
@@ -46,7 +46,7 @@ public class CaptchaConfigDataBase {
         String sql = "UPDATE confCaptchaConfig SET captchaProvider = ?, captchaSiteKey = ?, captchaSecretKey = ?, "
                 + "captchaSecretKeyLevel = ?, captchaSecretKeyAlgo = ? WHERE realmId = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.secretKey(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Erreur lors de la mise à jour de la config captcha pour le realm : " + config.realmId(),
+        executeUpdate(dbManager, sql, "Error updating the captcha config for realm: " + config.realmId(),
                 config.provider().name(), config.siteKey(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.realmId());
@@ -62,7 +62,7 @@ public class CaptchaConfigDataBase {
         Optional<String> rawSecret = querySingle(dbManager, selectSecretSql, rs -> rs.getString("captchaSecretKey"), realmId);
 
         String deleteSql = "DELETE FROM confCaptchaConfig WHERE realmId = ?";
-        executeUpdate(dbManager, deleteSql, "Erreur lors de la suppression de la config captcha pour le realm : " + realmId, realmId);
+        executeUpdate(dbManager, deleteSql, "Error deleting the captcha config for realm: " + realmId, realmId);
 
         rawSecret.ifPresent(secret -> GlobalEncryptCipher.deleteVaultEntry(vault, secret));
     }

@@ -43,9 +43,9 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         List<String> keys = keyService.setKeys(idUser, REALM, true);
 
         int expected = keyService.getEnumLength().getValue();
-        assertEquals(expected, keys.size(), "Le jeu complet doit être rendu à l'appelant");
-        assertEquals(expected, new HashSet<>(keys).size(), "Deux clés identiques : collision de la génération parallèle");
-        assertEquals(expected, keyService.getCountKey(idUser, REALM), "Autant de lignes en base que de clés rendues");
+        assertEquals(expected, keys.size(), "The complete set must be returned to the caller");
+        assertEquals(expected, new HashSet<>(keys).size(), "Two identical keys: collision of the parallel generation");
+        assertEquals(expected, keyService.getCountKey(idUser, REALM), "As many rows in the database as keys returned");
     }
 
     @Test
@@ -58,7 +58,7 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
 
         for (String key : keys) {
             assertTrue(keyService.verifyRescueKey(idUser, REALM, key, false),
-                    "Clé rendue mais non vérifiable : " + key);
+                    "Key returned but not verifiable: " + key);
         }
     }
 
@@ -70,12 +70,12 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         keyService.setKeys(idUser, REALM, true);
 
         Instant start = Instant.now();
-        boolean accepted = keyService.verifyRescueKey(idUser, REALM, "CETTE-CLE-N-EXISTE-PAS", false);
+        boolean accepted = keyService.verifyRescueKey(idUser, REALM, "THIS-KEY-DOES-NOT-EXIST", false);
         Duration elapsed = Duration.between(start, Instant.now());
 
-        assertFalse(accepted, "Une clé inconnue ne doit jamais être acceptée");
+        assertFalse(accepted, "An unknown key must never be accepted");
         assertTrue(elapsed.toSeconds() < 15,
-                "Rejet en " + elapsed.toSeconds() + "s — les candidats semblent encore testés en série");
+                "Rejected in " + elapsed.toSeconds() + "s — the candidates still seem to be tested serially");
     }
 
     @Test
@@ -87,7 +87,7 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         keyService.setKeys(bob, REALM, true);
 
         assertFalse(keyService.verifyRescueKey(bob, REALM, aliceKeys.get(0), false),
-                "Une clé doit rester liée à son utilisateur");
+                "A key must stay bound to its user");
     }
 
     @Test
@@ -98,13 +98,13 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         List<String> second = keyService.setKeys(idUser, REALM, true);
 
         assertEquals(keyService.getEnumLength().getValue(), keyService.getCountKey(idUser, REALM),
-                "Le compte ne doit pas doubler après une régénération");
+                "The account must not double after a regeneration");
 
         // The valid key first: a successful verification resets the brute-force counter
         // (BruteForceGuard#recordSuccess).
         assertTrue(keyService.verifyRescueKey(idUser, REALM, second.get(0), false));
         assertFalse(keyService.verifyRescueKey(idUser, REALM, first.get(0), false),
-                "Une clé de l'ancien jeu ne doit plus être acceptée");
+                "A key from the old set must no longer be accepted");
     }
 
     @Test
@@ -118,6 +118,6 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         Duration elapsed = Duration.between(start, Instant.now());
 
         assertTrue(elapsed.toSeconds() < 15,
-                "Génération en " + elapsed.toSeconds() + "s — le chemin parallèle semble contourné");
+                "Generation in " + elapsed.toSeconds() + "s — the parallel path seems bypassed");
     }
 }

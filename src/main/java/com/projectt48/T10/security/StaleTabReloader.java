@@ -33,7 +33,7 @@ final class StaleTabReloader implements Consumer<HttpSession> {
                 try {
                     vaadinSession.access(() -> reloadStaleTabs(session, vaadinSession));
                 } catch (RuntimeException e) {
-                    LogAPI.warn("StaleTabReloader", "[T10] Rechargement des onglets impossible : " + e);
+                    LogAPI.warn("StaleTabReloader", "[T10] Reloading the tabs failed: " + e);
                 }
             }
         });

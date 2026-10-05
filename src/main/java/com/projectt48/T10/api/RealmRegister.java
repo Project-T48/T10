@@ -47,7 +47,7 @@ public class RealmRegister {
 
             PENDING.add(defaultInit);
             instance = defaultInit;
-            LogAPI.info("RealmRegister", "[T10] Realm interne T10 enregistré automatiquement.");
+            LogAPI.info("RealmRegister", "[T10] T10 internal realm registered automatically.");
         }
     }
 
@@ -78,8 +78,8 @@ public class RealmRegister {
         }
         if (AppContext.isInitialized() && AppContext.get().getDatabases().anyResolved()
                 && !Objects.equals(previous, targets)) {
-            LogAPI.warn("RealmRegister", "[T10] databases(...) appelé après l'ouverture des bases : sans "
-                    + "effet jusqu'au prochain démarrage. Appelez-le avant le premier register().");
+            LogAPI.warn("RealmRegister", "[T10] databases(...) called after the databases were opened: no "
+                    + "effect until the next startup. Call it before the first register().");
         }
         return this;
     }
@@ -117,9 +117,9 @@ public class RealmRegister {
             this.realmConfigs.put(realmId, config);
             PENDING.add(this);
             instance = this;
-            LogAPI.info("RealmRegister", "[T10] Realm enregistré : " + realmId + " (RealmDefinition: " + config.getRealmClass().getSimpleName() + ")");
+            LogAPI.info("RealmRegister", "[T10] Realm registered: " + realmId + " (RealmDefinition: " + config.getRealmClass().getSimpleName() + ")");
         } else {
-            LogAPI.info("RealmRegister", "[T10] Realm déjà enregistré dans PENDING : " + realmId + " (Doublon ignoré).");
+            LogAPI.info("RealmRegister", "[T10] Realm already registered in PENDING: " + realmId + " (duplicate ignored).");
         }
     }
 
@@ -148,7 +148,7 @@ public class RealmRegister {
             ServletRealmScanner.scanIfReady();
             RealmConfigValidator.validateRealms();
         } catch (SQLException e) {
-            throw new RuntimeException("[T10] Échec de l'initialisation du contexte applicatif", e);
+            throw new RuntimeException("[T10] Application context initialization failed", e);
         }
     }
 }

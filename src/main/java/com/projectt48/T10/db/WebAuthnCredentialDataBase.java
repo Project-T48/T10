@@ -37,7 +37,7 @@ public class WebAuthnCredentialDataBase {
 
     public void save(String idUser, String idRealm, String credentialIdBase64, String label, String credentialJson) {
         String insertSQL = "INSERT INTO userWebAuthnCredential (idUser, idRealm, credentialId, label, credentialJson, createdAtEpochMs) VALUES (?, ?, ?, ?, ?, ?)";
-        executeUpdate(dbManager, insertSQL, "Erreur lors de l'enregistrement du credential WebAuthn pour l'idUser : " + idUser,
+        executeUpdate(dbManager, insertSQL, "Error while saving the WebAuthn credential for idUser: " + idUser,
                 idUser, idRealm, credentialIdBase64, label, credentialJson, System.currentTimeMillis());
     }
 
@@ -65,7 +65,7 @@ public class WebAuthnCredentialDataBase {
     /** Records the signature counter after a login. */
     public void updateCredentialJson(String idRealm, String credentialIdBase64, String credentialJson) {
         String updateSQL = "UPDATE userWebAuthnCredential SET credentialJson = ? WHERE idRealm = ? AND credentialId = ?";
-        executeUpdateQuiet(dbManager, updateSQL, "Erreur lors de la mise à jour du compteur de signature WebAuthn : " + credentialIdBase64,
+        executeUpdateQuiet(dbManager, updateSQL, "Error while updating the WebAuthn signature counter: " + credentialIdBase64,
                 credentialJson, idRealm, credentialIdBase64);
     }
 
@@ -73,14 +73,14 @@ public class WebAuthnCredentialDataBase {
     public void revoke(String idRealm, String idUser, String credentialIdBase64, long revokedAt) {
         executeUpdate(dbManager,
                 "UPDATE userWebAuthnCredential SET revokedAt = ? WHERE idRealm = ? AND idUser = ? AND credentialId = ? AND revokedAt IS NULL",
-                "Erreur lors de la révocation du credential WebAuthn : " + credentialIdBase64,
+                "Error while revoking the WebAuthn credential: " + credentialIdBase64,
                 revokedAt, idRealm, idUser, credentialIdBase64);
     }
 
     /** Deletes every passkey idUser has on this realm, revoked ones included — an erasure. */
     public void deleteAllByUser(String idRealm, String idUser) {
         String deleteSQL = "DELETE FROM userWebAuthnCredential WHERE idRealm = ? AND idUser = ?";
-        executeUpdate(dbManager, deleteSQL, "Erreur lors de la suppression des credentials WebAuthn pour l'idUser : " + idUser,
+        executeUpdate(dbManager, deleteSQL, "Error while deleting the WebAuthn credentials for idUser: " + idUser,
                 idRealm, idUser);
     }
 }

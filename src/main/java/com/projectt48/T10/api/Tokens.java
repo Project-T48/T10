@@ -37,9 +37,9 @@ public final class Tokens {
         if (KillSwitch.isEngaged()) {
             // A switch that only blocked login would still let an installation hand out durable
             // credentials that outlive whatever it was engaged for.
-            LogAPI.warn("Tokens", "[T10] Émission de jeton refusée sur " + realmId
-                    + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY + ").");
-            throw new IllegalStateException("[T10] Installation désactivée : aucun jeton ne peut être émis.");
+            LogAPI.warn("Tokens", "[T10] Token issuance refused on " + realmId
+                    + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
+            throw new IllegalStateException("[T10] Installation disabled: no token can be issued.");
         }
         long expiresAt = (lifetime == null) ? -1 : System.currentTimeMillis() + lifetime.toMillis();
         return AppContext.get().getApiTokenService().issue(realmId, idUser, label, roles, expiresAt);
@@ -61,8 +61,8 @@ public final class Tokens {
                     .getActiveBlock(owner.get().idUser(), owner.get().realmId());
             if (block.isPresent()) {
                 service.spendVerificationTime(presentedToken);
-                LogAPI.warn("Tokens", "[T10] Jeton d'API refusé — publicId [" + owner.get().publicId()
-                        + "] : compte bloqué sur le realm [" + owner.get().realmId() + "].");
+                LogAPI.warn("Tokens", "[T10] API token refused — publicId [" + owner.get().publicId()
+                        + "]: account blocked on realm [" + owner.get().realmId() + "].");
                 return ApiTokenCheck.blocked(owner.get(), block.get().timestampEnd());
             }
         }
@@ -82,8 +82,8 @@ public final class Tokens {
      */
     public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
                                        String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Émission de jeton");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Émission de jeton");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token issuance");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token issuance");
         return issue(realmId, idUser, label, roles, lifetime);
     }
 
@@ -101,8 +101,8 @@ public final class Tokens {
 
     /** Revokes one token of the account this session holds — one rescue key. */
     public static boolean revoke(String realmId, String publicId, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de jeton");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de jeton");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token revocation");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token revocation");
         return revoke(realmId, idUser, publicId);
     }
 
@@ -113,8 +113,8 @@ public final class Tokens {
 
     /** Revokes every token of the account this session holds — one rescue key, once. */
     public static int revokeAll(String realmId, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Révocation de tous les jetons");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Révocation de tous les jetons");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Revocation of all tokens");
+        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Revocation of all tokens");
         return revokeAll(realmId, idUser);
     }
 

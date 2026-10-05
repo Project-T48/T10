@@ -40,8 +40,8 @@ public final class StartupGate {
         try {
             boolean ready = READY.await(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS);
             if (!ready) {
-                LogAPI.warn("StartupGate", "[T10] Requête reçue alors que T10 n'est toujours pas initialisé après "
-                        + MAX_WAIT.toSeconds() + "s — page de démarrage affichée.");
+                LogAPI.warn("StartupGate", "[T10] Request received while T10 is still not initialized after "
+                        + MAX_WAIT.toSeconds() + "s — startup page displayed.");
             }
             return ready;
         } catch (InterruptedException e) {

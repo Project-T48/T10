@@ -61,7 +61,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
     void blankQueryListsRealmUsers() {
         List<UserSearchResult> results = userDataBase.searchUsers(null, REALM, "", 200);
 
-        assertEquals(2, results.size(), "Le realm de test contient exactement deux utilisateurs");
+        assertEquals(2, results.size(), "The test realm contains exactly two users");
         assertTrue(containsEmail(results, ALICE_EMAIL));
         assertTrue(containsEmail(results, BOB_EMAIL));
     }
@@ -91,7 +91,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
         List<UserSearchResult> results = userDataBase.searchUsers(null, REALM, fragment, 200);
 
         assertTrue(results.stream().anyMatch(u -> u.idUser().equals(aliceId)),
-                "La recherche doit aussi porter sur l'idUser");
+                "The search must also cover the idUser");
     }
 
     @Test
@@ -100,7 +100,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
         List<UserSearchResult> results = userDataBase.searchUsers(null, REALM, "", 200);
 
         assertFalse(containsEmail(results, CAROL_EMAIL),
-                "Un admin ne doit voir que les utilisateurs de son realm");
+                "An admin must only see the users of their realm");
     }
 
     @Test
@@ -110,9 +110,9 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
         List<UserSearchResult> results = userDataBase.searchUsers(aliceId, REALM, "", 200);
 
         assertFalse(results.stream().anyMatch(u -> u.idUser().equals(aliceId)),
-                "L'utilisateur exclu ne doit pas apparaître");
+                "The excluded user must not appear");
         assertTrue(results.stream().anyMatch(u -> u.idUser().equals(bobId)),
-                "Les autres utilisateurs doivent rester visibles");
+                "The other users must remain visible");
     }
 
     @Test
@@ -123,14 +123,14 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
                 "exclusion null");
         assertTrue(userDataBase.searchUsers("   ", REALM, "", 200).stream()
                         .anyMatch(u -> u.idUser().equals(aliceId)),
-                "exclusion vide");
+                "empty exclusion");
     }
 
     @Test
     @DisplayName("The limit bounds the result set")
     void limitBoundsResults() {
         assertEquals(1, userDataBase.searchUsers(null, REALM, "", 1).size(),
-                "La requête doit être bornée par le LIMIT demandé");
+                "The query must be bounded by the requested LIMIT");
     }
 
     @Test
@@ -138,7 +138,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
     void countUsersIsRealmScoped() {
         assertEquals(2, userDataBase.countUsers(REALM));
         assertEquals(1, userDataBase.countUsers(OTHER_REALM));
-        assertEquals(0, userDataBase.countUsers("realm-sans-utilisateur-" + RUN_ID));
+        assertEquals(0, userDataBase.countUsers("realm-without-user-" + RUN_ID));
     }
 
     @Test
@@ -147,7 +147,7 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
         // confUser.email is the global identity: "Alice@Example.com" and "alice@example.com" must
         // resolve to the same account, or the same person could register twice.
         assertTrue(userDataBase.findIdUserByEmail(ALICE_EMAIL.toUpperCase()).isPresent(),
-                "La recherche par email doit être insensible à la casse");
+                "The search by email must be case-insensitive");
     }
 
     private static boolean containsEmail(List<UserSearchResult> results, String email) {

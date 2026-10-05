@@ -30,7 +30,7 @@ class RealmSwitcherMenuTest {
         page.add(new RealmSwitcherMenu(), header);
         header.add(bar);
 
-        assertFalse(RealmSwitcherMenu.embeddedMenuAttached(page), "Seul le menu flottant de T10 : rien à céder");
+        assertFalse(RealmSwitcherMenu.embeddedMenuAttached(page), "Only T10's floating menu: nothing to cede");
 
         bar.add(T10Menu.create());
 
@@ -47,7 +47,7 @@ class RealmSwitcherMenuTest {
         assertEquals("auto", placed.getStyle().get("right"));
 
         assertNull(menuElement(new RealmSwitcherMenu()).getStyle().get("position"),
-                "Le menu flottant de T10 doit garder le positionnement de la feuille de style");
+                "T10's floating menu must keep the stylesheet's positioning");
     }
 
     /**
@@ -55,7 +55,7 @@ class RealmSwitcherMenuTest {
      */
     private static Element menuElement(Component menu) {
         Element menuT10 = menu.getElement().getChild(0);
-        assertTrue(menuT10.getClassList().contains("menuT10"), "Structure inattendue : " + menuT10.getOuterHTML());
+        assertTrue(menuT10.getClassList().contains("menuT10"), "Unexpected structure: " + menuT10.getOuterHTML());
         return menuT10;
     }
 }

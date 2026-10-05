@@ -99,13 +99,13 @@ public final class Accounts {
                                                  enumLevel hashLevel) {
         PasswordPolicySupport declared = Password.declaredPolicyOf(realmId);
         if (minLength != PasswordPolicyOverride.MIN_LENGTH_UNSET && minLength < declared.passwordMinLength()) {
-            throw new IllegalArgumentException("[T10] Longueur minimale " + minLength
-                    + " inférieure à celle imposée par le realm [" + realmId + "] : "
+            throw new IllegalArgumentException("[T10] Minimum length " + minLength
+                    + " lower than the one required by realm [" + realmId + "]: "
                     + declared.passwordMinLength() + ".");
         }
         if (hashLevel != null && hashLevel.ordinal() < declared.passwordHashLevel().ordinal()) {
-            throw new IllegalArgumentException("[T10] Niveau de hachage " + hashLevel
-                    + " inférieur à celui imposé par le realm [" + realmId + "] : "
+            throw new IllegalArgumentException("[T10] Hash level " + hashLevel
+                    + " lower than the one required by realm [" + realmId + "]: "
                     + declared.passwordHashLevel() + ".");
         }
 
@@ -288,9 +288,9 @@ public final class Accounts {
         if (!KillSwitch.isEngaged()) {
             return false;
         }
-        LogAPI.warn("Accounts", "[T10] Inscription refusée sur " + realmId
-                + " : installation désactivée par l'exploitant (-D" + KillSwitch.PROPERTY
-                + ") — raison : " + KillSwitch.reason());
+        LogAPI.warn("Accounts", "[T10] Registration refused on " + realmId
+                + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY
+                + ") — reason: " + KillSwitch.reason());
         return true;
     }
 
@@ -310,12 +310,12 @@ public final class Accounts {
             return Optional.empty();
         }
         StoredAccountRequest request = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("[T10] Demande de création de compte introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Account creation request not found."));
         if (request.awaitsUser() && !request.awaitsAdmin()) {
-            LogAPI.warn("Accounts", "[T10] Validation refusée pour la demande " + idRequest
-                    + " : elle n'attend que le propriétaire de l'identité.");
-            throw new AddressHasIdentityException("[T10] Cette adresse appartient déjà à un compte : "
-                    + "seule la personne qui le détient peut valider cette demande.");
+            LogAPI.warn("Accounts", "[T10] Validation refused for request " + idRequest
+                    + ": it is only waiting for the owner of the identity.");
+            throw new AddressHasIdentityException("[T10] This address already belongs to an account: "
+                    + "only the person who holds it can validate this request.");
         }
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
@@ -421,15 +421,15 @@ public final class Accounts {
                                                                   HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         if (consumed == null || !email.equals(consumed.email())) {
-            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
+            throw new IllegalArgumentException("[T10] This request was not filed on your address.");
         }
         if (refusedByKillSwitch(consumed.realmId())) {
             return Optional.empty();
         }
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveConsumed(consumed);
         idUser.ifPresent(created -> {
-            LogAPI.info("Accounts", "[T10] Identité [" + created + "] présente sur " + consumed.realmId()
-                    + " à la demande de son propriétaire, validée depuis " + realmId + ".");
+            LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + consumed.realmId()
+                    + " at its owner's request, validated from " + realmId + ".");
             ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), created));
         });
         return idUser;
@@ -463,8 +463,8 @@ public final class Accounts {
         requireRescueKey(realmId, session, rescueKey);
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByUser(idRequest, email);
         idUser.ifPresent(created -> {
-            LogAPI.info("Accounts", "[T10] Identité [" + created + "] présente sur " + request.realmId()
-                    + " à la demande de son propriétaire, validée depuis " + realmId + ".");
+            LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + request.realmId()
+                    + " at its owner's request, validated from " + realmId + ".");
             ApiSupport.fireUserRegistered(request.realmId(), ApiSupport.buildPublicUserInfo(request.realmId(), created));
         });
         return idUser;
@@ -499,7 +499,7 @@ public final class Accounts {
                                                                    HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         if (consumed == null || !email.equals(consumed.email())) {
-            throw new IllegalArgumentException("[T10] Cette demande n'a pas été déposée sur votre adresse.");
+            throw new IllegalArgumentException("[T10] This request was not filed on your address.");
         }
         return createAccountFor(consumed.realmId(), requireOwnIdentity(realmId, session), username, password,
                 null, realmId);
@@ -532,7 +532,7 @@ public final class Accounts {
             return Optional.empty();
         }
         if (!Realms.isRealmRegistered(targetRealmId)) {
-            throw new IllegalArgumentException("[T10] Création refusée : realm inconnu.");
+            throw new IllegalArgumentException("[T10] Creation refused: unknown realm.");
         }
         if (AppContext.get().getConfig(targetRealmId).isAccountVerificationRequired()) {
             // A realm that validates its sign-ups lets nobody in without its agreement, a known
@@ -542,20 +542,20 @@ public final class Accounts {
                 AccountRequest filed = AppContext.get().getAccountVerifiedService().fileApprovedByUser(targetRealmId,
                         AppContext.get().getUserService().email(ownIdUser), username, password, twoFactorSecret,
                         BrowserContext.current());
-                LogAPI.info("Accounts", "[T10] Identité [" + ownIdUser + "] : demande " + filed.idRequest()
-                        + " déposée sur " + targetRealmId + " depuis " + fromRealmId
-                        + ", en attente de l'accord d'un administrateur du realm.");
+                LogAPI.info("Accounts", "[T10] Identity [" + ownIdUser + "]: request " + filed.idRequest()
+                        + " filed on " + targetRealmId + " from " + fromRealmId
+                        + ", awaiting the approval of an administrator of the realm.");
             } catch (SelfRegistrationDisabledException e) {
                 return Optional.empty();
             }
-            throw new AccountAwaitingValidationException("[T10] Ce realm valide ses inscriptions : la demande attend"
-                    + " l'accord d'un de ses administrateurs.");
+            throw new AccountAwaitingValidationException("[T10] This realm validates its registrations: the request is waiting for"
+                    + " the approval of one of its administrators.");
         }
         try {
             String idUser = AppContext.get().getUserService()
                     .addRealmToIdentity(targetRealmId, ownIdUser, username, password, twoFactorSecret, null);
-            LogAPI.info("Accounts", "[T10] Identité [" + idUser + "] présente sur " + targetRealmId
-                    + " à sa propre demande, depuis " + fromRealmId + ".");
+            LogAPI.info("Accounts", "[T10] Identity [" + idUser + "] present on " + targetRealmId
+                    + " at its own request, from " + fromRealmId + ".");
             ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));
             return Optional.of(idUser);
         } catch (SelfRegistrationDisabledException e) {
@@ -574,12 +574,12 @@ public final class Accounts {
         SecurityContext context = ApiSupport.securityContext(realmId, session);
         String idUser = context.getUserId();
         if (!context.isAuthenticated() || idUser == null) {
-            throw new IllegalArgumentException("[T10] Demande refusée : la session n'est pas connectée au realm "
+            throw new IllegalArgumentException("[T10] Request refused: the session is not signed in to realm "
                     + realmId + ".");
         }
         String email = AppContext.get().getUserService().email(idUser);
         if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException("[T10] Demande refusée : compte sans adresse e-mail.");
+            throw new IllegalArgumentException("[T10] Request refused: account without an email address.");
         }
         return email;
     }
@@ -596,14 +596,14 @@ public final class Accounts {
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static boolean updateUsername(String realmId, String newUsername, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Changement de nom");
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Name change");
         if (newUsername == null || newUsername.isBlank()) {
-            throw new IllegalArgumentException("[T10] Un nom d'utilisateur est requis.");
+            throw new IllegalArgumentException("[T10] A user name is required.");
         }
         if (!newUsername.equals(getUsername(realmId, idUser)) && existsByUsername(realmId, newUsername)) {
             // Checked before the key is spent: a name already taken is not the visitor's mistake to
             // pay for.
-            throw new IllegalArgumentException("[T10] Le nom d'utilisateur est déjà utilisé dans ce realm.");
+            throw new IllegalArgumentException("[T10] The user name is already used in this realm.");
         }
         requireRescueKey(realmId, session, rescueKey);
         return updateUsername(realmId, idUser, newUsername);
@@ -619,7 +619,7 @@ public final class Accounts {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .filter(StoredAccountRequest::awaitsUser)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "[T10] Aucune demande n'attend votre accord sur cette adresse pour cet identifiant."));
+                        "[T10] No request is waiting for your approval on this address for this identifier."));
     }
 
     /** The same, for the one order that applies to a request already settled — see reopen. */
@@ -627,7 +627,7 @@ public final class Accounts {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
                 .filter(StoredAccountRequest::refusedByUser)
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "[T10] Aucune demande refusée par vous sur cette adresse pour cet identifiant."));
+                        "[T10] No request refused by you on this address for this identifier."));
     }
 
     private static AccountRequest describe(StoredAccountRequest request) {

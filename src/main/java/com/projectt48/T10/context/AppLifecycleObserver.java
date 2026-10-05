@@ -59,8 +59,8 @@ public class AppLifecycleObserver {
             return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(),
                     SecretCipher.seal(secret));
         } catch (RuntimeException e) {
-            LogAPI.warn("AppLifecycleObserver", "[T10] Secret captcha du realm [" + config.getRealmId()
-                    + "] non chiffrable pour la copie de rechargement : omis de cette copie. " + e.getMessage());
+            LogAPI.warn("AppLifecycleObserver", "[T10] Captcha secret of realm [" + config.getRealmId()
+                    + "] cannot be encrypted for the reload copy: left out of this copy. " + e.getMessage());
             return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(), null);
         }
     }
@@ -95,8 +95,8 @@ public class AppLifecycleObserver {
         Optional<DbConfig> adminTarget = DbTargetConfigStore.load(store);
         if (given != null && given.dataSource() != null) {
             if (adminTarget.isPresent()) {
-                LogAPI.warn("AppLifecycleObserver", "[T10] Cible de la base « " + store.name() + " » enregistrée "
-                        + "depuis le panel ignorée : la base est fournie par l'application (DbTarget.of).");
+                LogAPI.warn("AppLifecycleObserver", "[T10] Target of database '" + store.name() + "' registered "
+                        + "from the panel ignored: the database is supplied by the application (DbTarget.of).");
             }
             return given;
         }
@@ -161,7 +161,7 @@ public class AppLifecycleObserver {
 
         // Which build is actually running: the one thing an operator needs in order to decide
         // whether a published advisory concerns this installation (see T10Version).
-        LogAPI.info("AppLifecycleObserver", "[T10] Démarrage de "
+        LogAPI.info("AppLifecycleObserver", "[T10] Starting "
                 + T10Version.name() + " version " + T10Version.version());
         KillSwitch.announceIfEngaged();
 
@@ -171,7 +171,7 @@ public class AppLifecycleObserver {
         // back holding T10's own realm only.
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
         if (realmCount > 0 && !hostRealmPending(configs)) {
-            LogAPI.info("AppLifecycleObserver", "[T10] Récupération de " + realmCount + " realm(s) T10 via les System Properties...");
+            LogAPI.info("AppLifecycleObserver", "[T10] Retrieving " + realmCount + " T10 realm(s) via System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 AdminAccountBootstrap.ensureAdminAccounts();
                 return;
@@ -182,7 +182,7 @@ public class AppLifecycleObserver {
 
         // 2. Direct in-memory registrations.
         if (configs.isEmpty()) {
-            LogAPI.warn("AppLifecycleObserver", "[T10] Aucune configuration T10 trouvée.");
+            LogAPI.warn("AppLifecycleObserver", "[T10] No T10 configuration found.");
             return;
         }
         // Which databases are decided the first time each is used, not now
@@ -199,7 +199,7 @@ public class AppLifecycleObserver {
             }
         }
 
-        LogAPI.info("AppLifecycleObserver", "[T10] " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " Realm(s) actifs.");
+        LogAPI.info("AppLifecycleObserver", "[T10] " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " active realm(s).");
 
         // Admin bootstrap: creates an ADMIN account for each newly registered realm with no users
         // yet, run after all realms on this init path are registered.
@@ -225,10 +225,10 @@ public class AppLifecycleObserver {
     public static void requireExplicitDefaultRealm() {
         if (AppContext.isInitialized() && AppContext.get().resolveDefaultRealm().isEmpty()) {
             throw new IllegalStateException(
-                    "[T10] Aucun realm par défaut déclaré. Le realm interne T10 (verrouillé) ne peut pas "
-                            + "servir de repli. Déclarez votre realm applicatif comme défaut : "
-                            + "new AppConfig(VotreRealm.class).withDefaultRealm(), passé à "
-                            + "RealmRegister.appPref(...) avant .register().");
+                    "[T10] No default realm declared. The internal T10 realm (locked) cannot "
+                            + "serve as a fallback. Declare your application realm as the default: "
+                            + "new AppConfig(YourRealm.class).withDefaultRealm(), passed to "
+                            + "RealmRegister.appPref(...) before .register().");
         }
     }
 
@@ -248,7 +248,7 @@ public class AppLifecycleObserver {
             for (int i = 0; i < realmCount; i++) {
                 String appConfigJson = System.getProperty("t10.cfg.initialiseApp." + i);
                 if (appConfigJson == null || appConfigJson.isBlank()) {
-                    LogAPI.warn("AppLifecycleObserver", "[T10] Configuration JSON manquante pour l'index " + i + ", ignorée.");
+                    LogAPI.warn("AppLifecycleObserver", "[T10] Missing JSON configuration for index " + i + ", ignored.");
                     continue;
                 }
 
@@ -259,31 +259,31 @@ public class AppLifecycleObserver {
 
                     AppContext.registerRealm(config, databases, keyService);
                     restored++;
-                    LogAPI.info("AppLifecycleObserver", "[T10] Realm restauré depuis System Properties : " + config.getRealmId()
+                    LogAPI.info("AppLifecycleObserver", "[T10] Realm restored from System Properties: " + config.getRealmId()
                             + " (RealmDefinition: " + (config.getRealmClass() != null ? config.getRealmClass().getSimpleName() : "DefaultRealm") + ")");
                 } catch (RuntimeException e) {
                     // One realm that cannot be rebuilt must not take the application down with it.
-                    LogAPI.error("AppLifecycleObserver", "[T10] Realm non restauré depuis les System Properties (index "
-                            + i + ") — ignoré, l'hôte le réenregistrera : " + e.getMessage(), e);
+                    LogAPI.error("AppLifecycleObserver", "[T10] Realm not restored from System Properties (index "
+                            + i + ") — ignored, the host will register it again: " + e.getMessage(), e);
                 }
             }
 
             if (restored == 0) {
                 // Nothing usable in the properties: say so, and let the caller fall through to the
                 // in-memory PENDING branch rather than come up with no realms at all.
-                LogAPI.warn("AppLifecycleObserver", "[T10] Aucun realm restauré depuis les System Properties sur "
-                        + realmCount + " annoncé(s) — reprise par l'enregistrement de l'hôte.");
+                LogAPI.warn("AppLifecycleObserver", "[T10] No realm restored from System Properties out of "
+                        + realmCount + " announced — falling back to the host's registration.");
                 return false;
             }
 
-            LogAPI.info("AppLifecycleObserver", "[T10] " + restored + " Realm(s) sur " + realmCount
-                    + " initialisé(s) depuis les System Properties.");
+            LogAPI.info("AppLifecycleObserver", "[T10] " + restored + " realm(s) out of " + realmCount
+                    + " initialized from System Properties.");
             return true;
 
         } catch (Exception e) {
             // Same reasoning one level up: the restore path is best-effort by nature.
-            LogAPI.error("AppLifecycleObserver", "[T10] Restauration depuis les System Properties impossible — "
-                    + "reprise par l'enregistrement de l'hôte.", e);
+            LogAPI.error("AppLifecycleObserver", "[T10] Cannot restore from System Properties — "
+                    + "falling back to the host's registration.", e);
             return false;
         }
     }

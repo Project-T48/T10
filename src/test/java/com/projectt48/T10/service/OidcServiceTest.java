@@ -101,11 +101,11 @@ class OidcServiceTest {
 
         OidcProviderConfig config = discover();
 
-        assertNotNull(config, "Un issuer avec slash final doit être accepté");
+        assertNotNull(config, "An issuer with a trailing slash must be accepted");
         // The advertised form is what gets stored: JWT `iss` claims will carry it verbatim, so
         // trimming it here would break every subsequent token verification.
         assertEquals(baseUrl + "/", config.issuer(),
-                "L'issuer stocké doit rester la forme exacte annoncée par le fournisseur");
+                "The stored issuer must remain the exact form announced by the provider");
     }
 
     @Test
@@ -120,10 +120,10 @@ class OidcServiceTest {
     void mismatchedIssuerIsStillRejected() {
         // The normalization fix must not have loosened the check itself: this is the
         // issuer-confusion guard (OIDC Discovery §4.3), and it has to keep failing closed.
-        serveDiscovery("https://un-autre-emetteur.example.com");
+        serveDiscovery("https://another-issuer.example.com");
 
         assertThrows(OidcVerificationException.class, this::discover,
-                "Un émetteur réellement différent doit toujours être refusé");
+                "A really different issuer must still be refused");
     }
 
     @Test
@@ -133,7 +133,7 @@ class OidcServiceTest {
                 "{\"issuer\": \"" + baseUrl + "\", \"authorization_endpoint\": \"" + baseUrl + "/authorize\"}");
 
         assertThrows(OidcVerificationException.class, this::discover,
-                "Un document sans token_endpoint/jwks_uri doit être refusé");
+                "A document without token_endpoint/jwks_uri must be refused");
     }
 
     @Test
@@ -177,11 +177,11 @@ class OidcServiceTest {
         Map<String, Object> claims = oidcService.fetchUserInfoClaims(config, "access-token", "user-123");
 
         assertFalse(claims.containsKey("email"),
-                "Un claim JSON null doit être absent de la map, pas présent avec la valeur \"null\"");
+                "A JSON null claim must be absent from the map, not present with the value \"null\"");
         assertNull(claims.get("email"));
         // Had it been stringified, "null".isBlank() would be false and handleOidcCallback would
         // have created an account under the literal email address "null".
-        assertEquals("Alice", claims.get("name"), "Les claims réels doivent rester intacts");
+        assertEquals("Alice", claims.get("name"), "The real claims must remain intact");
         assertEquals("user-123", claims.get("sub"));
     }
 
@@ -191,13 +191,13 @@ class OidcServiceTest {
         serveDiscovery(baseUrl);
         OidcProviderConfig config = discover();
 
-        serve("/userinfo", "{\"sub\": \"quelqu-un-d-autre\", \"email\": \"alice@example.com\"}");
+        serve("/userinfo", "{\"sub\": \"someone-else\", \"email\": \"alice@example.com\"}");
 
         // The access token is opaque to T10, so comparing `sub` against the already-verified ID
         // token is the only thing standing between a misrouted token and account takeover.
         assertThrows(OidcVerificationException.class,
                 () -> oidcService.fetchUserInfoClaims(config, "access-token", "user-123"),
-                "Un sub différent de celui de l'ID token doit être refusé");
+                "A sub different from the ID token's must be refused");
     }
 
     @Test
@@ -206,9 +206,9 @@ class OidcServiceTest {
         serveDiscovery(baseUrl);
         OidcProviderConfig config = discover();
 
-        assertTrue(config.scopes().contains("openid"), "openid est obligatoire en OIDC");
+        assertTrue(config.scopes().contains("openid"), "openid is mandatory in OIDC");
         assertTrue(config.scopes().contains("email"),
-                "email doit être demandé par défaut, sinon aucun compte ne peut être résolu");
+                "email must be requested by default, otherwise no account can be resolved");
     }
 
     @Test
@@ -220,11 +220,11 @@ class OidcServiceTest {
         OidcService.AuthorizationRequest request =
                 oidcService.buildAuthorizationUrl(config, "https://app.example.com/oidc-callback");
 
-        assertTrue(request.url().contains("code_challenge="), "PKCE : code_challenge attendu");
-        assertTrue(request.url().contains("code_challenge_method=S256"), "PKCE : méthode S256 attendue");
-        assertTrue(request.url().contains("state="), "state anti-CSRF attendu");
-        assertTrue(request.url().contains("nonce="), "nonce anti-rejeu attendu");
-        assertNotNull(request.codeVerifier(), "Le verifier doit être conservé pour l'échange de code");
+        assertTrue(request.url().contains("code_challenge="), "PKCE: code_challenge expected");
+        assertTrue(request.url().contains("code_challenge_method=S256"), "PKCE: S256 method expected");
+        assertTrue(request.url().contains("state="), "anti-CSRF state expected");
+        assertTrue(request.url().contains("nonce="), "anti-replay nonce expected");
+        assertNotNull(request.codeVerifier(), "The verifier must be kept for the code exchange");
         assertNotNull(request.state());
         assertNotNull(request.nonce());
     }
@@ -239,9 +239,9 @@ class OidcServiceTest {
         OidcService.AuthorizationRequest second = oidcService.buildAuthorizationUrl(config, "https://app/cb");
 
         // Reuse would defeat the anti-CSRF/anti-replay purpose of these values entirely.
-        assertFalse(first.state().equals(second.state()), "state doit être unique par tentative");
-        assertFalse(first.nonce().equals(second.nonce()), "nonce doit être unique par tentative");
-        assertFalse(first.codeVerifier().equals(second.codeVerifier()), "codeVerifier doit être unique");
+        assertFalse(first.state().equals(second.state()), "state must be unique per attempt");
+        assertFalse(first.nonce().equals(second.nonce()), "nonce must be unique per attempt");
+        assertFalse(first.codeVerifier().equals(second.codeVerifier()), "codeVerifier must be unique");
     }
 
     // ===== ID tokens, signed here and checked against a served JWKS =====
@@ -289,7 +289,7 @@ class OidcServiceTest {
         published.set(jwks(Map.of("k2", after)));
 
         Map<String, Object> claims = service.verifyIdToken(config, idToken(after, "k2", inAnHour()), NONCE);
-        assertEquals("user-123", claims.get("sub"), "La nouvelle clé doit être récupérée sans attendre");
+        assertEquals("user-123", claims.get("sub"), "The new key must be fetched without waiting");
     }
 
     @Test
@@ -304,11 +304,11 @@ class OidcServiceTest {
 
         oidcService.verifyIdToken(config, idToken(first, "k1", inAnHour()), NONCE);
         for (int i = 0; i < 3; i++) {
-            String token = idToken(stranger, "inconnue-" + i, inAnHour());
+            String token = idToken(stranger, "unknown-" + i, inAnHour());
             assertThrows(OidcVerificationException.class, () -> oidcService.verifyIdToken(config, token, NONCE));
         }
 
-        assertEquals(1, fetches.get(), "Dans l'intervalle, aucune clé inconnue ne doit relancer la récupération");
+        assertEquals(1, fetches.get(), "In the meantime, no unknown key must trigger the retrieval again");
     }
 
     private static final String NONCE = "nonce-1";

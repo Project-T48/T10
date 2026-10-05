@@ -50,7 +50,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
     private static Account register(String realmId) {
         String email = "roles-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(realmId, email, "u-" + UUID.randomUUID(), PASSWORD)
-                .orElseThrow(() -> new AssertionError("La création du compte de test a échoué")).idUser();
+                .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         return new Account(email, idUser);
     }
 
@@ -70,7 +70,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
         logIn(SECOND_HOST_REALM, administrator);
 
         assertEquals(List.of(SECOND_HOST_REALM), Roles.authenticatedRealmsWithRole(session, Role.ADMIN),
-                "Seul le second realm est administrable : sur le realm hôte, la session tient un compte ordinaire");
+                "Only the second realm is administrable: on the host realm, the session holds an ordinary account");
         assertTrue(Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.ADMIN));
     }
 
@@ -90,7 +90,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
 
         assertTrue(Roles.authenticatedRealmsWithRole(session, Role.ADMIN).isEmpty());
         assertFalse(Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.ADMIN),
-                "Le rôle du compte de la dernière connexion ne vaut pas sur un realm ouvert avec un autre compte");
+                "The role of the account of the last login does not hold on a realm opened with another account");
     }
 
     @Test
@@ -107,9 +107,9 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
 
         assertTrue(Admin.canGrantDevRole(SECOND_HOST_REALM, session));
         assertFalse(Admin.canGrantDevRole(HOST_REALM, session),
-                "Développeur d'un realm, administrateur d'un autre : il n'y accorde pas DEV");
+                "Developer of one realm, administrator of another: DEV is not granted there");
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.updateRoles(HOST_REALM, target.idUser(), Set.of(Role.USER, Role.DEV), session));
-        assertFalse(Roles.hasRole(HOST_REALM, target.idUser(), Role.DEV), "Un refus ne doit rien écrire");
+        assertFalse(Roles.hasRole(HOST_REALM, target.idUser(), Role.DEV), "A refusal must not write anything");
     }
 }

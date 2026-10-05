@@ -64,7 +64,7 @@ public class SecurityContext implements Serializable {
         AppConfig realmConfig = TargetUrlCache.displayRequestRealmConfig(session);
 
         if (realmConfig == null) {
-            throw new IllegalStateException("[T10] Impossible de déterminer la configuration AppConfig pour la session.");
+            throw new IllegalStateException("[T10] Unable to determine the AppConfig for the session.");
         }
 
         return getHttp(session, realmConfig, realmConfig.getRealmId());
@@ -186,7 +186,7 @@ public class SecurityContext implements Serializable {
 
     private static void requireSession(HttpSession session) {
         if (session == null) {
-            throw new IllegalArgumentException("[T10] HttpSession requise (plus de résolution implicite depuis la migration hors VaadinSession).");
+            throw new IllegalArgumentException("[T10] HttpSession required (no implicit resolution any more since the move away from VaadinSession).");
         }
     }
 
@@ -217,8 +217,8 @@ public class SecurityContext implements Serializable {
             realmOpenedListener.accept(session, realmId);
         } catch (RuntimeException e) {
             // The login is done
-            LogAPI.warn("SecurityContext", "[T10] Suite de la connexion au realm " + realmId
-                    + " en échec : " + e);
+            LogAPI.warn("SecurityContext", "[T10] Post-login step for realm " + realmId
+                    + " failed: " + e);
         }
     }
 
@@ -257,8 +257,8 @@ public class SecurityContext implements Serializable {
                 realmClosedListener.accept(session);
             } catch (RuntimeException e) {
                 // The logout is done
-                LogAPI.warn("SecurityContext", "[T10] Suite de la déconnexion du realm " + realmId
-                        + " en échec : " + e);
+                LogAPI.warn("SecurityContext", "[T10] Post-logout step for realm " + realmId
+                        + " failed: " + e);
             }
         }
     }

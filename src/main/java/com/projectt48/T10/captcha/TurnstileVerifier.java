@@ -57,19 +57,19 @@ public final class TurnstileVerifier implements CaptchaVerifier {
         try {
             HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                LogAPI.warn("TurnstileVerifier", "[T10] Turnstile siteverify a répondu HTTP " + response.statusCode());
+                LogAPI.warn("TurnstileVerifier", "[T10] Turnstile siteverify answered HTTP " + response.statusCode());
                 return false;
             }
             JsonObject json = GSON.fromJson(response.body(), JsonObject.class);
             return json != null && json.has("success") && json.get("success").getAsBoolean();
         } catch (IOException e) {
-            LogAPI.warn("TurnstileVerifier", "[T10] Échec réseau lors de la vérification Turnstile : " + e);
+            LogAPI.warn("TurnstileVerifier", "[T10] Network failure verifying Turnstile: " + e);
             return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         } catch (RuntimeException e) {
-            LogAPI.warn("TurnstileVerifier", "[T10] Réponse Turnstile illisible : " + e);
+            LogAPI.warn("TurnstileVerifier", "[T10] Unreadable Turnstile response: " + e);
             return false;
         }
     }

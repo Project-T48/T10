@@ -154,8 +154,8 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
         try {
             Component view = step.view().getDeclaredConstructor().newInstance();
             if (!(view instanceof RegistrationStepView stepView)) {
-                LogAPI.error("CompleteAccountView", "[T10] L'étape " + step.id() + " du realm "
-                        + this.realmConfig.getRealmId() + " n'implémente pas RegistrationStepView.", null);
+                LogAPI.error("CompleteAccountView", "[T10] The step " + step.id() + " of the realm "
+                        + this.realmConfig.getRealmId() + " does not implement RegistrationStepView.", null);
                 return brokenStep();
             }
             stepView.initialise(account(), () -> {
@@ -167,8 +167,8 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
             });
             return view;
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            LogAPI.error("CompleteAccountView", "[T10] Étape " + step.id() + " du realm "
-                    + this.realmConfig.getRealmId() + " impossible à construire.", failure);
+            LogAPI.error("CompleteAccountView", "[T10] Step " + step.id() + " of the realm "
+                    + this.realmConfig.getRealmId() + " cannot be built.", failure);
             return brokenStep();
         }
     }

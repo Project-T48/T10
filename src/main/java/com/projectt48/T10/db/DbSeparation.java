@@ -25,10 +25,10 @@ public final class DbSeparation {
             }
             String conflict = conflict(identity, entry.getValue());
             if (conflict != null) {
-                throw new IllegalStateException("[T10] Les bases « " + store.name() + " » et « " + entry.getKey().name()
-                        + " » " + conflict + ". Chaque base de T10 a sa propre place, son propre compte de connexion "
-                        + "et son propre mot de passe : une fuite ne doit pas en ouvrir deux. Donnez-leur des cibles "
-                        + "séparées (RealmRegister#databases, ou l'écran Configuration base du DevCenter).");
+                throw new IllegalStateException("[T10] Databases '" + store.name() + "' and '" + entry.getKey().name()
+                        + "' " + conflict + ". Each T10 database has its own place, its own login account "
+                        + "and its own password: a leak must not open two. Give them "
+                        + "separate targets (RealmRegister#databases, or the Database configuration screen of the DevCenter).");
             }
         }
         opened.put(store, identity);
@@ -38,13 +38,13 @@ public final class DbSeparation {
     public static String conflict(DbIdentity one, DbIdentity other) {
         if (one.server().equals(other.server()) && one.database().equals(other.database())
                 && Objects.equals(one.schema(), other.schema())) {
-            return "sont au même endroit (" + one + ")";
+            return "are in the same place (" + one + ")";
         }
         if (one.server().equals(other.server()) && one.user().equals(other.user())) {
-            return "utilisent le même compte de connexion (" + one.user() + " sur " + one.server() + ")";
+            return "use the same login account (" + one.user() + " on " + one.server() + ")";
         }
         if (one.password() != null && one.password().equals(other.password())) {
-            return "utilisent le même mot de passe";
+            return "use the same password";
         }
         return null;
     }

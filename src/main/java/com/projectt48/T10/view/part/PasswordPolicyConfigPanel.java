@@ -126,7 +126,7 @@ public class PasswordPolicyConfigPanel extends Composite<VerticalLayout> {
         resetButton.addClickListener(event -> {
             Accounts.resetPasswordPolicyOverride(realmId);
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "password.policy.reset",
-                    "retour à la règle du code");
+                    "reset to the rule defined in code");
             new SnackBar(translate(realmId, "T10PasswordPolicyResetDone", session), SnackBar.Type.SUCCESS).show();
             UI.getCurrent().refreshCurrentRoute(true);
         });

@@ -44,7 +44,7 @@ class PendingOrderServiceTest extends AppContextTestBase {
         orders.place(HOST_REALM, idUser, PendingOrderType.addKey);
 
         List<PendingOrder> waiting = orders.waitingFor(HOST_REALM, idUser);
-        assertEquals(1, waiting.size(), "Demander deux fois la même chose est le même ordre");
+        assertEquals(1, waiting.size(), "Asking twice for the same thing is the same order");
         assertEquals(PendingOrderType.addKey, waiting.getFirst().type());
         assertEquals(HOST_REALM, waiting.getFirst().realmId());
     }
@@ -56,9 +56,9 @@ class PendingOrderServiceTest extends AppContextTestBase {
 
         List<String> handed = orders.carryOut(HOST_REALM, idUser, PendingOrderType.addKey);
 
-        assertFalse(handed.isEmpty(), "Un compte sans clé en reçoit un jeu");
+        assertFalse(handed.isEmpty(), "An account without keys receives a set");
         assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty(),
-                "L'ordre part quand il est exécuté, et pas avant");
+                "The order goes when it is executed, and not before");
     }
 
     @Test
@@ -68,7 +68,7 @@ class PendingOrderServiceTest extends AppContextTestBase {
 
         // Realms do not ask the same thing of the people who sign in to them.
         assertTrue(orders.waitingFor(SECOND_HOST_REALM, idUser).isEmpty(),
-                "Se connecter ailleurs ne récolte rien");
+                "Signing in elsewhere collects nothing");
         assertEquals(1, orders.waitingFor(HOST_REALM, idUser).size());
     }
 
@@ -81,7 +81,7 @@ class PendingOrderServiceTest extends AppContextTestBase {
         orders.place(HOST_REALM, idUser, PendingOrderType.resetKey);
 
         assertEquals(first, orders.waitingFor(HOST_REALM, idUser).getFirst().createdAt(),
-                "Sinon on garde un ordre en vie indéfiniment en le redemandant");
+                "Otherwise an order is kept alive indefinitely by asking for it again");
     }
 
     @Test
@@ -109,7 +109,7 @@ class PendingOrderServiceTest extends AppContextTestBase {
         assertEquals(List.of(PendingOrderType.resetKey), types());
 
         assertTrue(orders.place(HOST_REALM, idUser, PendingOrderType.addKey));
-        assertEquals(List.of(PendingOrderType.resetKey), types(), "Un reset donne déjà un jeu complet");
+        assertEquals(List.of(PendingOrderType.resetKey), types(), "A reset already gives a complete set");
     }
 
     @Test
@@ -143,7 +143,7 @@ class PendingOrderServiceTest extends AppContextTestBase {
     @DisplayName("Any waiting order can be withdrawn; an erasure withdrawn lets new orders in again")
     void anOrderCanBeWithdrawn() {
         assertTrue(orders.withdraw(HOST_REALM, idUser, PendingOrderType.addKey));
-        assertFalse(orders.withdraw(HOST_REALM, idUser, PendingOrderType.addKey), "Rien à retirer");
+        assertFalse(orders.withdraw(HOST_REALM, idUser, PendingOrderType.addKey), "Nothing to withdraw");
         orders.place(HOST_REALM, idUser, PendingOrderType.exportData);
         orders.place(HOST_REALM, idUser, PendingOrderType.eraseAccount);
 
@@ -169,6 +169,6 @@ class PendingOrderServiceTest extends AppContextTestBase {
         orders.forget(HOST_REALM, idUser);
 
         assertTrue(orders.waitingFor(HOST_REALM, idUser).isEmpty(),
-                "Effacer les données d'un compte sur un realm emporte ce qu'il y avait demandé");
+                "Erasing an account's data on a realm takes away what had been asked there");
     }
 }

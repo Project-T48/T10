@@ -35,7 +35,7 @@ public final class PasswordHasher {
      */
     public static String hash(DbManager dbManager, String rawValue, enumLevel level, enumTypeHash typeHash) {
         if (rawValue == null) {
-            throw new IllegalArgumentException("La valeur à hacher ne peut pas être nulle.");
+            throw new IllegalArgumentException("The value to hash cannot be null.");
         }
         hashOutput output = globalEncrypt.generateHashDataModel(new parameterHash(rawValue, level, typeHash));
         new HashVaultDataBase(dbManager).store(output);

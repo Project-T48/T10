@@ -37,7 +37,7 @@ class RandomTextTest {
             String key = RandomText.generateSecureRescueKey(Length.idMedium);
             for (char c : forbidden.toCharArray()) {
                 assertFalse(key.indexOf(c) >= 0,
-                        "La clé de secours \"" + key + "\" contient le caractère ambigu '" + c + "'");
+                        "The rescue key \"" + key + "\" contains the ambiguous character '" + c + "'");
             }
         }
     }
@@ -51,7 +51,7 @@ class RandomTextTest {
         for (int i = 0; i < samples; i++) {
             seen.add(RandomText.generateSecureRescueKey(Length.idMedium));
         }
-        assertEquals(samples, seen.size(), "Les clés générées doivent toutes être distinctes");
+        assertEquals(samples, seen.size(), "The generated keys must all be distinct");
     }
 
     @Test
@@ -61,6 +61,6 @@ class RandomTextTest {
         // requested one, separators included
         String id = RandomText.generate(Length.idLong);
         assertEquals(Length.idLong.getValue(), id.length());
-        assertTrue(id.contains("-"), "generate() doit insérer des séparateurs sur une longueur suffisante");
+        assertTrue(id.contains("-"), "generate() must insert separators over a sufficient length");
     }
 }

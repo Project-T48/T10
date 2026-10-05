@@ -96,10 +96,10 @@ public class KeyService {
                     // One key that failed to store must not leave the caller believing it holds a
                     // usable set: a rescue key the user was shown but that was never persisted is
                     // worse than a failed regeneration.
-                    throw new IllegalStateException("[T10] Échec de la génération d'une clé de secours", e.getCause());
+                    throw new IllegalStateException("[T10] Failed to generate a rescue key", e.getCause());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new IllegalStateException("[T10] Génération des clés de secours interrompue", e);
+                    throw new IllegalStateException("[T10] Rescue key generation interrupted", e);
                 }
             }
         }

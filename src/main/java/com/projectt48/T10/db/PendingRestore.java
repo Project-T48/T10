@@ -76,7 +76,7 @@ public final class PendingRestore {
     public static synchronized void deposit(DatabaseTransferService transfer, Path file) {
         DbStore store = transfer.store();
         if (store.equals(T10Databases.VAULT)) {
-            throw new IllegalArgumentException("[T10] Le coffre se dépose verrouillé, avec sa phrase de passe.");
+            throw new IllegalArgumentException("[T10] The vault is deposited locked, with its passphrase.");
         }
         transfer.checkDataExport(DatabaseTransferService.readExport(file));
         try {
@@ -86,9 +86,9 @@ public final class PendingRestore {
             FilePermissions.restrictToOwner(temp);
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Dépôt de la base « " + store.name() + " » impossible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Deposit of database '" + store.name() + "' failed: " + e.getMessage(), e);
         }
-        LogAPI.info("PendingRestore", "[T10] Restauration : base « " + store.name() + " » déposée.");
+        LogAPI.info("PendingRestore", "[T10] Restore: database '" + store.name() + "' deposited.");
     }
 
     /**
@@ -100,7 +100,7 @@ public final class PendingRestore {
      */
     public static synchronized void depositVault(DatabaseTransferService transfer, Path locked, char[] passphrase) {
         if (!transfer.store().equals(T10Databases.VAULT)) {
-            throw new IllegalArgumentException("[T10] Seul le coffre se dépose verrouillé.");
+            throw new IllegalArgumentException("[T10] Only the vault is deposited locked.");
         }
         Path work = null;
         char[] secret = null;
@@ -120,16 +120,16 @@ public final class PendingRestore {
             Files.move(secretTemp, dir.resolve(VAULT_SECRET), StandardCopyOption.REPLACE_EXISTING);
             Files.move(work, dir.resolve(VAULT_FILE), StandardCopyOption.REPLACE_EXISTING);
         } catch (fileLockException e) {
-            throw new IllegalStateException("[T10] Phrase de passe incorrecte, ou fichier du coffre altéré.", e);
+            throw new IllegalStateException("[T10] Wrong passphrase, or vault file tampered with.", e);
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Dépôt du coffre impossible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Vault deposit failed: " + e.getMessage(), e);
         } finally {
             if (secret != null) {
                 Arrays.fill(secret, '\0');
             }
             deleteQuietly(work);
         }
-        LogAPI.info("PendingRestore", "[T10] Restauration : coffre déposé.");
+        LogAPI.info("PendingRestore", "[T10] Restore: vault deposited.");
     }
 
     /** The databases whose export waits for the next start. */
@@ -159,7 +159,7 @@ public final class PendingRestore {
     /** Withdraws what waits, and forgets a refused restore. */
     public static synchronized void cancel() {
         deleteTree(dir());
-        LogAPI.info("PendingRestore", "[T10] Restauration en attente annulée.");
+        LogAPI.info("PendingRestore", "[T10] Pending restore cancelled.");
     }
 
     /**
@@ -174,8 +174,8 @@ public final class PendingRestore {
         }
         if (deposited.size() < RESTORE_ORDER.size()) {
             List<DbStore> missing = RESTORE_ORDER.stream().filter(store -> !deposited.contains(store)).toList();
-            LogAPI.warn("PendingRestore", "[T10] Restauration incomplète, non appliquée : il manque "
-                    + missing.stream().map(DbStore::name).toList() + ". Elle attend les trois bases.");
+            LogAPI.warn("PendingRestore", "[T10] Incomplete restore, not applied: missing "
+                    + missing.stream().map(DbStore::name).toList() + ". It waits for all three databases.");
             return false;
         }
         Path dir = dir();
@@ -196,14 +196,14 @@ public final class PendingRestore {
                 transfers.apply(store).replaceData(contents.get(store));
             }
         } catch (RuntimeException e) {
-            String reason = "Base « " + current.name() + " » : " + e.getMessage();
-            LogAPI.error("PendingRestore", "[T10] Restauration refusée — " + reason
-                    + " Le dépôt est mis de côté, il ne sera pas réessayé.", e);
+            String reason = "Database '" + current.name() + "': " + e.getMessage();
+            LogAPI.error("PendingRestore", "[T10] Restore refused — " + reason
+                    + " The deposit is set aside, it will not be retried.", e);
             setAside(dir, reason);
             return false;
         }
         deleteTree(dir);
-        LogAPI.info("PendingRestore", "[T10] Restauration appliquée : comptes, configuration et coffre remplacés.");
+        LogAPI.info("PendingRestore", "[T10] Restore applied: accounts, configuration and vault replaced.");
         return true;
     }
 
@@ -214,9 +214,9 @@ public final class PendingRestore {
                     .toCharArray();
             return read(dir.resolve(VAULT_FILE), secret);
         } catch (fileLockException e) {
-            throw new IllegalStateException("[T10] Coffre déposé illisible : fichier altéré, ou clé maîtresse changée.", e);
+            throw new IllegalStateException("[T10] Deposited vault unreadable: file tampered with, or master key changed.", e);
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Coffre déposé illisible : " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Deposited vault unreadable: " + e.getMessage(), e);
         } finally {
             if (secret != null) {
                 Arrays.fill(secret, '\0');
@@ -239,8 +239,8 @@ public final class PendingRestore {
             public void write(byte[] bytes, int offset, int length) throws IOException {
                 written += length;
                 if (written > DatabaseTransferService.MAX_IMPORT_BYTES) {
-                    throw new IOException("fichier trop volumineux, au plus " + DatabaseTransferService.MAX_IMPORT_BYTES
-                            + " octets");
+                    throw new IOException("file too large, at most " + DatabaseTransferService.MAX_IMPORT_BYTES
+                            + " bytes");
                 }
                 content.write(bytes, offset, length);
             }
@@ -271,7 +271,7 @@ public final class PendingRestore {
             Files.writeString(refused.resolve(REFUSED_REASON), reason, StandardCharsets.UTF_8);
         } catch (IOException e) {
             // Not set aside: removed, rather than replayed at every start.
-            LogAPI.error("PendingRestore", "[T10] Dépôt refusé non mis de côté, supprimé : " + e.getMessage(), e);
+            LogAPI.error("PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
             deleteTree(dir);
         }
     }
@@ -285,7 +285,7 @@ public final class PendingRestore {
                 Files.deleteIfExists(path);
             }
         } catch (IOException e) {
-            LogAPI.warn("PendingRestore", "[T10] Suppression incomplète de " + root + " : " + e.getMessage());
+            LogAPI.warn("PendingRestore", "[T10] Incomplete deletion of " + root + ": " + e.getMessage());
         }
     }
 

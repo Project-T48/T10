@@ -13,7 +13,7 @@ import java.util.Properties;
  */
 public final class T10Version {
 
-    private static final String UNKNOWN = "inconnue";
+    private static final String UNKNOWN = "unknown";
 
     private static final Properties BUILD_PROPERTIES = load();
 
@@ -29,7 +29,7 @@ public final class T10Version {
             }
         } catch (IOException e) {
             // Not fatal: an unknown version degrades diagnostics, it does not break authentication.
-            LogAPI.warn("T10Version", "[T10] Version du build illisible : " + e.getMessage());
+            LogAPI.warn("T10Version", "[T10] Build version unreadable: " + e.getMessage());
         }
         return properties;
     }

@@ -50,6 +50,6 @@ class LoginRedirectDecisionTest {
         assertEquals(1, AccountSecurityFilter.class
                         .getDeclaredMethod("mustRedirectToLogin", Class.class)
                         .getParameterCount(),
-                "Un second paramètre ici, et la question « faut-il refuser » redevient contextuelle");
+                "A second parameter here, and the question \"should it be refused\" becomes contextual again");
     }
 }

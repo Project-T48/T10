@@ -95,8 +95,8 @@ public final class DbConnectivityTester {
                     ? new Result(true, "Connected successfully to " + host + ":" + port + "/" + database + ".")
                     : new Result(false, "Connection opened but failed validation (isValid() returned false).");
         } catch (SQLException e) {
-            LogAPI.warn("DbConnectivityTester", "[T10] Test de connexion à " + host + ":" + port + "/" + database
-                    + " en échec — SQLState " + e.getSQLState() + " : " + e.getMessage());
+            LogAPI.warn("DbConnectivityTester", "[T10] Connection test to " + host + ":" + port + "/" + database
+                    + " failed — SQLState " + e.getSQLState() + ": " + e.getMessage());
             return new Result(false, failureKind(e.getSQLState()));
         }
     }

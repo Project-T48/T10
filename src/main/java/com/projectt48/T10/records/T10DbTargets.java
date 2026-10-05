@@ -27,6 +27,6 @@ public record T10DbTargets(@Nullable DbTarget accounts, @Nullable DbTarget vault
         if (store.equals(T10Databases.CONFIGURATION)) {
             return configuration;
         }
-        throw new IllegalArgumentException("[T10] Base inconnue : " + store.name());
+        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
     }
 }

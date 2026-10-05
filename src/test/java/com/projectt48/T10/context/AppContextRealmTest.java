@@ -83,7 +83,7 @@ class AppContextRealmTest extends AppContextTestBase {
         // Deliberate: a stale link or a typo lands the visitor on the default realm instead of an
         // error page.
         assertEquals(HOST_REALM,
-                AppContext.get().getConfig("realm-qui-n-existe-pas").getRealmId());
+                AppContext.get().getConfig("realm-that-does-not-exist").getRealmId());
     }
 
     @Test
@@ -93,10 +93,10 @@ class AppContextRealmTest extends AppContextTestBase {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> AppContext.get().setDefaultRealm("T10"));
 
-        assertTrue(refused.getMessage().contains("technique"),
-                "Le refus doit expliquer qu'il s'agit du realm technique : " + refused.getMessage());
+        assertTrue(refused.getMessage().contains("technical"),
+                "The refusal must explain that it is the technical realm: " + refused.getMessage());
         assertEquals(HOST_REALM, AppContext.get().getDefaultRealmId(),
-                "Le realm par défaut ne doit pas avoir bougé");
+                "The default realm must not have moved");
     }
 
     @Test
@@ -105,7 +105,7 @@ class AppContextRealmTest extends AppContextTestBase {
         // Registration runs the config through mergeRealmOverride, which rebuilds it from a
         // persisted override
         assertTrue(AppContext.get().getConfig("T10").isTechnicalRealm(),
-                "Le marqueur technique doit survivre à l'enregistrement");
+                "The technical marker must survive registration");
         assertFalse(AppContext.get().getConfig(HOST_REALM).isTechnicalRealm());
     }
 
@@ -116,7 +116,7 @@ class AppContextRealmTest extends AppContextTestBase {
                 AppContext.get().getConfig(HOST_REALM), false);
 
         assertEquals(CaptchaProvider.NONE, resolved.getCaptchaProvider(),
-                "allRealm=false ne doit jamais emprunter le captcha d'un autre realm");
+                "allRealm=false must never borrow another realm's captcha");
     }
 
     @Test
@@ -134,21 +134,21 @@ class AppContextRealmTest extends AppContextTestBase {
         AppContext.get().getUserBlockService().setBlock(idUser, realmId, "admin-1", 3_600_000L);
         AppContext.get().getRoleService().addRole(realmId, idUser, Role.ADMIN);
 
-        assertTrue(AppContext.get().getKeyService().getCountKey(idUser, realmId) > 0, "préparation : clés");
-        assertTrue(AppContext.get().getRoleService().hasRole(realmId, idUser, Role.ADMIN), "préparation : rôle");
+        assertTrue(AppContext.get().getKeyService().getCountKey(idUser, realmId) > 0, "preparation: keys");
+        assertTrue(AppContext.get().getRoleService().hasRole(realmId, idUser, Role.ADMIN), "preparation: role");
 
         RgpdService.deleteAllRealmsAndUser(idUser);
 
         assertEquals(0, AppContext.get().getKeyService().getCountKey(idUser, realmId),
-                "Les clés de secours doivent être supprimées");
+                "The rescue keys must be deleted");
         assertTrue(AppContext.get().getRoleService().getRoles(realmId, idUser).isEmpty(),
-                "Les rôles doivent être supprimés");
+                "The roles must be deleted");
         assertTrue(AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId).isEmpty(),
-                "Les blocages doivent être supprimés");
+                "The blocks must be deleted");
         assertTrue(AppContext.get().getUserService().realmIds(idUser).isEmpty(),
-                "Les liaisons de realm doivent être supprimées");
+                "The realm links must be deleted");
         assertTrue(AppContext.get().getUserService().email(idUser).isEmpty(),
-                "L'identité globale doit être supprimée");
+                "The global identity must be deleted");
     }
 
     @Test
@@ -158,6 +158,6 @@ class AppContextRealmTest extends AppContextTestBase {
         AppContext.registerRealm(AppContext.get().getConfig(HOST_REALM), databases, AppContext.get().getKeyService());
 
         assertEquals(before, AppContext.get().getAllConfigs().size(),
-                "Réenregistrer un realm connu ne doit pas créer de doublon");
+                "Registering a known realm again must not create a duplicate");
     }
 }

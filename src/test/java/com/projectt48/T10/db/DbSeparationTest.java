@@ -59,7 +59,7 @@ class DbSeparationTest {
                 vault(postgres("pg.test", "t10", "b")));
 
         assertNotNull(conflict);
-        assertTrue(conflict.contains("compte"), conflict);
+        assertTrue(conflict.contains("account"), conflict);
     }
 
     @Test
@@ -78,7 +78,7 @@ class DbSeparationTest {
                 vault(postgres("pg2.test", "t10_vault", "secret")));
 
         assertNotNull(conflict);
-        assertTrue(conflict.contains("mot de passe"), conflict);
+        assertTrue(conflict.contains("password"), conflict);
     }
 
     @Test
@@ -93,6 +93,6 @@ class DbSeparationTest {
         assertTrue(refused.getMessage().contains("accounts") && refused.getMessage().contains("vault"),
                 refused.getMessage());
         assertDoesNotThrow(() -> separation.check(T10Databases.ACCOUNTS, accounts(postgres("pg.test", "t10", "a"))),
-                "Une base se compare aux autres, pas à elle-même");
+                "A database is compared with the others, not with itself");
     }
 }
