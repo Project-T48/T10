@@ -247,7 +247,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     // its own, never on the one the other tests share.
 
     private static final String ACCOUNTS_EXPORT = "-- T10 — data export in PostgreSQL format.\n"
-            + "-- T10 base : accounts\nBEGIN;\n\n";
+            + "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\nBEGIN;\n\n";
 
     private static DbManager isolatedAccounts() {
         JdbcDataSource dataSource = new JdbcDataSource();
@@ -358,7 +358,112 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A file that names no database must carry rows: anything else is not an export")
     void unnamedEmptyFileIsRefused() {
-        assertThrows(IllegalStateException.class, () -> transferService.checkDataExport("BEGIN;\nCOMMIT;\n"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> transferService.checkDataExport("-- T10 moteurs : h2-postgres\nBEGIN;\nCOMMIT;\n"));
+
+        assertTrue(refused.getMessage().contains("not a T10 data export"), refused.getMessage());
+    }
+
+    // ===== Engines =====
+    // An export names the engines it suits, and a save is refused for a database that will not run
+    // on one of them: no operation that could not be applied later is accepted now.
+
+    @Test
+    @DisplayName("The data export suits both engines, the native H2 script H2 alone — and says so in its header")
+    void exportsNameTheEnginesTheySuit() throws IOException {
+        Path data = tempDir.resolve("engines-data.sql");
+        Path script = tempDir.resolve("engines-script.sql");
+
+        transferService.exportPostgresData(data);
+        transferService.exportH2Script(script);
+
+        assertEquals(java.util.Optional.of(java.util.EnumSet.allOf(DbEngine.class)),
+                DbEngine.declaredBy(Files.readString(data, StandardCharsets.UTF_8)));
+        assertEquals(java.util.Optional.of(java.util.EnumSet.of(DbEngine.H2)),
+                DbEngine.declaredBy(Files.readString(script, StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @DisplayName("The data export is accepted whichever engine the database runs on")
+    void dataExportSuitsBothEngines() throws IOException {
+        Path data = tempDir.resolve("both-engines.sql");
+        transferService.exportPostgresData(data);
+        String content = Files.readString(data, StandardCharsets.UTF_8);
+
+        assertTrue(transferService.checkDataExport(content, DbEngine.H2) > 0);
+        assertTrue(transferService.checkDataExport(content, DbEngine.POSTGRES) > 0);
+    }
+
+    @Test
+    @DisplayName("An export that names no engine is refused with the reason — it is exported again, not guessed at")
+    void exportWithoutEngineIsRefused() throws SQLException {
+        String before = "before-" + UUID.randomUUID();
+        DbManager accounts = isolatedWithUser(before);
+        String old = "-- T10 base : accounts\nBEGIN;\n\n" + insertUser("old-" + UUID.randomUUID()) + "\nCOMMIT;\n";
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DatabaseTransferService(accounts).replaceData(old));
+
+        assertTrue(refused.getMessage().contains("does not say which engines it suits"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("0.0.143"), refused.getMessage());
+        assertTrue(hasUser(accounts, before), "Nothing is emptied when the file is refused");
+    }
+
+    @Test
+    @DisplayName("An export for H2 alone is refused where the database will run on PostgreSQL, and says why")
+    void h2OnlyExportIsRefusedForPostgres() {
+        String h2Only = "-- T10 base : accounts\n-- T10 moteurs : h2\nBEGIN;\nCOMMIT;\n";
+
+        DatabaseTransferService accounts = new DatabaseTransferService(isolatedAccounts());
+
+        assertEquals(0, accounts.checkDataExport(h2Only, DbEngine.H2));
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> accounts.checkDataExport(h2Only, DbEngine.POSTGRES));
+
+        assertTrue(refused.getMessage().contains("suits h2 only"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("runs on postgres"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("The store is checked before the engine: another database's export is refused for that")
+    void storeIsCheckedBeforeEngine() {
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> transferService.checkDataExport("-- T10 base : vault\nBEGIN;\nCOMMIT;\n", DbEngine.H2));
+
+        assertTrue(refused.getMessage().contains("vault"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("An engine this T10 does not know is refused as a newer export")
+    void unknownEngineIsRefused() {
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> transferService
+                .checkDataExport("-- T10 base : accounts\n-- T10 moteurs : h2-oracle\nBEGIN;\nCOMMIT;\n", DbEngine.H2));
+
+        assertTrue(refused.getMessage().contains("oracle"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("A database runs on the engine it is open on, until a target is saved for the next start")
+    void expectedEngineFollowsThePendingTarget() {
+        DatabaseTransferService accounts = new DatabaseTransferService(isolatedAccounts());
+        assertEquals(DbEngine.H2, accounts.engine());
+        assertEquals(DbEngine.H2, accounts.expectedEngine());
+
+        try {
+            com.projectt48.T10.functions.DbTargetConfigStore.saveTempo(T10Databases.ACCOUNTS,
+                    com.projectt48.T10.records.DbConfig.update(com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE,
+                            "db.test", 5432, "t10", "database-password", 2, 10, 30_000L));
+
+            assertEquals(DbEngine.H2, accounts.engine(), "What is open does not change before the restart");
+            assertEquals(DbEngine.POSTGRES, accounts.expectedEngine());
+            JdbcDataSource vaultSource = new JdbcDataSource();
+            vaultSource.setURL("jdbc:h2:mem:t10-engine-vault-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            vaultSource.setUser("sa");
+            assertEquals(DbEngine.H2, new DatabaseTransferService(new DbManager(T10Databases.VAULT, vaultSource))
+                    .expectedEngine(), "Each database has its own target");
+        } finally {
+            T10Databases.STORES.forEach(com.projectt48.T10.functions.DbTargetConfigStore::clear);
+        }
     }
 
     @Test

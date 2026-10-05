@@ -23,6 +23,11 @@ public final class LockedExport {
         return "t10-" + store.name() + "-export.sql" + fileLock.FILE_EXTENSION;
     }
 
+    /** The same for the archive of a local H2 file left behind (InternalH2). */
+    public static String archiveFileName(DbStore store) {
+        return "t10-" + store.name() + "-archive.sql" + fileLock.FILE_EXTENSION;
+    }
+
     private LockedExport() {
         // utility class
     }

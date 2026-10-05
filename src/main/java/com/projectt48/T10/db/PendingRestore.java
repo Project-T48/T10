@@ -68,7 +68,8 @@ public final class PendingRestore {
     }
 
     /**
-     * Deposits the export of the accounts or the configuration, once checked as that database's.
+     * Deposits the export of the accounts or the configuration, once checked as that database's and as
+     * suiting the engine it will run on (DatabaseTransferService#expectedEngine).
      *
      * @throws IllegalStateException if it is not a T10 data export of that database
      * @throws IllegalArgumentException for the vault, which arrives locked ({@link #depositVault})
@@ -132,6 +133,25 @@ public final class PendingRestore {
         LogAPI.info("PendingRestore", "[T10] Restore: vault deposited.");
     }
 
+    /**
+     * Checks that what is deposited for this database suits {@code engine} — nothing is read when
+     * nothing waits for it. What a new target is saved against: a restore that the new engine could
+     * not apply must not be left waiting for the restart that would set it aside.
+     *
+     * @throws IllegalStateException with the reason, if the deposit does not suit {@code engine}
+     */
+    public static synchronized void requireDepositSuits(DatabaseTransferService transfer, DbEngine engine) {
+        DbStore store = transfer.store();
+        if (!deposited().contains(store)) {
+            return;
+        }
+        Path dir = dir();
+        String content = store.equals(T10Databases.VAULT)
+                ? readVault(dir)
+                : DatabaseTransferService.readExport(fileOf(dir, store));
+        transfer.checkDataExport(content, engine);
+    }
+
     /** The databases whose export waits for the next start. */
     public static synchronized Set<DbStore> deposited() {
         Path dir = dir();
@@ -188,7 +208,12 @@ public final class PendingRestore {
                 String content = store.equals(T10Databases.VAULT)
                         ? readVault(dir)
                         : DatabaseTransferService.readExport(fileOf(dir, store));
-                transfers.apply(store).checkDataExport(content);
+                // Against the engine of the database as it opened, not the one it was expected to
+                // have when the file was deposited: the set-up of the database comes first, and a
+                // deposit that no longer suits it is set aside and the database starts as it is — empty
+                // when it is new: better an empty database than a table that does not fit.
+                DatabaseTransferService transfer = transfers.apply(store);
+                transfer.checkDataExport(content, transfer.engine());
                 contents.put(store, content);
             }
             for (DbStore store : RESTORE_ORDER) {

@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -80,6 +82,10 @@ public class DatabaseTransferService {
              Statement statement = connection.createStatement();
              ResultSet script = statement.executeQuery("SCRIPT");
              Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
+            // Comments for H2 too, which skips them: the file says whose it is, and that no other
+            // engine reads it — a restore here refuses it for that reason, not for its first CREATE.
+            writer.write("-- T10 base : " + dbManager.store().name() + "\n");
+            writer.write(DbEngine.header(EnumSet.of(DbEngine.H2)));
             while (script.next()) {
                 String sql = script.getString(1);
                 writer.write(sql);
@@ -104,15 +110,37 @@ public class DatabaseTransferService {
         return dbManager;
     }
 
+    /** The engine this database runs on now. */
+    public DbEngine engine() {
+        return dbManager.isPostgreSql() ? DbEngine.POSTGRES : DbEngine.H2;
+    }
+
     /**
-     * Checks that this is a data export of this database, writing nothing — what a restore is
-     * accepted on, before the restart applies it (PendingRestore).
+     * The engine this database will run on once what is waiting for it has been applied: the type of
+     * the target saved for the next start when there is one, the engine it runs on now otherwise.
+     * What is saved — a deposited export, a new target — is checked against this one, so that no
+     * operation recorded today is impossible at the restart.
+     */
+    public DbEngine expectedEngine() {
+        return DbTargetConfigStore.pendingType(dbManager.store()).map(DbEngine::of).orElseGet(this::engine);
+    }
+
+    /**
+     * Checks that this is a data export of this database, writing nothing, and that it suits the
+     * engine the database will run on ({@link #expectedEngine}) — what a restore is accepted on,
+     * before the restart applies it (PendingRestore).
      *
      * @return the number of rows it carries
-     * @throws IllegalStateException if it is not a T10 data export of this database
+     * @throws IllegalStateException if it is not a T10 data export of this database, or does not
+     * suit its engine
      */
     public int checkDataExport(String content) {
-        return parseDataExport(content).size();
+        return checkDataExport(content, expectedEngine());
+    }
+
+    /** {@link #checkDataExport(String)} for a given engine. */
+    public int checkDataExport(String content, DbEngine engine) {
+        return parseDataExport(content, engine).size();
     }
 
     /** {@link #replaceData(String)}, from a file. */
@@ -130,7 +158,8 @@ public class DatabaseTransferService {
      * row is refused
      */
     public int replaceData(String content) {
-        List<ImportRow> rows = parseDataExport(content);
+        // Written into the database open now: it is that one's engine the file has to suit.
+        List<ImportRow> rows = parseDataExport(content, engine());
 
         Set<String> tablesWithId = new LinkedHashSet<>();
         try (Connection connection = dbManager.getConnection()) {
@@ -226,6 +255,15 @@ public class DatabaseTransferService {
      * where a file carrying anything but T10's data is stopped, before the database is touched.
      */
     List<ImportRow> parseDataExport(String content) {
+        return parseDataExport(content, engine());
+    }
+
+    /**
+     * {@link #parseDataExport(String)} for a file that has to suit {@code engine}: one that names no
+     * engine is refused as much as one that names others — it is exported again, from a T10 that
+     * writes the header, rather than guessed at.
+     */
+    List<ImportRow> parseDataExport(String content, DbEngine engine) {
         String store = dbManager.store().name();
         Matcher marker = STORE_MARKER.matcher(content);
         boolean named = marker.find();
@@ -233,6 +271,7 @@ public class DatabaseTransferService {
             throw new IllegalStateException("[T10] File refused: it is an export of database '" + marker.group(1)
                     + "', not of database '" + store + "'.");
         }
+        requireEngine(content, engine, store);
         List<ImportRow> rows = new ArrayList<>();
         for (String statement : statements(content)) {
             String sql = statement.strip();
@@ -255,6 +294,20 @@ public class DatabaseTransferService {
                     + "this file is not a T10 data export.");
         }
         return rows;
+    }
+
+    /** The refusal that says why: no engine named, or not this one. */
+    private static void requireEngine(String content, DbEngine engine, String store) {
+        Set<DbEngine> declared = DbEngine.declaredBy(content).orElseThrow(() -> new IllegalStateException(
+                "[T10] File refused: it does not say which engines it suits (no « -- T10 moteurs » line) — an "
+                        + "export made before T10 0.0.143, or written by hand. Export database '" + store
+                        + "' again from the Database transfer screen."));
+        if (!declared.contains(engine)) {
+            throw new IllegalStateException("[T10] File refused: it suits "
+                    + declared.stream().map(DbEngine::token).collect(Collectors.joining(", "))
+                    + " only, and database '" + store + "' runs on " + engine.token()
+                    + " when it is applied. Export it again, in the data format.");
+        }
     }
 
     private ImportRow parseInsert(String sql) {
@@ -515,6 +568,8 @@ public class DatabaseTransferService {
 
             writer.write("-- T10 — data export in PostgreSQL format.\n");
             writer.write("-- T10 base : " + dbManager.store().name() + "\n");
+            // INSERTs and setval, nothing engine-specific beyond what both read: it restores on either.
+            writer.write(DbEngine.header(EnumSet.allOf(DbEngine.class)));
             writer.write("-- Data only: the schema is created by Flyway when T10 starts.\n");
             writer.write("-- Restored from the Database transfer screen, together with the other two databases:\n");
             writer.write("-- each one is then replaced at the next startup.\n");

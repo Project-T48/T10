@@ -5,7 +5,9 @@ import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DatabaseTransferService;
+import com.projectt48.T10.db.DbEngine;
 import com.projectt48.T10.db.DbStore;
+import com.projectt48.T10.db.InternalH2;
 import com.projectt48.T10.db.LockedExport;
 import com.projectt48.T10.db.PendingRestore;
 import com.projectt48.T10.db.T10Databases;
@@ -25,6 +27,7 @@ import com.projectt48.vaadinUi.components.form.row.ExportRow;
 import com.projectt48.vaadinUi.components.form.row.ImportRow;
 import com.projectt48.vaadinUi.components.form.row.PasswordConfirmationRow;
 import com.projectt48.vaadinUi.components.form.row.PasswordFieldRow;
+import com.projectt48.vaadinUi.components.form.row.SelectRow;
 import com.projectt48.vaadinUi.components.popup.Popup;
 import com.projectt48.vaadinUi.components.rules.Rules;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
@@ -32,8 +35,10 @@ import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
 import com.projectt48.vaadinUi.utils.FontAwesomeStyle;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
+import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.textfield.PasswordField;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.server.HttpStatusCode;
@@ -45,12 +50,17 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGrey;
+import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonRed;
 
 /**
  * Admin screen for backing up T10's three databases and restoring them (docs/PLAN-TROIS-BASES.md,
@@ -61,6 +71,10 @@ public class DbTransfer extends Composite<VerticalLayout> {
     private final String realmId;
     private final VaadinSession session;
     private final Span restoreStatus = new Span();
+    /** The local H2 files left behind, as long as there are any (internalH2Block). */
+    private final FormComponent leftoverForm = new FormComponent();
+    /** Databases whose local file was exported as an archive from this screen. */
+    private final Set<DbStore> archived = ConcurrentHashMap.newKeySet();
 
     public DbTransfer(AppConfig realmConfig) {
         this.realmId = realmConfig.getRealmId();
@@ -77,28 +91,58 @@ public class DbTransfer extends Composite<VerticalLayout> {
         exportBlock(formContainer, T10Databases.CONFIGURATION);
         formContainer.add(new Rules().createRuleGuideLine());
         vaultExportBlock(formContainer);
+        // Only when a local H2 file is still there after a change of target.
+        formContainer.add(leftoverForm);
+        internalH2Block();
         formContainer.add(new Rules().createRuleGuideLine());
         restoreBlock(formContainer);
 
         getContent().add(formContainer);
     }
 
-    /** Exports of the accounts or the configuration, its own tables only. */
+    /** What the export list offers: the portable data export, and H2's own script when it can be read. */
+    private enum ExportFormat {
+        /** INSERTs and counters, restorable on either engine — the header says so. */
+        DATA("T10DataBaseTransferFormatData", ".sql", EnumSet.allOf(DbEngine.class)),
+        /** H2's SCRIPT, schema included: a backup for H2's own tools, which a restore here refuses. */
+        H2_SCRIPT("T10DataBaseTransferFormatH2", "-h2.sql", EnumSet.of(DbEngine.H2));
+
+        private final String labelKey;
+        private final String fileSuffix;
+        private final Set<DbEngine> engines;
+
+        ExportFormat(String labelKey, String fileSuffix, Set<DbEngine> engines) {
+            this.labelKey = labelKey;
+            this.fileSuffix = fileSuffix;
+            this.engines = engines;
+        }
+    }
+
+    /**
+     * Exports of the accounts or the configuration, its own tables only: one list of formats — each
+     * headed by the engines it suits — and one button.
+     */
     private void exportBlock(FormComponent formContainer, DbStore store) {
         DatabaseTransferService transfer = AppContext.get().getDatabaseTransferService(store);
         boolean isH2 = !AppContext.get().getDatabases().get(store).isPostgreSql();
         formContainer.add(new Rules().createTitle(translate(DbConfigPanel.labelKey(store))));
 
-        formContainer.add(ExportRow.builder(ButtonClass.buttonGreen, translate("T10DataBaseTransferExportH2"),
-                        DownloadHandler.fromInputStream(event -> export("t10-" + store.name() + "-export-h2.sql",
-                                transfer::exportH2Script)))
-                .available(isH2, translate("T10DataBaseTransferH2Only")).build());
+        // The data export reads with plain JDBC, so every engine offers it; H2's script only an H2.
+        Select<ExportFormat> formats = new Select<>();
+        formats.setItems(isH2 ? List.of(ExportFormat.DATA, ExportFormat.H2_SCRIPT) : List.of(ExportFormat.DATA));
+        formats.setItemLabelGenerator(format -> DbEngine.names(format.engines) + " — " + translate(format.labelKey));
+        formats.setValue(ExportFormat.DATA);
+        // Read when the download starts, which is not on the thread that owns the list.
+        ExportFormat[] chosen = {ExportFormat.DATA};
+        formats.addValueChangeListener(event -> chosen[0] = event.getValue() != null ? event.getValue() : ExportFormat.DATA);
+        formContainer.add(new SelectRow<>(translate("T10DataBaseTransferFormat"), formats));
 
-        // Every engine: the export reads with plain JDBC, and on PostgreSQL it is a data dump in
-        // its own right.
-        formContainer.add(ExportRow.builder(buttonBlue, translate("T10DataBaseTransferExportPostgres"),
-                        DownloadHandler.fromInputStream(event -> export("t10-" + store.name() + "-export-postgres.sql",
-                                transfer::exportPostgresData)))
+        formContainer.add(ExportRow.builder(buttonBlue, translate("T10DataBaseTransferExport"),
+                        DownloadHandler.fromInputStream(event -> {
+                            ExportFormat format = chosen[0];
+                            return export("t10-" + store.name() + "-export" + format.fileSuffix,
+                                    format == ExportFormat.H2_SCRIPT ? transfer::exportH2Script : transfer::exportPostgresData);
+                        }))
                 .available(true, null).build());
     }
 
@@ -110,11 +154,26 @@ public class DbTransfer extends Composite<VerticalLayout> {
         formContainer.add(new Rules().createTitle(translate(DbConfigPanel.labelKey(T10Databases.VAULT))));
         formContainer.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultExportHelp")));
         Button exportButton = new Button(translate("T10DataBaseVaultExport"),
-                event -> askKeyThen(this::askExportPassphrase));
+                event -> askKeyThen(key -> askExportPassphrase(key, currentVaultExport())));
         formContainer.add(new ButtonRow(buttonBlue, exportButton));
     }
 
-    private void askExportPassphrase(String key) {
+    /**
+     * What the passphrase popup locks and offers: the file's name, a word for the audit trail, how to
+     * produce the locked bytes, and what to do once they exist.
+     */
+    private record VaultExport(String fileName, String auditNote, Function<char[], byte[]> lock, Runnable exported) {
+    }
+
+    /** The vault as it runs now. */
+    private static VaultExport currentVaultExport() {
+        return new VaultExport(LockedExport.fileName(T10Databases.VAULT), "",
+                passphrase -> LockedExport.of(AppContext.get().getDatabaseTransferService(T10Databases.VAULT), passphrase),
+                () -> {
+                });
+    }
+
+    private void askExportPassphrase(String key, VaultExport source) {
         Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
         FormComponent form = new FormComponent(LabelPosition.ASIDE);
         form.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultExportHelp")));
@@ -143,8 +202,7 @@ public class DbTransfer extends Composite<VerticalLayout> {
             }
             byte[] locked;
             try {
-                locked = LockedExport.of(AppContext.get().getDatabaseTransferService(T10Databases.VAULT),
-                        passphrase[0].toCharArray());
+                locked = source.lock().apply(passphrase[0].toCharArray());
             } catch (RuntimeException e) {
                 LogAPI.error("DbTransfer", "[T10] Vault export failed: " + e.getMessage(), e);
                 new SnackBar(translate("T10DataBaseVaultExportFailed"), SnackBar.Type.ERROR).show();
@@ -154,8 +212,9 @@ public class DbTransfer extends Composite<VerticalLayout> {
                 passphrase[0] = null;
             }
             AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.export",
-                    "database=vault, locked, bytes=" + locked.length);
-            String fileName = LockedExport.fileName(T10Databases.VAULT);
+                    "database=vault, " + source.auditNote() + "locked, bytes=" + locked.length);
+            source.exported().run();
+            String fileName = source.fileName();
             form.clear();
             form.add(new Rules().createRuleLabelLeft(translate("T10DataBaseVaultReady")));
             form.add(ExportRow.builder(buttonBlue, translate("T10DataBaseVaultDownload"),
@@ -168,6 +227,82 @@ public class DbTransfer extends Composite<VerticalLayout> {
         form.add(new ButtonRow(buttonGrey, new Button(translate("T10ButtonCancel"), cancel -> popup.close())));
         popup.add(form);
         popup.open();
+    }
+
+    /**
+     * T10's own H2 file of a database that now runs elsewhere (InternalH2): still on disk with what
+     * it held, and shown only while it is. It is exported as an archive — the data export, the vault
+     * locked as ever — or deleted after a confirmation that says whether an archive was exported
+     * from this screen.
+     */
+    private void internalH2Block() {
+        leftoverForm.clear();
+        boolean shown = false;
+        for (DbStore store : T10Databases.STORES) {
+            if (!InternalH2.isLeftOver(AppContext.get().getDatabases().get(store))) {
+                continue;
+            }
+            shown = true;
+            leftoverForm.add(new Rules().createRuleGuideLine());
+            leftoverForm.add(new Rules().createTitle(translate(DbConfigPanel.labelKey(store)) + " — "
+                    + translate("T10DataBaseLeftoverTitle")));
+            leftoverForm.add(new Rules().createRuleLabelLeft(translate("T10DataBaseLeftoverHelp") + " "
+                    + translate("T10DataBaseLeftoverSize") + " " + (InternalH2.size(store) + 1023) / 1024 + " kB."));
+            if (store.equals(T10Databases.VAULT)) {
+                // Locked like the vault's export, with a rescue key and a passphrase.
+                Button archive = new Button(translate("T10DataBaseLeftoverExport"), event -> askKeyThen(
+                        key -> askExportPassphrase(key, archiveOfVault())));
+                leftoverForm.add(new ButtonRow(buttonBlue, archive));
+            } else {
+                leftoverForm.add(ExportRow.builder(buttonBlue, translate("T10DataBaseLeftoverExport"),
+                                DownloadHandler.fromInputStream(event -> export("t10-" + store.name() + "-archive.sql",
+                                        target -> {
+                                            InternalH2.read(store, local -> {
+                                                local.exportPostgresData(target);
+                                                return null;
+                                            });
+                                            archived.add(store);
+                                        })))
+                        .available(true, null).build());
+            }
+            leftoverForm.add(new ButtonRow(buttonRed, new Button(translate("T10DataBaseLeftoverRemove"),
+                    event -> confirmRemoval(store))));
+        }
+        leftoverForm.setVisible(shown);
+    }
+
+    /** The vault's local file as an archive: its data export, locked. */
+    private VaultExport archiveOfVault() {
+        return new VaultExport(LockedExport.archiveFileName(T10Databases.VAULT), "archive, ",
+                passphrase -> InternalH2.read(T10Databases.VAULT, local -> LockedExport.of(local, passphrase)),
+                () -> archived.add(T10Databases.VAULT));
+    }
+
+    /** Asks before deleting the file — and says whether an archive has been taken first. */
+    private void confirmRemoval(DbStore store) {
+        ConfirmDialog dialog = new ConfirmDialog();
+        dialog.setHeader(translate("T10DataBaseLeftoverRemoveTitle"));
+        dialog.setText(translate("T10DataBaseLeftoverRemoveText") + " "
+                + translate(archived.contains(store) ? "T10DataBaseLeftoverArchived" : "T10DataBaseLeftoverNotArchived"));
+        dialog.setConfirmText(translate("T10DataBaseLeftoverRemoveConfirm"));
+        dialog.setConfirmButtonTheme("error primary");
+        dialog.setCancelText(translate("T10ButtonCancel"));
+        dialog.setCancelable(true);
+        dialog.addConfirmListener(event -> {
+            try {
+                InternalH2.remove(store);
+            } catch (IllegalStateException failed) {
+                new SnackBar(translate("T10DataBaseLeftoverRemoveFailed") + " " + failed.getMessage(),
+                        SnackBar.Type.ERROR).show();
+                return;
+            }
+            AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "db.h2.remove",
+                    "database=" + store.name() + ", archived=" + archived.contains(store));
+            archived.remove(store);
+            new SnackBar(translate("T10DataBaseLeftoverRemoved"), SnackBar.Type.SUCCESS).show();
+            internalH2Block();
+        });
+        dialog.open();
     }
 
     /**

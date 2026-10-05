@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.DbConfig;
 
@@ -86,6 +87,16 @@ public final class DbTargetConfigStore {
             saved = (DbConfig) LocalFiles.readObjectFromModelXML(dbConf, fileOf(store), DbConfig.class);
         }
         return Optional.ofNullable(saved).map(config -> config.withPassword(SecretCipher.unseal(config.password())));
+    }
+
+    /**
+     * The type of the target saved from the panel and waiting for the next start — empty when none
+     * waits. Only the type is read: what an export has to agree with is the engine, and nothing
+     * here needs the password unsealed.
+     */
+    public static Optional<DatabaseType> pendingType(DbStore store) {
+        DbConfig saved = (DbConfig) LocalFiles.readObjectFromModelXML(CommonDir.dbTargetConf, fileOf(store), DbConfig.class);
+        return Optional.ofNullable(saved).map(DbConfig::type);
     }
 
     /**

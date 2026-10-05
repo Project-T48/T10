@@ -86,7 +86,7 @@ Au démarrage, une ancienne base unique (son historique Flyway V1 à V6) **fait 
 
 ## 7. Export et import
 
-- Un export par base ; chaque export nomme sa base (`-- T10 base : <nom>`).
+- Un export par base ; chaque export nomme sa base (`-- T10 base : <nom>`) et, depuis la 0.0.143, les moteurs qu'il convient (`-- T10 moteurs : h2-postgres`) : voir `docs/04-EXPLOITATION.md`, « Moteurs et vérifications ».
 - **Le coffre s'exporte chiffré** *(révisé à l'étape 6 : le plan l'excluait de l'écran, ce qui rendait la migration H2 → PostgreSQL incomplète)*.
   - Une clé de secours est consommée.
   - Une phrase de passe, soumise à la même règle qu'un mot de passe du realm, chiffre le fichier (`fileLock` de globalEncrypt-vector 1.7.0). T10 ne la garde nulle part.

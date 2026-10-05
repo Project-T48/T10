@@ -1,7 +1,10 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.policy.SecretCipher;
+import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbTarget;
 import com.projectt48.globalEncryptVector.api.file.fileLock;
 import com.projectt48.globalEncryptVector.api.file.fileLockException;
@@ -29,6 +32,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 import static com.projectt48.T10.functions.I18n.getPath;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -71,6 +75,8 @@ class PendingRestoreTest {
     @AfterEach
     void leaveNothingDeposited() {
         PendingRestore.cancel();
+        // A target saved by a test would be the next start's, and every later test's expected engine.
+        T10Databases.STORES.forEach(DbTargetConfigStore::clear);
     }
 
     /** Three databases of their own, each in its own memory H2 — kept apart as in production. */
@@ -231,5 +237,104 @@ class PendingRestoreTest {
         assertTrue(PendingRestore.lastRefusal().orElseThrow().contains("vault"));
         assertTrue(PendingRestore.deposited().isEmpty(), "Set aside, never replayed at every startup");
         assertFalse(PendingRestore.applyIfComplete(of(target)));
+    }
+
+    // ===== Engines =====
+    // The set-up of the database has priority over everything else: a deposit its engine could not
+    // apply is refused — before it is saved when it can be told, at the start when it cannot —
+    // and the database starts empty rather than on a table it cannot use.
+
+    private static DbConfig postgresTarget() {
+        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "t10", "database-password", 2, 10, 30_000L);
+    }
+
+    /** Makes a deposited export say it suits {@code engines} — what an export made for them carries. */
+    private static void declareEngines(DbStore store, String engines) throws IOException {
+        Path deposited = depositDir().resolve(store.name() + ".sql");
+        Files.writeString(deposited, Files.readString(deposited, StandardCharsets.UTF_8)
+                .replace("-- T10 moteurs : h2-postgres", "-- T10 moteurs : " + engines), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @DisplayName("A deposit that does not suit the engine the database starts on is set aside, and nothing is replaced")
+    void depositForAnotherEngineIsSetAsideAtStart() throws IOException, SQLException {
+        depositAll();
+        // Deposited while a PostgreSQL target was expected; the database then opens on H2.
+        declareEngines(T10Databases.ACCOUNTS, "postgres");
+
+        assertFalse(PendingRestore.applyIfComplete(of(target)));
+
+        assertTrue(hasUser(target, targetUser), "Everything is checked before the first write");
+        assertFalse(hasUser(target, sourceUser));
+        String refusal = PendingRestore.lastRefusal().orElseThrow();
+        assertTrue(refusal.contains("suits postgres only"), refusal);
+        assertTrue(PendingRestore.deposited().isEmpty(), "Set aside, never replayed at every startup");
+    }
+
+    @Test
+    @DisplayName("A deposit that suits both engines is checked against whichever one is asked")
+    void bothEnginesSuitTheDataExport() throws IOException {
+        depositAll();
+
+        for (DbStore store : T10Databases.STORES) {
+            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.H2), store.name());
+            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.POSTGRES), store.name());
+        }
+    }
+
+    @Test
+    @DisplayName("A new target is refused when the restore waiting would not suit its engine, and the deposit stays")
+    void waitingDepositBlocksATargetItCouldNotServe() throws IOException {
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
+        declareEngines(T10Databases.ACCOUNTS, "h2");
+        DatabaseTransferService accounts = target.get(T10Databases.ACCOUNTS);
+
+        assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(accounts, DbEngine.H2));
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.requireDepositSuits(accounts, DbEngine.POSTGRES));
+
+        assertTrue(refused.getMessage().contains("suits h2 only"), refused.getMessage());
+        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "A refused save changes nothing");
+    }
+
+    @Test
+    @DisplayName("With nothing deposited there is nothing to check: any target can be saved")
+    void nothingWaitingNothingToCheck() {
+        for (DbStore store : T10Databases.STORES) {
+            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.POSTGRES), store.name());
+        }
+    }
+
+    @Test
+    @DisplayName("Once a PostgreSQL target is saved, a deposit is held to PostgreSQL, not to the engine open now")
+    void depositFollowsTheTargetSaved() throws IOException {
+        Path h2Only = tempDir.resolve("h2-only.sql");
+        Files.writeString(h2Only, "-- T10 base : accounts\n-- T10 moteurs : h2\nBEGIN;\nCOMMIT;\n", StandardCharsets.UTF_8);
+        DatabaseTransferService accounts = target.get(T10Databases.ACCOUNTS);
+
+        PendingRestore.deposit(accounts, h2Only);
+        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "Held to the engine open now, until a target is saved");
+        PendingRestore.cancel();
+        DbTargetConfigStore.saveTempo(T10Databases.ACCOUNTS, postgresTarget());
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.deposit(accounts, h2Only));
+        assertTrue(refused.getMessage().contains("suits h2 only"), refused.getMessage());
+        assertTrue(PendingRestore.deposited().isEmpty());
+        PendingRestore.deposit(accounts, export(T10Databases.ACCOUNTS));
+        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "The data export suits PostgreSQL too");
+    }
+
+    @Test
+    @DisplayName("An export made before the header existed is refused at the deposit, with the reason")
+    void exportWithoutEngineIsNotDeposited() throws IOException {
+        Path old = tempDir.resolve("old.sql");
+        Files.writeString(old, "-- T10 base : accounts\nBEGIN;\nCOMMIT;\n", StandardCharsets.UTF_8);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), old));
+
+        assertTrue(refused.getMessage().contains("does not say which engines it suits"), refused.getMessage());
+        assertTrue(PendingRestore.deposited().isEmpty());
     }
 }

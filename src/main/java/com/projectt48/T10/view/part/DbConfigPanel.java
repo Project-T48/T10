@@ -2,10 +2,12 @@ package com.projectt48.T10.view.part;
 
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.db.DbEngine;
 import com.projectt48.T10.db.DbIdentity;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DbSeparation;
 import com.projectt48.T10.db.DbStore;
+import com.projectt48.T10.db.PendingRestore;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.enums.I18nName;
@@ -245,6 +247,17 @@ public class DbConfigPanel extends Composite<VerticalLayout> {
             DbStore shared = sharedWith(config);
             if (shared != null) {
                 new SnackBar(translate("T10DataBaseSeparationRefused") + " « " + translate(labelKey(shared)) + " ».",
+                        SnackBar.Type.ERROR).show();
+                saveButton.setEnabled(false);
+                return;
+            }
+            try {
+                // A restore waiting for this database was checked against the engine it has now: it
+                // has to suit the one this target gives it, or the restart sets it aside.
+                PendingRestore.requireDepositSuits(AppContext.get().getDatabaseTransferService(store),
+                        DbEngine.of(config.type()));
+            } catch (IllegalStateException refused) {
+                new SnackBar(translate("T10DataBaseTargetBlockedByRestore") + " " + refused.getMessage(),
                         SnackBar.Type.ERROR).show();
                 saveButton.setEnabled(false);
                 return;
