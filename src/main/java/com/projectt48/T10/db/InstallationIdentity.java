@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
@@ -122,13 +123,17 @@ public final class InstallationIdentity {
     }
 
     /**
-     * Checks that the three open databases go together, and gives the new ones what they carry — at
-     * the start, once a restore waiting for them is applied and before anything else reads them.
+     * Checks that the three open databases go together and are this instance's, and gives the new
+     * ones what they carry — at the start, once a restore waiting for them is applied and before
+     * anything else reads them (docs/PLAN-STRUCTURE-BASES.md, decisions 41 and 42).
      *
      * <ul>
-     *     <li>three that carry nothing: a new installation, written in the three;</li>
-     *     <li>those that carry something: one installation only, and each the database the structure
-     *     expects there (its seal), unless it was just imported — which makes it a new one;</li>
+     *     <li>three that carry nothing: written as this instance's;</li>
+     *     <li>those that carry something: one instance only — this one; another instance's only when
+     *     this start's move imported them or kept the three, which makes them this one's; an
+     *     installation from before the instances, once its seals are those the structure expects;</li>
+     *     <li>each the database the structure expects there (its seal), unless it was just imported —
+     *     which makes it a new one;</li>
      *     <li>one that carries nothing beside the others: only as the move validated it, an empty
      *     database.</li>
      * </ul>
@@ -136,10 +141,12 @@ public final class InstallationIdentity {
      * @param applied the move this start applied, null when none
      * @param expected the seals the structure in force expects, a store absent when it expects none yet
      * @return each database's seal, as it stands now
-     * @throws IllegalStateException with the reason, if the three do not go together
+     * @throws IllegalStateException with the reason, if the three do not go together, or are not this
+     * instance's
      */
     public static Map<DbStore, String> establish(T10Databases databases, @Nullable DbMove applied,
                                                  Map<DbStore, String> expected) {
+        String instance = T10Instance.id();
         Map<DbStore, Optional<Row>> rows = new LinkedHashMap<>();
         for (DbStore store : T10Databases.STORES) {
             rows.put(store, read(databases.get(store)));
@@ -147,81 +154,97 @@ public final class InstallationIdentity {
         Set<String> installations = rows.values().stream().flatMap(Optional::stream)
                 .map(Row::installationId).collect(Collectors.toCollection(LinkedHashSet::new));
         if (installations.size() > 1) {
-            throw new IllegalStateException("[T10] The databases belong to different installations ("
-                    + describe(rows) + "). T10 never uses the databases of two installations together: put back the "
-                    + "databases of this one, or move from the DevCenter with an archive.");
+            throw new IllegalStateException("[T10] The databases belong to different instances ("
+                    + describe(rows) + "). T10 never uses the databases of two instances together: put back the "
+                    + "databases of instance " + instance + ", or move from the DevCenter.");
         }
         long now = System.currentTimeMillis();
         Map<DbStore, String> seals = new LinkedHashMap<>();
         if (installations.isEmpty()) {
             if (applied != null && !applied.moved().equals(applied.withContent(DbMove.Content.EMPTY))) {
                 throw new IllegalStateException("[T10] The databases kept or imported by the move carry no "
-                        + "installation: they are not the ones the move was validated on.");
+                        + "instance: they are not the ones the move was validated on.");
             }
-            // Three new databases: a new installation.
-            String installation = UUID.randomUUID().toString();
+            // Three new databases: this instance's.
             for (DbStore store : T10Databases.STORES) {
-                Row row = new Row(installation, UUID.randomUUID().toString(), now);
+                Row row = new Row(instance, UUID.randomUUID().toString(), now);
                 write(databases.get(store), row);
                 seals.put(store, row.seal());
             }
-            LogAPI.info("InstallationIdentity", "[T10] New installation " + installation + ".");
+            LogAPI.info("InstallationIdentity", "[T10] New databases of instance " + instance + ".");
             return seals;
         }
-        String installation = installations.iterator().next();
+        String found = installations.iterator().next();
+        boolean imported = applied != null && !applied.imports().isEmpty();
+        boolean takenOver = applied != null && found.equals(applied.installationId())
+                && !applied.installationId().equals(applied.validatedOn());
+        boolean former = !T10Instance.isInstanceId(found);
+        if (!found.equals(instance) && !imported && !takenOver && !former) {
+            throw new IllegalStateException("[T10] The databases belong to instance " + found + ", and this T10 is "
+                    + "instance " + instance + ": different instances never share T10's databases. Give this "
+                    + "application its own databases, or the instance " + found + " in "
+                    + "AppConfig#withDefaultRealm(String) if it is that one.");
+        }
         for (DbStore store : T10Databases.STORES) {
             Optional<Row> row = rows.get(store);
             DbMove.StoreMove move = applied == null ? null : applied.get(store);
             if (row.isEmpty()) {
                 if (move == null || move.content() != DbMove.Content.EMPTY) {
                     throw new IllegalStateException("[T10] Database '" + store.name() + "' is new, beside databases "
-                            + "of installation " + installation + ": it was replaced without a move from the "
-                            + "DevCenter. Put the database back, or move it from the DevCenter's structure screen.");
+                            + "of instance " + found + ": it was replaced without a move from the DevCenter. Put "
+                            + "the database back, or move it from the DevCenter's structure screen.");
                 }
-                Row fresh = new Row(installation, UUID.randomUUID().toString(), now);
+                Row fresh = new Row(instance, UUID.randomUUID().toString(), now);
                 write(databases.get(store), fresh);
                 seals.put(store, fresh.seal());
             } else if (move != null && move.content() == DbMove.Content.IMPORT) {
-                // A database just filled from the archive: a new one, whatever seal the archive gave it.
-                Row fresh = new Row(installation, UUID.randomUUID().toString(), now);
+                // A database just filled from a set: a new one of this instance, whatever the set carried.
+                Row fresh = new Row(instance, UUID.randomUUID().toString(), now);
                 write(databases.get(store), fresh);
                 seals.put(store, fresh.seal());
             } else {
-                String wanted = expected.get(store);
+                String wanted = takenOver ? null : expected.get(store);
                 if (wanted != null && !wanted.equals(row.get().seal())) {
                     throw new IllegalStateException("[T10] Database '" + store.name() + "' belongs to this "
-                            + "installation but is not the one the structure expects there: an older copy, or a "
-                            + "database this installation left. Put back the database in use, or move from the "
+                            + "instance but is not the one the structure expects there: an older copy, or a "
+                            + "database this instance left. Put back the database in use, or move from the "
                             + "DevCenter.");
+                }
+                if (!row.get().installationId().equals(instance)) {
+                    // Kept by the move from another instance, or from before the instances: now this one's.
+                    write(databases.get(store), new Row(instance, row.get().seal(), row.get().createdAt()));
                 }
                 seals.put(store, row.get().seal());
             }
+        }
+        if (!found.equals(instance)) {
+            LogAPI.info("InstallationIdentity", "[T10] The databases of " + (former ? "installation " : "instance ")
+                    + found + " are now instance " + instance + "'s.");
         }
         return seals;
     }
 
     /**
-     * Whether the three open databases carry the same installation — what the vault's sweep asks
-     * before it deletes anything. False, and said, when one cannot be read.
+     * Whether the three open databases carry this instance — what the vault's sweep asks before it
+     * deletes anything. False, and said, when one cannot be read.
      */
     public static boolean consistent(T10Databases databases) {
         try {
-            Set<String> installations = new LinkedHashSet<>();
+            String instance = T10Instance.id();
             for (DbStore store : T10Databases.STORES) {
                 Optional<Row> row = read(databases.get(store));
-                if (row.isEmpty()) {
+                if (row.isEmpty() || !row.get().installationId().equals(instance)) {
                     return false;
                 }
-                installations.add(row.get().installationId());
             }
-            return installations.size() == 1;
+            return true;
         } catch (RuntimeException e) {
-            LogAPI.warn("InstallationIdentity", "[T10] Installation of the databases unreadable: " + e.getMessage());
+            LogAPI.warn("InstallationIdentity", "[T10] Instance of the databases unreadable: " + e.getMessage());
             return false;
         }
     }
 
-    /** The installation the open databases belong to — empty before one is established. */
+    /** The instance the open databases carry — empty before they carry one. */
     public static Optional<String> current(T10Databases databases) {
         return read(databases.vault()).map(Row::installationId);
     }

@@ -20,6 +20,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +42,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
     private static DatabaseTransferService transferService;
     private static UserDataBase userDataBase;
+    /** The set the shared database's exports belong to. */
+    private static ExportHeader.SetMark mark;
 
     @TempDir
     Path tempDir;
@@ -49,6 +52,8 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     static void seed() {
         transferService = new DatabaseTransferService(dbManager);
         userDataBase = new UserDataBase(dbManager, vault);
+        mark = new ExportHeader.SetMark("set-" + RUN_ID,
+                InstallationIdentity.read(dbManager).orElseThrow().installationId(), Instant.now());
 
         createUser("dump-" + RUN_ID, EMAIL);
         createUser("quoted-" + RUN_ID, QUOTED_EMAIL);
@@ -99,7 +104,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     void postgresExportIsDataOnly() throws IOException {
         Path target = tempDir.resolve("export-pg.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
 
         String script = Files.readString(target, StandardCharsets.UTF_8);
         assertTrue(script.startsWith("--"), "The file starts with its explanatory header");
@@ -113,11 +118,38 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
+    @DisplayName("The export names its database, its engines and its set — the installation it carries")
+    void exportNamesItsSet() throws IOException {
+        Path target = tempDir.resolve("export-set.sql");
+
+        transferService.exportPostgresData(target, mark);
+
+        ExportHeader header = DatabaseTransferService.readHeader(ExportSource.of(target), "test");
+        assertEquals("accounts", header.store());
+        assertEquals(java.util.EnumSet.allOf(DbEngine.class), header.engines());
+        assertEquals(mark, header.mark());
+        DatabaseTransferService.Checked checked = transferService.check(ExportSource.of(target), DbEngine.H2);
+        assertEquals(mark, checked.header().mark());
+        assertTrue(checked.rows() > 0);
+    }
+
+    @Test
+    @DisplayName("A database is never exported in the set of another installation")
+    void exportOfAnotherInstallationsSetIsRefused() {
+        ExportHeader.SetMark other = new ExportHeader.SetMark("set-" + RUN_ID, "zother", Instant.now());
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> transferService.exportPostgresData(tempDir.resolve("export-other.sql"), other));
+
+        assertTrue(refused.getMessage().contains("zother"), refused.getMessage());
+    }
+
+    @Test
     @DisplayName("A single quote in a value is doubled, not backslash-escaped")
     void postgresExportEscapesSingleQuotes() throws IOException {
         Path target = tempDir.resolve("export-quotes.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         // 'o''1234abcd@example.com'
@@ -132,7 +164,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     void postgresExportRespectsDependencyOrder() throws IOException {
         Path target = tempDir.resolve("export-order.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         int globalUser = script.indexOf("INSERT INTO confuser ");
@@ -147,7 +179,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     void flywayHistoryIsExcluded() throws IOException {
         Path target = tempDir.resolve("export-flyway.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         // Copying it over would make Flyway believe migrations ran on the target that never did.
@@ -160,7 +192,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     void nullsAreRenderedAsSqlNull() throws IOException {
         Path target = tempDir.resolve("export-nulls.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         assertFalse(script.contains("'null'"),
@@ -179,7 +211,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         }
         Path target = tempDir.resolve("export-tokens.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         assertTrue(script.contains("INSERT INTO userapitoken "), "The API tokens must be exported");
@@ -193,7 +225,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         // migration collided with a row already there.
         Path target = tempDir.resolve("export-sequences.sql");
 
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
         String script = Files.readString(target, StandardCharsets.UTF_8);
 
         int lastInsert = script.lastIndexOf("INSERT INTO ");
@@ -210,8 +242,14 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     // A restore empties the database it replaces: each test below works on a accounts database of
     // its own, never on the one the other tests share.
 
-    private static final String ACCOUNTS_EXPORT = "-- T10 — data export in PostgreSQL format.\n"
-            + "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\nBEGIN;\n\n";
+    /** The header of a set's export, but the database and the engines. */
+    private static final String SET_LINES = "-- T10 jeu : set-hand\n-- T10 installation : origin1\n"
+            + "-- T10 date : 2026-10-06T00:00:00Z\n";
+    /** The row an export of a set carries, naming its installation. */
+    private static final String INSTALLATION_ROW =
+            "INSERT INTO confinstallation (installationid, placeseal, createdat) VALUES ('origin1', 'seal-1', 1);\n";
+    private static final String ACCOUNTS_EXPORT = "-- T10 — data export.\n"
+            + "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\n" + SET_LINES + "BEGIN;\n\n" + INSTALLATION_ROW;
 
     private static DbManager isolatedAccounts() {
         JdbcDataSource dataSource = new JdbcDataSource();
@@ -259,7 +297,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @DisplayName("The data export is read back, every statement of it")
     void dataExportIsReadBack() throws IOException {
         Path target = tempDir.resolve("export-relu.sql");
-        transferService.exportPostgresData(target);
+        transferService.exportPostgresData(target, mark);
 
         List<DatabaseTransferService.ImportRow> rows =
                 transferService.parseDataExport(Files.readString(target, StandardCharsets.UTF_8));
@@ -277,7 +315,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         String restored = "restaure-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
 
-        assertEquals(1, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + insertUser(restored) + "\nCOMMIT;\n"));
+        assertEquals(2, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + insertUser(restored) + "\nCOMMIT;\n"));
 
         assertTrue(hasUser(accounts, restored));
         assertFalse(hasUser(accounts, before), "A restore replaces the database, it does not add to it");
@@ -287,7 +325,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @DisplayName("An installation's export restores into another, row for row")
     void exportRestoresIntoAnother() throws IOException, SQLException {
         Path export = tempDir.resolve("aller-retour.sql");
-        transferService.exportPostgresData(export);
+        transferService.exportPostgresData(export, mark);
         DbManager accounts = isolatedAccounts();
 
         new DatabaseTransferService(accounts).replaceData(export);
@@ -302,7 +340,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         String before = "before-" + UUID.randomUUID();
         DbManager accounts = isolatedWithUser(before);
 
-        assertEquals(0, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + "COMMIT;\n"));
+        assertEquals(1, new DatabaseTransferService(accounts).replaceData(ACCOUNTS_EXPORT + "COMMIT;\n"));
         assertFalse(hasUser(accounts, before));
     }
 
@@ -320,7 +358,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("A file that names no database must carry rows: anything else is not an export")
+    @DisplayName("A file that names no database is not an export")
     void unnamedEmptyFileIsRefused() {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> transferService.checkDataExport("-- T10 moteurs : h2-postgres\nBEGIN;\nCOMMIT;\n", DbEngine.H2));
@@ -328,26 +366,78 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         assertTrue(refused.getMessage().contains("not a T10 data export"), refused.getMessage());
     }
 
+    // ===== Sets =====
+    // An export belongs to a set — the three databases of one installation at one instant — and says
+    // so; an import takes nothing else.
+
+    @Test
+    @DisplayName("An export that names no set is refused: made before 0.0.145, it is exported again")
+    void exportWithoutSetIsRefused() throws SQLException {
+        String before = "before-" + UUID.randomUUID();
+        DbManager accounts = isolatedWithUser(before);
+        String old = "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\nBEGIN;\n" + INSTALLATION_ROW + "COMMIT;\n";
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DatabaseTransferService(accounts).replaceData(old));
+
+        assertTrue(refused.getMessage().contains("0.0.145"), refused.getMessage());
+        assertTrue(hasUser(accounts, before), "Nothing is emptied when the file is refused");
+    }
+
+    @Test
+    @DisplayName("An export without the row naming its installation is not an export of a set")
+    void exportWithoutInstallationRowIsRefused() throws SQLException {
+        String before = "before-" + UUID.randomUUID();
+        DbManager accounts = isolatedWithUser(before);
+        String content = "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\n" + SET_LINES + "BEGIN;\n"
+                + insertUser("imp-" + UUID.randomUUID()) + "COMMIT;\n";
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new DatabaseTransferService(accounts).replaceData(content));
+
+        assertTrue(refused.getMessage().contains("confinstallation"), refused.getMessage());
+        assertTrue(hasUser(accounts, before), "Taken back: the rows read before the end are not kept");
+    }
+
+    @Test
+    @DisplayName("The header cannot name another installation than the rows carry")
+    void installationRowMustMatchTheHeader() {
+        String content = "-- T10 base : accounts\n-- T10 moteurs : h2-postgres\n" + SET_LINES + "BEGIN;\n"
+                + INSTALLATION_ROW.replace("'origin1'", "'origin2'") + "COMMIT;\n";
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> transferService.checkDataExport(content, DbEngine.H2));
+
+        assertTrue(refused.getMessage().contains("origin2"), refused.getMessage());
+    }
+
+    @Test
+    @DisplayName("A file larger than the transfer limit is refused before it is read")
+    void fileLargerThanTheLimitIsRefused() throws IOException {
+        Path large = tempDir.resolve("large.sql");
+        byte[] filler = new byte[(int) TransferLimit.MIN_BYTES + 1];
+        java.util.Arrays.fill(filler, (byte) '-');
+        Files.write(large, filler);
+        long before = TransferLimit.maxBytes();
+        TransferLimit.set(TransferLimit.MIN_BYTES);
+        try {
+            IllegalStateException refused = assertThrows(IllegalStateException.class, () -> ExportSource.of(large));
+
+            assertTrue(refused.getMessage().contains("too large"), refused.getMessage());
+        } finally {
+            TransferLimit.set(before);
+        }
+    }
+
     // ===== Engines =====
     // An export names the engines it suits, and a save is refused for a database that will not run
     // on one of them: no operation that could not be applied later is accepted now.
 
     @Test
-    @DisplayName("The data export suits both engines — and says so in its header")
-    void exportsNameTheEnginesTheySuit() throws IOException {
-        Path data = tempDir.resolve("engines-data.sql");
-
-        transferService.exportPostgresData(data);
-
-        assertEquals(java.util.Optional.of(java.util.EnumSet.allOf(DbEngine.class)),
-                DbEngine.declaredBy(Files.readString(data, StandardCharsets.UTF_8)));
-    }
-
-    @Test
     @DisplayName("The data export is accepted whichever engine the database runs on")
     void dataExportSuitsBothEngines() throws IOException {
         Path data = tempDir.resolve("both-engines.sql");
-        transferService.exportPostgresData(data);
+        transferService.exportPostgresData(data, mark);
         String content = Files.readString(data, StandardCharsets.UTF_8);
 
         assertTrue(transferService.checkDataExport(content, DbEngine.H2) > 0);
@@ -365,18 +455,19 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
                 () -> new DatabaseTransferService(accounts).replaceData(old));
 
         assertTrue(refused.getMessage().contains("does not say which engines it suits"), refused.getMessage());
-        assertTrue(refused.getMessage().contains("0.0.143"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("older T10"), refused.getMessage());
         assertTrue(hasUser(accounts, before), "Nothing is emptied when the file is refused");
     }
 
     @Test
     @DisplayName("An export for H2 alone is refused where the database will run on PostgreSQL, and says why")
     void h2OnlyExportIsRefusedForPostgres() {
-        String h2Only = "-- T10 base : accounts\n-- T10 moteurs : h2\nBEGIN;\nCOMMIT;\n";
+        String h2Only = "-- T10 base : accounts\n-- T10 moteurs : h2\n" + SET_LINES + "BEGIN;\n" + INSTALLATION_ROW
+                + "COMMIT;\n";
 
         DatabaseTransferService accounts = new DatabaseTransferService(isolatedAccounts());
 
-        assertEquals(0, accounts.checkDataExport(h2Only, DbEngine.H2));
+        assertEquals(1, accounts.checkDataExport(h2Only, DbEngine.H2));
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> accounts.checkDataExport(h2Only, DbEngine.POSTGRES));
 

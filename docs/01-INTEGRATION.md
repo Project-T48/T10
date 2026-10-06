@@ -42,13 +42,38 @@ un realm ne déclare donc que ce qu'il veut changer :
 new RealmRegister()
         .appPref(new AppConfig(MonRealm.class)
                 .withAppName("Mon Application")
-                .withDefaultRealm())
+                .withDefaultRealm("shop"))   // l'instance de T10 : son dossier, ses bases
         .register();
 ```
 
 `register()` est **le seul chemin** : T10 s'initialise, l'hôte garde la main sur son propre
 serveur — Quarkus, Tomcat ou tout autre conteneur servant Vaadin. T10 ne démarre jamais de serveur
 lui-même.
+
+### L'instance : l'identifiant du realm par défaut
+
+`withDefaultRealm("shop")` désigne le realm par défaut **et** nomme l'**instance** de T10 :
+minuscules et chiffres, une lettre d'abord, 16 caractères au plus. Il est obligatoire — sans lui,
+T10 ne démarre pas — et un seul realm le porte ; les autres n'en donnent aucun.
+
+- **Son dossier** : `<racine T10>/shop/` tient tout ce qui est propre à l'instance (structure et
+  fichiers H2 des bases, clé maîtresse, compte administrateur, audit). La racine reste
+  `T10_DATA_DIR`, sinon `%ProgramData%\T10` ou `/var/lib/t10`.
+- **Ses bases** portent l'identifiant ; celles d'une autre instance sont refusées, en nommant les
+  deux. Sur un serveur, un nom de base ou de schéma laissé vide devient `accounts_shop`, etc.
+- **Le même identifiant, c'est la même instance**, voulu : deux applications qui le donnent
+  partagent son dossier et ses bases (un T10 d'administration commun, par exemple). Pour deux
+  déploiements séparés d'une même application, lisez l'identifiant dans la configuration de chacun.
+- **Il ne change pas** : un autre identifiant est une autre instance — un autre dossier, d'autres
+  bases. Ses données viennent d'un export (DevCenter, *Système actuel des bases*).
+- **Aucun ordre imposé** : un realm enregistré avant le realm par défaut attend ; T10 ne touche à
+  ses fichiers et n'ouvre ses bases qu'à l'arrivée de celui-ci. S'il n'arrive jamais, les requêtes
+  attendent sur la page de démarrage et le journal dit pourquoi.
+
+> **Passage à la 0.0.145.** Les fichiers de l'ancien répertoire commun (`DB`, `dbTargetConfig`, …
+> directement sous la racine) bloquent le démarrage tant qu'ils y sont : déplacez-les dans
+> `<racine>/<id>/` de l'application à qui ils reviennent, ou supprimez-les. Leurs bases reçoivent
+> l'identifiant au démarrage suivant.
 
 ### La configuration est vérifiée toute seule
 
@@ -57,7 +82,7 @@ Rien à appeler : une configuration que T10 sait cassée ne laisse pas démarrer
 | Quand | Ce qui est vérifié |
 |---|---|
 | dans `register()` | ce qui est conclusif dès l'enregistrement d'un realm : realm par défaut technique et sans connexion possible, captcha déclaré sans clé, deux realms prétendant être le realm par défaut |
-| fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm porte `withDefaultRealm()` — question qui n'a de réponse qu'une fois tous les `register()` passés |
+| fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm porte `withDefaultRealm(id)` — question qui n'a de réponse qu'une fois tous les `register()` passés |
 | première navigation | filet pour un conteneur sans `StartupEvent` |
 
 `Realms.validateConfiguration()` reste disponible pour obtenir le verdict au moment de votre choix
@@ -71,14 +96,16 @@ dehors la personne qui doit la corriger.
 ### Plusieurs realms
 
 Appelez `.appPref(...)` autant de fois que nécessaire avant `register()`, ou appelez `register()`
-plusieurs fois. **Un seul** realm peut porter `withDefaultRealm()` — deux prétendants font lever
-`resolveDefaultRealm()`.
+plusieurs fois. **Un seul** realm peut porter `withDefaultRealm(id)` — deux prétendants sont refusés à
+l'enregistrement.
 
 ### Modifier un realm déjà enregistré
 
 La configuration d'un realm est **persistée à son premier enregistrement**, et cette copie gagne
-ensuite sur le code (c'est ce qui rend les écrans d'administration durables). Conséquence : retirer
-`withDefaultRealm()` du code ne retire rien — le realm reste par défaut, indéfiniment.
+ensuite sur le code (c'est ce qui rend les écrans d'administration durables). Conséquence : le
+drapeau « realm par défaut » persisté gagne sur le code, et un administrateur peut le déplacer. Pas
+l'instance : elle est toujours celle que nomme `withDefaultRealm(id)` dans le code, qui reste
+obligatoire.
 
 ```java
 .appPref(new AppConfig(MonRealm.class)

@@ -41,7 +41,7 @@ installation qui n'en veut aucun désactive le compte de bootstrap — décision
 où ce genre de décision appartient.
 
 Un sélecteur de realm est présent sur tous les écrans **sauf** *Système actuel des bases* et *Structure
-des bases*, qui portent sur l'installation entière et non sur un realm. Il ne propose que **les realms
+des bases*, qui portent sur l'instance entière et non sur un realm. Il ne propose que **les realms
 où le compte connecté détient le rôle du panel** : être connecté à un realm ne suffit pas à
 l'administrer, et le panel s'ouvre toujours sur l'un de ces realms.
 
@@ -117,19 +117,28 @@ que T10 génère. « Rétablir la règle du realm » efface tout ce que le panel
 
 ## Système actuel des bases
 
-Lecture seule. Un encadré par base de T10 — comptes, coffre, configuration : ce qui est en service
-à ce démarrage (fichier H2 local, serveur H2, serveur PostgreSQL ou pool fourni par l'application ;
-serveur, base, schéma, utilisateur, moteur) et **qui l'a décidé** — personne (le fichier local par
-défaut), le code d'initialisation de l'application au premier démarrage, l'application qui redonne
-son pool à chaque démarrage, ou l'écran *Structure des bases*. Jamais de mot de passe.
+Un encadré par base de T10 — comptes, coffre, configuration : ce qui est en service à ce démarrage
+(fichier H2 local, serveur H2, serveur PostgreSQL ou pool fourni par l'application ; serveur, base,
+schéma, utilisateur, moteur) et **qui l'a décidé** — personne (le fichier local par défaut), le code
+d'initialisation de l'application au premier démarrage, l'application qui redonne son pool à chaque
+démarrage, ou l'écran *Structure des bases*. Jamais de mot de passe.
 
 S'ajoutent, quand il y a lieu :
 
-- l'identifiant d'installation que portent les trois bases ;
+- l'**instance** — l'identifiant que portent les trois bases — et son dossier ;
 - un avertissement quand le code de l'application déclare autre chose que la structure enregistrée —
   sans effet : il n'a la main qu'au premier démarrage ;
 - le déplacement validé, en attente du prochain redémarrage ;
 - la raison du dernier déplacement refusé ou défait au démarrage.
+
+Deux actions :
+
+- **Exporter un jeu** : une clé de secours (consommée au téléchargement seulement — une par export),
+  la phrase de passe du coffre (deux champs, règle d'un mot de passe du realm) et le format (ZIP ou
+  TAR.GZ). Les trois bases, écrites au même instant, arrivent dans `t10-export-<date>` ; ses trois
+  fichiers se donnent à la vue « Import » de *Structure des bases*.
+- **Taille maximale des imports et exports** : de 1 à 16 384 Mo (64 par défaut), pour tous les
+  fichiers de bases ; elle s'applique aux prochains imports et exports.
 
 Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases) pour les règles.
 
@@ -137,26 +146,32 @@ Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases) pour les règles.
 
 ## Structure des bases
 
-Le seul endroit où une base change de place après le premier démarrage. Un panneau de quatre vues :
+Le seul endroit où une base change de place après le premier démarrage, et où un jeu s'importe. Un
+panneau de cinq vues :
 
 | Vue | Contenu |
 |---|---|
-| Comptes, Coffre, Configuration | en tête, le système actuel de cette base ; le formulaire de la nouvelle cible (type `H2_LOCAL`, `H2_REMOTE`, `POSTGRESQL_REMOTE`, hôte, port, base, schéma, identifiants, réglages du pool) ; **Passer** (la base reste où elle est) ou **Tester et continuer** |
-| Résumé | ce qui change et ce qui reste ; la clé de secours, puis la phrase de passe et le format de l'archive ; **Exporter et initialiser** |
+| Import | facultatif : `accounts.sql`, `configuration.sql`, `vault.sql.gevf` et sa phrase de passe — les trois fichiers d'un même jeu, jamais l'archive ; chaque fichier confirmé, lu et vérifié ; **Retirer l'import** |
+| Comptes, Coffre, Configuration | en tête, le système actuel de cette base ; le formulaire de la cible (type `H2_LOCAL`, `H2_REMOTE`, `POSTGRESQL_REMOTE`, hôte, port, base, schéma, identifiants, réglages du pool) ; **Passer** (la base reste où elle est — désactivé quand un import est donné) ou **Tester et continuer** |
+| Résumé | ce qui change et ce qui reste ; la bascule « Prendre les bases d'une autre instance » quand il y a lieu ; la clé de secours, puis la phrase de passe et le format de l'archive de sauvegarde ; **Exporter et initialiser** |
 
 - **Tester et continuer** essaie la connexion, refuse une cible qui partagerait sa place, son compte
-  ou son mot de passe avec une autre base de T10 (telle que le déplacement la laisse), puis lit ce
-  que la cible contient : cette base (gardée), rien (importer depuis une archive, ou démarrer vide
-  après confirmation), une ancienne copie (refusée), la base d'une autre installation (gardée
-  seulement si les trois sont remplacées ensemble).
-- **L'archive** à importer se dépose une fois, avec la phrase de passe de son coffre, et sert aux
-  trois vues. Une nouvelle archive annule les imports choisis avec la précédente.
-- **Le Résumé** refuse ce qui mélangerait deux installations, et un import sans archive.
+  ou son mot de passe avec une autre base de T10 (telle que le déplacement la laisse) — ou dont le
+  moteur ne convient pas au jeu importé —, puis lit ce que la cible contient. Sans import : cette
+  base (gardée), rien (démarrer vide après confirmation), une ancienne copie (refusée), la base
+  d'une autre instance (gardée seulement avec les deux autres). Avec import : la cible reçoit le
+  fichier du jeu, quoi qu'elle contienne — la base d'une autre instance seulement avec la bascule.
+- **Un nom de base ou de schéma laissé vide** devient `<base>_<instance>` (le schéma sur PostgreSQL,
+  la base sur un serveur H2) ; le formulaire l'indique.
+- **Le Résumé** refuse des bases gardées de deux instances, un import incomplet, et une autre
+  instance prise sans la bascule. La bascule est désactivée par défaut ; l'activer demande une
+  confirmation qui nomme l'instance, et elle ne bouge plus une fois la clé acceptée.
 - **La clé de secours** n'est consommée qu'à l'action finale. Une fois acceptée, la navigation reste
   sur le Résumé ; la phrase de passe (deux champs, règle d'un mot de passe du realm) et le format
   (ZIP ou TAR.GZ) apparaissent, et le bouton s'active quand tout est rempli.
-- **Exporter et initialiser** télécharge l'archive des trois bases telles qu'elles sont, puis valide
-  le déplacement. Un échec l'abandonne : rien n'attend, l'écran propose de recommencer.
+- **Exporter et initialiser** télécharge l'archive de sauvegarde des trois bases telles qu'elles
+  sont, dépose le jeu importé, puis valide le déplacement. Un échec l'abandonne : rien n'attend,
+  l'écran propose de recommencer.
 - Le déplacement s'applique **au prochain redémarrage** ; un déplacement en attente s'annule depuis
   cet écran.
 
@@ -167,8 +182,8 @@ base introuvable —, jamais le message du serveur contacté : le formulaire ser
 réseau du serveur. Le mot de passe de la base actuelle n'est jamais renvoyé à l'écran ; celui d'un
 déplacement est scellé sur le disque.
 
-Voir [Exploitation](04-EXPLOITATION.md#déplacer-une-base) pour ce qui se passe au redémarrage, et
-[L'archive](04-EXPLOITATION.md#larchive) pour son contenu.
+Voir [Exploitation](04-EXPLOITATION.md#déplacer-importer) pour ce qui se passe au redémarrage, et
+[Les jeux et l'archive](04-EXPLOITATION.md#les-jeux-et-larchive) pour leur contenu.
 
 ---
 

@@ -1,5 +1,6 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.realm.T10;
@@ -74,7 +75,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @DisplayName("A technical realm cannot become the default one, so there is nothing to refuse")
     void technicalRealmIsNeverDefault() {
         // No check needed: AppConfig makes the state unrepresentable
-        AppConfig config = new AppConfig(T12.class).withTechnicalRealm().withDefaultRealm();
+        AppConfig config = new AppConfig(T12.class).withTechnicalRealm().withDefaultRealm(T10TestInstance.ID);
 
         assertFalse(config.isDefaultRealm());
         assertTrue(problems(config).isEmpty());
@@ -137,7 +138,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     @DisplayName("withDeleteOldConfig() drops the stored configuration instead of inheriting it")
     void deleteOldConfigLetsTheCodeWinAgain() {
         // The trap it answers: an override is seeded at a realm's first registration and wins over
-        // the code from then on, so a realm that gave up withDefaultRealm() stayed default and a
+        // the code from then on, so a realm that gave up withDefaultRealm(String) stayed default and a
         // rename never took.
         AppContext.get().getRealmConfigOverrideService().setOverride(new RealmConfigOverride(
                 UNREGISTERED_REALM, "Old name", true, false, true, true, 15));

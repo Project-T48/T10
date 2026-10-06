@@ -1,6 +1,8 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.functions.T10Version;
 import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
 
 import java.io.IOException;
 import java.io.Writer;
@@ -26,21 +28,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Backup and migration of T10's own data: a data export any T10 database can import — what a T10
- * archive carries, and the way to move an installation from H2 to PostgreSQL.
+ * Export and import of one of T10's databases, its own tables only (docs/PLAN-STRUCTURE-BASES.md): a
+ * data export any T10 database can import, H2 or PostgreSQL. Both run as streams — written row by row,
+ * read statement by statement —, bounded by the transfer limit, never a whole file in memory.
  */
 public class DatabaseTransferService {
-
-    /**
-     * The largest file an import reads: far above an installation's data, far below a memory to
-     * exhaust.
-     */
-    static final long MAX_IMPORT_BYTES = 64L * 1024 * 1024;
 
     private static final Pattern INSERT_STATEMENT = Pattern.compile(
             "INSERT\\s+INTO\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)]*)\\)\\s*VALUES\\s*\\((.*)\\)",
@@ -50,10 +48,11 @@ public class DatabaseTransferService {
                     + "COALESCE\\(\\s*\\(\\s*SELECT\\s+MAX\\(\\s*id\\s*\\)\\s+FROM\\s+([A-Za-z_]+)\\s*\\)\\s*,\\s*0\\s*\\)"
                     + "\\s*\\+\\s*1\\s*,\\s*false\\s*\\)",
             Pattern.CASE_INSENSITIVE);
-    /** The line an export names its database with: a restore checks the file is that one's. */
-    private static final Pattern STORE_MARKER = Pattern.compile("(?m)^-- T10 base : ([a-z][a-z0-9_]*)\\s*$");
-    private static final Pattern IDENTIFIER =Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
+    /** The table and column an export's installation is read back from. */
+    private static final String INSTALLATION_TABLE = "confinstallation";
+    private static final String INSTALLATION_COLUMN = "installationid";
 
     private final DbManager dbManager;
     /** Rows another may point at first, then those that point (DbStore#tables). */
@@ -70,7 +69,7 @@ public class DatabaseTransferService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /** The database this service exports and restores. */
+    /** The database this service exports and imports. */
     public DbStore store() {
         return dbManager.store();
     }
@@ -84,52 +83,76 @@ public class DatabaseTransferService {
         return dbManager.isPostgreSql() ? DbEngine.POSTGRES : DbEngine.H2;
     }
 
+    /** What a check found: the export's header, and the rows it carries. */
+    public record Checked(ExportHeader header, int rows) {
+    }
+
+    // ===== Import =====
+
     /**
-     * Checks that this is a data export of this database, writing nothing, and that it suits
-     * {@code engine} — the one the database runs on where the restore will write it.
+     * Reads a data export of this database through, writing nothing: its header — this database, a
+     * set, the engines it suits — then every statement, refused at the first that is not one of its rows.
      *
-     * @return the number of rows it carries
-     * @throws IllegalStateException if it is not a T10 data export of this database, or does not
-     * suit {@code engine}
+     * @param engine the engine the database it will be written into runs on, null when not known yet
+     * @throws IllegalStateException with the reason, if it is not a T10 data export of this database
      */
+    public Checked check(ExportSource source, @Nullable DbEngine engine) {
+        int[] rows = {0};
+        ExportReader reader = new ExportReader(engine, row -> rows[0]++);
+        ExportStream.read(source, reader, "Import of database '" + store().name() + "'");
+        return new Checked(reader.finish(), rows[0]);
+    }
+
+    /** {@link #check} of an export held as text — the number of rows it carries. */
     public int checkDataExport(String content, DbEngine engine) {
-        return parseDataExport(content, engine).size();
+        return check(ExportSource.of(content), engine).rows();
     }
 
     /**
-     * Checks an export's header only: the database it names, and the engines it suits — what is
-     * looked at before a structure changes, every row having been read when it was deposited.
+     * The header of an export only — what is looked at before a structure changes, every row having
+     * been read when it was deposited.
      *
-     * @throws IllegalStateException if it names another database, or does not suit {@code engine}
+     * @throws IllegalStateException if it does not read
      */
-    static void checkHeader(String content, DbStore store, DbEngine engine) {
-        Matcher marker = STORE_MARKER.matcher(content);
-        if (marker.find() && !marker.group(1).equals(store.name())) {
-            throw new IllegalStateException("[T10] File refused: it is an export of database '" + marker.group(1)
-                    + "', not of database '" + store.name() + "'.");
-        }
-        requireEngine(content, engine, store.name());
+    static ExportHeader readHeader(ExportSource source, String what) {
+        ExportHeader.Reader header = new ExportHeader.Reader();
+        ExportStream.read(source, new ExportStream.Handler() {
+            @Override
+            public void comment(String text) {
+                header.accept(text);
+            }
+
+            @Override
+            public void statement(String sql) {
+                // The header is the comments before the first statement.
+                throw new ExportStream.Stop();
+            }
+        }, what);
+        return header.header();
     }
 
-    /** {@link #replaceData(String)}, from a file. */
+    /** {@link #replaceData(ExportSource)}, from a file. */
     public int replaceData(Path source) {
-        return replaceData(readExport(source));
+        return replaceData(ExportSource.of(source));
+    }
+
+    /** {@link #replaceData(ExportSource)}, from a text. */
+    public int replaceData(String content) {
+        return replaceData(ExportSource.of(content));
     }
 
     /**
-     * Replaces this database's content by a data export produced by {@link #exportPostgresData} —
-     * H2 or PostgreSQL: every row of its tables is deleted, then the export's are written, in one
-     * transaction.
+     * Replaces this database's content by a data export ({@link #exportPostgresData}) — H2 or
+     * PostgreSQL: every row of its tables is deleted, then the export's are written as they are read,
+     * in one transaction. The first statement refused takes everything back.
      *
      * @return the number of rows written
-     * @throws IllegalStateException if the content is not a T10 data export of this database, or a
-     * row is refused
+     * @throws IllegalStateException if it is not a T10 data export of this database suiting its
+     * engine, or a row is refused — nothing is written then
      */
-    public int replaceData(String content) {
-        // Written into the database open now: it is that one's engine the file has to suit.
-        List<ImportRow> rows = parseDataExport(content, engine());
-
+    public int replaceData(ExportSource source) {
         Set<String> tablesWithId = new LinkedHashSet<>();
+        int[] written = {0};
         try (Connection connection = dbManager.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
@@ -145,17 +168,25 @@ public class DatabaseTransferService {
                     }
                 }
                 Map<String, Map<String, Integer>> columnsByTable = new HashMap<>();
-                for (ImportRow row : rows) {
-                    Map<String, Integer> columns = columnsByTable.get(row.table());
-                    if (columns == null) {
-                        columns = columnTypes(connection, row.table());
-                        columnsByTable.put(row.table(), columns);
-                        if (columns.containsKey("id")) {
-                            tablesWithId.add(row.table());
+                // Written into the database open now: it is that one's engine the file has to suit.
+                ExportReader reader = new ExportReader(engine(), row -> {
+                    try {
+                        Map<String, Integer> columns = columnsByTable.get(row.table());
+                        if (columns == null) {
+                            columns = columnTypes(connection, row.table());
+                            columnsByTable.put(row.table(), columns);
+                            if (columns.containsKey("id")) {
+                                tablesWithId.add(row.table());
+                            }
                         }
+                        insert(connection, statements, row, columns);
+                        written[0]++;
+                    } catch (SQLException e) {
+                        throw new IllegalStateException(e.getMessage(), e);
                     }
-                    insert(connection, statements, row, columns);
-                }
+                });
+                ExportStream.read(source, reader, "Import of database '" + store().name() + "'");
+                reader.finish();
                 if (dbManager.isPostgreSql()) {
                     // Inside the transaction: a failure takes the rows back with it.
                     moveIdSequences(connection, tablesWithId);
@@ -163,7 +194,7 @@ public class DatabaseTransferService {
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
-                throw new IllegalStateException("[T10] Restore of database '" + dbManager.store().name()
+                throw new IllegalStateException("[T10] Restore of database '" + store().name()
                         + "' refused, nothing was written: " + e.getMessage(), e);
             } finally {
                 closeAll(statements.values());
@@ -180,11 +211,11 @@ public class DatabaseTransferService {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Failed to restore database '" + dbManager.store().name() + "': " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Failed to restore database '" + store().name() + "': " + e.getMessage(), e);
         }
-        LogAPI.info("DatabaseTransferService", "[T10] Database '" + dbManager.store().name() + "' restored: "
-                + rows.size() + " row(s).");
-        return rows.size();
+        LogAPI.info("DatabaseTransferService", "[T10] Database '" + store().name() + "' restored: "
+                + written[0] + " row(s).");
+        return written[0];
     }
 
     /**
@@ -200,51 +231,36 @@ public class DatabaseTransferService {
     }
 
     /**
-     * An export file's content — refused when unreadable, or larger than {@link #MAX_IMPORT_BYTES}.
+     * The statements of a data export as they arrive: its header checked before the first, then each
+     * one a row of this database, or refused — this is where a file carrying anything but T10's data
+     * is stopped.
      */
-    public static String readExport(Path source) {
-        if (source == null || !Files.isReadable(source)) {
-            throw new IllegalStateException("[T10] Import file unreadable: " + source);
+    private final class ExportReader implements ExportStream.Handler {
+
+        private final @Nullable DbEngine engine;
+        private final Consumer<ImportRow> rows;
+        private final ExportHeader.Reader headerReader = new ExportHeader.Reader();
+        private ExportHeader header;
+        private boolean installationRow;
+
+        ExportReader(@Nullable DbEngine engine, Consumer<ImportRow> rows) {
+            this.engine = engine;
+            this.rows = rows;
         }
-        try {
-            long size = Files.size(source);
-            if (size > MAX_IMPORT_BYTES) {
-                throw new IllegalStateException("[T10] Import file too large: " + size + " bytes, at most "
-                        + MAX_IMPORT_BYTES + ".");
+
+        @Override
+        public void comment(String text) {
+            if (header == null) {
+                headerReader.accept(text);
             }
-            return Files.readString(source, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException("[T10] Import file unreadable: " + e.getMessage(), e);
         }
-    }
 
-    /**
-     * The rows of a data export, or a refusal naming the first statement that is not one: this is
-     * where a file carrying anything but T10's data is stopped, before the database is touched.
-     */
-    List<ImportRow> parseDataExport(String content) {
-        return parseDataExport(content, engine());
-    }
-
-    /**
-     * {@link #parseDataExport(String)} for a file that has to suit {@code engine}: one that names no
-     * engine is refused as much as one that names others — it is exported again, from a T10 that
-     * writes the header, rather than guessed at.
-     */
-    List<ImportRow> parseDataExport(String content, DbEngine engine) {
-        String store = dbManager.store().name();
-        Matcher marker = STORE_MARKER.matcher(content);
-        boolean named = marker.find();
-        if (named && !marker.group(1).equals(store)) {
-            throw new IllegalStateException("[T10] File refused: it is an export of database '" + marker.group(1)
-                    + "', not of database '" + store + "'.");
-        }
-        requireEngine(content, engine, store);
-        List<ImportRow> rows = new ArrayList<>();
-        for (String statement : statements(content)) {
+        @Override
+        public void statement(String statement) {
+            ExportHeader checked = header();
             String sql = statement.strip();
             if (sql.isEmpty() || sql.equalsIgnoreCase("BEGIN") || sql.equalsIgnoreCase("COMMIT")) {
-                continue;
+                return;
             }
             Matcher sequence = SEQUENCE_STATEMENT.matcher(sql);
             if (sequence.matches()) {
@@ -252,30 +268,75 @@ public class DatabaseTransferService {
                 if (!table.equalsIgnoreCase(sequence.group(2)) || !importableTables.contains(table)) {
                     throw refused("sequence of a table outside T10", sql);
                 }
-                continue;
+                return;
             }
-            rows.add(parseInsert(sql));
+            ImportRow row = parseInsert(sql);
+            if (row.table().equals(INSTALLATION_TABLE)) {
+                // The header cannot say another installation than the rows carry.
+                int column = row.columns().indexOf(INSTALLATION_COLUMN);
+                String carried = column < 0 ? null : row.values().get(column).text();
+                if (!checked.installationId().equals(carried)) {
+                    throw refused("installation " + carried + " in the rows, " + checked.installationId()
+                            + " in the header", sql);
+                }
+                installationRow = true;
+            }
+            rows.accept(row);
         }
-        // A database may hold nothing (no captcha, no OIDC…): its export says it is that one.
-        if (rows.isEmpty() && !named) {
-            throw new IllegalStateException("[T10] Import refused, nothing was written: no row to import — "
-                    + "this file is not a T10 data export.");
+
+        /** The header, checked once — at the first statement, or at the end of an export without one. */
+        ExportHeader header() {
+            if (header == null) {
+                ExportHeader read = headerReader.header();
+                read.require(store(), engine);
+                header = read;
+            }
+            return header;
         }
+
+        /** The end of the export: it carried the row naming its installation — every export of a set does. */
+        ExportHeader finish() {
+            ExportHeader checked = header();
+            if (!installationRow) {
+                throw new IllegalStateException("[T10] Import refused, nothing was written: the file carries no "
+                        + INSTALLATION_TABLE + " row — it is not an export of a set.");
+            }
+            return checked;
+        }
+    }
+
+    /** The rows of a data export held as text, suiting the engine open now — for the tests. */
+    List<ImportRow> parseDataExport(String content) {
+        return parseDataExport(content, engine());
+    }
+
+    /** The rows of a data export held as text, suiting {@code engine} — for the tests. */
+    List<ImportRow> parseDataExport(String content, DbEngine engine) {
+        List<ImportRow> rows = new ArrayList<>();
+        ExportReader reader = new ExportReader(engine, rows::add);
+        ExportStream.read(ExportSource.of(content), reader, "Import of database '" + store().name() + "'");
+        reader.finish();
         return rows;
     }
 
-    /** The refusal that says why: no engine named, or not this one. */
-    private static void requireEngine(String content, DbEngine engine, String store) {
-        Set<DbEngine> declared = DbEngine.declaredBy(content).orElseThrow(() -> new IllegalStateException(
-                "[T10] File refused: it does not say which engines it suits (no « -- T10 moteurs » line) — an "
-                        + "export made before T10 0.0.143, or written by hand. Take a new archive of database '"
-                        + store + "' from the DevCenter's structure screen."));
-        if (!declared.contains(engine)) {
-            throw new IllegalStateException("[T10] File refused: it suits "
-                    + declared.stream().map(DbEngine::token).collect(Collectors.joining(", "))
-                    + " only, and database '" + store + "' runs on " + engine.token()
-                    + " when it is applied. Take a new archive from the DevCenter's structure screen.");
-        }
+    /**
+     * The statements of a text, split as an import splits them: on the semicolons outside quoted
+     * text, its {@code --} comments left out.
+     */
+    static List<String> statements(String content) {
+        List<String> statements = new ArrayList<>();
+        ExportStream.read(ExportSource.of(content), new ExportStream.Handler() {
+            @Override
+            public void comment(String text) {
+                // Left out.
+            }
+
+            @Override
+            public void statement(String sql) {
+                statements.add(sql);
+            }
+        }, "Statements");
+        return statements;
     }
 
     private ImportRow parseInsert(String sql) {
@@ -365,50 +426,6 @@ public class DatabaseTransferService {
             return new Literal(Literal.Kind.NUMBER, word);
         }
         throw refused("value that is not a literal (" + abbreviate(word) + ")", sql);
-    }
-
-    /**
-     * The statements of a file, split on the semicolons outside quoted text, its {@code --}
-     * comments left out.
-     */
-    static List<String> statements(String content) {
-        List<String> statements = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inText = false;
-        int length = content.length();
-        for (int i = 0; i < length; i++) {
-            char c = content.charAt(i);
-            if (inText) {
-                current.append(c);
-                if (c == '\'') {
-                    if (i + 1 < length && content.charAt(i + 1) == '\'') {
-                        current.append('\'');
-                        i++;
-                    } else {
-                        inText = false;
-                    }
-                }
-            } else if (c == '\'') {
-                inText = true;
-                current.append(c);
-            } else if (c == '-' && i + 1 < length && content.charAt(i + 1) == '-') {
-                int end = content.indexOf('\n', i);
-                i = (end < 0) ? length : end;
-                current.append(' ');
-            } else if (c == ';') {
-                statements.add(current.toString());
-                current.setLength(0);
-            } else {
-                current.append(c);
-            }
-        }
-        if (inText) {
-            throw new IllegalStateException("[T10] Import refused, nothing was written: a text is not terminated at the end of the file.");
-        }
-        if (!current.toString().isBlank()) {
-            statements.add(current.toString());
-        }
-        return statements;
     }
 
     private static int skipSpaces(String text, int from) {
@@ -529,18 +546,31 @@ public class DatabaseTransferService {
         }
     }
 
-    /** Writes every T10 table's rows as PostgreSQL INSERT statements. */
-    public void exportPostgresData(Path target) {
+    // ===== Export =====
+
+    /**
+     * Writes every T10 table's rows of this database as INSERT statements, under a header naming the
+     * database, the engines it suits and the set it belongs to.
+     *
+     * @param mark the set: its installation must be this database's
+     * @throws IllegalStateException if the database is not of {@code mark}'s installation, or the
+     * export cannot be written
+     */
+    public void exportPostgresData(Path target, ExportHeader.SetMark mark) {
+        String carried = InstallationIdentity.read(dbManager).map(InstallationIdentity.Row::installationId).orElse(null);
+        if (!mark.installationId().equals(carried)) {
+            throw new IllegalStateException("[T10] Export of database '" + store().name() + "' refused: it belongs to "
+                    + "installation " + carried + ", the set to " + mark.installationId() + ".");
+        }
         try (Connection connection = dbManager.getConnection();
              Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
 
-            writer.write("-- T10 — data export in PostgreSQL format.\n");
-            writer.write("-- T10 base : " + dbManager.store().name() + "\n");
-            // INSERTs and setval, nothing engine-specific beyond what both read: it restores on either.
-            writer.write(DbEngine.header(EnumSet.allOf(DbEngine.class)));
-            writer.write("-- Data only: the schema is created by Flyway when T10 starts.\n");
-            writer.write("-- Restored from the DevCenter's structure screen, inside a T10 archive: the database\n");
-            writer.write("-- is then replaced at the next startup.\n");
+            writer.write("-- T10 — data export.\n");
+            // INSERTs and setval, nothing engine-specific beyond what both read: it imports on either.
+            ExportHeader.write(writer, store(), EnumSet.allOf(DbEngine.class), mark, T10Version.version());
+            writer.write("-- Data only: the schema is created by Flyway when T10 opens the database.\n");
+            writer.write("-- Imported from the DevCenter's structure screen, with the two other files of its set:\n");
+            writer.write("-- the database is then replaced at the next startup.\n");
             writer.write("BEGIN;\n\n");
 
             List<String> tablesWithId = new ArrayList<>();
@@ -552,9 +582,11 @@ public class DatabaseTransferService {
             writeSequenceResets(tablesWithId, writer);
 
             writer.write("\nCOMMIT;\n");
-            LogAPI.info("DatabaseTransferService", "[T10] PostgreSQL export written to " + target);
+            LogAPI.info("DatabaseTransferService", "[T10] Export of database '" + store().name() + "' written to "
+                    + target);
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("[T10] PostgreSQL export failed: " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Export of database '" + store().name() + "' failed: "
+                    + e.getMessage(), e);
         }
     }
 

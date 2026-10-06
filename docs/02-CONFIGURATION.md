@@ -26,7 +26,8 @@ sans attendre une première modification par un administrateur.
 
 > **Conséquence à connaître.** Une fois qu'un realm a été enregistré une fois, changer une valeur
 > dans le code hôte n'a plus d'effet sur les champs couverts par l'override : c'est le fichier qui
-> décide. Retirer `withDefaultRealm()` du code ne retire donc rien — le realm reste par défaut.
+> décide pour le drapeau « par défaut ». L'instance, elle, est toujours celle que nomme
+> `withDefaultRealm(id)` dans le code.
 
 ### Reprendre la main : `withDeleteOldConfig()`
 
@@ -66,7 +67,7 @@ prend que la classe du realm ; tout le reste s'ajoute explicitement.
 new AppConfig(MonRealm.class)
         .withAppName("Mon Application")
         .withDarkTheme(true)
-        .withDefaultRealm()
+        .withDefaultRealm("shop")
         .withAdminEmail("admin@mon-entreprise.fr")
         .withSessionTimeout(SessionTimeout.FIFTEEN_MINUTES);
 ```
@@ -75,7 +76,7 @@ new AppConfig(MonRealm.class)
 |---|---|---|---|
 | `withAppName(String)` | `"T10"` | nom affiché ; vide ou `null` retombe sur `"T10"` | oui |
 | `withDarkTheme(boolean)` | `false` | thème par défaut du realm | oui |
-| `withDefaultRealm()` / `withDefaultRealmCleared()` | non défaut | realm de repli quand aucun n'est résolu ; **un seul à la fois** | oui |
+| `withDefaultRealm(String id)` | — (obligatoire sur un realm) | realm de repli quand aucun n'est résolu, **et** identifiant de l'instance (son dossier, ses bases) ; **un seul realm le porte** | le drapeau oui, l'instance **non** |
 | `withSelfRegistrationEnabled()` / `Disabled()` | activée | inscription publique | oui |
 | `withLoginEnabled()` / `withLoginDisabled()` | activée | connexion sur ce realm | oui |
 | `withSessionTimeout(SessionTimeout)` | 30 min | expiration par inactivité | oui |
@@ -103,7 +104,7 @@ new AppConfig(MaConsoleRealm.class)
 
 - **aucune création de compte** possible ;
 - **aucune connexion** possible (`authenticate()` refuse toujours) ;
-- **jamais le realm par défaut** : `withDefaultRealm()` y est sans effet, et le panel refuse de l'y
+- **jamais le realm par défaut** : `withDefaultRealm(id)` y est sans effet, et le panel refuse de l'y
   poser.
 
 C'est appliqué à la construction de l'`AppConfig` : ni l'ordre des `withX()`, ni un override
@@ -117,7 +118,7 @@ porte des comptes — il enfermerait ses utilisateurs dehors et perdrait son adm
 
 Le realm interne de T10 est de cette forme, mais elle ne lui est pas réservée.
 
-### `withDefaultRealm()` — le cas particulier
+### `withDefaultRealm(id)` — le cas particulier
 
 Le drapeau ne peut être porté que par un realm à la fois. Depuis le panel,
 `AppContext.setDefaultRealm(realmId)` le déplace **atomiquement** : il le retire du porteur actuel
@@ -126,6 +127,10 @@ aucun compte, en faire la cible de repli enfermerait l'application.
 
 Les pages dont `@AccountRealm` ne nomme aucun realm lui appartiennent (`DefaultRealm`, résolu à
 chaque requête) : déplacer le drapeau déplace aussi ces pages.
+
+L'identifiant qu'il porte nomme l'**instance** de T10 (voir [Intégration](01-INTEGRATION.md#linstance--lidentifiant-du-realm-par-défaut)) :
+minuscules et chiffres, une lettre d'abord, 16 caractères au plus — nul, vide ou invalide est
+refusé à l'appel. Déplacer le drapeau depuis le panel ne déplace pas l'instance.
 
 ### `withAdminEmail()` — et le multi-realm
 

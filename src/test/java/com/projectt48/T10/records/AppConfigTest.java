@@ -1,5 +1,6 @@
 package com.projectt48.T10.records;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.realm.DefaultRealm;
@@ -32,7 +33,7 @@ class AppConfigTest {
                 .withTranslationFiles(Map.of("custom", "/tmp/custom.properties"))
                 .withSelfRegistrationDisabled()
                 .withLoginDisabled()
-                .withDefaultRealm()
+                .withDefaultRealm(T10TestInstance.ID)
                 .withCaptcha(CaptchaProvider.TURNSTILE, "site-key", "secret-key")
                 // Not technical: that marker forces three other fields (see
                 // technicalRealmCarriesItsOwnRestrictions), which would make every other wither
@@ -56,7 +57,8 @@ class AppConfigTest {
                 new Case("withSelfRegistrationEnabled", AppConfig::withSelfRegistrationEnabled, "selfRegistration"),
                 new Case("withLoginDisabled", AppConfig::withLoginDisabled, "login"),
                 new Case("withLoginEnabled", AppConfig::withLoginEnabled, "login"),
-                new Case("withDefaultRealm", AppConfig::withDefaultRealm, "defaultRealm"),
+                new Case("withDefaultRealm", c -> c.withDefaultRealm(T10TestInstance.ID), "defaultRealm"),
+                new Case("withDefaultRealmMarked", AppConfig::withDefaultRealmMarked, "defaultRealm"),
                 new Case("withDefaultRealmCleared", AppConfig::withDefaultRealmCleared, "defaultRealm"),
                 new Case("withAppName", c -> c.withAppName("Other Name"), "appName"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
@@ -94,6 +96,7 @@ class AppConfigTest {
             if (!testCase.mutates().equals("defaultRealm")) {
                 assertEquals(base.isDefaultRealm(), result.isDefaultRealm(), where + "defaultRealm");
             }
+            assertEquals(base.getInstance(), result.getInstance(), where + "instance");
             if (!testCase.mutates().equals("captcha")) {
                 assertEquals(base.getCaptchaProvider(), result.getCaptchaProvider(), where + "captchaProvider");
                 assertEquals(base.getCaptchaSiteKey(), result.getCaptchaSiteKey(), where + "captchaSiteKey");
@@ -127,7 +130,7 @@ class AppConfigTest {
         AppConfig technical = new AppConfig(T11.class)
                 .withSelfRegistrationEnabled()
                 .withLoginEnabled()
-                .withDefaultRealm()
+                .withDefaultRealm(T10TestInstance.ID)
                 .withTechnicalRealm();
 
         assertFalse(technical.isSelfRegistrationAllowed(), "no account creation");
@@ -142,7 +145,7 @@ class AppConfigTest {
         AppConfig technical = new AppConfig(T11.class).withTechnicalRealm()
                 .withLoginEnabled()
                 .withSelfRegistrationEnabled()
-                .withDefaultRealm()
+                .withDefaultRealm(T10TestInstance.ID)
                 .withAppName("Console");
 
         assertFalse(technical.isSelfRegistrationAllowed());
@@ -215,8 +218,24 @@ class AppConfigTest {
         assertFalse(base.withLoginDisabled().isLoginAllowed());
         assertTrue(base.withLoginDisabled().withLoginEnabled().isLoginAllowed());
 
-        assertTrue(base.withDefaultRealm().isDefaultRealm());
-        assertFalse(base.withDefaultRealm().withDefaultRealmCleared().isDefaultRealm());
+        assertTrue(base.withDefaultRealm(T10TestInstance.ID).isDefaultRealm());
+        assertFalse(base.withDefaultRealm(T10TestInstance.ID).withDefaultRealmCleared().isDefaultRealm());
+    }
+
+    @Test
+    @DisplayName("The default realm carries the instance: refused at the call when null, blank or not an instance id")
+    void defaultRealmCarriesTheInstance() {
+        AppConfig base = new AppConfig(T11.class).withAppName("App");
+
+        assertEquals("shop2", base.withDefaultRealm("shop2").getInstance());
+        assertEquals("shop2", base.withDefaultRealm("shop2").withDefaultRealmCleared().getInstance(),
+                "A setting that moves the default realm does not move the instance");
+        assertNull(base.getInstance());
+        assertNull(base.withDefaultRealmMarked().getInstance(), "T10's own marking gives no instance");
+        for (String refused : new String[]{null, "", "  ", "Shop", "2shop", "shop-2", "abcdefghijklmnopq", "db"}) {
+            assertThrows(IllegalArgumentException.class, () -> base.withDefaultRealm(refused), String.valueOf(refused));
+        }
+        assertEquals("abcdefghijklmnop", base.withDefaultRealm("abcdefghijklmnop").getInstance(), "16 characters");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.logFacility.LogAPI;
 
 import java.time.Duration;
@@ -41,7 +42,9 @@ public final class StartupGate {
             boolean ready = READY.await(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS);
             if (!ready) {
                 LogAPI.warn("StartupGate", "[T10] Request received while T10 is still not initialized after "
-                        + MAX_WAIT.toSeconds() + "s — startup page displayed.");
+                        + MAX_WAIT.toSeconds() + "s — startup page displayed."
+                        + (T10Instance.isGiven() ? "" : " T10 waits for its default realm: no realm declared with "
+                        + "AppConfig#withDefaultRealm(\"<instance>\") has registered."));
             }
             return ready;
         } catch (InterruptedException e) {

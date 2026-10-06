@@ -117,7 +117,7 @@ public class AppContext {
 
     /**
      * Multi-realm constructor without an explicit defaultRealmId — the default realm is only set if
-     * one of the supplied configs carries AppConfig.withDefaultRealm().
+     * one of the supplied configs carries AppConfig.withDefaultRealm(String).
      */
     public AppContext(
             Map<String, AppConfig> realmConfigs,
@@ -274,7 +274,7 @@ public class AppContext {
         AppConfig merged = config.withAppName(override.appName()).withDarkTheme(override.darkTheme());
         merged = override.allowSelfRegistration() ? merged.withSelfRegistrationEnabled() : merged.withSelfRegistrationDisabled();
         merged = override.loginDisabled() ? merged.withLoginDisabled() : merged.withLoginEnabled();
-        merged = override.defaultRealm() ? merged.withDefaultRealm() : merged.withDefaultRealmCleared();
+        merged = override.defaultRealm() ? merged.withDefaultRealmMarked() : merged.withDefaultRealmCleared();
         // Only when an administrator actually chose one.
         if (override.hasSessionTimeout()) {
             merged = merged.withSessionTimeout(override.sessionTimeout());
@@ -294,7 +294,7 @@ public class AppContext {
 
     /**
      * Resolves the default realm by iterating registered configs for the one marked
-     * {@link AppConfig#withDefaultRealm()}.
+     * {@link AppConfig#withDefaultRealm(String)}.
      *
      * @return the config marked as default, empty if none is
      * @throws IllegalStateException if two distinct configs claim this role
@@ -316,7 +316,7 @@ public class AppContext {
             }
             if (found != null && !found.getRealmId().equals(config.getRealmId())) {
                 throw new IllegalStateException(
-                        "[T10] Several realms claim to be the default realm (withDefaultRealm()): \""
+                        "[T10] Several realms claim to be the default realm (withDefaultRealm(String)): \""
                                 + found.getRealmId() + "\" and \"" + config.getRealmId()
                                 + "\". Only one realm can be marked as default.");
             }
@@ -352,7 +352,7 @@ public class AppContext {
 
         if (config == null) {
             throw new IllegalStateException("No AppConfig registered for realm: " + realmId
-                    + " — and no default realm declared (AppConfig.withDefaultRealm()).");
+                    + " — and no default realm declared (AppConfig.withDefaultRealm(String)).");
         }
 
         return config;
@@ -404,7 +404,7 @@ public class AppContext {
     }
 
     /**
-     * Default realm id, or null if no config is marked via AppConfig.withDefaultRealm() — see
+     * Default realm id, or null if no config is marked via AppConfig.withDefaultRealm(String) — see
      * {@link #resolveDefaultRealm()}.
      */
     public String getDefaultRealmId() {

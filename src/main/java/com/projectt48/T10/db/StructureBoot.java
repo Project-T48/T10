@@ -2,6 +2,7 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.DbConnectivityTester;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbTarget;
@@ -283,7 +284,8 @@ public final class StructureBoot {
         }
         if (given != null && given.dbConfig() != null) {
             DbConfig config = given.dbConfig();
-            return DbPlace.internal(config.withPassword(SecretCipher.decrypt(config.password())), DbPlace.Origin.HOST);
+            return DbPlace.internal(DbManager.withInstanceNames(store, config.withPassword(SecretCipher.decrypt(config.password()))),
+                    DbPlace.Origin.HOST);
         }
         return DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.DEFAULT);
     }
@@ -338,7 +340,8 @@ public final class StructureBoot {
 
     /**
      * What the three targets already hold, at the first start: nothing, or the three databases of one
-     * installation (T10's data folder lost, its databases kept) — never a mix.
+     * instance — this one (its folder lost, its databases kept), or one from before the instances —,
+     * never a mix, never another instance's.
      */
     private @Nullable String heldProblem(DbStructure seed) {
         Map<DbStore, Optional<InstallationIdentity.Row>> rows = new LinkedHashMap<>();
@@ -352,11 +355,21 @@ public final class StructureBoot {
         Set<String> installations = new LinkedHashSet<>();
         rows.values().forEach(row -> row.ifPresent(found -> installations.add(found.installationId())));
         if (installations.size() > 1) {
-            return "the targets hold the databases of different installations";
+            return "the targets hold the databases of different instances";
         }
         if (installations.size() == 1 && rows.values().stream().anyMatch(Optional::isEmpty)) {
-            return "some targets hold the databases of installation " + installations.iterator().next()
+            return "some targets hold the databases of instance " + installations.iterator().next()
                     + " and others are new: the first start never puts a new database beside existing ones";
+        }
+        if (installations.size() == 1) {
+            String found = installations.iterator().next();
+            // From before the instances, they become this one's (InstallationIdentity#establish).
+            if (T10Instance.isInstanceId(found) && !found.equals(T10Instance.id())) {
+                return "the targets hold the databases of instance " + found + ", and this T10 is instance "
+                        + T10Instance.id() + ": different instances never share T10's databases. Give this "
+                        + "application its own databases, or the instance " + found + " in "
+                        + "AppConfig#withDefaultRealm(String) if it is that one";
+            }
         }
         return null;
     }
@@ -374,6 +387,10 @@ public final class StructureBoot {
      * the structure after it kept apart.
      */
     private @Nullable String problemWith(DbStructure current, DbMove move) {
+        if (!move.validatedOn().equals(T10Instance.id())) {
+            return "it was validated by instance " + move.validatedOn() + ", and this T10 is instance "
+                    + T10Instance.id() + ".";
+        }
         DbStructure next = move.applyTo(current);
         for (DbStore store : move.moved()) {
             DbMove.StoreMove storeMove = move.get(store);
@@ -387,16 +404,16 @@ public final class StructureBoot {
             } catch (SQLException | RuntimeException e) {
                 return "database '" + store.name() + "': what it holds cannot be read (" + e.getMessage() + ")";
             }
-            // The seal in force names this installation's database: it says nothing of another's,
+            // The seal in force names this instance's database: it says nothing of another's,
             // which takes the three places together.
             String currentSeal = move.installationId().equals(move.validatedOn()) ? current.get(store).seal() : null;
-            problem = holdsWhatTheMoveSays(store, storeMove.content(), row, move.installationId(), currentSeal);
+            problem = holdsWhatTheMoveSays(store, storeMove.content(), row, move, currentSeal);
             if (problem != null) {
                 return problem;
             }
             if (storeMove.content() == DbMove.Content.IMPORT) {
                 try {
-                    PendingRestore.checkDeposit(store, DbEngine.of(storeMove.place().config().type()));
+                    PendingRestore.checkDeposit(store, DbEngine.of(storeMove.place().config().type()), move.importSet());
                 } catch (IllegalStateException e) {
                     return "database '" + store.name() + "': " + e.getMessage();
                 }
@@ -406,31 +423,40 @@ public final class StructureBoot {
     }
 
     /**
-     * Whether a target holds what a move says it does — null when it does. Also what the structure
-     * screen tells before a move is validated.
+     * Whether a target holds what a move says it does — null when it does.
+     *
+     * <ul>
+     *     <li>kept: this database, of the instance the move keeps — the one in use, when known;</li>
+     *     <li>started empty: nothing;</li>
+     *     <li>imported: anything of the instance the move was validated on, replaced — another
+     *     instance's only when the move takes it (decisions 36 and 42).</li>
+     * </ul>
      *
      * @param currentSeal the seal of the database in use there now, null when not yet known
      */
-    public static @Nullable String holdsWhatTheMoveSays(DbStore store, DbMove.Content content,
-                                                        Optional<InstallationIdentity.Row> row, String installationId,
-                                                        @Nullable String currentSeal) {
+    private static @Nullable String holdsWhatTheMoveSays(DbStore store, DbMove.Content content,
+                                                         Optional<InstallationIdentity.Row> row, DbMove move,
+                                                         @Nullable String currentSeal) {
         return switch (content) {
             case KEEP -> {
                 if (row.isEmpty()) {
                     yield "database '" + store.name() + "' is empty, and the move keeps what it holds.";
                 }
-                if (!row.get().installationId().equals(installationId)) {
-                    yield "database '" + store.name() + "' belongs to another installation than the one the move "
-                            + "leaves.";
+                if (!row.get().installationId().equals(move.installationId())) {
+                    yield "database '" + store.name() + "' belongs to another instance than the one the move keeps.";
                 }
                 if (currentSeal != null && !currentSeal.equals(row.get().seal())) {
-                    yield "database '" + store.name() + "' is an older database of this installation, not the one in use.";
+                    yield "database '" + store.name() + "' is an older database of this instance, not the one in use.";
                 }
                 yield null;
             }
-            case IMPORT, EMPTY -> row.isPresent()
-                    ? "database '" + store.name() + "' is not empty: it holds the data of installation "
+            case EMPTY -> row.isPresent()
+                    ? "database '" + store.name() + "' is not empty: it holds the data of instance "
                     + row.get().installationId() + "."
+                    : null;
+            case IMPORT -> row.isPresent() && !row.get().installationId().equals(move.validatedOn()) && !move.takesOther()
+                    ? "database '" + store.name() + "' holds the data of instance " + row.get().installationId()
+                    + ", and the move does not take another instance's databases."
                     : null;
         };
     }
@@ -464,7 +490,8 @@ public final class StructureBoot {
             if (given.dataSource() != null) {
                 difference = new HostDifference(store, null);
             } else if (given.dbConfig() != null) {
-                DbConfig declared = given.dbConfig().withPassword(SecretCipher.decrypt(given.dbConfig().password()));
+                DbConfig declared = DbManager.withInstanceNames(store,
+                        given.dbConfig().withPassword(SecretCipher.decrypt(given.dbConfig().password())));
                 if (!declared.equals(place.config())) {
                     difference = new HostDifference(store, DbPlace.internal(declared, DbPlace.Origin.HOST));
                 }

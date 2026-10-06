@@ -1,13 +1,11 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
-import com.projectt48.globalEncryptVector.api.file.fileLockException;
 import jakarta.annotation.Nullable;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.OutputStream;
 import java.sql.SQLException;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -15,37 +13,44 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
-import com.projectt48.T10.functions.FilePermissions;
-
 /**
  * What the DevCenter's structure screen does (docs/PLAN-STRUCTURE-BASES.md): look at a target, check a
- * move before it is validated, then — in one action — take the archive of the three databases as they
- * are, deposit what the move imports, and leave the move waiting for the next start.
+ * move before it is validated, then — in one action — write the backup archive of the three databases
+ * as they are, deposit what the move imports, and leave the move waiting for the next start.
  */
 public final class StructureMoves {
 
     /** What a target holds, as the screen says it once it has been reached. */
     public enum Held {
-        /** Nothing of T10's: it can be filled from the archive, or started empty. */
+        /** Nothing of T10's: it can be filled from a set, or started empty. */
         EMPTY,
-        /** The database in use, at this address or as its faithful copy: it is kept as it is. */
+        /** The database in use, at this address or as its faithful copy: kept as it is, or filled. */
         SAME_DATABASE,
-        /** A database this installation left — an older copy: never kept, never filled. */
+        /** A database this instance left — an older copy: never kept, only filled. */
         OLDER_DATABASE,
-        /** Another installation's database: never mixed with this one's. */
-        OTHER_INSTALLATION
+        /**
+         * Another instance's database: never mixed with this one's, taken — overwritten by an import,
+         * or the three kept — only on demand.
+         */
+        OTHER_INSTANCE
     }
 
-    /** What a target holds, and the installation it belongs to — null when it holds nothing. */
-    public record Inspection(Held held, @Nullable String installationId) {
+    /** What a target holds, and the instance it belongs to — null when it holds nothing. */
+    public record Inspection(Held held, @Nullable String instance) {
     }
 
-    /** One database the screen moves: where, with what — and, kept, the installation its target holds. */
-    public record Planned(DbPlace place, DbMove.Content content, @Nullable String heldInstallation) {
+    /**
+     * One database the screen moves: where, with what — and the instance its target holds, null
+     * when it holds nothing.
+     */
+    public record Planned(DbPlace place, DbMove.Content content, @Nullable String heldInstance) {
 
         public Planned {
-            if (content == DbMove.Content.KEEP && heldInstallation == null) {
+            if (content == DbMove.Content.KEEP && heldInstance == null) {
                 throw new IllegalArgumentException("[T10] A database kept is one the target holds.");
+            }
+            if (content == DbMove.Content.EMPTY && heldInstance != null) {
+                throw new IllegalArgumentException("[T10] A database started empty is one whose target holds nothing.");
             }
         }
     }
@@ -54,12 +59,15 @@ public final class StructureMoves {
     public enum PlanProblem {
         /** Every database stays where it is. */
         NOTHING_MOVED,
-        /** The databases kept would belong to two installations. */
-        INSTALLATIONS_MIXED,
-        /** A database is filled from the archive, and none was given. */
-        NO_ARCHIVE,
-        /** The archive is not of the installation the databases kept belong to. */
-        ARCHIVE_OF_ANOTHER_INSTALLATION
+        /** The databases kept would belong to two instances — or another instance's, not kept the three together. */
+        INSTANCES_MIXED,
+        /** A set is given, and not the three databases take it — or a database takes one not given. */
+        IMPORT_INCOMPLETE,
+        /**
+         * A target holds another instance's database — replaced by an import, or kept with the two
+         * others — and taking it was not chosen.
+         */
+        OTHER_INSTANCE_NOT_CHOSEN
     }
 
     /** The move the screen's choices make — or why they make none. */
@@ -71,12 +79,12 @@ public final class StructureMoves {
     }
 
     /**
-     * What a target holds, for this database of this installation.
+     * What a target holds, for this database of this instance.
      *
+     * @param current the structure in force
      * @throws SQLException if the target cannot be read
      */
-    public static Inspection inspect(DbStore store, DbConfig target, DbStructure current, T10Databases databases)
-            throws SQLException {
+    public static Inspection inspect(DbStore store, DbConfig target, DbStructure current) throws SQLException {
         DbPlace place = current.get(store);
         // T10's own file for this database, open in this JVM right now: reached as its pool reaches it.
         boolean inUse = target.type() == DatabaseType.H2_LOCAL && !place.isSupplied()
@@ -86,9 +94,8 @@ public final class StructureMoves {
             return new Inspection(Held.EMPTY, null);
         }
         String held = row.get().installationId();
-        Optional<String> installation = InstallationIdentity.current(databases);
-        if (installation.isEmpty() || !installation.get().equals(held)) {
-            return new Inspection(Held.OTHER_INSTALLATION, held);
+        if (!T10Instance.id().equals(held)) {
+            return new Inspection(Held.OTHER_INSTANCE, held);
         }
         String seal = place.seal();
         if (seal != null && !seal.equals(row.get().seal())) {
@@ -98,72 +105,76 @@ public final class StructureMoves {
     }
 
     /**
-     * The move the screen's choices make (docs/PLAN-STRUCTURE-BASES.md, decisions 19 and 21): the
-     * databases kept — those left in place, those whose target already holds them — belong to one
-     * installation, which the databases filled from the archive join, the archive being of it. With
-     * nothing kept, the archive's installation is the one the three take; another installation's
-     * databases are thus kept, or imported, only by the three together.
+     * The move the screen's choices make (docs/PLAN-STRUCTURE-BASES.md, decisions 21, 33, 36 and 42).
      *
-     * @param current the installation of the databases in service
-     * @param planned the databases moved; one absent stays where it is
+     * <ul>
+     *     <li>With a set: the three databases take it — none left in place —, and become this
+     *     instance's at the start; a target holding another instance's database is replaced only when
+     *     {@code takeOther} was chosen.</li>
+     *     <li>Without: the databases kept — those left in place, those whose target already holds them —
+     *     belong to one instance; another instance's are thus kept only by the three together, when
+     *     {@code takeOther} was chosen, and become this one's at the start.</li>
+     * </ul>
+     *
+     * @param current this instance
+     * @param planned the databases the screen names; one absent stays where it is
+     * @param set the set given to the « Import » view, null when none
+     * @param takeOther whether the move may take another instance's databases (the Summary's switch)
      */
-    public static Plan plan(String current, Map<DbStore, Planned> planned, @Nullable T10Archive source, long now) {
+    public static Plan plan(String current, Map<DbStore, Planned> planned, @Nullable ExportHeader.SetMark set,
+                            boolean takeOther, long now) {
         if (planned.isEmpty()) {
             return new Plan(null, PlanProblem.NOTHING_MOVED);
         }
-        Set<String> kept = new LinkedHashSet<>();
-        boolean imports = false;
-        for (DbStore store : T10Databases.STORES) {
-            Planned one = planned.get(store);
-            if (one == null) {
-                kept.add(current);
-            } else if (one.content() == DbMove.Content.KEEP) {
-                kept.add(one.heldInstallation());
-            } else if (one.content() == DbMove.Content.IMPORT) {
-                imports = true;
+        long imported = planned.values().stream().filter(one -> one.content() == DbMove.Content.IMPORT).count();
+        String kept;
+        if (set != null || imported > 0) {
+            if (set == null || imported != T10Databases.STORES.size()) {
+                return new Plan(null, PlanProblem.IMPORT_INCOMPLETE);
             }
-        }
-        if (kept.size() > 1) {
-            return new Plan(null, PlanProblem.INSTALLATIONS_MIXED);
-        }
-        if (imports && source == null) {
-            return new Plan(null, PlanProblem.NO_ARCHIVE);
-        }
-        String after;
-        if (!kept.isEmpty()) {
-            after = kept.iterator().next();
-            if (imports && !source.installationId().equals(after)) {
-                return new Plan(null, PlanProblem.ARCHIVE_OF_ANOTHER_INSTALLATION);
-            }
+            kept = current;
         } else {
-            // Nothing kept: the archive's installation — or, all three started empty, a new one at the start.
-            after = imports ? source.installationId() : current;
+            Set<String> instances = new LinkedHashSet<>();
+            for (DbStore store : T10Databases.STORES) {
+                Planned one = planned.get(store);
+                if (one == null) {
+                    instances.add(current);
+                } else if (one.content() == DbMove.Content.KEEP) {
+                    instances.add(one.heldInstance());
+                }
+            }
+            if (instances.size() > 1) {
+                return new Plan(null, PlanProblem.INSTANCES_MIXED);
+            }
+            // Nothing kept, all three started empty: new databases of this instance at the start.
+            kept = instances.isEmpty() ? current : instances.iterator().next();
+            boolean threeKept = T10Databases.STORES.stream()
+                    .allMatch(store -> planned.get(store) != null && planned.get(store).content() == DbMove.Content.KEEP);
+            if (!kept.equals(current) && !threeKept) {
+                // Another instance's databases beside new ones: kept the three together, or not at all.
+                return new Plan(null, PlanProblem.INSTANCES_MIXED);
+            }
+        }
+        boolean taken = takesOther(current, planned);
+        if (taken && !takeOther) {
+            return new Plan(null, PlanProblem.OTHER_INSTANCE_NOT_CHOSEN);
         }
         Function<DbStore, DbMove.StoreMove> moveOf = store -> {
             Planned one = planned.get(store);
             return one == null ? null : new DbMove.StoreMove(one.place(), one.content());
         };
         return new Plan(new DbMove(moveOf.apply(T10Databases.ACCOUNTS), moveOf.apply(T10Databases.VAULT),
-                moveOf.apply(T10Databases.CONFIGURATION), after, current, now), null);
+                moveOf.apply(T10Databases.CONFIGURATION), kept, current, set != null ? set.setId() : null,
+                taken, now), null);
     }
 
     /**
-     * What is wrong with validating {@code move} — null when nothing: every database it fills has an
-     * archive to be filled from, of the installation the move leaves.
+     * Whether the screen's choices take another instance's databases — a target holding one, replaced
+     * by an import or kept — so that the Summary offers the switch.
      */
-    public static @Nullable String problem(DbMove move, @Nullable T10Archive source) {
-        if (move.imports().isEmpty()) {
-            return null;
-        }
-        if (source == null) {
-            return "no archive to import from.";
-        }
-        if (!source.installationId().equals(move.installationId())) {
-            return "the archive comes from another installation (" + source.installationId() + ") than the one the "
-                    + "move leaves: another installation's archive is imported into the three databases together, "
-                    + "or not at all.";
-        }
-        return null;
+    public static boolean takesOther(String current, Map<DbStore, Planned> planned) {
+        return planned.values().stream().anyMatch(one -> one.content() != DbMove.Content.EMPTY
+                && one.heldInstance() != null && !one.heldInstance().equals(current));
     }
 
     /**
@@ -196,65 +207,30 @@ public final class StructureMoves {
     }
 
     /**
-     * Checks the passphrase of an archive's vault, and that what it locks is a vault export suiting
-     * {@code engine} — before it is relied on.
+     * The backup archive of the three databases as they are, written into {@code out}, then what the
+     * move imports deposited — nothing waits for the next start yet ({@link #arm}).
      *
-     * @throws IllegalStateException if the passphrase is wrong, or the vault does not suit
-     */
-    public static void checkVault(T10Archive source, char[] passphrase, DatabaseTransferService vault, DbEngine engine) {
-        Path folder = null;
-        try {
-            folder = Files.createTempDirectory("t10-archive-vault");
-            FilePermissions.restrictToOwner(folder);
-            Path locked = folder.resolve(T10Archive.VAULT);
-            Files.write(locked, source.vaultLocked());
-            vault.checkDataExport(PendingRestore.read(locked, passphrase), engine);
-        } catch (fileLockException e) {
-            throw new IllegalStateException("[T10] Wrong passphrase, or the archive's vault was tampered with.", e);
-        } catch (IOException e) {
-            throw new IllegalStateException("[T10] The archive's vault cannot be read: " + e.getMessage(), e);
-        } finally {
-            deleteTree(folder);
-        }
-    }
-
-    /**
-     * The archive of the three databases as they are, then what the move imports deposited — nothing
-     * waits for the next start yet ({@link #arm}).
-     *
-     * @return the archive's bytes
+     * @param set the files the move imports, null when it imports nothing
+     * @return the mark of the backup archive
      * @throws IllegalStateException if a database cannot be archived, or a deposit is refused — the
      * move is abandoned, nothing is left deposited
      */
-    public static byte[] prepare(T10Databases databases, Function<DbStore, DatabaseTransferService> transfers,
-                                 DbMove move, @Nullable T10Archive source, @Nullable char[] sourcePassphrase,
-                                 ArchiveFormat format, char[] passphrase) {
-        String problem = problem(move, source);
-        if (problem != null) {
-            throw new IllegalStateException("[T10] Move refused: " + problem);
+    public static ExportHeader.SetMark prepare(Function<DbStore, DatabaseTransferService> transfers, DbMove move,
+                                               @Nullable ImportSet set, ArchiveFormat format, char[] passphrase,
+                                               OutputStream out) {
+        ExportHeader.SetMark given = set == null ? null : set.mark();
+        String expected = move.importSet();
+        if (expected != null && (given == null || !set.complete() || !expected.equals(given.setId()))) {
+            throw new IllegalStateException("[T10] Move refused: it imports set " + expected + ", and the three "
+                    + "files of that set are not given.");
         }
-        String installation = InstallationIdentity.current(databases).orElseThrow(() -> new IllegalStateException(
-                "[T10] The databases carry no installation yet: nothing to move."));
         // The vault, the accounts and the configuration as they are, all three or nothing.
-        byte[] archive = T10Archive.write(format, transfers, installation, passphrase);
+        ExportHeader.SetMark backup = T10Archive.write(format, transfers, passphrase, out);
         PendingRestore.cancel();
-        try {
-            for (DbStore store : move.imports()) {
-                DbEngine engine = DbEngine.of(move.get(store).place().config().type());
-                if (store.equals(T10Databases.VAULT)) {
-                    if (sourcePassphrase == null) {
-                        throw new IllegalStateException("[T10] The passphrase of the archive's vault is missing.");
-                    }
-                    PendingRestore.depositVault(transfers.apply(store), source.vaultLocked(), sourcePassphrase, engine);
-                } else {
-                    PendingRestore.deposit(transfers.apply(store), source.export(store), engine);
-                }
-            }
-        } catch (RuntimeException e) {
-            PendingRestore.cancel();
-            throw e;
+        if (expected != null) {
+            set.deposit(store -> DbEngine.of(move.get(store).place().config().type()), transfers);
         }
-        return archive;
+        return backup;
     }
 
     /** The archive is out: the move waits for the next start, which applies it. */
@@ -271,18 +247,5 @@ public final class StructureMoves {
     public static void cancelPending() {
         DbStructureStore.cancelMove();
         PendingRestore.cancel();
-    }
-
-    private static void deleteTree(@Nullable Path root) {
-        if (root == null) {
-            return;
-        }
-        try (var paths = Files.walk(root)) {
-            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(path);
-            }
-        } catch (IOException ignored) {
-            // A private temporary folder: the system's own cleanup takes it.
-        }
     }
 }

@@ -19,14 +19,16 @@ sequenceDiagram
     participant AC as AppContext
 
     Host->>RR: appPref(config).register()
-    RR->>ALO: initialize() (1er appel)
+    RR->>RR: T10Instance.give(id) — realm par défaut<br/>(avant lui, les realms attendent en PENDING)
+    RR->>ALO: initialize() (1er appel avec l'instance)
     ALO->>ALO: T10Databases.decidedAtFirstUse(effectiveDbTarget)<br/>(trois bases, cibles décidées à leur 1re utilisation)
     ALO->>AC: registerRealm(config, databases, keyService)
     RR->>AC: registerRealm(config) (appels suivants)
     RR->>ALO: databasesKnown()<br/>réglages stockés, purge, ramassage du coffre
 ```
 
-- **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`).
+- **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`). Le realm déclaré par défaut (`withDefaultRealm(id)`) donne l'instance ; un realm enregistré avant lui attend, et T10 ne touche à rien avant.
+- **`T10Instance`** — l'instance : l'identifiant (`[a-z][a-z0-9]{0,15}`), son dossier `<racine>/<id>/` sous lequel `I18n.getPath` résout tout, les noms par défaut sur un serveur (`<base>_<id>`), le refus des dossiers communs d'avant la 0.0.145. Jamais stocké : redonné à chaque démarrage (sous Quarkus dev, relu des configurations gardées au rechargement).
 - **`AppLifecycleObserver`** — construit les trois `DbManager` (`T10Databases`) + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`). La cible de chaque base n'est résolue qu'à sa première utilisation (`effectiveDbTarget` : `DataSource` fournie > cible du panel > `DbConfig` de l'hôte > H2 local), après le `databases(...)` de l'hôte.
 - **`AppContext`** — singleton applicatif. Détient les trois bases (`T10Databases`), tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
 
@@ -86,7 +88,7 @@ flowchart TD
 
 Si aucun override n'existe encore pour un realm, il est **créé automatiquement** au premier enregistrement (pré-rempli avec les valeurs statiques) — pas besoin d'une première modif admin pour que le réglage existe.
 
-Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`, `loginDisabled`, `defaultRealm`.
+Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`, `loginDisabled`, `defaultRealm` (le drapeau seul : l'instance reste celle du code).
 `defaultRealm` a un traitement spécial : `AppContext.setDefaultRealm(realmId)` bascule atomiquement le flag (retire l'ancien, pose le nouveau) — jamais deux realms par défaut à la fois (`resolveDefaultRealm()` lève sinon).
 
 ---
@@ -96,7 +98,7 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | Donnée | Stockage | Pourquoi |
 |---|---|---|
 | Comptes, rôles, jetons | Base des comptes (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
-| Identifiant d'installation et sceau de chaque base | Les trois bases, table `confInstallation` (une ligne) | Ce que la structure ne voit pas : une base remplacée derrière sa cible |
+| Identifiant de l'instance et sceau de chaque base | Les trois bases, table `confInstallation` (une ligne) | Ce que la structure ne voit pas : une base remplacée derrière sa cible |
 | Empreintes (mots de passe, clés de secours, jetons) et clés de chiffrement | Base du coffre | À part des lignes qui y renvoient (`idHash`, référence opaque) : une fuite d'une base ne livre pas l'autre |
 | `confOidcProvider` (clientId/clientSecret) | Base de configuration, `clientSecret` chiffré (clé au coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | Base de configuration, `secretKey` chiffré (clé au coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
@@ -376,12 +378,12 @@ Points de sécurité à retenir :
 - **`DbStructure`**, **`DbPlace`** — la structure : une place par base (cible `DbConfig`, ou pool fourni par l'application), qui l'a décidée (`DEFAULT`, `HOST`, `SCREEN`), et le sceau qu'elle attend.
 - **`StructureBoot`** — décide la structure une fois, à la première utilisation d'une base : la graine de l'hôte au premier démarrage (connexions, séparation et contenu vérifiés avant d'enregistrer), la structure enregistrée ensuite (écarts du code de l'hôte signalés, jamais appliqués), le déplacement en attente vérifié puis appliqué — et défait si le démarrage échoue (`settle`, `structure.previous.json`).
 - **`DbStructureStore`** — les fichiers : `structure.json`, `structure.previous.json`, `move.json`, `refused/`. Changement effectif **au redémarrage suivant**, jamais à chaud.
-- **`InstallationIdentity`** — la ligne `confInstallation` de chaque base : vérifiée au démarrage (`establish`) et par `VaultOrphanSweep` avant chaque passe.
-- **`StructureMoves`** — ce que l'écran fait : lire une cible (`inspect`), faire un déplacement de ses choix (`plan`, décisions 19 et 21), préparer l'archive et les dépôts (`prepare`), armer (`arm`).
-- **`DbMove`** — un déplacement : par base déplacée, sa place et son contenu (`KEEP`, `IMPORT`, `EMPTY`), l'installation qu'il laisse et celle sur laquelle il a été validé.
-- **`T10Archive`**, **`ArchiveFormat`** (`ZIP`, `TAR_GZ`) — l'archive des trois bases : manifeste, exports de données, coffre verrouillé (`LockedExport`). **`PendingRestore`** dépose ce qu'un déplacement importe et l'applique au démarrage.
+- **`InstallationIdentity`** — la ligne `confInstallation` de chaque base : vérifiée au démarrage (`establish` : cette instance seule ; une autre seulement prise par le déplacement appliqué ; une installation d'avant les instances reprise si ses sceaux sont attendus) et par `VaultOrphanSweep` avant chaque passe.
+- **`StructureMoves`** — ce que l'écran fait : lire une cible (`inspect`), faire un déplacement de ses choix (`plan`, décisions 33, 36 et 42 : un jeu importé dans les trois bases, une autre instance prise sur demande), écrire l'archive de sauvegarde et déposer le jeu (`prepare`), armer (`arm`).
+- **`DbMove`** — un déplacement : par base déplacée, sa place et son contenu (`KEEP`, `IMPORT`, `EMPTY`), l'instance des bases qu'il garde et celle sur laquelle il a été validé, le jeu qu'il importe, et s'il prend les bases d'une autre instance.
+- **`T10Archive`**, **`ArchiveFormat`** (`ZIP`, `TAR_GZ`) — un jeu des trois bases, écrit en flux : manifeste, exports de données marqués du jeu (`ExportHeader`), coffre verrouillé (`LockedExport`). **`ImportSet`** — les trois fichiers d'un jeu que donne la vue « Import ». **`PendingRestore`** dépose le jeu qu'un déplacement importe et l'applique au démarrage. **`TransferLimit`** — la taille maximale de tous ces fichiers (`DB/transfer-limit.txt`).
 - **`DbConnectivityTester`** — teste une cible (H2 local : rien à joindre) ; ne renvoie que le type d'échec, jamais le message du serveur.
-- **`view/part/DbSystemView`** — *Système actuel des bases*, lecture seule. **`view/part/DbStructureWizard`** — *Structure des bases* : un `DynamicPanel` (vaadinUi) de quatre vues, `DbTargetForm` par base, Résumé verrouillé par `NavigationGuard` une fois la clé de secours acceptée, une seule action (`DownloadHandler`) qui télécharge l'archive puis arme le déplacement.
+- **`view/part/DbSystemView`** — *Système actuel des bases* : l'état, l'export d'un jeu, la taille maximale. **`view/part/DbStructureWizard`** — *Structure des bases* : un `DynamicPanel` (vaadinUi) de cinq vues (Import d'abord), `DbTargetForm` par base, Résumé verrouillé par `NavigationGuard` une fois la clé de secours acceptée, une seule action (`DownloadHandler`) qui télécharge l'archive de sauvegarde, dépose le jeu importé puis arme le déplacement.
 
 ---
 
@@ -461,7 +463,8 @@ Thèmes : `registration`, `authentication`, `credentials`, `access`, `captcha`, 
 étapes, RGPD, filtres) : `-Pfull` avant chaque version, et après toute modification de sécurité.
 Une nouvelle classe de test doit recevoir un thème, et `slow` si elle dépasse une dizaine de secondes.
 `DatabaseTestBase` refuse de démarrer sans `T10_DATA_DIR` : sans ce garde-fou, la suite écrirait
-dans une installation de production. Surefire le positionne sur `target/t10-test-data`.
+dans une installation de production. Surefire le positionne sur `target/t10-test-data`, et
+`T10TestInstance` (extension JUnit détectée d'office) donne l'instance `test` avant chaque classe.
 
 Un test est ignoré par défaut : `KillSwitchTest.engagedRefusesEverything`, qui exige
 `-Dt10.disabled` et désactiverait l'authentification pour toutes les autres classes. Il se lance

@@ -2,6 +2,7 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbTarget;
 import org.h2.jdbcx.JdbcDataSource;
@@ -13,12 +14,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,10 +31,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static com.projectt48.T10.functions.I18n.getPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -47,6 +55,9 @@ class StructureBootTest {
 
     private static final char[] PASSPHRASE = "Phrase-De-Passe-2026!".toCharArray();
     private static final char[] ARCHIVE_PASSPHRASE = "Phrase-D-Archive-2026!".toCharArray();
+    /** This instance, as the plan sees it; another instance. */
+    private static final String HERE = "shop";
+    private static final String OTHER = "zother";
 
     @TempDir
     Path serverDir;
@@ -55,6 +66,7 @@ class StructureBootTest {
     private final Map<DbStore, DbTarget> given = new HashMap<>();
     private final List<T10Databases> opened = new ArrayList<>();
     private final List<Server> servers = new ArrayList<>();
+    private final List<ImportSet> imports = new ArrayList<>();
     private StructureFiles before;
 
     @BeforeEach
@@ -66,6 +78,7 @@ class StructureBootTest {
     @AfterEach
     void putBack() {
         opened.forEach(T10Databases::close);
+        imports.forEach(ImportSet::close);
         servers.forEach(Server::stop);
         PendingRestore.cancel();
         before.putBack();
@@ -134,7 +147,7 @@ class StructureBootTest {
         assertEquals(structure, DbStructureStore.recorded().orElseThrow());
 
         T10Databases databases = start(boot);
-        assertTrue(InstallationIdentity.consistent(databases), "Settled: the three carry one installation");
+        assertTrue(InstallationIdentity.consistent(databases), "Settled: the three carry this instance");
         DbStructure sealed = DbStructureStore.recorded().orElseThrow();
         for (DbStore store : T10Databases.STORES) {
             assertEquals(InstallationIdentity.read(databases.get(store)).orElseThrow().seal(), sealed.get(store).seal(),
@@ -190,7 +203,7 @@ class StructureBootTest {
     }
 
     @Test
-    @DisplayName("The first start never puts new databases beside an installation's — but takes back its three")
+    @DisplayName("The first start never puts new databases beside an instance's — but takes back its three")
     void firstStartNeverMixesNewAndExisting() {
         IsolatedDatabases existing = IsolatedDatabases.create();
         InstallationIdentity.establish(existing.databases, null, Map.of());
@@ -204,6 +217,40 @@ class StructureBootTest {
         giveAll(existing.sources);
         T10Databases databases = start(boot());
         assertEquals(InstallationIdentity.current(existing.databases), InstallationIdentity.current(databases));
+    }
+
+    @Test
+    @DisplayName("The first start refuses another instance's databases, naming the two, and records nothing")
+    void firstStartRefusesAnotherInstance() throws SQLException {
+        IsolatedDatabases existing = IsolatedDatabases.create();
+        InstallationIdentity.establish(existing.databases, null, Map.of());
+        for (DbStore store : T10Databases.STORES) {
+            existing.execute(store, "UPDATE confInstallation SET installationId = ?", OTHER);
+        }
+        giveAll(existing.sources);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> boot().structure());
+
+        assertTrue(refused.getMessage().contains("instance " + OTHER)
+                && refused.getMessage().contains("instance " + T10Instance.id()), refused.getMessage());
+        assertTrue(DbStructureStore.recorded().isEmpty());
+    }
+
+    @Test
+    @DisplayName("The first start takes back the three databases of an installation from before the instances")
+    void firstStartTakesBackAFormerInstallation() throws SQLException {
+        IsolatedDatabases existing = IsolatedDatabases.create();
+        InstallationIdentity.establish(existing.databases, null, Map.of());
+        String former = UUID.randomUUID().toString();
+        for (DbStore store : T10Databases.STORES) {
+            existing.execute(store, "UPDATE confInstallation SET installationId = ?", former);
+        }
+        giveAll(existing.sources);
+
+        T10Databases databases = start(boot());
+
+        assertEquals(T10Instance.id(), InstallationIdentity.current(databases).orElseThrow());
+        assertTrue(InstallationIdentity.consistent(databases));
     }
 
     // ===== Afterwards =====
@@ -240,6 +287,8 @@ class StructureBootTest {
         given.put(T10Databases.CONFIGURATION, new DbTarget(h2Remote(server, "reglages", "Reglages-Mot-2")));
         DbStructure recorded = boot().structure();
         assertEquals(DbPlace.Origin.HOST, recorded.get(T10Databases.ACCOUNTS).origin());
+        assertEquals("accounts_" + T10Instance.id(), recorded.get(T10Databases.ACCOUNTS).config().database(),
+                "A name left blank is recorded with the instance");
 
         // Read back from its file, passwords unsealed: the same as what the code gives.
         StructureBoot next = boot();
@@ -263,8 +312,8 @@ class StructureBootTest {
 
     // ===== Moves =====
 
-    /** An installation on the application's pools, one account in it. */
-    private record Running(StructureBoot boot, T10Databases databases, String installation, String idUser) {
+    /** This instance on the application's pools, one account in it. */
+    private record Running(StructureBoot boot, T10Databases databases, String idUser) {
     }
 
     private Running running() throws SQLException {
@@ -274,57 +323,117 @@ class StructureBootTest {
         String idUser = "deplace-" + UUID.randomUUID();
         IsolatedDatabases.execute(databases, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)",
                 idUser, idUser + "@example.com");
-        return new Running(boot, databases, InstallationIdentity.current(databases).orElseThrow(), idUser);
+        return new Running(boot, databases, idUser);
+    }
+
+    /** Each database's place on the server: its own login. */
+    private static DbConfig serverTarget(Server server, DbStore store) {
+        if (store.equals(T10Databases.ACCOUNTS)) {
+            return h2Remote(server, "comptes", "Pw-Comptes-2026");
+        }
+        if (store.equals(T10Databases.VAULT)) {
+            return h2Remote(server, "coffre", "Pw-Coffre-2026");
+        }
+        return h2Remote(server, "reglages", "Pw-Reglages-2026");
+    }
+
+    /** The set the running databases export, its three files given to the « Import » view. */
+    private ImportSet exportedSet(Running running) throws IOException {
+        Function<DbStore, DatabaseTransferService> transfers = transfers(running.databases());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        T10Archive.write(ArchiveFormat.ZIP, transfers, ARCHIVE_PASSPHRASE.clone(), out);
+        Path folder = Files.createTempDirectory(serverDir, "jeu");
+        ImportSet set = ImportSet.create();
+        imports.add(set);
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(out.toByteArray()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                Path file = Files.write(folder.resolve(entry.getName()), zip.readAllBytes());
+                for (DbStore store : T10Databases.STORES) {
+                    if (T10Archive.fileOf(store).equals(entry.getName())) {
+                        set.add(store, file, entry.getName(),
+                                store.equals(T10Databases.VAULT) ? ARCHIVE_PASSPHRASE.clone() : null, transfers.apply(store));
+                    }
+                }
+            }
+        }
+        assertTrue(set.complete());
+        return set;
+    }
+
+    /** Another instance's three databases on the server, with an account of its own — that account. */
+    private String anotherInstanceOn(Server server) throws SQLException {
+        T10Databases there = T10Databases.decidedAtFirstUse(store -> new DbTarget(serverTarget(server, store)));
+        opened.add(there);
+        InstallationIdentity.establish(there, null, Map.of());
+        for (DbStore store : T10Databases.STORES) {
+            IsolatedDatabases.execute(there, store, "UPDATE confInstallation SET installationId = ?", OTHER);
+        }
+        String thereUser = "ailleurs-" + UUID.randomUUID();
+        IsolatedDatabases.execute(there, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)",
+                thereUser, thereUser + "@example.com");
+        return thereUser;
+    }
+
+    /** What the screen plans for the three targets on the server, each as {@code content}. */
+    private static Map<DbStore, StructureMoves.Planned> plannedOn(Server server, Running running, DbMove.Content content,
+                                                                StructureMoves.Held held) throws SQLException {
+        Map<DbStore, StructureMoves.Planned> planned = new HashMap<>();
+        for (DbStore store : T10Databases.STORES) {
+            DbConfig target = serverTarget(server, store);
+            StructureMoves.Inspection found = StructureMoves.inspect(store, target, running.boot().structure());
+            assertEquals(held, found.held(), store.name());
+            planned.put(store, new StructureMoves.Planned(DbPlace.internal(target, DbPlace.Origin.SCREEN), content,
+                    found.instance()));
+        }
+        return planned;
     }
 
     /**
-     * Validated from the screen: the accounts to a server, filled from an archive of this installation;
-     * the configuration to the same server, started empty.
+     * Validated from the screen: the three databases to a server, replaced there by the set the running
+     * ones exported — the backup archive written first.
      */
-    private DbMove validatedMove(Running running, Server server) {
-        DbPlace accounts = DbPlace.internal(h2Remote(server, "comptes", "Pw-Comptes-2026"), DbPlace.Origin.SCREEN);
-        DbPlace configuration = DbPlace.internal(h2Remote(server, "reglages", "Pw-Reglages-2026"), DbPlace.Origin.SCREEN);
-        DbMove move = new DbMove(new DbMove.StoreMove(accounts, DbMove.Content.IMPORT), null,
-                new DbMove.StoreMove(configuration, DbMove.Content.EMPTY), running.installation(),
-                running.installation(), System.currentTimeMillis());
-        Function<DbStore, DatabaseTransferService> transfers = transfers(running.databases());
-        T10Archive source = T10Archive.read(T10Archive.write(ArchiveFormat.ZIP, transfers, running.installation(),
-                ARCHIVE_PASSPHRASE));
+    private DbMove validatedMove(Running running, Server server) throws IOException, SQLException {
+        ImportSet set = exportedSet(running);
+        Map<DbStore, StructureMoves.Planned> planned = plannedOn(server, running, DbMove.Content.IMPORT,
+                StructureMoves.Held.EMPTY);
+        DbMove move = StructureMoves.plan(T10Instance.id(), planned, set.mark(), false, System.currentTimeMillis()).move();
+        ByteArrayOutputStream backup = new ByteArrayOutputStream();
 
-        byte[] archive = StructureMoves.prepare(running.databases(), transfers, move, source, ARCHIVE_PASSPHRASE.clone(),
-                ArchiveFormat.TAR_GZ, PASSPHRASE.clone());
+        ExportHeader.SetMark mark = StructureMoves.prepare(transfers(running.databases()), move, set, ArchiveFormat.TAR_GZ,
+                PASSPHRASE.clone(), backup);
 
-        assertEquals(running.installation(), T10Archive.read(archive).installationId(), "The archive is taken first");
-        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited());
+        assertEquals(T10Instance.id(), mark.installationId(), "The backup archive is written first");
+        assertNotEquals(set.mark().setId(), mark.setId(), "The backup is a set of its own");
+        assertTrue(backup.size() > 0);
+        assertEquals(Set.copyOf(T10Databases.STORES), PendingRestore.deposited());
         StructureMoves.arm(move);
         return move;
     }
 
     @Test
-    @DisplayName("A move waits for the next start, which applies it: the archive restored, the structure changed")
+    @DisplayName("A move waits for the next start, which applies it: the set restored, the structure changed")
     void moveIsAppliedAtTheNextStart() throws Exception {
         Running running = running();
         Server server = h2Server();
-        DbConfig accountsTarget = h2Remote(server, "comptes", "Pw-Comptes-2026");
-        assertEquals(StructureMoves.Held.EMPTY, StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget,
-                running.boot().structure(), running.databases()).held());
         validatedMove(running, server);
         assertTrue(running.boot().structure().get(T10Databases.ACCOUNTS).isSupplied(), "Nothing changes before the restart");
 
         StructureBoot next = boot();
         DbStructure structure = next.structure();
-        assertEquals(DatabaseType.H2_REMOTE, structure.get(T10Databases.ACCOUNTS).config().type());
-        assertTrue(structure.get(T10Databases.VAULT).isSupplied(), "A database the move does not name stays");
+        for (DbStore store : T10Databases.STORES) {
+            assertEquals(DatabaseType.H2_REMOTE, structure.get(store).config().type(), store.name());
+        }
         T10Databases databases = open(next);
         assertTrue(next.settle(databases, transfers(databases)), "A restore was applied");
 
-        assertTrue(hasUser(databases, running.idUser()), "The accounts came with the archive");
+        assertTrue(hasUser(databases, running.idUser()), "The accounts came with the set");
         assertTrue(InstallationIdentity.consistent(databases));
-        assertEquals(running.installation(), InstallationIdentity.current(databases).orElseThrow());
+        assertEquals(T10Instance.id(), InstallationIdentity.current(databases).orElseThrow());
         assertTrue(DbStructureStore.pendingMove().isEmpty(), "Applied once");
         assertFalse(DbStructureStore.hasPrevious());
         assertTrue(PendingRestore.deposited().isEmpty());
         DbStructure recorded = DbStructureStore.recorded().orElseThrow();
+        DbConfig accountsTarget = serverTarget(server, T10Databases.ACCOUNTS);
         assertEquals(accountsTarget, recorded.get(T10Databases.ACCOUNTS).config());
         assertNotNull(recorded.get(T10Databases.ACCOUNTS).seal());
         assertTrue(next.hostDifferences().stream()
@@ -332,16 +441,38 @@ class StructureBootTest {
                 "The application's pool, still given for the accounts, is no longer taken: " + next.hostDifferences());
 
         // What the screen says of the targets now.
-        assertEquals(new StructureMoves.Inspection(StructureMoves.Held.SAME_DATABASE, running.installation()),
-                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, recorded, databases));
+        assertEquals(new StructureMoves.Inspection(StructureMoves.Held.SAME_DATABASE, T10Instance.id()),
+                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, recorded));
         DbStructure otherSeal = recorded.with(T10Databases.ACCOUNTS,
                 recorded.get(T10Databases.ACCOUNTS).withSeal(UUID.randomUUID().toString()));
         assertEquals(StructureMoves.Held.OLDER_DATABASE,
-                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, otherSeal, databases).held());
-        IsolatedDatabases elsewhere = IsolatedDatabases.create();
-        InstallationIdentity.establish(elsewhere.databases, null, Map.of());
-        assertEquals(new StructureMoves.Inspection(StructureMoves.Held.OTHER_INSTALLATION, running.installation()),
-                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, recorded, elsewhere.databases));
+                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, otherSeal).held());
+        IsolatedDatabases.execute(databases, T10Databases.ACCOUNTS, "UPDATE confInstallation SET installationId = ?", OTHER);
+        assertEquals(new StructureMoves.Inspection(StructureMoves.Held.OTHER_INSTANCE, OTHER),
+                StructureMoves.inspect(T10Databases.ACCOUNTS, accountsTarget, recorded));
+    }
+
+    @Test
+    @DisplayName("A database moved without an import starts empty; those the move does not name stay where they are")
+    void databaseMovedWithoutImportStartsEmpty() throws Exception {
+        Running running = running();
+        Server server = h2Server();
+        Map<DbStore, StructureMoves.Planned> planned = Map.of(T10Databases.ACCOUNTS, new StructureMoves.Planned(
+                DbPlace.internal(serverTarget(server, T10Databases.ACCOUNTS), DbPlace.Origin.SCREEN), DbMove.Content.EMPTY, null));
+        DbMove move = StructureMoves.plan(T10Instance.id(), planned, null, false, 0L).move();
+        StructureMoves.prepare(transfers(running.databases()), move, null, ArchiveFormat.ZIP, PASSPHRASE.clone(),
+                OutputStream.nullOutputStream());
+        assertTrue(PendingRestore.deposited().isEmpty(), "Nothing imported, nothing deposited");
+        StructureMoves.arm(move);
+
+        StructureBoot next = boot();
+        DbStructure structure = next.structure();
+        assertEquals(DatabaseType.H2_REMOTE, structure.get(T10Databases.ACCOUNTS).config().type());
+        assertTrue(structure.get(T10Databases.VAULT).isSupplied(), "A database the move does not name stays");
+        T10Databases databases = start(next);
+
+        assertFalse(hasUser(databases, running.idUser()), "The content never follows a database: it is exported, then imported");
+        assertTrue(InstallationIdentity.consistent(databases));
     }
 
     @Test
@@ -349,9 +480,8 @@ class StructureBootTest {
     void moveRefusedAtStartIsSetAside() throws Exception {
         Running running = running();
         Server server = h2Server();
-        DbMove keepOnEmpty = new DbMove(new DbMove.StoreMove(DbPlace.internal(h2Remote(server, "comptes",
-                "Pw-Comptes-2026"), DbPlace.Origin.SCREEN), DbMove.Content.KEEP), null, null, running.installation(),
-                running.installation(), 0L);
+        DbMove keepOnEmpty = new DbMove(new DbMove.StoreMove(DbPlace.internal(serverTarget(server, T10Databases.ACCOUNTS),
+                DbPlace.Origin.SCREEN), DbMove.Content.KEEP), null, null, T10Instance.id(), T10Instance.id(), null, false, 0L);
         StructureMoves.arm(keepOnEmpty);
 
         StructureBoot next = boot();
@@ -362,6 +492,22 @@ class StructureBootTest {
         assertTrue(reason.contains("is empty, and the move keeps"), reason);
         T10Databases databases = start(next);
         assertTrue(hasUser(databases, running.idUser()));
+    }
+
+    @Test
+    @DisplayName("A move validated by another instance is set aside at the start, never applied")
+    void moveOfAnotherInstanceIsSetAside() throws Exception {
+        Running running = running();
+        DbMove.StoreMove kept = new DbMove.StoreMove(DbPlace.internal(serverTarget(h2Server(), T10Databases.ACCOUNTS),
+                DbPlace.Origin.SCREEN), DbMove.Content.KEEP);
+        StructureMoves.arm(new DbMove(kept, null, null, OTHER, OTHER, null, false, 0L));
+
+        StructureBoot next = boot();
+
+        assertTrue(next.structure().get(T10Databases.ACCOUNTS).isSupplied());
+        String reason = DbStructureStore.lastMoveRefusal().orElseThrow();
+        assertTrue(reason.contains("validated by instance " + OTHER), reason);
+        assertTrue(hasUser(start(next), running.idUser()));
     }
 
     @Test
@@ -407,11 +553,7 @@ class StructureBootTest {
         assertTrue(hasUser(start(next), running.idUser()));
     }
 
-    // ===== The move the screen's choices make (decisions 19 and 21) =====
-
-    private static T10Archive archiveOf(String installation) {
-        return new T10Archive("0.0.144", java.time.Instant.now(), installation, "", "", new byte[0]);
-    }
+    // ===== The move the screen's choices make (decisions 33, 36 and 42) =====
 
     private static StructureMoves.Planned planned(DbMove.Content content, String held) {
         return new StructureMoves.Planned(DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.SCREEN), content, held);
@@ -424,85 +566,87 @@ class StructureBootTest {
     }
 
     @Test
-    @DisplayName("Kept or imported in part, the databases stay this installation's; the archive has to be of it")
-    void partialMoveStaysThisInstallation() {
-        String here = UUID.randomUUID().toString();
-        String there = UUID.randomUUID().toString();
-        Map<DbStore, StructureMoves.Planned> accounts = Map.of(T10Databases.ACCOUNTS, planned(DbMove.Content.IMPORT, null));
+    @DisplayName("Without an import, the databases kept are of one instance: this one's, or another's taken the three together")
+    void keptDatabasesAreOfOneInstance() {
+        StructureMoves.Plan plan = StructureMoves.plan(HERE,
+                Map.of(T10Databases.ACCOUNTS, planned(DbMove.Content.KEEP, HERE)), null, false, 0L);
+        assertEquals(HERE, plan.move().installationId());
+        assertEquals(HERE, plan.move().validatedOn());
+        assertFalse(plan.move().takesOther());
+        assertNull(plan.move().importSet());
 
-        StructureMoves.Plan plan = StructureMoves.plan(here, accounts, archiveOf(here), 0L);
-        assertEquals(here, plan.move().installationId());
-        assertEquals(here, plan.move().validatedOn());
-        assertNull(StructureMoves.problem(plan.move(), archiveOf(here)));
+        assertEquals(StructureMoves.PlanProblem.NOTHING_MOVED, StructureMoves.plan(HERE, Map.of(), null, false, 0L).problem());
+        assertEquals(StructureMoves.PlanProblem.INSTANCES_MIXED, StructureMoves.plan(HERE,
+                Map.of(T10Databases.VAULT, planned(DbMove.Content.KEEP, OTHER)), null, true, 0L).problem(),
+                "Another instance's database beside this one's");
+        assertEquals(StructureMoves.PlanProblem.INSTANCES_MIXED, StructureMoves.plan(HERE, all(planned(DbMove.Content.KEEP, OTHER),
+                planned(DbMove.Content.EMPTY, null), planned(DbMove.Content.EMPTY, null)), null, true, 0L).problem(),
+                "Another instance's database beside new ones");
 
-        assertEquals(StructureMoves.PlanProblem.ARCHIVE_OF_ANOTHER_INSTALLATION,
-                StructureMoves.plan(here, accounts, archiveOf(there), 0L).problem());
-        assertEquals(StructureMoves.PlanProblem.NO_ARCHIVE, StructureMoves.plan(here, accounts, null, 0L).problem());
-        assertEquals(StructureMoves.PlanProblem.NOTHING_MOVED, StructureMoves.plan(here, Map.of(), null, 0L).problem());
-        assertEquals(StructureMoves.PlanProblem.INSTALLATIONS_MIXED, StructureMoves.plan(here,
-                Map.of(T10Databases.VAULT, planned(DbMove.Content.KEEP, there)), null, 0L).problem(),
-                "Another installation's database beside this one's");
+        Map<DbStore, StructureMoves.Planned> three = all(planned(DbMove.Content.KEEP, OTHER),
+                planned(DbMove.Content.KEEP, OTHER), planned(DbMove.Content.KEEP, OTHER));
+        assertTrue(StructureMoves.takesOther(HERE, three), "The Summary offers its switch");
+        assertEquals(StructureMoves.PlanProblem.OTHER_INSTANCE_NOT_CHOSEN,
+                StructureMoves.plan(HERE, three, null, false, 0L).problem());
+        DbMove taken = StructureMoves.plan(HERE, three, null, true, 0L).move();
+        assertEquals(OTHER, taken.installationId());
+        assertEquals(HERE, taken.validatedOn());
+        assertTrue(taken.takesOther());
+
+        Map<DbStore, StructureMoves.Planned> empty = all(planned(DbMove.Content.EMPTY, null),
+                planned(DbMove.Content.EMPTY, null), planned(DbMove.Content.EMPTY, null));
+        assertFalse(StructureMoves.takesOther(HERE, empty));
+        assertEquals(HERE, StructureMoves.plan(HERE, empty, null, false, 0L).move().installationId(),
+                "Three empty databases: new ones of this instance at the start");
     }
 
     @Test
-    @DisplayName("Another installation takes the three places together: kept, imported, or both — the move leaves it")
-    void anotherInstallationTakesTheThreePlaces() {
-        String here = UUID.randomUUID().toString();
-        String there = UUID.randomUUID().toString();
+    @DisplayName("An import takes the set into the three databases, and makes them this instance's")
+    void importTakesTheThreeDatabases() {
+        ExportHeader.SetMark set = new ExportHeader.SetMark("set-" + UUID.randomUUID(), OTHER, Instant.now());
+        Map<DbStore, StructureMoves.Planned> threeEmpty = all(planned(DbMove.Content.IMPORT, null),
+                planned(DbMove.Content.IMPORT, null), planned(DbMove.Content.IMPORT, null));
 
-        StructureMoves.Plan imported = StructureMoves.plan(here, all(planned(DbMove.Content.IMPORT, null),
-                planned(DbMove.Content.IMPORT, null), planned(DbMove.Content.IMPORT, null)), archiveOf(there), 0L);
-        assertEquals(there, imported.move().installationId());
-        assertEquals(here, imported.move().validatedOn());
-        assertNull(StructureMoves.problem(imported.move(), archiveOf(there)));
+        DbMove imported = StructureMoves.plan(HERE, threeEmpty, set, false, 0L).move();
+        assertEquals(HERE, imported.installationId(), "The set says only where it comes from");
+        assertEquals(set.setId(), imported.importSet());
+        assertFalse(imported.takesOther());
 
-        StructureMoves.Plan mixed = StructureMoves.plan(here, all(planned(DbMove.Content.KEEP, there),
-                planned(DbMove.Content.IMPORT, null), planned(DbMove.Content.EMPTY, null)), archiveOf(there), 0L);
-        assertEquals(there, mixed.move().installationId());
-        assertEquals(StructureMoves.PlanProblem.ARCHIVE_OF_ANOTHER_INSTALLATION, StructureMoves.plan(here,
-                all(planned(DbMove.Content.KEEP, there), planned(DbMove.Content.IMPORT, null),
-                        planned(DbMove.Content.EMPTY, null)), archiveOf(here), 0L).problem());
+        assertEquals(StructureMoves.PlanProblem.IMPORT_INCOMPLETE, StructureMoves.plan(HERE,
+                Map.of(T10Databases.ACCOUNTS, planned(DbMove.Content.IMPORT, null)), set, false, 0L).problem(),
+                "One database imported");
+        assertEquals(StructureMoves.PlanProblem.IMPORT_INCOMPLETE,
+                StructureMoves.plan(HERE, threeEmpty, null, false, 0L).problem(), "Imported without a set");
+        assertEquals(StructureMoves.PlanProblem.IMPORT_INCOMPLETE, StructureMoves.plan(HERE,
+                Map.of(T10Databases.ACCOUNTS, planned(DbMove.Content.EMPTY, null)), set, false, 0L).problem(),
+                "A set no database takes");
 
-        StructureMoves.Plan empty = StructureMoves.plan(here, all(planned(DbMove.Content.EMPTY, null),
-                planned(DbMove.Content.EMPTY, null), planned(DbMove.Content.EMPTY, null)), null, 0L);
-        assertEquals(here, empty.move().installationId(), "Three empty databases: a new installation at the start");
-
-        // A move that would leave one database of this installation beside another's is no move.
-        assertThrows(IllegalArgumentException.class, () -> new DbMove(new DbMove.StoreMove(DbPlace.internal(
-                DbConfig.h2Local(), DbPlace.Origin.SCREEN), DbMove.Content.KEEP), null, null, there, here, 0L));
+        Map<DbStore, StructureMoves.Planned> overOther = all(planned(DbMove.Content.IMPORT, OTHER),
+                planned(DbMove.Content.IMPORT, HERE), planned(DbMove.Content.IMPORT, null));
+        assertTrue(StructureMoves.takesOther(HERE, overOther));
+        assertEquals(StructureMoves.PlanProblem.OTHER_INSTANCE_NOT_CHOSEN,
+                StructureMoves.plan(HERE, overOther, set, false, 0L).problem());
+        DbMove overwritten = StructureMoves.plan(HERE, overOther, set, true, 0L).move();
+        assertEquals(HERE, overwritten.installationId());
+        assertTrue(overwritten.takesOther());
     }
 
     @Test
-    @DisplayName("The three databases of another installation, kept where they are: taken over at the next start")
-    void anotherInstallationsDatabasesAreTakenOver() throws Exception {
+    @DisplayName("The three databases of another instance, kept where they are: this instance's at the next start")
+    void anotherInstancesDatabasesAreTakenOver() throws Exception {
         Running running = running();
         Server server = h2Server();
-        Map<DbStore, DbConfig> targets = Map.of(
-                T10Databases.ACCOUNTS, h2Remote(server, "comptes", "Pw-Comptes-2026"),
-                T10Databases.VAULT, h2Remote(server, "coffre", "Pw-Coffre-2026"),
-                T10Databases.CONFIGURATION, h2Remote(server, "reglages", "Pw-Reglages-2026"));
-        // Another installation, on the server, with an account of its own.
-        T10Databases there = T10Databases.decidedAtFirstUse(store -> new DbTarget(targets.get(store)));
-        opened.add(there);
-        InstallationIdentity.establish(there, null, Map.of());
-        String thereInstallation = InstallationIdentity.current(there).orElseThrow();
-        String thereUser = "ailleurs-" + UUID.randomUUID();
-        IsolatedDatabases.execute(there, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)",
-                thereUser, thereUser + "@example.com");
-        Map<DbStore, StructureMoves.Planned> planned = new HashMap<>();
-        for (DbStore store : T10Databases.STORES) {
-            StructureMoves.Inspection found = StructureMoves.inspect(store, targets.get(store),
-                    running.boot().structure(), running.databases());
-            assertEquals(StructureMoves.Held.OTHER_INSTALLATION, found.held());
-            planned.put(store, new StructureMoves.Planned(DbPlace.internal(targets.get(store), DbPlace.Origin.SCREEN),
-                    DbMove.Content.KEEP, found.installationId()));
-        }
-        assertEquals(StructureMoves.PlanProblem.INSTALLATIONS_MIXED, StructureMoves.plan(running.installation(),
-                Map.of(T10Databases.ACCOUNTS, planned.get(T10Databases.ACCOUNTS)), null, 0L).problem(),
+        String thereUser = anotherInstanceOn(server);
+        Map<DbStore, StructureMoves.Planned> planned = plannedOn(server, running, DbMove.Content.KEEP,
+                StructureMoves.Held.OTHER_INSTANCE);
+        assertEquals(StructureMoves.PlanProblem.INSTANCES_MIXED, StructureMoves.plan(T10Instance.id(),
+                Map.of(T10Databases.ACCOUNTS, planned.get(T10Databases.ACCOUNTS)), null, true, 0L).problem(),
                 "One of them alone is refused");
-        DbMove move = StructureMoves.plan(running.installation(), planned, null, 0L).move();
-        StructureMoves.prepare(running.databases(), transfers(running.databases()), move, null, null, ArchiveFormat.ZIP,
-                PASSPHRASE.clone());
+        assertEquals(StructureMoves.PlanProblem.OTHER_INSTANCE_NOT_CHOSEN,
+                StructureMoves.plan(T10Instance.id(), planned, null, false, 0L).problem());
+        DbMove move = StructureMoves.plan(T10Instance.id(), planned, null, true, 0L).move();
+        StructureMoves.prepare(transfers(running.databases()), move, null, ArchiveFormat.ZIP, PASSPHRASE.clone(),
+                OutputStream.nullOutputStream());
         StructureMoves.arm(move);
 
         StructureBoot next = boot();
@@ -510,9 +654,31 @@ class StructureBootTest {
                 + DbStructureStore.lastMoveRefusal().orElse(""));
         T10Databases databases = start(next);
 
-        assertEquals(thereInstallation, InstallationIdentity.current(databases).orElseThrow());
+        assertEquals(T10Instance.id(), InstallationIdentity.current(databases).orElseThrow());
         assertTrue(InstallationIdentity.consistent(databases));
         assertTrue(hasUser(databases, thereUser));
-        assertFalse(hasUser(databases, running.idUser()), "This installation's databases are no longer used");
+        assertFalse(hasUser(databases, running.idUser()), "This instance's former databases are no longer used");
+    }
+
+    @Test
+    @DisplayName("A set imported over another instance's databases, once chosen, replaces them and makes them this instance's")
+    void importOverAnotherInstance() throws Exception {
+        Running running = running();
+        Server server = h2Server();
+        String thereUser = anotherInstanceOn(server);
+        ImportSet set = exportedSet(running);
+        Map<DbStore, StructureMoves.Planned> planned = plannedOn(server, running, DbMove.Content.IMPORT,
+                StructureMoves.Held.OTHER_INSTANCE);
+        DbMove move = StructureMoves.plan(T10Instance.id(), planned, set.mark(), true, 0L).move();
+        StructureMoves.prepare(transfers(running.databases()), move, set, ArchiveFormat.ZIP, PASSPHRASE.clone(),
+                OutputStream.nullOutputStream());
+        StructureMoves.arm(move);
+
+        T10Databases databases = start(boot());
+
+        assertEquals(T10Instance.id(), InstallationIdentity.current(databases).orElseThrow());
+        assertTrue(InstallationIdentity.consistent(databases));
+        assertTrue(hasUser(databases, running.idUser()), "The set's content");
+        assertFalse(hasUser(databases, thereUser), "Replaced, not completed");
     }
 }

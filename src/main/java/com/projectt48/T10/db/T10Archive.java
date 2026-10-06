@@ -3,9 +3,8 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.functions.FilePermissions;
 import com.projectt48.T10.functions.T10Version;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,164 +17,123 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * The archive of T10's three databases (docs/PLAN-STRUCTURE-BASES.md): taken before every move, and
- * what a move imports from. A manifest, the data exports of the accounts and the configuration, and
- * the vault's locked by a passphrase — the only part encrypted: the vault beside the accounts would
- * open everything.
- *
- * @param t10Version the T10 that wrote it
- * @param created when (UTC)
- * @param installationId the installation the three databases belonged to
- * @param vaultLocked the vault's export, locked (fileLock)
+ * A set of T10's three databases (docs/PLAN-STRUCTURE-BASES.md, decisions 32 and 35): exported at one
+ * instant, under one mark — the set exported from the DevCenter, and the backup archive every move
+ * downloads first. A manifest, the data exports of the accounts and the configuration, and the
+ * vault's locked by a passphrase — the only part encrypted: the vault beside the accounts would open
+ * everything. Its three files are what an import takes; the archive itself is never imported.
  */
-public record T10Archive(String t10Version, Instant created, String installationId, String accounts,
-                         String configuration, byte[] vaultLocked) {
+public final class T10Archive {
 
     static final String MANIFEST = "manifest.txt";
     static final String ACCOUNTS = "accounts.sql";
     static final String CONFIGURATION = "configuration.sql";
     static final String VAULT = "vault.sql.gevf";
-    private static final Set<String> ENTRIES = Set.of(MANIFEST, ACCOUNTS, CONFIGURATION, VAULT);
+    /** A set exported from the DevCenter. */
+    public static final String EXPORT_PREFIX = "t10-export-";
+    /** The backup a move downloads before it is validated. */
+    public static final String BACKUP_PREFIX = "t10-archive-";
+
     private static final String HEADER = "T10 archive";
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
             .withZone(ZoneOffset.UTC);
 
-    public T10Archive {
-        Objects.requireNonNull(t10Version, "t10Version");
-        Objects.requireNonNull(created, "created");
-        Objects.requireNonNull(installationId, "installationId");
-        Objects.requireNonNull(accounts, "accounts");
-        Objects.requireNonNull(configuration, "configuration");
-        Objects.requireNonNull(vaultLocked, "vaultLocked");
+    private T10Archive() {
+        // utility class
     }
 
-    /**
-     * The archive of the three open databases, in {@code format}, its vault locked by
-     * {@code passphrase}.
-     *
-     * @throws IllegalStateException if a database cannot be read — nothing is archived then
-     */
-    public static byte[] write(ArchiveFormat format, Function<DbStore, DatabaseTransferService> transfers,
-                               String installationId, char[] passphrase) {
-        Instant created = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        Map<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put(MANIFEST, manifest(T10Version.version(), created, installationId).getBytes(StandardCharsets.UTF_8));
-        entries.put(ACCOUNTS, export(transfers.apply(T10Databases.ACCOUNTS)));
-        entries.put(CONFIGURATION, export(transfers.apply(T10Databases.CONFIGURATION)));
-        entries.put(VAULT, LockedExport.of(transfers.apply(T10Databases.VAULT), passphrase));
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            format.write(entries, created, out);
-        } catch (IOException e) {
-            throw new IllegalStateException("[T10] Archive not written: " + e.getMessage(), e);
-        }
-        return out.toByteArray();
-    }
-
-    /**
-     * An archive read back, whatever its format: its four entries and nothing else, its manifest
-     * one T10 writes.
-     *
-     * @throws IllegalStateException with the reason, if it is not a T10 archive
-     */
-    public static T10Archive read(byte[] content) {
-        ArchiveFormat format = ArchiveFormat.detect(content).orElseThrow(() -> new IllegalStateException(
-                "[T10] File refused: it is not a T10 archive (neither zip nor tar.gz)."));
-        Map<String, byte[]> entries;
-        try {
-            entries = format.read(new ByteArrayInputStream(content), ENTRIES);
-        } catch (IOException e) {
-            throw new IllegalStateException("[T10] File refused: " + e.getMessage() + ".", e);
-        }
-        for (String name : ENTRIES) {
-            if (!entries.containsKey(name)) {
-                throw new IllegalStateException("[T10] File refused: the archive has no " + name + ".");
-            }
-        }
-        Map<String, String> manifest = parseManifest(new String(entries.get(MANIFEST), StandardCharsets.UTF_8));
-        Instant created;
-        try {
-            created = Instant.parse(manifest.get("created"));
-        } catch (RuntimeException e) {
-            throw new IllegalStateException("[T10] File refused: the archive's date does not read.", e);
-        }
-        return new T10Archive(manifest.get("t10"), created, manifest.get("installation"),
-                new String(entries.get(ACCOUNTS), StandardCharsets.UTF_8),
-                new String(entries.get(CONFIGURATION), StandardCharsets.UTF_8),
-                entries.get(VAULT));
-    }
-
-    /** What the downloaded archive is called: its date, in UTC. */
-    public static String fileName(ArchiveFormat format, Instant created) {
-        return "t10-archive-" + FILE_DATE.format(created) + format.extension();
-    }
-
-    /** The export of the accounts or the configuration. */
-    public String export(DbStore store) {
+    /** The name of each database's file in a set. */
+    public static String fileOf(DbStore store) {
         if (store.equals(T10Databases.ACCOUNTS)) {
-            return accounts;
+            return ACCOUNTS;
         }
         if (store.equals(T10Databases.CONFIGURATION)) {
-            return configuration;
+            return CONFIGURATION;
         }
-        throw new IllegalArgumentException("[T10] The vault's export is locked: vaultLocked().");
+        if (store.equals(T10Databases.VAULT)) {
+            return VAULT;
+        }
+        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
     }
 
-    private static String manifest(String version, Instant created, String installationId) {
-        return HEADER + "\n"
-                + "format=" + FORMAT + "\n"
-                + "t10=" + version + "\n"
-                + "created=" + created + "\n"
-                + "installation=" + installationId + "\n"
-                + "engines=" + DbEngine.names(EnumSet.allOf(DbEngine.class)) + "\n"
-                + "databases=accounts,configuration,vault\n";
-    }
-
-    private static Map<String, String> parseManifest(String text) {
-        String[] lines = text.replace("\r\n", "\n").split("\n");
-        if (lines.length == 0 || !lines[0].strip().equals(HEADER)) {
-            throw new IllegalStateException("[T10] File refused: its manifest is not a T10 archive's.");
-        }
-        Map<String, String> values = new LinkedHashMap<>();
-        for (int i = 1; i < lines.length; i++) {
-            int separator = lines[i].indexOf('=');
-            if (separator > 0) {
-                values.put(lines[i].substring(0, separator).strip(), lines[i].substring(separator + 1).strip());
+    /**
+     * Writes the set of the three open databases into {@code out}, in {@code format}, its vault locked
+     * by {@code passphrase}: each export written to a private temporary file, checked against the
+     * transfer limit, then streamed — nothing is sent before the three are written.
+     *
+     * @return the mark the three files carry
+     * @throws IllegalStateException if the databases do not carry one installation, an export fails or
+     * is larger than the transfer limit — nothing is sent then
+     */
+    public static ExportHeader.SetMark write(ArchiveFormat format, Function<DbStore, DatabaseTransferService> transfers,
+                                             char[] passphrase, OutputStream out) {
+        String installation = null;
+        for (DbStore store : T10Databases.STORES) {
+            String carried = InstallationIdentity.read(transfers.apply(store).dbManager())
+                    .map(InstallationIdentity.Row::installationId).orElse(null);
+            if (carried == null || (installation != null && !installation.equals(carried))) {
+                throw new IllegalStateException("[T10] Nothing exported: the three databases do not carry one "
+                        + "installation (database '" + store.name() + "' carries " + carried + ").");
             }
+            installation = carried;
         }
-        if (!String.valueOf(FORMAT).equals(values.get("format"))) {
-            throw new IllegalStateException("[T10] File refused: archive format " + values.get("format")
-                    + ", this T10 reads format " + FORMAT + " — it comes from a newer version.");
-        }
-        for (String key : new String[]{"t10", "created", "installation"}) {
-            if (values.get(key) == null || values.get(key).isEmpty()) {
-                throw new IllegalStateException("[T10] File refused: its manifest has no " + key + ".");
-            }
-        }
-        return values;
-    }
-
-    /** One data export, written into a private temporary file and read back — the file then deleted. */
-    private static byte[] export(DatabaseTransferService transfer) {
+        ExportHeader.SetMark mark = new ExportHeader.SetMark(UUID.randomUUID().toString(), installation,
+                Instant.now().truncatedTo(ChronoUnit.SECONDS));
         Path folder = null;
         try {
-            folder = Files.createTempDirectory("t10-archive");
+            folder = Files.createTempDirectory("t10-set");
             FilePermissions.restrictToOwner(folder);
-            Path file = folder.resolve(transfer.store().name() + ".sql");
-            transfer.exportPostgresData(file);
-            return Files.readAllBytes(file);
+            Map<String, Path> entries = new LinkedHashMap<>();
+            Path manifest = folder.resolve(MANIFEST);
+            Files.writeString(manifest, manifest(mark), StandardCharsets.UTF_8);
+            entries.put(MANIFEST, manifest);
+            for (DbStore store : T10Databases.STORES) {
+                DatabaseTransferService transfer = transfers.apply(store);
+                Path file = store.equals(T10Databases.VAULT)
+                        ? LockedExport.lock(transfer, mark, passphrase, folder)
+                        : export(transfer, mark, folder);
+                long size = Files.size(file);
+                long max = TransferLimit.maxBytes();
+                if (size > max) {
+                    throw TransferLimit.tooLarge("Export of database '" + store.name() + "'", size, max);
+                }
+                entries.put(fileOf(store), file);
+            }
+            format.write(entries, mark.created(), out);
+            return mark;
         } catch (IOException e) {
-            throw new IllegalStateException("[T10] Export of database '" + transfer.store().name() + "' failed: "
-                    + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Set not written: " + e.getMessage(), e);
         } finally {
             deleteTree(folder);
         }
+    }
+
+    /** What the downloaded file is called: its kind ({@link #EXPORT_PREFIX}, {@link #BACKUP_PREFIX}) and its date, in UTC. */
+    public static String fileName(String prefix, ArchiveFormat format, Instant created) {
+        return Objects.requireNonNull(prefix, "prefix") + FILE_DATE.format(created) + format.extension();
+    }
+
+    private static Path export(DatabaseTransferService transfer, ExportHeader.SetMark mark, Path folder) {
+        Path file = folder.resolve(fileOf(transfer.store()));
+        transfer.exportPostgresData(file, mark);
+        return file;
+    }
+
+    private static String manifest(ExportHeader.SetMark mark) {
+        return HEADER + "\n"
+                + "format=" + FORMAT + "\n"
+                + "t10=" + T10Version.version() + "\n"
+                + "created=" + mark.created() + "\n"
+                + "installation=" + mark.installationId() + "\n"
+                + "set=" + mark.setId() + "\n"
+                + "engines=" + DbEngine.names(EnumSet.allOf(DbEngine.class)) + "\n"
+                + "databases=accounts,configuration,vault\n";
     }
 
     private static void deleteTree(Path root) {

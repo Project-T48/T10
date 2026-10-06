@@ -6,14 +6,13 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
-import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The header an export carries to say which engines it suits, and the engine a database type runs on. */
+/** The engines an export's header names, and the engine a database type runs on. */
 @Tag("platform")
 class DbEngineTest {
 
@@ -27,41 +26,28 @@ class DbEngineTest {
 
     @Test
     @DisplayName("The header names the engines in a fixed order, whatever order they were given in")
-    void headerIsStable() {
+    void namesAreStable() {
         assertEquals("h2-postgres", DbEngine.names(EnumSet.of(DbEngine.POSTGRES, DbEngine.H2)));
-        assertEquals("-- T10 moteurs : h2\n", DbEngine.header(EnumSet.of(DbEngine.H2)));
-        assertEquals("-- T10 moteurs : h2-postgres\n", DbEngine.header(EnumSet.allOf(DbEngine.class)));
+        assertEquals("h2", DbEngine.names(EnumSet.of(DbEngine.H2)));
     }
 
     @Test
     @DisplayName("An export suits at least one engine")
-    void headerNeedsAnEngine() {
+    void namesNeedAnEngine() {
         assertThrows(IllegalArgumentException.class, () -> DbEngine.names(Set.of()));
     }
 
     @Test
-    @DisplayName("What a header names is read back, wherever the line is in the file")
-    void headerIsReadBack() {
-        String content = "-- T10 data export.\n-- T10 base : accounts\n-- T10 moteurs : h2-postgres\nBEGIN;\n";
-
-        assertEquals(Optional.of(EnumSet.allOf(DbEngine.class)), DbEngine.declaredBy(content));
-        assertEquals(Optional.of(EnumSet.of(DbEngine.POSTGRES)), DbEngine.declaredBy("-- T10 moteurs : postgres\n"));
-    }
-
-    @Test
-    @DisplayName("A file without the header says nothing about its engines: it is not guessed")
-    void noHeaderIsEmpty() {
-        assertTrue(DbEngine.declaredBy("-- T10 base : accounts\nBEGIN;\nCOMMIT;\n").isEmpty());
-        // Not a header: the line must start with the text, and name its engines alone.
-        assertTrue(DbEngine.declaredBy("  -- T10 moteurs : h2\n").isEmpty());
-        assertTrue(DbEngine.declaredBy("INSERT INTO t VALUES ('-- T10 moteurs : h2');\n").isEmpty());
+    @DisplayName("What a header names is read back")
+    void namesAreReadBack() {
+        assertEquals(EnumSet.allOf(DbEngine.class), DbEngine.parse("h2-postgres"));
+        assertEquals(EnumSet.of(DbEngine.POSTGRES), DbEngine.parse("postgres"));
     }
 
     @Test
     @DisplayName("An engine this T10 does not know means a newer export: refused, not ignored")
     void unknownEngineIsRefused() {
-        IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> DbEngine.declaredBy("-- T10 moteurs : h2-oracle\n"));
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> DbEngine.parse("h2-oracle"));
 
         assertTrue(refused.getMessage().contains("oracle"), refused.getMessage());
         assertTrue(refused.getMessage().contains("newer version"), refused.getMessage());

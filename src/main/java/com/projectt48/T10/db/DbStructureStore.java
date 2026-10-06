@@ -9,7 +9,6 @@ import com.projectt48.T10.functions.FilePermissions;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.logFacility.LogAPI;
-import jakarta.annotation.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -103,9 +102,7 @@ public final class DbStructureStore {
 
     /** The move validated from the screen and waiting for the next start — empty when none. */
     public static synchronized Optional<DbMove> pendingMove() {
-        return read(moveDir().resolve(MOVE), DbMove.class).map(move -> new DbMove(
-                unsealed(move.accounts()), unsealed(move.vault()), unsealed(move.configuration()),
-                move.installationId(), move.validatedOn(), move.createdAt()));
+        return read(moveDir().resolve(MOVE), DbMove.class).map(move -> move.withStoreMoves(DbStructureStore::unsealed));
     }
 
     /**
@@ -115,8 +112,7 @@ public final class DbStructureStore {
     public static synchronized void saveMove(DbMove move) {
         Path dir = moveDir();
         deleteTree(dir.resolve(REFUSED_DIR));
-        write(dir.resolve(MOVE), new DbMove(sealed(move.accounts()), sealed(move.vault()),
-                sealed(move.configuration()), move.installationId(), move.validatedOn(), move.createdAt()));
+        write(dir.resolve(MOVE), move.withStoreMoves(DbStructureStore::sealed));
     }
 
     /** Withdraws the move that waited, and forgets a refused one. */
@@ -172,12 +168,12 @@ public final class DbStructureStore {
                 operator.apply(structure.configuration()));
     }
 
-    private static @Nullable DbMove.StoreMove sealed(@Nullable DbMove.StoreMove move) {
-        return move == null ? null : new DbMove.StoreMove(sealed(move.place()), move.content());
+    private static DbMove.StoreMove sealed(DbMove.StoreMove move) {
+        return new DbMove.StoreMove(sealed(move.place()), move.content());
     }
 
-    private static @Nullable DbMove.StoreMove unsealed(@Nullable DbMove.StoreMove move) {
-        return move == null ? null : new DbMove.StoreMove(unsealed(move.place()), move.content());
+    private static DbMove.StoreMove unsealed(DbMove.StoreMove move) {
+        return new DbMove.StoreMove(unsealed(move.place()), move.content());
     }
 
     private static DbPlace sealed(DbPlace place) {

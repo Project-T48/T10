@@ -125,14 +125,27 @@ final class DbTargetForm extends Composite<FormComponent> {
         form.add(new AnonymousRow(translate.apply("T10DataBasePoolMinimumIdleLabel"), poolMinimumIdle));
         form.add(new AnonymousRow(translate.apply("T10DataBasePoolTimeoutLabel"), poolTimeout));
 
+        showDefaultNames(initial.type());
         typeSelect.addValueChangeListener(event -> {
             setVisible(event.getValue() != DatabaseType.H2_LOCAL, remoteRows);
+            showDefaultNames(event.getValue());
             if (event.getValue() == DatabaseType.POSTGRESQL_REMOTE) {
                 portField.setValue((double) DEFAULT_POSTGRES_PORT);
             } else if (event.getValue() == DatabaseType.H2_REMOTE) {
                 portField.setValue((double) DEFAULT_H2_REMOTE_PORT);
             }
         });
+    }
+
+    /** What a blank name becomes on this engine: the placeholder says it. */
+    private void showDefaultNames(@Nullable DatabaseType type) {
+        if (type == null || type == DatabaseType.H2_LOCAL) {
+            return;
+        }
+        DbConfig named = DbManager.withEffectiveNames(store, DbManager.withInstanceNames(store,
+                DbConfig.update(type, "host", 1, "user", null, 1, 1, 30_000L)));
+        databaseField.setPlaceholder(named.database());
+        schemaField.setPlaceholder(named.schema());
     }
 
     @Override
@@ -179,12 +192,14 @@ final class DbTargetForm extends Composite<FormComponent> {
         if (problem != null) {
             return refuse(problem);
         }
-        // Minimum idle first, then maximum: the order update() takes them in.
-        return DbConfig.update(type, hostField.getValue().trim(), portField.getValue().intValue(), userField.getValue().trim(),
-                        passwordField.getValue(), poolMinimumIdle.getValue(), poolMaximum.getValue(), poolTimeout.getValue())
+        // Minimum idle first, then maximum: the order update() takes them in. A name left blank is
+        // this instance's, written in (decision 44).
+        return DbManager.withInstanceNames(store, DbConfig.update(type, hostField.getValue().trim(),
+                        portField.getValue().intValue(), userField.getValue().trim(), passwordField.getValue(),
+                        poolMinimumIdle.getValue(), poolMaximum.getValue(), poolTimeout.getValue())
                 .withParameters(parameters)
                 .withDatabase(blankToNull(databaseField.getValue()))
-                .withSchema(blankToNull(schemaField.getValue()));
+                .withSchema(blankToNull(schemaField.getValue())));
     }
 
     /** Tries the connection to {@code config} — T10's local file is always there to be made. */

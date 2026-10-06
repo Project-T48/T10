@@ -7,9 +7,11 @@ import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.ClassTypeAdapter;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import jakarta.annotation.Nullable;
 import org.jetbrains.annotations.Contract;
 
 import java.util.Collections;
@@ -66,13 +68,17 @@ public final class AppConfig {
     // api.Connections#emergencyLock)
     private final BlockDuration emergencyLock;
 
+    // The instance T10 is (T10Instance), named by the realm declared default in the code — and by it
+    // only: an administrator who makes another realm the default does not move it.
+    private final @Nullable String instance;
+
     /**
      * The realm and nothing else — every other setting takes its default and is opted into with a
      * wither: {@code new AppConfig(MonRealm.class).withAppName("…").withDarkTheme(true)}.
      */
     public AppConfig(Class<? extends FullRealmDefinition> realmClass) {
         this(realmClass, null, false, Collections.emptyMap(), true, false, false, CaptchaProvider.NONE, null, null, false, null, SessionTimeout.DEFAULT, false,
-                false, AutomaticDeleteVerifiedAccount.DEFAULT, BlockDuration.ONE_DAY);
+                false, AutomaticDeleteVerifiedAccount.DEFAULT, BlockDuration.ONE_DAY, null);
     }
 
     private AppConfig(Class<? extends FullRealmDefinition> realmClass, String appName, boolean darkTheme,
@@ -80,7 +86,7 @@ public final class AppConfig {
                        boolean defaultRealm, CaptchaProvider captchaProvider, String captchaSiteKey, String captchaSecretKey,
                        boolean technicalRealm, String adminEmail, SessionTimeout sessionTimeout, boolean deleteOldConfig,
                        boolean verifyNewAccount, AutomaticDeleteVerifiedAccount accountRequestMaxKeep,
-                       BlockDuration emergencyLock) {
+                       BlockDuration emergencyLock, @Nullable String instance) {
         if (realmClass == DefaultRealm.class) {
             // A placeholder, not a realm (see DefaultRealm): given an AppConfig of its own, "the
             // default realm" would become one more realm, and every page naming none could land on
@@ -117,6 +123,7 @@ public final class AppConfig {
                     + "Choose a BlockDuration (ONE_HOUR, ONE_DAY…, PERMANENT).");
         }
         this.emergencyLock = (emergencyLock != null) ? emergencyLock : BlockDuration.ONE_DAY;
+        this.instance = (instance != null && !technicalRealm) ? T10Instance.requireValid(instance) : null;
     }
 
     /**
@@ -126,14 +133,14 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withTranslationFiles(Map<String, String> translationFiles) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /** Returns a NEW instance with self-registration disabled — other fields unchanged. */
     @Contract(pure = true)
     public AppConfig withSelfRegistrationDisabled() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, false, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -144,7 +151,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withSelfRegistrationEnabled() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, true, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -155,7 +162,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withLoginDisabled() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, true, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -165,42 +172,64 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withLoginEnabled() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, false, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
-     * Returns a NEW instance marked as the host AppContext's default realm — other fields
-     * unchanged.
+     * Returns a NEW instance marked as the application's default realm, naming T10's instance —
+     * other fields unchanged (docs/PLAN-STRUCTURE-BASES.md, decision 41).
+     *
+     * <p>The instance is mandatory and one per application: one realm is declared default, the others
+     * name none. T10 starts when it registers — realms registered before wait — in the folder
+     * {@code <T10 root>/<instance>/}, on databases that carry it. Applications that give the same
+     * instance are the same T10, sharing its folder and its databases; two deployments of one
+     * application that must stay apart read it from their own configuration.
+     *
+     * @param instance lowercase letters and digits, a letter first, 16 characters at most
+     * @throws IllegalArgumentException if it is missing, or not an identifier
      */
     @Contract(pure = true)
-    public AppConfig withDefaultRealm() {
+    public AppConfig withDefaultRealm(String instance) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, true,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock,
+                T10Instance.requireValid(instance));
     }
 
     /**
-     * Returns a NEW instance with the default-realm flag cleared — reverse of withDefaultRealm(),
-     * needed so AppContext#setDefaultRealm can atomically move the flag off the previous default
-     * realm before setting it on the new one (see RealmConfigOverrideService).
+     * Returns a NEW instance marked as the default realm, its instance unchanged — T10's own: an
+     * administrator's choice of default realm (AppContext#setDefaultRealm). An application declares
+     * its default realm with {@link #withDefaultRealm(String)}.
+     */
+    @Contract(pure = true)
+    public AppConfig withDefaultRealmMarked() {
+        return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, true,
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
+    }
+
+    /**
+     * Returns a NEW instance with the default-realm flag cleared, its instance unchanged — reverse
+     * of withDefaultRealmMarked(), needed so AppContext#setDefaultRealm can atomically move the flag
+     * off the previous default realm before setting it on the new one (see
+     * RealmConfigOverrideService).
      */
     @Contract(pure = true)
     public AppConfig withDefaultRealmCleared() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, false,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /** Returns a NEW instance with a new display name — other fields unchanged. */
     @Contract(pure = true)
     public AppConfig withAppName(String appName) {
         return new AppConfig(this.realmClass, appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /** Returns a NEW instance with the dark-theme default flipped — other fields unchanged. */
     @Contract(pure = true)
     public AppConfig withDarkTheme(boolean darkTheme) {
         return new AppConfig(this.realmClass, this.appName, darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -210,7 +239,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withCaptcha(CaptchaProvider provider, String siteKey, String secretKey) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                provider, siteKey, secretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                provider, siteKey, secretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -220,7 +249,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withTechnicalRealm() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, true, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, true, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -238,7 +267,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withAdminEmail(String adminEmail) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -253,7 +282,7 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withSessionTimeout(SessionTimeout sessionTimeout) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /** Never null — see the sessionTimeout field comment. */
@@ -269,7 +298,7 @@ public final class AppConfig {
     public AppConfig withAccountVerification(AutomaticDeleteVerifiedAccount maxKeep) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
                 this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig,
-                true, maxKeep, this.emergencyLock);
+                true, maxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -280,7 +309,7 @@ public final class AppConfig {
     public AppConfig withAccountVerificationCleared() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
                 this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig,
-                false, this.accountRequestMaxKeep, this.emergencyLock);
+                false, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -291,7 +320,7 @@ public final class AppConfig {
     public AppConfig withAccountRequestMaxKeep(AutomaticDeleteVerifiedAccount maxKeep) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
                 this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig,
-                this.verifyNewAccount, maxKeep, this.emergencyLock);
+                this.verifyNewAccount, maxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -311,7 +340,7 @@ public final class AppConfig {
     public AppConfig withEmergencyLock(BlockDuration duration) {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
                 this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig,
-                this.verifyNewAccount, this.accountRequestMaxKeep, duration);
+                this.verifyNewAccount, this.accountRequestMaxKeep, duration, this.instance);
     }
 
     /**
@@ -334,14 +363,14 @@ public final class AppConfig {
     @Contract(pure = true)
     public AppConfig withDeleteOldConfig() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, true, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, true, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /** Returns a NEW instance with the directive consumed — other fields unchanged. */
     @Contract(pure = true)
     public AppConfig withDeleteOldConfigCleared() {
         return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, this.defaultRealm,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, false, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock);
+                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, false, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
     }
 
     /**
@@ -386,11 +415,19 @@ public final class AppConfig {
     }
 
     /**
-     * Whether this realm was explicitly marked as the host AppContext's default realm via
-     * withDefaultRealm().
+     * Whether this realm is the application's default realm: declared with withDefaultRealm(String),
+     * or chosen by an administrator since.
      */
     public boolean isDefaultRealm() {
         return defaultRealm;
+    }
+
+    /**
+     * The instance this realm names — the realm declared default in the code (withDefaultRealm(String)),
+     * null for every other.
+     */
+    public @Nullable String getInstance() {
+        return instance;
     }
 
     /**

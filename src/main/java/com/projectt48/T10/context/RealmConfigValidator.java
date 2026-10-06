@@ -2,6 +2,7 @@ package com.projectt48.T10.context;
 
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.realm.T10;
@@ -35,6 +36,13 @@ public final class RealmConfigValidator {
      * @throws IllegalStateException on any blocking problem
      */
     public static void validateAtStartup() {
+        if (!T10Instance.isGiven()) {
+            // Not thrown: a host may still register its realms after the platform's startup.
+            LogAPI.error("RealmConfigValidator", "[T10] Startup finished and T10 has not started: no default realm "
+                    + "registered. Declare it with new AppConfig(YourRealm.class).withDefaultRealm(\"<instance>\"), "
+                    + "passed to RealmRegister.appPref(...) before .register().", null);
+            return;
+        }
         validateRealms();
         if (!hostRealmRegistered()) {
             LogAPI.config("RealmConfigValidator", "[T10] Default realm check deferred: "

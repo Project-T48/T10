@@ -151,9 +151,120 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
 - **L'export H2 natif disparaît** avec l'écran de transfert : l'archive ne porte que des exports de
   données, valables sur H2 comme sur PostgreSQL.
 
-### Reste ouvert
+### Reste ouvert après la 0.0.144
 
-- **Déplacer une base avec ses données** demande une archive déjà en main : l'archive que télécharge
-  le déplacement n'est pas celle qu'il importe, et aucune archive ne se prend sans déplacement. À
-  décider : une copie de l'ancienne place vers la nouvelle au redémarrage, ou l'archive du
-  déplacement comme source d'import.
+- **Déplacer une base avec ses données** demandait une archive déjà en main : l'archive que télécharge
+  le déplacement n'est pas celle qu'il importe, et aucune archive ne se prend sans déplacement.
+  Réglé par les décisions 31 à 38 (0.0.145).
+
+## Décisions du 6 octobre, après la 0.0.144 (validées, 0.0.145)
+
+31. **Une base déplacée vers une cible vide, sans import, démarre vide** — après la confirmation qui
+    dit ce que cela coûte. Le contenu actuel ne suit jamais une base : pour le garder, on l'exporte,
+    puis on l'importe.
+32. **L'export est un jeu**, dans une vue de « Système actuel des bases » : une seule action écrit les
+    trois bases **au même instant** — `accounts.sql`, `configuration.sql` (données seules, en-têtes de
+    moteurs) et `vault.sql.gevf` (clé de secours et phrase de passe) —, chacune marquée de
+    l'**identifiant du jeu** (et de l'installation), le tout dans un `.zip` ou un `.tar.gz`
+    (`ArchiveFormat`). Revient sur la décision 24.
+33. **L'import a sa vue, et il est tout ou rien.** Une vue « Import » regroupe les trois fichiers :
+    `accounts.sql`, `configuration.sql` et `vault.sql.gevf` avec sa phrase de passe — **jamais une
+    archive** (`.zip`, `.tar.gz`), qui n'a aucune permission d'import. Les trois fichiers doivent porter
+    le **même identifiant de jeu** — trois bases du même instant, dont les liens tiennent —, sinon
+    l'import est refusé. Import donné : dans les trois vues de base, « Passer » se désactive, chacune
+    passe par « Tester et continuer » (la cible actuelle testée de nouveau, ou une autre), et l'import
+    **remplace** le contenu de chaque cible au redémarrage. Son rôle : charger une version des données
+    — le dev peut avoir plusieurs jeux. Revient sur les décisions 19 et 20 (plus d'import partiel, plus
+    d'import dans les vues de base) et sur « l'import seulement dans une base vide ».
+34. **« Passer » ignore tout** : ni place ni contenu ne changent.
+35. **L'archive de « Exporter et initialiser » est la sauvegarde** : l'état des trois bases juste
+    avant le déplacement, au format d'un jeu d'export (32) — un jeu comme un autre, qu'on réimporte
+    pour revenir en arrière. Elle reste obligatoire (23) et ne se dépose pas dans l'écran qui la
+    produit.
+36. **On n'écrase pas la base d'une autre installation**, sauf bascule au Résumé « Écraser la base
+    d'une autre installation », désactivée par défaut, montrée seulement quand une cible en contient
+    une ; activée, la confirmation nomme l'installation écrasée.
+37. **Pas de suppression des anciennes données** : trop complexe à gérer pour T10. Ce qu'un
+    déplacement laisse derrière lui reste ; on le retire à la main.
+38. **Aucune API externe** pour la structure : c'est le cœur de T10. Export, import et déplacement
+    passent seulement par les écrans du DevCenter ; le code reste dans le paquet interne `db` (non
+    exporté par `module-info`). Prolonge la décision 15.
+39. **La vue « Import » vient en premier** : Import → Comptes → Coffre → Configuration → Résumé. Sa
+    présence décide ce que proposent les vues de base.
+40. **La taille maximale se choisit** : un réglage du DevCenter, une seule borne pour **tous** les
+    imports et exports de bases (fichiers déposés, jeux exportés, archive de sauvegarde). Par défaut
+    64 Mo. Pour qu'une borne haute ne se paie pas en mémoire, imports et exports passent **en flux**
+    (fichier par fichier, instruction par instruction), jamais un fichier entier en mémoire.
+41. **L'instance, portée par le realm par défaut.** Chaque T10 qui tourne appartient à une
+    **instance** ; son identifiant, c'est le realm déclaré par défaut dans le code qui le porte :
+    `AppConfig#withDefaultRealm("…")` (minuscules et chiffres, une lettre d'abord, 16 caractères au
+    plus) — `withDefaultRealm()` sans identifiant disparaît. Obligatoire et unique dans l'application :
+    un seul realm est déclaré par défaut, les autres n'en donnent aucun — ils prennent celui de
+    l'application. **Aucun ordre imposé** : un realm enregistré avant le realm par défaut attend
+    (`PENDING`) ; T10 ne démarre, ne touche à ses fichiers et n'ouvre ses bases qu'à l'arrivée du realm
+    par défaut. Refus explicites : identifiant nul, vide ou invalide (à l'appel) ; deux realms déclarés
+    par défaut ; realm par défaut jamais enregistré — les requêtes attendent sur la page de
+    démarrage, et le journal dit pourquoi. T10 ne stocke l'identifiant nulle part : il le reçoit à
+    chaque démarrage. Le réglage enregistré qui change
+    le realm par défaut en cours de route ne déplace pas l'instance : elle reste celle du realm déclaré
+    dans le code.
+42. **Un identifiant, pas une garantie d'unicité.** La ligne `confInstallation` des trois bases porte
+    l'identifiant : l'« installation » des décisions précédentes est désormais l'instance. Des
+    applications qui donnent le **même** identifiant sont **la même instance**, voulue comme telle :
+    elles partagent son dossier et ses bases — un T10 qui sert de système d'administration à plusieurs
+    applications, par exemple. Des bases qui portent l'identifiant d'une **autre** instance sont
+    refusées, au premier démarrage comme aux suivants : des instances différentes ne partagent jamais
+    les tables de T10. Pour deux déploiements séparés d'une même application, l'hôte lit l'identifiant
+    dans sa propre configuration. Une instance partagée suit sa structure ensemble : un déplacement ou
+    un import s'applique au premier redémarrage, les autres applications le suivent au leur. Le
+    nettoyage du coffre ne touche que des bases de son instance. Un import inscrit l'instance qui
+    importe dans les trois bases importées (le jeu ne dit plus que d'où il vient) ; un déplacement qui
+    garde les trois bases d'une autre instance demande la bascule du Résumé (36), confirmée en nommant
+    l'instance, et les inscrit à son nom — l'autre est alors refusée à son démarrage suivant, jamais
+    servie en silence.
+43. **Un dossier par instance** : `<racine T10>/<id>/` (la racine reste `T10_DATA_DIR`, sinon
+    `%ProgramData%\T10` ou `/var/lib/t10`) tient tout ce qui est propre à l'instance — `DB` (structure,
+    fichiers H2 locaux, taille maximale), `dbTargetConfig`, `dbRestorePending`, `configuration-file`
+    (la clé maîtresse : chaque instance a la sienne), `configAccountAdmin`, `adminAudit`. Rien ne reste
+    commun.
+44. **L'identifiant dans les noms**, en suffixe, pour que plusieurs instances cohabitent sur un même
+    serveur sans rien détruire : un nom laissé vide — par le code de l'hôte au premier démarrage, ou
+    dans l'écran — devient `accounts_<id>` (schéma PostgreSQL, la base restant `t10` ; base d'un
+    serveur H2), écrit tel quel dans la structure. Un nom donné est gardé tel quel.
+45. **Un identifiant ne change pas.** Dossier de l'instance perdu : le même code donne le même
+    identifiant, et le premier démarrage reprend ses bases. Identifiant changé dans le code : un autre
+    dossier, donc un premier démarrage, et des bases qui portent l'ancien sont refusées en nommant les
+    deux. Un autre identifiant est une autre instance — son dossier, ses bases ; ses données viennent
+    d'un export.
+46. **Passage à la 0.0.145** : des fichiers de l'ancien répertoire commun (`DB`, `dbTargetConfig`, …
+    à la racine) sans dossier d'instance : démarrage **refusé**, en le disant — T10 ne sait pas à
+    quelle application ils appartiennent, elles les partageaient toutes. On les déplace à la main dans
+    `<racine>/<id>/` de l'application à qui ils reviennent, ou on les supprime. Une structure ainsi
+    reprise garde ses noms (rien ne bouge) ; ses bases, qui portent une installation tirée avant les
+    instances, reçoivent l'identifiant au démarrage si ce sont bien celles de la structure (leurs
+    sceaux). Des bases déjà inscrites au nom d'une autre instance sont refusées comme ailleurs.
+
+### Ce que le code a précisé (0.0.145)
+
+- **L'instance** (`functions/T10Instance`) est donnée par `RealmRegister#register` dès que le realm
+  déclaré par défaut arrive, avant tout accès aux fichiers ; sous Quarkus dev, un rechargement la
+  relit des configurations gardées. `withDefaultRealmMarked()` pose le drapeau sans instance : c'est
+  celui que T10 pose lui-même (réglage enregistré), l'instance reste celle du code.
+- **Une autre instance prise, ou une installation d'avant** : `InstallationIdentity#establish`
+  accepte des bases d'un autre identifiant seulement si le déplacement appliqué les importe ou les
+  garde toutes les trois (`DbMove#takesOther`), ou si l'identifiant n'a pas la forme d'une instance
+  (UUID de la 0.0.144) et que les sceaux sont ceux attendus. Elles sont alors réécrites au nom de
+  l'instance, avec leur sceau (gardées) ou un nouveau (importées).
+- **Les bases d'une autre instance se gardent toutes les trois** : `DbMove` refuse une autre
+  instance dont une base resterait en place ou démarrerait vide, et `StructureMoves#plan` le dit
+  (`INSTANCES_MIXED`). Avec un import, `plan` exige le jeu et ses trois bases (`IMPORT_INCOMPLETE`),
+  et une cible d'une autre instance sans la bascule donne `OTHER_INSTANCE_NOT_CHOSEN`.
+- **Un déplacement validé par une autre instance** (fichiers copiés à la main d'un dossier à
+  l'autre) est mis de côté au démarrage, jamais appliqué.
+- **Les noms suffixés** sont écrits à l'enregistrement (`DbManager#withInstanceNames` : graine de
+  l'hôte et formulaire de l'écran), jamais déduits à l'ouverture : une structure d'avant la 0.0.145
+  garde ses noms. L'écran compare deux cibles sur leurs noms effectifs (`withEffectiveNames`).
+- **L'export porte la ligne `confInstallation`**, qui doit dire l'instance de l'en-tête ; un export
+  sans jeu (d'avant la 0.0.145) ou sans cette ligne est refusé.
+- **Une clé de secours par export** dans *Système actuel des bases* : le formulaire de clé revient
+  après chaque téléchargement.

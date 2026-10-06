@@ -129,7 +129,7 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("Beside an accounts database that is empty, or another installation's, nothing is swept")
+    @DisplayName("Beside an accounts database that is empty, or another instance's, nothing is swept")
     void foreignDatabasesSweepNothing() throws Exception {
         IsolatedDatabases set = IsolatedDatabases.create();
         InstallationIdentity.establish(set.databases, null, java.util.Map.of());
@@ -143,9 +143,10 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
         assertEquals(0, sweep.pass(set.databases, LATER).total());
         assertTrue(new HashVaultDataBase(set.databases.vault()).load(idHash).isPresent(), "The vault keeps everything");
 
-        // Another installation's accounts: the same.
+        // Another instance's accounts: the same.
         IsolatedDatabases other = IsolatedDatabases.create();
         InstallationIdentity.establish(other.databases, null, java.util.Map.of());
+        other.execute(T10Databases.ACCOUNTS, "UPDATE confInstallation SET installationId = ?", "zother");
         java.util.Map<DbStore, javax.sql.DataSource> mixed = new java.util.HashMap<>(set.sources);
         mixed.put(T10Databases.ACCOUNTS, other.sources.get(T10Databases.ACCOUNTS));
         T10Databases foreign = IsolatedDatabases.open(mixed);

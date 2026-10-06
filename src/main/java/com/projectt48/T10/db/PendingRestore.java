@@ -8,7 +8,6 @@ import com.projectt48.globalEncryptVector.api.file.fileLockException;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -18,10 +17,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -30,9 +27,9 @@ import java.util.stream.Stream;
 import static com.projectt48.T10.functions.I18n.getPath;
 
 /**
- * What a move imports from an archive (docs/PLAN-STRUCTURE-BASES.md), deposited when the move is
- * validated and applied at the next start, into the databases the move filled from the archive
- * only: each is then replaced by its export.
+ * What a move imports (docs/PLAN-STRUCTURE-BASES.md, decision 33): the three files of one set,
+ * deposited when the move is validated and applied at the next start — each database then replaced
+ * by its export. The vault's stays locked, by a secret T10 seals: never in clear on the disk.
  */
 public final class PendingRestore {
 
@@ -69,23 +66,25 @@ public final class PendingRestore {
     }
 
     /**
-     * Deposits the export of the accounts or the configuration, once checked as that database's and as
-     * suiting the engine it will run on.
+     * Deposits the export of the accounts or the configuration, once read whole as that database's,
+     * of a set, suiting the engine it will run on.
      *
      * @throws IllegalStateException if it is not a T10 data export of that database, or does not suit
      * {@code engine}
      * @throws IllegalArgumentException for the vault, which arrives locked ({@link #depositVault})
      */
-    public static synchronized void deposit(DatabaseTransferService transfer, String content, DbEngine engine) {
+    public static synchronized void deposit(DatabaseTransferService transfer, ExportSource source, DbEngine engine) {
         DbStore store = transfer.store();
         if (store.equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] The vault is deposited locked, with its passphrase.");
         }
-        transfer.checkDataExport(content, engine);
+        transfer.check(source, engine);
         try {
             Path target = fileOf(ensureDir(), store);
             Path temp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                source.copyTo(out);
+            }
             FilePermissions.restrictToOwner(temp);
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -95,13 +94,13 @@ public final class PendingRestore {
     }
 
     /**
-     * Deposits the vault's export, locked by {@code passphrase}: checked as the vault's and as suiting
-     * {@code engine}, then locked again by a secret T10 seals — the passphrase is not kept.
+     * Deposits the vault's export, locked by {@code passphrase}: read whole as the vault's, of a set,
+     * suiting {@code engine}, then locked again by a secret T10 seals — the passphrase is not kept.
      *
      * @throws IllegalStateException if the passphrase is wrong, the file altered, or it is not the
      * vault's export
      */
-    public static synchronized void depositVault(DatabaseTransferService transfer, byte[] locked, char[] passphrase,
+    public static synchronized void depositVault(DatabaseTransferService transfer, Path locked, char[] passphrase,
                                                  DbEngine engine) {
         if (!transfer.store().equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] Only the vault is deposited locked.");
@@ -112,9 +111,9 @@ public final class PendingRestore {
             Path dir = ensureDir();
             // Under the name fileLock expects, beside where it will stay.
             work = dir.resolve("depot-" + VAULT_FILE);
-            Files.write(work, locked);
+            Files.copy(locked, work, StandardCopyOption.REPLACE_EXISTING);
             FilePermissions.restrictToOwner(work);
-            transfer.checkDataExport(read(work, passphrase), engine);
+            transfer.check(LockedExport.unlocking(work, passphrase), engine);
 
             secret = newSecret();
             fileLock.changePassword(work, passphrase, secret);
@@ -137,22 +136,25 @@ public final class PendingRestore {
     }
 
     /**
-     * Checks, before the structure changes, that the deposit of this database is there and says it
-     * suits {@code engine} — its header only: every row was read when it was deposited, and is read
-     * again before anything is written.
+     * Checks, before the structure changes, that the deposit of this database is there, of the set
+     * the move was validated with, and says it suits {@code engine} — its header only: every row was
+     * read when it was deposited, and is read again before anything is written.
      *
-     * @throws IllegalStateException with the reason, if it is missing or does not suit {@code engine}
+     * @throws IllegalStateException with the reason, if it is missing, of another set, or does not
+     * suit {@code engine}
      */
-    static synchronized void checkDeposit(DbStore store, DbEngine engine) {
+    static synchronized void checkDeposit(DbStore store, DbEngine engine, String setId) {
         if (!deposited().contains(store)) {
             throw new IllegalStateException("[T10] Nothing deposited for database '" + store.name()
-                    + "', which the move fills from the archive.");
+                    + "', which the move imports.");
         }
-        Path dir = dir();
-        String content = store.equals(T10Databases.VAULT)
-                ? readVault(dir)
-                : DatabaseTransferService.readExport(fileOf(dir, store));
-        DatabaseTransferService.checkHeader(content, store, engine);
+        ExportHeader header = withSource(dir(), store,
+                source -> DatabaseTransferService.readHeader(source, "Deposit of database '" + store.name() + "'"));
+        header.require(store, engine);
+        if (!setId.equals(header.setId())) {
+            throw new IllegalStateException("[T10] The deposit of database '" + store.name() + "' belongs to set "
+                    + header.setId() + ", the move was validated with set " + setId + ".");
+        }
     }
 
     /** The databases whose export waits for the next start. */
@@ -185,8 +187,8 @@ public final class PendingRestore {
     }
 
     /**
-     * Replaces {@code stores} by their deposits: all read and checked against the engine each runs
-     * on, then replaced in {@link #RESTORE_ORDER}. Applied, the deposit is gone.
+     * Replaces {@code stores} by their deposits: all read whole and checked against the engine each
+     * runs on, the three of one set, then replaced in {@link #RESTORE_ORDER}. Applied, the deposit is gone.
      *
      * @throws IllegalStateException with the reason, if one is missing or refused — the caller sets
      * the deposit aside with its move
@@ -197,7 +199,7 @@ public final class PendingRestore {
         DbStore current = null;
         try {
             // Everything read and checked before the first database is touched.
-            Map<DbStore, String> contents = new LinkedHashMap<>();
+            String setId = null;
             for (DbStore store : RESTORE_ORDER) {
                 if (!stores.contains(store)) {
                     continue;
@@ -206,17 +208,22 @@ public final class PendingRestore {
                 if (!deposited.contains(store)) {
                     throw new IllegalStateException("nothing deposited for it.");
                 }
-                String content = store.equals(T10Databases.VAULT)
-                        ? readVault(dir)
-                        : DatabaseTransferService.readExport(fileOf(dir, store));
                 // Against the engine of the database as it opened.
                 DatabaseTransferService transfer = transfers.apply(store);
-                transfer.checkDataExport(content, transfer.engine());
-                contents.put(store, content);
+                ExportHeader header = withSource(dir, store, source -> transfer.check(source, transfer.engine()).header());
+                if (setId != null && !setId.equals(header.setId())) {
+                    throw new IllegalStateException("it belongs to set " + header.setId() + ", the others to set "
+                            + setId + ".");
+                }
+                setId = header.setId();
             }
-            for (Map.Entry<DbStore, String> entry : contents.entrySet()) {
-                current = entry.getKey();
-                transfers.apply(entry.getKey()).replaceData(entry.getValue());
+            for (DbStore store : RESTORE_ORDER) {
+                if (!stores.contains(store)) {
+                    continue;
+                }
+                current = store;
+                DatabaseTransferService transfer = transfers.apply(store);
+                withSource(dir, store, transfer::replaceData);
             }
         } catch (RuntimeException e) {
             throw new IllegalStateException("Restore of database '" + (current == null ? "?" : current.name())
@@ -251,14 +258,19 @@ public final class PendingRestore {
         }
     }
 
-    private static String readVault(Path dir) {
+    /**
+     * Runs {@code use} with the deposit of {@code store} as a source — the vault's decrypted as it is
+     * read, its secret wiped after.
+     */
+    private static <T> T withSource(Path dir, DbStore store, Function<ExportSource, T> use) {
+        if (!store.equals(T10Databases.VAULT)) {
+            return use.apply(ExportSource.of(fileOf(dir, store)));
+        }
         char[] secret = null;
         try {
             secret = SecretCipher.unseal(Files.readString(dir.resolve(VAULT_SECRET), StandardCharsets.UTF_8).strip())
                     .toCharArray();
-            return read(dir.resolve(VAULT_FILE), secret);
-        } catch (fileLockException e) {
-            throw new IllegalStateException("[T10] Deposited vault unreadable: file tampered with, or master key changed.", e);
+            return use.apply(LockedExport.unlocking(fileOf(dir, store), secret));
         } catch (IOException e) {
             throw new IllegalStateException("[T10] Deposited vault unreadable: " + e.getMessage(), e);
         } finally {
@@ -266,30 +278,6 @@ public final class PendingRestore {
                 Arrays.fill(secret, '\0');
             }
         }
-    }
-
-    /** A locked export's content, in memory only — bounded like any import. */
-    static String read(Path locked, char[] password) throws IOException, fileLockException {
-        ByteArrayOutputStream content = new ByteArrayOutputStream();
-        fileLock.read(locked, password, new OutputStream() {
-            private long written;
-
-            @Override
-            public void write(int b) throws IOException {
-                write(new byte[]{(byte) b}, 0, 1);
-            }
-
-            @Override
-            public void write(byte[] bytes, int offset, int length) throws IOException {
-                written += length;
-                if (written > DatabaseTransferService.MAX_IMPORT_BYTES) {
-                    throw new IOException("file too large, at most " + DatabaseTransferService.MAX_IMPORT_BYTES
-                            + " bytes");
-                }
-                content.write(bytes, offset, length);
-            }
-        });
-        return content.toString(StandardCharsets.UTF_8);
     }
 
     private static char[] newSecret() {

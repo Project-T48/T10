@@ -45,7 +45,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
                     .withTechnicalRealm(), databases, keyService);
 
             AppContext.registerRealm(new AppConfig(T11.class).withAppName("Host Application")
-                    .withDefaultRealm(), databases, keyService);
+                    .withDefaultRealm(T10TestInstance.ID), databases, keyService);
 
             // As a host's register() does once its databases are known.
             AppContext.get().applyStoredSettings();

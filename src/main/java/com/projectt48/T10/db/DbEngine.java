@@ -4,24 +4,17 @@ import com.projectt48.T10.enums.DatabaseType;
 
 import java.util.EnumSet;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The SQL engine a database runs on — the one thing an export has to agree with, whatever the place
  * (local file, server) the engine is reached at. An export names the engines it suits in its header
  * ({@code -- T10 moteurs : h2-postgres}), and a save is refused when the database it is for will not
- * run on one of them.
+ * run on one of them (ExportHeader).
  */
 public enum DbEngine {
     H2("h2"),
     POSTGRES("postgres");
-
-    /** The header line: "-- T10 moteurs : h2-postgres". */
-    private static final String HEADER = "-- T10 moteurs : ";
-    private static final Pattern HEADER_LINE = Pattern.compile("(?m)^-- T10 moteurs : ([a-z0-9-]*)\\s*$");
 
     private final String token;
 
@@ -54,24 +47,14 @@ public enum DbEngine {
         return names.toString();
     }
 
-    /** The header line naming these engines, newline included. */
-    public static String header(Set<DbEngine> engines) {
-        return HEADER + names(engines) + "\n";
-    }
-
     /**
-     * The engines a file's header names — empty when it has none: a file written before the header
-     * existed, or by hand.
+     * The engines named as a header writes them ("h2-postgres").
      *
-     * @throws IllegalStateException if the header names an engine this T10 does not know
+     * @throws IllegalStateException if one is an engine this T10 does not know
      */
-    public static Optional<Set<DbEngine>> declaredBy(String content) {
-        Matcher line = HEADER_LINE.matcher(content);
-        if (!line.find()) {
-            return Optional.empty();
-        }
+    public static Set<DbEngine> parse(String names) {
         Set<DbEngine> engines = EnumSet.noneOf(DbEngine.class);
-        for (String name : line.group(1).split("-")) {
+        for (String name : names.split("-")) {
             DbEngine engine = named(name);
             if (engine == null) {
                 throw new IllegalStateException("[T10] File refused: its header names an engine this T10 does not "
@@ -79,7 +62,7 @@ public enum DbEngine {
             }
             engines.add(engine);
         }
-        return Optional.of(engines);
+        return engines;
     }
 
     private static DbEngine named(String name) {

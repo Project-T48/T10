@@ -11,7 +11,7 @@ l'application hôte en une ligne. L'hôte garde son serveur, ses routes et son t
 new RealmRegister()
         .appPref(new AppConfig(MonRealm.class)
                 .withAppName("Mon Application")
-                .withDefaultRealm())
+                .withDefaultRealm("shop"))   // l'instance de T10 : son dossier, ses bases
         .register();
 ```
 

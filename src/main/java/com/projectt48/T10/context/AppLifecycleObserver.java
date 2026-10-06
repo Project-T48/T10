@@ -10,6 +10,7 @@ import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.ServletRealmScanner;
@@ -137,6 +138,12 @@ public class AppLifecycleObserver {
     }
 
     public static void initialize() throws SQLException {
+        if (!T10Instance.isGiven() && !restoreInstance()) {
+            // Requests wait meanwhile (StartupGate): T10 has no folder and no databases yet.
+            LogAPI.info("AppLifecycleObserver", "[T10] T10 waits for its default realm: it starts when the realm "
+                    + "declared with AppConfig#withDefaultRealm(\"<instance>\") registers.");
+            return;
+        }
         try {
             doInitialize();
             // Realms exist by now, which this needs: a realm declares its own servlet exemptions
@@ -203,6 +210,37 @@ public class AppLifecycleObserver {
     }
 
     /**
+     * The instance named by the default realm recorded in the system properties — the restore path of
+     * a Quarkus dev-mode reload, where the host's realms are not registered again before T10 starts.
+     *
+     * @return whether it was given
+     */
+    private static boolean restoreInstance() {
+        int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
+        if (realmCount == 0 || hostRealmPending(RealmRegister.getPending())) {
+            return false;
+        }
+        for (int i = 0; i < realmCount; i++) {
+            String json = System.getProperty("t10.cfg.initialiseApp." + i);
+            if (json == null || json.isBlank()) {
+                continue;
+            }
+            try {
+                // Read as recorded: its secrets stay sealed, the instance is not one of them.
+                String instance = GSON.fromJson(json, AppConfig.class).getInstance();
+                if (instance != null) {
+                    T10Instance.give(instance);
+                    return true;
+                }
+            } catch (RuntimeException e) {
+                LogAPI.warn("AppLifecycleObserver", "[T10] Realm " + i + " of the System Properties unreadable: "
+                        + e.getMessage());
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a realm of the host — not T10's own technical one — is among the pending
      * registrations.
      */
@@ -213,7 +251,7 @@ public class AppLifecycleObserver {
     }
 
     /**
-     * Requires a config marked AppConfig.withDefaultRealm() (resolved via
+     * Requires a config marked AppConfig.withDefaultRealm(String) (resolved via
      * AppContext.resolveDefaultRealm — the AppConfig itself is the source of truth, so registration
      * order doesn't matter).
      */
@@ -222,7 +260,7 @@ public class AppLifecycleObserver {
             throw new IllegalStateException(
                     "[T10] No default realm declared. The internal T10 realm (locked) cannot "
                             + "serve as a fallback. Declare your application realm as the default: "
-                            + "new AppConfig(YourRealm.class).withDefaultRealm(), passed to "
+                            + "new AppConfig(YourRealm.class).withDefaultRealm(\"<instance>\"), passed to "
                             + "RealmRegister.appPref(...) before .register().");
         }
     }

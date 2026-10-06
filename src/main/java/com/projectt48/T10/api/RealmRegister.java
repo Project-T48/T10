@@ -9,6 +9,7 @@ import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.T10DbTargets;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.logFacility.LogAPI;
 
@@ -128,9 +129,35 @@ public class RealmRegister {
 
     // ===== Registration =====
 
-    /** Registers the realm. */
+    /**
+     * Registers the realm. T10 starts when its default realm registers — the one declared with
+     * AppConfig#withDefaultRealm(String), which names T10's instance: a realm registered before it
+     * waits, whatever the order.
+     *
+     * @throws IllegalStateException if two realms are declared default, or the instance is refused
+     */
     public void register() {
+        AppConfig declared = getInitialiseApp();
+        if (declared.getInstance() != null) {
+            String other = PENDING.stream()
+                    .flatMap(module -> module.getRealmConfigs().values().stream())
+                    .filter(config -> config.getInstance() != null && !config.getRealmId().equals(declared.getRealmId()))
+                    .map(AppConfig::getRealmId)
+                    .findFirst().orElse(null);
+            if (other != null) {
+                throw new IllegalStateException("[T10] Realm " + declared.getRealmId() + " refused: realm " + other
+                        + " is already declared default. One application, one default realm, one instance — the "
+                        + "other realms are registered without withDefaultRealm(String).");
+            }
+            // Before anything of T10's is read or written: its folder is the instance's.
+            T10Instance.give(declared.getInstance());
+        }
         registerRealmConfigInternal();
+        if (!T10Instance.isGiven()) {
+            LogAPI.info("RealmRegister", "[T10] Realm " + declared.getRealmId() + " waits: T10 starts when its default "
+                    + "realm registers, declared with AppConfig#withDefaultRealm(\"<instance>\").");
+            return;
+        }
         AppLifecycleObserver.persistRealmConfigs(PENDING);
 
         try {

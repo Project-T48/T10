@@ -130,7 +130,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
                 listRealm(rule);
                 rule.createRuleCenter(new PasswordPolicyConfigPanel(this.config));
             }
-            case dbSystem -> rule.createRuleCenter(new DbSystemView());
+            case dbSystem -> rule.createRuleCenter(new DbSystemView(this.config));
             case captchaConf -> {
                 listRealm(rule);
                 rule.createRuleCenter(new CaptchaConfigPanel(this.config));

@@ -2,6 +2,7 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.DbTargetRules;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.T10.records.DbTarget;
@@ -367,6 +368,34 @@ public class DbManager {
      */
     private String databaseOf(DbConfig config) {
         return databaseOf(store, config);
+    }
+
+    /**
+     * The target with the name it leaves blank given as this instance's (docs/PLAN-STRUCTURE-BASES.md,
+     * decision 44): on a PostgreSQL server, the schema {@code <store>_<instance>} in the database
+     * {@value #POSTGRESQL_DATABASE}; on an H2 server, the database {@code <store>_<instance>}. Written so
+     * into the structure, at the first start and by the screen: a name once recorded never depends on
+     * the instance again.
+     */
+    public static DbConfig withInstanceNames(DbStore store, DbConfig config) {
+        return switch (config.type()) {
+            case H2_LOCAL -> config;
+            case POSTGRESQL_REMOTE -> config.schema() == null || config.schema().isBlank()
+                    ? config.withSchema(T10Instance.suffixed(store.name())) : config;
+            case H2_REMOTE -> config.database() == null || config.database().isBlank()
+                    ? config.withDatabase(T10Instance.suffixed(store.name())) : config;
+        };
+    }
+
+    /**
+     * The target with the names T10 opens written in, its defaults applied — what the screen shows of
+     * a target recorded with blank names (docs/PLAN-STRUCTURE-BASES.md, decision 46).
+     */
+    public static DbConfig withEffectiveNames(DbStore store, DbConfig config) {
+        if (config.type() == DatabaseType.H2_LOCAL) {
+            return config;
+        }
+        return config.withDatabase(databaseOf(store, config)).withSchema(schemaOf(store, config));
     }
 
     public static String databaseOf(DbStore store, DbConfig config) {

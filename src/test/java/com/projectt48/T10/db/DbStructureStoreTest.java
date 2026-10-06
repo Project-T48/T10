@@ -48,8 +48,8 @@ class DbStructureStoreTest {
     }
 
     private static DbMove moveOfAccounts() {
-        return new DbMove(new DbMove.StoreMove(DbPlace.internal(POSTGRES, DbPlace.Origin.SCREEN), DbMove.Content.IMPORT),
-                null, null, "installation-a", "installation-a", 1_000L);
+        return new DbMove(new DbMove.StoreMove(DbPlace.internal(POSTGRES, DbPlace.Origin.SCREEN), DbMove.Content.KEEP),
+                null, null, "installation-a", "installation-a", null, false, 1_000L);
     }
 
     @Test
@@ -146,6 +146,29 @@ class DbStructureStoreTest {
     void moveShape() {
         assertThrows(IllegalArgumentException.class,
                 () -> new DbMove.StoreMove(DbPlace.supplied(), DbMove.Content.KEEP));
-        assertThrows(IllegalArgumentException.class, () -> new DbMove(null, null, null, "x", "x", 0L));
+        assertThrows(IllegalArgumentException.class, () -> new DbMove(null, null, null, "x", "x", null, false, 0L));
+    }
+
+    @Test
+    @DisplayName("An import takes the three databases and names its set; another instance's are taken, the three together")
+    void importAndOtherInstanceShape() {
+        DbMove.StoreMove imported = new DbMove.StoreMove(DbPlace.internal(POSTGRES, DbPlace.Origin.SCREEN), DbMove.Content.IMPORT);
+        DbMove.StoreMove kept = new DbMove.StoreMove(DbPlace.internal(POSTGRES, DbPlace.Origin.SCREEN), DbMove.Content.KEEP);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(imported, null, null, "shop", "shop", "set-1", false, 0L), "One database imported");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(imported, imported, imported, "shop", "shop", null, false, 0L), "An import without its set");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(kept, null, null, "shop", "shop", "set-1", false, 0L), "A set without an import");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(kept, null, null, "shop", "shop", null, true, 0L), "Nothing taken from another instance");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(kept, kept, kept, "other", "shop", null, false, 0L), "Another instance's, not chosen");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DbMove(kept, null, null, "other", "shop", null, true, 0L), "Another instance's, one only");
+
+        assertEquals(3, new DbMove(imported, imported, imported, "shop", "shop", "set-1", true, 0L).imports().size());
+        assertTrue(new DbMove(kept, kept, kept, "other", "shop", null, true, 0L).takesOther());
     }
 }

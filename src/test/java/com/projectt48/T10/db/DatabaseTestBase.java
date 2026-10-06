@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.records.DbConfig;
+import com.projectt48.T10.testing.T10TestInstance;
 import org.junit.jupiter.api.BeforeAll;
 
 /**
@@ -17,6 +18,7 @@ public abstract class DatabaseTestBase {
 
     @BeforeAll
     static void openDatabase() {
+        T10TestInstance.give();
         // @BeforeAll fires once per class
         synchronized (DatabaseTestBase.class) {
             if (databases != null) {
