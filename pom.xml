@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.143</version>
+    <version>0.0.144</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -147,11 +147,11 @@
             <scope>provided</scope>
         </dependency>
 
-      <dependency>
+        <!-- The tar.gz format of T10's archives (ArchiveFormat) -->
+        <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-compress</artifactId>
             <version>${commonCompress.version}</version>
-            <scope>test</scope>
         </dependency>
 
         <!-- Declared explicitly: T10 uses modelUnify types directly (ModelUnify, ExportFormat,

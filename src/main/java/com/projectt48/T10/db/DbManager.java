@@ -162,6 +162,19 @@ public class DbManager {
     }
 
     /**
+     * Where this database is and who reaches it (DbSeparation) — empty for T10's local file. A
+     * supplied pool says it through its driver, and opens a connection to.
+     */
+    public Optional<DbIdentity> identity() {
+        DbTarget chosen = decide();
+        if (chosen.dataSource() != null) {
+            return Optional.of(identityOf(store, chosen.dataSource()));
+        }
+        DbConfig config = chosen.dbConfig();
+        return config.type() == DatabaseType.H2_LOCAL ? Optional.empty() : Optional.of(identityOf(store, config));
+    }
+
+    /**
      * Whether the database is PostgreSQL rather than H2 — the one dialect question T10's SQL asks.
      */
     public boolean isPostgreSql() {
@@ -371,7 +384,7 @@ public class DbManager {
         return schemaOf(store, config);
     }
 
-    private static @Nullable String schemaOf(DbStore store, DbConfig config) {
+    public static @Nullable String schemaOf(DbStore store, DbConfig config) {
         if (config.type() == DatabaseType.H2_LOCAL) {
             return null;
         }
@@ -404,7 +417,7 @@ public class DbManager {
     }
 
     /** What a supplied pool is connected to, as its driver says it. */
-    private static DbIdentity identityOf(DbStore store, DataSource supplied) {
+    static DbIdentity identityOf(DbStore store, DataSource supplied) {
         try (Connection connection = supplied.getConnection()) {
             DatabaseMetaData metaData = connection.getMetaData();
             String catalog = connection.getCatalog();
@@ -674,6 +687,62 @@ public class DbManager {
             flyway = flyway.schemas(schema).defaultSchema(schema);
         }
         flyway.load().migrate();
+    }
+
+    /**
+     * One connection to what {@code config} describes for this database, without a pool and without
+     * migrating — how a target is looked at before it is used (InstallationIdentity#peek). Empty when
+     * there is nothing there yet: no local file, no database of that name on the server.
+     *
+     * @param inUse whether this JVM has the local file open as this database right now — then it is
+     * reached exactly as its pool reaches it, sharing the open database
+     * @throws SQLException if the server or the file refuses the connection
+     */
+    static Optional<Connection> peekConnection(DbStore store, DbConfig config, boolean inUse) throws SQLException {
+        String schema = schemaOf(store, config);
+        Properties properties = new Properties();
+        Connection connection;
+        if (config.type() == DatabaseType.H2_LOCAL) {
+            String dir = getPath(dbConf, null);
+            if (!new File(dir, store.name() + ".mv.db").isFile()) {
+                return Optional.empty();
+            }
+            DbCredentials credentials = generatePasswordBase(configurationT10, store.name(), config);
+            properties.setProperty("user", "t10_" + store.name());
+            properties.setProperty("password", credentials.filePasswordHex() + " " + credentials.userPassword());
+            // Not left open in this JVM after a look, unless it is open anyway.
+            String url = "jdbc:h2:" + dir + File.separator + store.name() + ";CIPHER=AES256;IFEXISTS=TRUE;"
+                    + (inUse ? "DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;" : "AUTO_SERVER=TRUE;");
+            connection = DriverManager.getConnection(url, properties);
+        } else {
+            config.parameters().forEach(properties::setProperty);
+            if (config.user() != null) {
+                properties.setProperty("user", config.user());
+            }
+            if (config.password() != null) {
+                properties.setProperty("password", config.password());
+            }
+            String url = config.type() == DatabaseType.POSTGRESQL_REMOTE
+                    ? String.format("jdbc:postgresql://%s:%d/%s", config.host(), config.port(), databaseOf(store, config))
+                    : String.format("jdbc:h2:tcp://%s:%d/%s;IFEXISTS=TRUE", config.host(), config.port(), databaseOf(store, config));
+            try {
+                connection = DriverManager.getConnection(url, properties);
+            } catch (SQLException failure) {
+                if ((config.type() == DatabaseType.POSTGRESQL_REMOTE && PostgresDatabases.isMissing(failure))
+                        || (config.type() == DatabaseType.H2_REMOTE && isH2DatabaseRefused(failure.getSQLState()))) {
+                    return Optional.empty();
+                }
+                throw failure;
+            }
+        }
+        if (schema != null) {
+            if (!schemaExists(connection, schema)) {
+                connection.close();
+                return Optional.empty();
+            }
+            connection.setSchema(schema);
+        }
+        return Optional.of(connection);
     }
 
     /** Closes this instance's connection pool. */

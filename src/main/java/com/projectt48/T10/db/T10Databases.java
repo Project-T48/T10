@@ -30,16 +30,19 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "userApiToken",
             "confAccountBlobVerif",
             "confUserRegistrationStep",
-            "userPendingOrder"));
+            "userPendingOrder",
+            "confInstallation"));
     public static final DbStore VAULT = new DbStore("vault", "classpath:db/migration/T10/vault", List.of(
             "confEncryptKeyVault",
             "confHashValueVault",
-            "confHashParameterVault"));
+            "confHashParameterVault",
+            "confInstallation"));
     public static final DbStore CONFIGURATION = new DbStore("configuration",
             "classpath:db/migration/T10/configuration", List.of(
             "confCaptchaConfig",
             "confOidcProvider",
-            "confRealmSetting"));
+            "confRealmSetting",
+            "confInstallation"));
 
     /** T10's databases, in the order they are shown. */
     public static final List<DbStore> STORES = List.of(ACCOUNTS, VAULT, CONFIGURATION);

@@ -27,7 +27,7 @@ class DbConfigTest {
             "db.interne", 5432, "t10", "secret", 2, 10, 30_000L);
 
     /**
-     * Same serialization as the admin-saved target on disk (LocalFiles, via DbTargetConfigStore).
+     * Serialization through ModelUnify, as a model export carries a target.
      */
     private static String toXml(DbConfig config) {
         return ModelUnify.exportModel(ParameterExport.builder(config)

@@ -168,3 +168,14 @@ CREATE TABLE IF NOT EXISTS userPendingOrder (
     CONSTRAINT uk_pending_order UNIQUE (idUser, realmId, orderType)
 );
 CREATE INDEX IF NOT EXISTS idx_pending_order_account ON userPendingOrder(idUser, realmId);
+
+-- confInstallation — à quelle installation T10 appartient cette base, et quelle base de cette
+-- installation elle est : une seule ligne, la même installation dans les trois bases, un sceau propre
+-- à chacune (docs/PLAN-STRUCTURE-BASES.md). Une base dont l'installation diffère des deux autres, ou
+-- dont le sceau n'est plus celui que la structure enregistrée attend, n'est jamais ouverte comme si
+-- elle allait avec elles.
+CREATE TABLE IF NOT EXISTS confInstallation (
+    installationId VARCHAR(64) NOT NULL PRIMARY KEY,
+    placeSeal VARCHAR(64) NOT NULL,
+    createdAt BIGINT NOT NULL
+);

@@ -95,20 +95,6 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("The H2 export writes a script H2 itself can read back")
-    void h2ExportProducesARunnableScript() throws IOException {
-        Path target = tempDir.resolve("export-h2.sql");
-
-        transferService.exportH2Script(target);
-
-        assertTrue(Files.isRegularFile(target), "The H2 script must exist");
-        String script = Files.readString(target, StandardCharsets.UTF_8);
-        // SCRIPT emits DDL as well as data
-        assertTrue(script.contains("CREATE"), "The H2 dump must contain the schema");
-        assertTrue(script.contains("INSERT INTO"), "The H2 dump must contain the data");
-    }
-
-    @Test
     @DisplayName("The PostgreSQL export writes data only, never DDL")
     void postgresExportIsDataOnly() throws IOException {
         Path target = tempDir.resolve("export-pg.sql");
@@ -167,28 +153,6 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
         // Copying it over would make Flyway believe migrations ran on the target that never did.
         assertFalse(script.toLowerCase().contains("t10_history"),
                 "The Flyway history table must never be exported");
-    }
-
-    @Test
-    @DisplayName("An H2 dump can be replayed by H2 itself into an empty database")
-    void h2ExportRoundTripsThroughH2() throws IOException, SQLException {
-        Path target = tempDir.resolve("round-trip.sql");
-        transferService.exportH2Script(target);
-
-        // A separate in-memory database, so the replay cannot disturb the shared test data.
-        String url = "jdbc:h2:mem:transfer-" + RUN_ID + ";DB_CLOSE_DELAY=-1";
-        try (Connection connection = java.sql.DriverManager.getConnection(url, "sa", "");
-             Statement statement = connection.createStatement()) {
-
-            statement.execute("RUNSCRIPT FROM '" + target.toAbsolutePath() + "'");
-
-            try (var rs = statement.executeQuery(
-                    "SELECT COUNT(*) FROM confUser WHERE email IS NOT NULL")) {
-                assertTrue(rs.next());
-                assertTrue(rs.getInt(1) > 0, "The replayed dump must contain users");
-            }
-            statement.execute("SHUTDOWN");
-        }
     }
 
     @Test
@@ -359,7 +323,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @DisplayName("A file that names no database must carry rows: anything else is not an export")
     void unnamedEmptyFileIsRefused() {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> transferService.checkDataExport("-- T10 moteurs : h2-postgres\nBEGIN;\nCOMMIT;\n"));
+                () -> transferService.checkDataExport("-- T10 moteurs : h2-postgres\nBEGIN;\nCOMMIT;\n", DbEngine.H2));
 
         assertTrue(refused.getMessage().contains("not a T10 data export"), refused.getMessage());
     }
@@ -369,18 +333,14 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     // on one of them: no operation that could not be applied later is accepted now.
 
     @Test
-    @DisplayName("The data export suits both engines, the native H2 script H2 alone — and says so in its header")
+    @DisplayName("The data export suits both engines — and says so in its header")
     void exportsNameTheEnginesTheySuit() throws IOException {
         Path data = tempDir.resolve("engines-data.sql");
-        Path script = tempDir.resolve("engines-script.sql");
 
         transferService.exportPostgresData(data);
-        transferService.exportH2Script(script);
 
         assertEquals(java.util.Optional.of(java.util.EnumSet.allOf(DbEngine.class)),
                 DbEngine.declaredBy(Files.readString(data, StandardCharsets.UTF_8)));
-        assertEquals(java.util.Optional.of(java.util.EnumSet.of(DbEngine.H2)),
-                DbEngine.declaredBy(Files.readString(script, StandardCharsets.UTF_8)));
     }
 
     @Test
@@ -443,30 +403,6 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     }
 
     @Test
-    @DisplayName("A database runs on the engine it is open on, until a target is saved for the next start")
-    void expectedEngineFollowsThePendingTarget() {
-        DatabaseTransferService accounts = new DatabaseTransferService(isolatedAccounts());
-        assertEquals(DbEngine.H2, accounts.engine());
-        assertEquals(DbEngine.H2, accounts.expectedEngine());
-
-        try {
-            com.projectt48.T10.functions.DbTargetConfigStore.saveTempo(T10Databases.ACCOUNTS,
-                    com.projectt48.T10.records.DbConfig.update(com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE,
-                            "db.test", 5432, "t10", "database-password", 2, 10, 30_000L));
-
-            assertEquals(DbEngine.H2, accounts.engine(), "What is open does not change before the restart");
-            assertEquals(DbEngine.POSTGRES, accounts.expectedEngine());
-            JdbcDataSource vaultSource = new JdbcDataSource();
-            vaultSource.setURL("jdbc:h2:mem:t10-engine-vault-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
-            vaultSource.setUser("sa");
-            assertEquals(DbEngine.H2, new DatabaseTransferService(new DbManager(T10Databases.VAULT, vaultSource))
-                    .expectedEngine(), "Each database has its own target");
-        } finally {
-            T10Databases.STORES.forEach(com.projectt48.T10.functions.DbTargetConfigStore::clear);
-        }
-    }
-
-    @Test
     @DisplayName("SQL that is not data is refused, and nothing changes — CREATE ALIAS was code run on the server")
     void sqlThatIsNotDataIsRefused() throws SQLException {
         String before = "before-" + UUID.randomUUID();
@@ -485,7 +421,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
     @DisplayName("A table outside T10's is refused")
     void tableOutsideT10IsRefused() {
         assertThrows(IllegalStateException.class, () -> transferService.checkDataExport(
-                ACCOUNTS_EXPORT + "INSERT INTO flyway_schema_history (installed_rank) VALUES (999);\n"));
+                ACCOUNTS_EXPORT + "INSERT INTO flyway_schema_history (installed_rank) VALUES (999);\n", DbEngine.H2));
     }
 
     @Test

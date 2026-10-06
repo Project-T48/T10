@@ -284,10 +284,11 @@ réponse résolue une fois se rejouait auparavant dans autant de sessions qu'un 
 > Règle d'ordre à la suppression : **toujours supprimer le coffre avant la ligne**. L'inverse
 > laisse une clé orpheline, irrécupérable. Un secret TOTP remplacé ou retiré emporte aussi sa clé.
 
-**Le mot de passe de la base cible**, enregistré depuis le panel, ne peut pas vivre en base : c'est
-lui qui y mène. Il est **scellé** dans son fichier (`SecretCipher`, AES-GCM, clé dans son propre
-fichier du répertoire de données). Il y était écrit en clair ; un fichier écrit ainsi est scellé au
-démarrage suivant.
+**Les mots de passe des bases** ne peuvent pas vivre en base : ce sont eux qui y mènent. Ils sont
+**scellés** dans la structure (`DB/structure.json`) et dans le déplacement en attente
+(`dbTargetConfig/move.json`) — `SecretCipher`, AES-GCM, clé dans son propre fichier du répertoire de
+données. Un fichier modifié à la main n'est pas cru davantage : chaque cible relue est revérifiée
+comme une cible saisie à l'écran.
 
 ---
 
@@ -321,8 +322,8 @@ connexion refusée au compte, base absente du serveur : T10 le dit comme une pan
 journal dit laquelle et pourquoi (« Base « vault » injoignable (serveur injoignable) : … »). Un
 écran T10 affiche alors « **Service momentanément indisponible : réessayez dans quelques
 minutes.** », sans dire quelle base. Rien à redémarrer : la base est rouverte à la demande
-suivante, sur la cible décidée au démarrage — une cible enregistrée entre-temps attend le
-redémarrage, comme toujours. L'écran *Configuration de la base de données* s'affiche même quand la
+suivante, sur la structure en vigueur — un déplacement validé entre-temps attend le
+redémarrage, comme toujours. L'écran *Système actuel des bases* s'affiche même quand une
 base qu'il décrit est injoignable.
 
 **Le coffre injoignable.**
@@ -338,7 +339,7 @@ base qu'il décrit est injoignable.
   acceptés faute de pouvoir vérifier.
 
 **Combien de temps on attend.** Une requête attend une connexion au plus le délai du pool (30 s
-par défaut, réglable dans *Configuration de la base de données*). Avec PostgreSQL, posez aussi
+par défaut, réglable par un déplacement dans *Structure des bases*). Avec PostgreSQL, posez aussi
 `connectTimeout` et `socketTimeout` dans les paramètres de chaque base : sans `socketTimeout`, une
 requête en cours quand un serveur disparaît sans fermer la connexion (machine suspendue, réseau
 coupé) peut attendre très longtemps.
@@ -586,11 +587,11 @@ Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
   depuis l'extérieur. Le seul coupe-circuit est local, et c'est un refus de conception : un
   interrupteur distant ferait dépendre chaque installation d'un point de défaillance unique et
   donnerait à qui le contrôle le pouvoir d'éteindre tous les déploiements.
-- **`DEV` reste un rôle de confiance** : il désigne les bases, les exporte et les restaure. Mais ces écrans
-  ne lui ouvrent plus le serveur : la restauration ne lit que des données (aucune instruction SQL du fichier
-  n'est exécutée), une base cible n'accepte qu'un nom d'hôte ou une adresse IP et une liste fermée de
-  paramètres de pilote, et le test de connexion ne renvoie que le type d'échec. Voir
-  [Panel admin](05-PANEL-ADMIN.md#transfert-de-base).
+- **`DEV` reste un rôle de confiance** : il déplace les bases, télécharge leur archive et en importe
+  une. Mais cet écran ne lui ouvre pas le serveur : l'import ne lit que des données (aucune instruction
+  SQL du fichier n'est exécutée), une base cible n'accepte qu'un nom d'hôte ou une adresse IP et une
+  liste fermée de paramètres de pilote, le test de connexion ne renvoie que le type d'échec, et chaque
+  déplacement consomme une clé de secours. Voir [Panel admin](05-PANEL-ADMIN.md#structure-des-bases).
 - **Le captcha Altcha est auto-hébergé** : il émet et vérifie ses propres défis. Cela protège du
   script naïf, pas d'un attaquant qui accepte de payer le coût de calcul — à chaque défi, puisqu'une
   réponse ne sert qu'une fois (voir *Réponses à usage unique*). T10 suit le protocole d'**Altcha 3** :

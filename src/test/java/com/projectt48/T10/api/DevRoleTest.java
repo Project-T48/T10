@@ -115,7 +115,7 @@ class DevRoleTest extends AppContextTestBase {
 
         assertEquals(AdminPageDisplay.values().length, admin.size() + dev.size(),
                 "A screen without a panel would be unreachable, and a screen in both would cancel the separation");
-        assertTrue(dev.containsAll(List.of(AdminPageDisplay.dbConf, AdminPageDisplay.dbTransfer,
+        assertTrue(dev.containsAll(List.of(AdminPageDisplay.dbSystem, AdminPageDisplay.dbStructure,
                         AdminPageDisplay.realmConf, AdminPageDisplay.docT10)),
                 "What touches the installation is on the developer side: " + dev);
         assertTrue(admin.contains(AdminPageDisplay.passwordPolicy),

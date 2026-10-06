@@ -24,6 +24,9 @@ public abstract class DatabaseTestBase {
             }
             assertIsolatedDataDir();
             T10Databases opened = T10Databases.of(DbConfig.h2Local());
+            // As a start does once the databases are open: the three carry the same installation, or the
+            // vault sweep refuses to judge anything.
+            InstallationIdentity.establish(opened, null, java.util.Map.of());
             Runtime.getRuntime().addShutdownHook(new Thread(opened::close, "t10-test-db-close"));
             dbManager = opened.accounts();
             vault = opened.vault();

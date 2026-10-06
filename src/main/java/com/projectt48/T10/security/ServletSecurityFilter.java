@@ -4,6 +4,7 @@ import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Tokens;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.context.UserSessionContext;
@@ -93,6 +94,13 @@ public class ServletSecurityFilter implements Filter {
 
     private void filterHttp(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)
             throws IOException, ServletException {
+
+        // A start refused (StructureBoot) serves nothing: its databases do not go together, and the
+        // log says why.
+        if (AppLifecycleObserver.startRefused()) {
+            deny(resp, ServletDenial.SERVER_ERROR, null);
+            return;
+        }
 
         // A request means startup is over: the host's databases are known, and what administrators
         // stored applies from the first one, whatever path the startup took.

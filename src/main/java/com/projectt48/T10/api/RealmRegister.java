@@ -65,8 +65,10 @@ public class RealmRegister {
     }
 
     /**
-     * Where T10's three databases are (T10DbTargets) — before the first register(): each one is
-     * opened the first time it is used, and keeps its target until the next start.
+     * Where T10's three databases are at the first start (T10DbTargets) — before the first register().
+     * A seed: once the first start has recorded the structure, it prevails, and only the DevCenter's
+     * structure screen moves a database. The one exception is a pool of the application
+     * (DbTarget#of), handed over at every start.
      */
     public RealmRegister databases(T10DbTargets targets) {
         T10DbTargets previous;
@@ -79,7 +81,8 @@ public class RealmRegister {
         if (AppContext.isInitialized() && AppContext.get().getDatabases().anyResolved()
                 && !Objects.equals(previous, targets)) {
             LogAPI.warn("RealmRegister", "[T10] databases(...) called after the databases were opened: no "
-                    + "effect until the next startup. Call it before the first register().");
+                    + "effect at this start. Call it before the first register(); after the first start, the "
+                    + "DevCenter's structure screen moves the databases.");
         }
         return this;
     }

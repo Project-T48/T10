@@ -55,6 +55,13 @@ public final class VaultOrphanSweep {
 
     /** One pass, at {@code now}. */
     synchronized Result pass(T10Databases databases, long now) {
+        // An entry is an orphan only if the databases that name entries are the vault's own: an empty
+        // accounts database, or another installation's, would have the whole vault swept.
+        if (!InstallationIdentity.consistent(databases)) {
+            LogAPI.warn("VaultOrphanSweep", "[T10] Vault cleanup skipped: the three databases do not carry the "
+                    + "same installation (InstallationIdentity). Nothing is deleted until they do.");
+            return new Result(0, 0, 0);
+        }
         DbManager vault = databases.vault();
         // The candidates before the references: an entry created after this read is not judged.
         Set<String> oldHashes = new HashSet<>(queryList(vault,

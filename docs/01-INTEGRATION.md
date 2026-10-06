@@ -125,9 +125,11 @@ Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS v
 l'application — libertyDbConnect par exemple — passez-le à la place : `DbTarget.of(dataSource)`,
 un pool distinct par base.
 
-Un administrateur peut changer la cible de chaque base depuis le panel — ce réglage-là **prime sur
-le code hôte** au redémarrage suivant, sauf si l'application fournit sa `DataSource` (voir
-[Configuration](02-CONFIGURATION.md#bases-de-données)).
+**Ce code ne compte qu'au premier démarrage.** C'est une graine : T10 teste les trois connexions,
+enregistre la structure obtenue, et la garde. Le modifier ensuite ne déplace aucune base — T10 le
+signale et continue sur la structure enregistrée ; une base se déplace depuis l'écran *Structure des
+bases* du DevCenter, au redémarrage suivant. Seul un pool de l'application (`DbTarget.of`) est relu
+à chaque démarrage, et doit l'être (voir [Configuration](02-CONFIGURATION.md#une-graine-au-premier-démarrage-seulement)).
 
 ---
 

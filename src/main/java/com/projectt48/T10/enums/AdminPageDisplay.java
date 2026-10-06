@@ -12,8 +12,10 @@ public enum AdminPageDisplay {
      * The registrations filed on the realm: those waiting for a decision, and the refusals to lift.
      */
     accountRequests("T10TitleAdminDashboardAccountRequests", Role.ADMIN),
-    dbConf("T10TitleAdminDashboardDataBaseGlobal", Role.DEV),
-    dbTransfer("T10TitleAdminDashboardDatabaseTransfert", Role.DEV),
+    /** The structure in force, read only: where each database is, and what says so. */
+    dbSystem("T10TitleAdminDashboardDataBaseSystem", Role.DEV),
+    /** A new structure: the three databases, then the archive and the move, in one action. */
+    dbStructure("T10TitleAdminDashboardDataBaseStructure", Role.DEV),
     captchaConf("T10TitleAdminDashboardCaptcha", Role.ADMIN),
     oidcConf("T10TitleAdminDashboardOidc", Role.ADMIN),
     securityMonitor("T10TitleAdminDashboardSecurity", Role.ADMIN),

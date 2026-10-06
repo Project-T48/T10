@@ -5,7 +5,7 @@ import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DbStore;
-import com.projectt48.T10.db.PendingRestore;
+import com.projectt48.T10.db.StructureBoot;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
@@ -13,8 +13,6 @@ import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.ServletRealmScanner;
-import com.projectt48.T10.functions.DbTargetConfigStore;
-import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.DbTarget;
 import com.projectt48.T10.policy.SecretCipher;
@@ -77,33 +75,29 @@ public class AppLifecycleObserver {
                 SecretCipher.unseal(secret));
     }
 
-    /** Decrypts an DbConfig's password at the point of use. */
-    private static DbConfig decryptDbConfigPassword(DbConfig dbConfig) {
-        if (dbConfig == null || dbConfig.password() == null) {
-            return dbConfig;
-        }
-        return dbConfig.withPassword(SecretCipher.decrypt(dbConfig.password()));
+    /**
+     * Where T10's databases are at this start (docs/PLAN-STRUCTURE-BASES.md): what the application
+     * gives RealmRegister#databases is a seed, used at the first start only — the structure recorded
+     * then is changed by the DevCenter's structure screen alone.
+     */
+    private static final StructureBoot STRUCTURE = new StructureBoot(store -> RealmRegister.getDbTargets().get(store));
+
+    /** This start's structure: its databases, a move it applied, what the application's code says. */
+    public static StructureBoot structure() {
+        return STRUCTURE;
+    }
+
+    /** Whether this start was refused — nothing of T10 serves then (ServletSecurityFilter). */
+    public static boolean startRefused() {
+        return STRUCTURE.refusal().isPresent();
     }
 
     /**
      * Where one of T10's databases is, asked the first time it is used (see
-     * DbManager#decidedAtFirstUse): the application's own pool if it supplied one, else the target
-     * an administrator saved for it, else what the application described, else a local H2 file.
+     * DbManager#decidedAtFirstUse): its place in the structure of this start.
      */
     static DbTarget effectiveDbTarget(DbStore store) {
-        DbTarget given = RealmRegister.getDbTargets().get(store);
-        Optional<DbConfig> adminTarget = DbTargetConfigStore.load(store);
-        if (given != null && given.dataSource() != null) {
-            if (adminTarget.isPresent()) {
-                LogAPI.warn("AppLifecycleObserver", "[T10] Target of database '" + store.name() + "' registered "
-                        + "from the panel ignored: the database is supplied by the application (DbTarget.of).");
-            }
-            return given;
-        }
-        DbConfig described = adminTarget.orElseGet(() -> (given != null && given.dbConfig() != null)
-                ? decryptDbConfigPassword(given.dbConfig())
-                : DbConfig.h2Local());
-        return new DbTarget(described);
+        return STRUCTURE.targetOf(store);
     }
 
     /** Set by {@link #databasesKnown}, once. */
@@ -130,8 +124,9 @@ public class AppLifecycleObserver {
     }
 
     private static void whenDatabasesKnown() {
-        // A restore deposited from the transfer screen, before anything reads the databases
-        if (PendingRestore.applyIfComplete(AppContext.get()::getDatabaseTransferService)) {
+        // A move's restore, then the three checked as going together, before anything reads them. A
+        // refusal is thrown from here: the start fails, and every request after it is refused.
+        if (STRUCTURE.settle(AppContext.get().getDatabases(), AppContext.get()::getDatabaseTransferService)) {
             AppContext.get().reloadStoredSettings();
         } else {
             AppContext.get().applyStoredSettings();

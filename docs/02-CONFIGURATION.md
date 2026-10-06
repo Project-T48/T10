@@ -272,7 +272,7 @@ formulaire jusqu'à sa prochaine action.
 
 T10 tient trois bases — **comptes**, **coffre**, **configuration** — chacune avec sa cible
 (`RealmRegister#databases(new T10DbTargets(accounts, vault, configuration))`, une `DbTarget` par
-base, `null` pour le H2 local par défaut).
+base, `null` pour le H2 local par défaut) — décidée au premier démarrage, puis gardée (voir plus bas).
 
 ```java
 DbConfig.h2Local();   // défaut : un fichier H2 local chiffré par base
@@ -292,7 +292,7 @@ Pour un serveur, deux réglages de plus :
   la base de T10 (`accounts`…) sur un serveur H2. Sur PostgreSQL, **T10 la crée si le serveur ne
   l'a pas**, quand le compte a le droit `CREATEDB` ; sinon le démarrage dit de la créer ou de donner
   ce droit. Un serveur H2 décide seul : il crée la base si on l'a lancé avec `-ifNotExists`. Le
-  bouton *Tester* de l'écran *Configuration base* ne crée rien : il dit si la base existe, ou si
+  bouton « Tester et continuer » de l'écran *Structure des bases* ne crée rien : il dit si la base existe, ou si
   T10 pourra la créer au prochain démarrage.
 - **`withSchema(nom)`** — le schéma où vivent ses tables. Défaut : le nom de la base de T10. Lettres
   minuscules, chiffres et `_` ; créé s'il manque, si le compte en a le droit.
@@ -308,8 +308,8 @@ le démarrage si deux d'entre elles :
 - ont le même mot de passe, même sur deux machines.
 
 La règle vaut pour toutes : les trois H2 locaux ont chacun leur fichier et leur compte généré, et
-deux `DataSource` fournies qui mènent au même endroit sont refusées comme le reste. L'écran
-*Configuration base* fait la même vérification avant d'enregistrer.
+deux `DataSource` fournies qui mènent au même endroit sont refusées comme le reste. Le premier
+démarrage la fait avant d'enregistrer la structure, l'écran *Structure des bases* avant de valider un déplacement.
 
 Le schéma est créé et migré par **Flyway** à la connexion : rien à installer manuellement, et une
 base PostgreSQL vide suffit.
@@ -383,27 +383,31 @@ avec son compte : libertyDbConnect, la
   font refuser le démarrage.
 - **Une base dédiée reste recommandée** : les tables de T10 (`confUser`, `userKey`…) n'ont pas de
   préfixe.
-- **L'écran *Configuration base* passe en lecture seule** : ce choix appartient au code de
-  l'application.
+- **L'application doit le redonner à chaque démarrage.** C'est le seul cas où son code compte encore
+  après le premier démarrage : la structure enregistre « fourni par l'application », et un démarrage
+  où le pool manque est refusé — jamais de repli sur un H2 local.
+- **L'écran *Structure des bases* peut reprendre** une telle base vers une cible gérée par T10 ;
+  ensuite, le pool que l'application donne encore est ignoré.
 
-### Priorité, et moment de la décision
+### Une graine, au premier démarrage seulement
 
-Pour chaque base, séparément :
+Ce que l'application donne à `databases(...)` est une **graine** : il décide où sont les bases au
+**premier démarrage**, quand rien n'est enregistré — pour chaque base, la `DataSource` fournie, sinon
+l'`DbConfig` décrite, sinon le H2 local chiffré. T10 teste d'abord les trois connexions, leur
+séparation et ce que les cibles contiennent (rien, ou les trois bases d'une même installation) ; un
+échec refuse le démarrage **sans rien enregistrer**, et le démarrage suivant relit le code corrigé.
 
-1. une `DataSource` fournie par l'application ;
-2. la cible enregistrée depuis le panel ;
-3. l'`DbConfig` décrite par l'application ;
-4. le H2 local chiffré.
+Ensuite, la **structure enregistrée** prévaut (`DB/structure.json`, mots de passe scellés), et seul
+l'écran *Structure des bases* la change, au redémarrage suivant. Une valeur modifiée dans le code de
+l'application ne déplace plus aucune base : T10 le dit (journal, et *Système actuel des bases*) et
+garde la structure. Comme pour `appPref(...)`, les valeurs du code amorcent ; à la différence
+d'`appPref`, **il n'y a pas d'équivalent de `withDeleteOldConfig()`** : le code ne reprend jamais la
+main sur les bases. Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases).
 
-Chaque base est choisie **à sa première utilisation**, pas à l'initialisation de T10 : sous Quarkus,
-T10 s'initialise avant l'observateur de démarrage de l'application. Appelez `databases(...)` avant le
-premier `register()`. Un appel plus tardif, une fois la base ouverte, reste sans effet jusqu'au
-redémarrage suivant — et le journal le signale.
-
-La cible de chaque base peut être changée depuis le panel (écran *Configuration base*, un bloc par
-base). Ce réglage est stocké dans un fichier local par base (`target-accounts`, `target-vault`,
-`target-configuration`), pas en base — il doit être lisible **avant** toute connexion. Le changement ne
-prend effet **qu'au redémarrage suivant** : une base ouverte n'est jamais rebranchée à chaud.
+La structure est décidée **à la première utilisation d'une base**, pas à l'initialisation de T10 :
+sous Quarkus, T10 s'initialise avant l'observateur de démarrage de l'application. Appelez
+`databases(...)` avant le premier `register()`. Un appel plus tardif, une fois la base ouverte, reste
+sans effet — et le journal le signale.
 
 ---
 

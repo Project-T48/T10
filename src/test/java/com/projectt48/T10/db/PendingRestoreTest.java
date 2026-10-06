@@ -1,10 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbTarget;
 import com.projectt48.globalEncryptVector.api.file.fileLock;
 import com.projectt48.globalEncryptVector.api.file.fileLockException;
@@ -39,8 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A restore deposited for the next start: the three databases together, the vault locked by a
- * passphrase T10 does not keep, each replaced at startup — or nothing, and the reason kept.
+ * What a move imports from an archive: deposited when the move is validated, the vault locked by a
+ * passphrase T10 does not keep, applied at the next start to the databases the move fills only —
+ * all checked before the first one is written.
  */
 @Tag("platform")
 class PendingRestoreTest {
@@ -58,6 +56,7 @@ class PendingRestoreTest {
     private String sourceKey;
     private String sourceRealm;
     private String targetUser;
+    private String targetKey;
 
     @BeforeEach
     void twoInstallations() throws SQLException {
@@ -68,15 +67,14 @@ class PendingRestoreTest {
         sourceKey = "key-" + UUID.randomUUID();
         sourceRealm = "realm-" + UUID.randomUUID();
         targetUser = "cible-" + UUID.randomUUID();
+        targetKey = "key-" + UUID.randomUUID();
         seed(source, sourceUser, sourceKey, sourceRealm);
-        seed(target, targetUser, "key-" + UUID.randomUUID(), "realm-" + UUID.randomUUID());
+        seed(target, targetUser, targetKey, "realm-" + UUID.randomUUID());
     }
 
     @AfterEach
     void leaveNothingDeposited() {
         PendingRestore.cancel();
-        // A target saved by a test would be the next start's, and every later test's expected engine.
-        T10Databases.STORES.forEach(DbTargetConfigStore::clear);
     }
 
     /** Three databases of their own, each in its own memory H2 — kept apart as in production. */
@@ -133,22 +131,24 @@ class PendingRestoreTest {
         return has(set, T10Databases.ACCOUNTS, "SELECT 1 FROM confUser WHERE idUser = ?", idUser);
     }
 
-    private Path export(DbStore store) {
-        Path file = tempDir.resolve(store.name() + "-" + UUID.randomUUID() + ".sql");
-        source.get(store).exportPostgresData(file);
-        return file;
+    private boolean hasKey(Map<DbStore, DatabaseTransferService> set, String idKey) throws SQLException {
+        return has(set, T10Databases.VAULT, "SELECT 1 FROM confEncryptKeyVault WHERE idTransaction = ?", idKey);
     }
 
-    private Path lockedVault() throws IOException {
-        Path file = tempDir.resolve(UUID.randomUUID() + ".gevf");
-        Files.write(file, LockedExport.of(source.get(T10Databases.VAULT), PASSPHRASE));
-        return file;
+    private String export(DbStore store) throws IOException {
+        Path file = tempDir.resolve(store.name() + "-" + UUID.randomUUID() + ".sql");
+        source.get(store).exportPostgresData(file);
+        return Files.readString(file, StandardCharsets.UTF_8);
+    }
+
+    private byte[] lockedVault() {
+        return LockedExport.of(source.get(T10Databases.VAULT), PASSPHRASE);
     }
 
     private void depositAll() throws IOException {
-        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
-        PendingRestore.deposit(target.get(T10Databases.CONFIGURATION), export(T10Databases.CONFIGURATION));
-        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone());
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS), DbEngine.H2);
+        PendingRestore.deposit(target.get(T10Databases.CONFIGURATION), export(T10Databases.CONFIGURATION), DbEngine.H2);
+        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone(), DbEngine.H2);
     }
 
     private static Path depositDir() {
@@ -161,37 +161,51 @@ class PendingRestoreTest {
 
     @Test
     @DisplayName("The three deposited exports replace the three databases at the next start")
-    void completeDepositIsApplied() throws IOException, SQLException {
+    void threeDepositsAreApplied() throws IOException, SQLException {
         depositAll();
         assertEquals(Set.copyOf(T10Databases.STORES), PendingRestore.deposited());
 
-        assertTrue(PendingRestore.applyIfComplete(of(target)));
+        PendingRestore.apply(Set.copyOf(T10Databases.STORES), of(target));
 
         assertTrue(hasUser(target, sourceUser));
         assertFalse(hasUser(target, targetUser), "Each database is replaced, not completed");
-        assertTrue(has(target, T10Databases.VAULT, "SELECT 1 FROM confEncryptKeyVault WHERE idTransaction = ?", sourceKey));
+        assertTrue(hasKey(target, sourceKey));
         assertTrue(has(target, T10Databases.CONFIGURATION, "SELECT 1 FROM confRealmSetting WHERE realmId = ?", sourceRealm));
         assertTrue(PendingRestore.deposited().isEmpty(), "An applied restore is applied only once");
     }
 
     @Test
-    @DisplayName("An incomplete deposit is not applied, and waits for the rest")
-    void incompleteDepositWaits() throws SQLException {
-        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
+    @DisplayName("A move that fills one database from the archive replaces that one only")
+    void onlyTheImportedDatabaseIsReplaced() throws IOException, SQLException {
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS), DbEngine.H2);
 
-        assertFalse(PendingRestore.applyIfComplete(of(target)));
+        PendingRestore.apply(Set.of(T10Databases.ACCOUNTS), of(target));
 
-        assertTrue(hasUser(target, targetUser), "Accounts without their vault would lose their passwords");
-        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited());
+        assertTrue(hasUser(target, sourceUser));
+        assertFalse(hasUser(target, targetUser));
+        assertTrue(hasKey(target, targetKey), "The vault the move keeps is not touched");
+        assertFalse(hasKey(target, sourceKey));
+    }
+
+    @Test
+    @DisplayName("A database the move fills without a deposit refuses the restore before anything is written")
+    void missingDepositRefusesEverything() throws IOException, SQLException {
+        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS), DbEngine.H2);
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.apply(Set.of(T10Databases.ACCOUNTS, T10Databases.VAULT), of(target)));
+
+        assertTrue(refused.getMessage().contains("vault"), refused.getMessage());
+        assertTrue(hasUser(target, targetUser), "Everything is checked before the first write");
     }
 
     @Test
     @DisplayName("An export deposited in another database's place is refused")
-    void wrongDatabaseIsRefused() {
-        Path configuration = export(T10Databases.CONFIGURATION);
+    void wrongDatabaseIsRefused() throws IOException {
+        String configuration = export(T10Databases.CONFIGURATION);
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), configuration));
+                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), configuration, DbEngine.H2));
 
         assertTrue(refused.getMessage().contains("configuration"), refused.getMessage());
         assertTrue(PendingRestore.deposited().isEmpty());
@@ -199,11 +213,11 @@ class PendingRestoreTest {
 
     @Test
     @DisplayName("A wrong passphrase deposits nothing")
-    void wrongPassphraseIsRefused() throws IOException {
-        Path locked = lockedVault();
+    void wrongPassphraseIsRefused() {
+        byte[] locked = lockedVault();
 
         assertThrows(IllegalStateException.class, () -> PendingRestore.depositVault(target.get(T10Databases.VAULT),
-                locked, "Mauvaise-Phrase-2026!".toCharArray()));
+                locked, "Mauvaise-Phrase-2026!".toCharArray(), DbEngine.H2));
 
         assertTrue(PendingRestore.deposited().isEmpty());
     }
@@ -211,7 +225,7 @@ class PendingRestoreTest {
     @Test
     @DisplayName("The deposited vault is locked by T10's own secret: the passphrase no longer opens it, and it is never in clear")
     void passphraseIsNotKept() throws IOException {
-        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone());
+        PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone(), DbEngine.H2);
         Path deposited = depositDir().resolve(T10Databases.VAULT.name() + ".sql" + fileLock.FILE_EXTENSION);
 
         assertThrows(fileLockException.class, () -> fileLock.read(deposited, PASSPHRASE.clone(), OutputStream.nullOutputStream()));
@@ -224,29 +238,23 @@ class PendingRestoreTest {
     }
 
     @Test
-    @DisplayName("A restore refused at startup changes nothing, is set aside with its reason, and is not retried")
+    @DisplayName("A restore refused at startup writes nothing, and once set aside it keeps its reason and is not retried")
     void refusedRestoreIsSetAside() throws IOException, SQLException {
         depositAll();
         // The vault no longer opens: the master key changed, or the secret was tampered with.
         Files.writeString(depositDir().resolve(T10Databases.VAULT.name() + ".secret"), SecretCipher.seal("faux"),
                 StandardCharsets.UTF_8);
 
-        assertFalse(PendingRestore.applyIfComplete(of(target)));
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.apply(Set.copyOf(T10Databases.STORES), of(target)));
+        PendingRestore.setAside(refused.getMessage());
 
         assertTrue(hasUser(target, targetUser), "Everything is checked before the first write");
         assertTrue(PendingRestore.lastRefusal().orElseThrow().contains("vault"));
         assertTrue(PendingRestore.deposited().isEmpty(), "Set aside, never replayed at every startup");
-        assertFalse(PendingRestore.applyIfComplete(of(target)));
     }
 
     // ===== Engines =====
-    // The set-up of the database has priority over everything else: a deposit its engine could not
-    // apply is refused — before it is saved when it can be told, at the start when it cannot —
-    // and the database starts empty rather than on a table it cannot use.
-
-    private static DbConfig postgresTarget() {
-        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "t10", "database-password", 2, 10, 30_000L);
-    }
 
     /** Makes a deposited export say it suits {@code engines} — what an export made for them carries. */
     private static void declareEngines(DbStore store, String engines) throws IOException {
@@ -256,83 +264,67 @@ class PendingRestoreTest {
     }
 
     @Test
-    @DisplayName("A deposit that does not suit the engine the database starts on is set aside, and nothing is replaced")
-    void depositForAnotherEngineIsSetAsideAtStart() throws IOException, SQLException {
+    @DisplayName("A deposit that does not suit the engine the database opened on refuses the restore, and nothing is replaced")
+    void depositForAnotherEngineIsRefusedAtStart() throws IOException, SQLException {
         depositAll();
-        // Deposited while a PostgreSQL target was expected; the database then opens on H2.
         declareEngines(T10Databases.ACCOUNTS, "postgres");
 
-        assertFalse(PendingRestore.applyIfComplete(of(target)));
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.apply(Set.copyOf(T10Databases.STORES), of(target)));
 
+        assertTrue(refused.getMessage().contains("suits postgres only"), refused.getMessage());
         assertTrue(hasUser(target, targetUser), "Everything is checked before the first write");
         assertFalse(hasUser(target, sourceUser));
-        String refusal = PendingRestore.lastRefusal().orElseThrow();
-        assertTrue(refusal.contains("suits postgres only"), refusal);
-        assertTrue(PendingRestore.deposited().isEmpty(), "Set aside, never replayed at every startup");
     }
 
     @Test
-    @DisplayName("A deposit that suits both engines is checked against whichever one is asked")
-    void bothEnginesSuitTheDataExport() throws IOException {
+    @DisplayName("The data export is deposited for either engine; a deposit's header is checked against the one asked")
+    void depositSuitsTheEngineAsked() throws IOException {
         depositAll();
 
         for (DbStore store : T10Databases.STORES) {
-            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.H2), store.name());
-            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.POSTGRES), store.name());
+            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.H2), store.name());
+            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.POSTGRES), store.name());
         }
-    }
-
-    @Test
-    @DisplayName("A new target is refused when the restore waiting would not suit its engine, and the deposit stays")
-    void waitingDepositBlocksATargetItCouldNotServe() throws IOException {
-        PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), export(T10Databases.ACCOUNTS));
         declareEngines(T10Databases.ACCOUNTS, "h2");
-        DatabaseTransferService accounts = target.get(T10Databases.ACCOUNTS);
-
-        assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(accounts, DbEngine.H2));
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> PendingRestore.requireDepositSuits(accounts, DbEngine.POSTGRES));
-
+                () -> PendingRestore.checkDeposit(T10Databases.ACCOUNTS, DbEngine.POSTGRES));
         assertTrue(refused.getMessage().contains("suits h2 only"), refused.getMessage());
-        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "A refused save changes nothing");
     }
 
     @Test
-    @DisplayName("With nothing deposited there is nothing to check: any target can be saved")
-    void nothingWaitingNothingToCheck() {
-        for (DbStore store : T10Databases.STORES) {
-            assertDoesNotThrow(() -> PendingRestore.requireDepositSuits(target.get(store), DbEngine.POSTGRES), store.name());
-        }
+    @DisplayName("A database the move fills, with nothing deposited for it, fails the check")
+    void checkWithoutDepositFails() {
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> PendingRestore.checkDeposit(T10Databases.ACCOUNTS, DbEngine.H2));
+
+        assertTrue(refused.getMessage().contains("Nothing deposited"), refused.getMessage());
     }
 
     @Test
-    @DisplayName("Once a PostgreSQL target is saved, a deposit is held to PostgreSQL, not to the engine open now")
-    void depositFollowsTheTargetSaved() throws IOException {
-        Path h2Only = tempDir.resolve("h2-only.sql");
-        Files.writeString(h2Only, "-- T10 base : accounts\n-- T10 moteurs : h2\nBEGIN;\nCOMMIT;\n", StandardCharsets.UTF_8);
+    @DisplayName("A deposit is held to the engine of the database it will be restored into")
+    void depositIsHeldToItsTargetEngine() throws IOException {
+        String h2Only = "-- T10 base : accounts\n-- T10 moteurs : h2\nBEGIN;\nCOMMIT;\n";
         DatabaseTransferService accounts = target.get(T10Databases.ACCOUNTS);
 
-        PendingRestore.deposit(accounts, h2Only);
-        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "Held to the engine open now, until a target is saved");
-        PendingRestore.cancel();
-        DbTargetConfigStore.saveTempo(T10Databases.ACCOUNTS, postgresTarget());
-
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> PendingRestore.deposit(accounts, h2Only));
+                () -> PendingRestore.deposit(accounts, h2Only, DbEngine.POSTGRES));
         assertTrue(refused.getMessage().contains("suits h2 only"), refused.getMessage());
         assertTrue(PendingRestore.deposited().isEmpty());
-        PendingRestore.deposit(accounts, export(T10Databases.ACCOUNTS));
+
+        PendingRestore.deposit(accounts, h2Only, DbEngine.H2);
+        assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited());
+        PendingRestore.deposit(accounts, export(T10Databases.ACCOUNTS), DbEngine.POSTGRES);
         assertEquals(Set.of(T10Databases.ACCOUNTS), PendingRestore.deposited(), "The data export suits PostgreSQL too");
     }
 
     @Test
     @DisplayName("An export made before the header existed is refused at the deposit, with the reason")
-    void exportWithoutEngineIsNotDeposited() throws IOException {
-        Path old = tempDir.resolve("old.sql");
-        Files.writeString(old, "-- T10 base : accounts\nBEGIN;\nCOMMIT;\n", StandardCharsets.UTF_8);
+    void exportWithoutEngineIsNotDeposited() {
+        String old = "-- T10 base : accounts\nBEGIN;\nCOMMIT;\n";
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), old));
+                () -> PendingRestore.deposit(target.get(T10Databases.ACCOUNTS), old, DbEngine.H2));
 
         assertTrue(refused.getMessage().contains("does not say which engines it suits"), refused.getMessage());
         assertTrue(PendingRestore.deposited().isEmpty());

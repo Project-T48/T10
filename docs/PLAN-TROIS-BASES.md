@@ -2,6 +2,10 @@
 
 État : **validé le 1ᵉʳ octobre 2026** (décisions en fin de document).
 
+> Depuis la 0.0.144, l'écran « Configuration base » et l'écran de transfert n'existent plus : la
+> place des bases se décide au premier démarrage, puis change par l'écran « Structure des bases »
+> (voir [le plan de la structure](PLAN-STRUCTURE-BASES.md)). Ce plan reste l'historique du découpage.
+
 Décisions du 1ᵉʳ octobre 2026 :
 
 - trois bases : **comptes**, **coffre**, **configuration** ;

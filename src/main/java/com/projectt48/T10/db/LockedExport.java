@@ -13,20 +13,10 @@ import java.util.Comparator;
 import java.util.stream.Stream;
 
 /**
- * The data export of a database locked by a passphrase (fileLock) — how the vault leaves the
- * transfer screen: its hashes and keys, beside an export of the accounts, would open everything.
+ * The data export of a database locked by a passphrase (fileLock) — how the vault goes into an
+ * archive (T10Archive): its hashes and keys, beside an export of the accounts, would open everything.
  */
 public final class LockedExport {
-
-    /** What the downloaded file is called: an export, then fileLock's extension. */
-    public static String fileName(DbStore store) {
-        return "t10-" + store.name() + "-export.sql" + fileLock.FILE_EXTENSION;
-    }
-
-    /** The same for the archive of a local H2 file left behind (InternalH2). */
-    public static String archiveFileName(DbStore store) {
-        return "t10-" + store.name() + "-archive.sql" + fileLock.FILE_EXTENSION;
-    }
 
     private LockedExport() {
         // utility class

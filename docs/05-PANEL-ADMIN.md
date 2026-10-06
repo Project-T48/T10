@@ -5,7 +5,7 @@
 | Route | Rôle | Écrans |
 |---|---|---|
 | `/adminCenter` | `ADMIN` | tableau de bord, utilisateurs, politique de mot de passe, captcha, OIDC, surveillance sécurité, journal d'audit |
-| `/devCenter` | `DEV` | configuration realm, configuration base, transfert de base, documentation |
+| `/devCenter` | `DEV` | configuration realm, système actuel des bases, structure des bases, documentation |
 
 Le menu des comptes propose une entrée vers chacun, à qui détient le rôle correspondant.
 
@@ -40,8 +40,8 @@ prévisible, et un compte qui l'aurait prise après la suppression de l'original
 installation qui n'en veut aucun désactive le compte de bootstrap — décision prise dans le code, là
 où ce genre de décision appartient.
 
-Un sélecteur de realm est présent sur tous les écrans **sauf** *Configuration base* et *Transfert
-de base*, qui portent sur l'installation entière et non sur un realm. Il ne propose que **les realms
+Un sélecteur de realm est présent sur tous les écrans **sauf** *Système actuel des bases* et *Structure
+des bases*, qui portent sur l'installation entière et non sur un realm. Il ne propose que **les realms
 où le compte connecté détient le rôle du panel** : être connecté à un realm ne suffit pas à
 l'administrer, et le panel s'ouvre toujours sur l'un de ces realms.
 
@@ -52,10 +52,10 @@ l'administrer, et le panel s'ouvre toujours sur l'un de ces realms.
 Trois règles tenues par tous les formulaires :
 
 1. **Toute action qui persiste un secret externe** (base, clé Turnstile, secret OIDC) est gardée
-   par un bouton **Test**. « Enregistrer » reste désactivé tant que le test n'a pas réussi pour les
-   valeurs affichées.
+   par un bouton **Test** (pour une base : « Tester et continuer »). « Enregistrer » reste
+   désactivé tant que le test n'a pas réussi pour les valeurs affichées.
 2. **Toute action irréversible en un clic** (realm par défaut, suppression d'un provider OIDC,
-   dépôt d'une restauration) passe par une boîte de confirmation.
+   dépôt d'une archive, base démarrée vide) passe par une boîte de confirmation.
 3. **Toute action réussie est journalisée** via `AdminAuditLogger` — visible dans *Journal
    d'audit*.
 
@@ -115,21 +115,60 @@ que T10 génère. « Rétablir la règle du realm » efface tout ce que le panel
 
 ---
 
-## Configuration base
+## Système actuel des bases
 
-Un bloc par base de T10 — comptes, coffre, configuration. Pour chacune : type (`H2_LOCAL`,
-`H2_REMOTE`, `POSTGRESQL_REMOTE`), hôte, port, nom de base, schéma, identifiants, réglages du pool.
-Une base que l'application fournit elle-même (`DbTarget.of`) s'affiche en lecture seule.
+Lecture seule. Un encadré par base de T10 — comptes, coffre, configuration : ce qui est en service
+à ce démarrage (fichier H2 local, serveur H2, serveur PostgreSQL ou pool fourni par l'application ;
+serveur, base, schéma, utilisateur, moteur) et **qui l'a décidé** — personne (le fichier local par
+défaut), le code d'initialisation de l'application au premier démarrage, l'application qui redonne
+son pool à chaque démarrage, ou l'écran *Structure des bases*. Jamais de mot de passe.
 
-« Enregistrer » refuse une cible qui partagerait sa place, son compte ou son mot de passe avec une
-autre base de T10 — celle en service ou celle enregistrée pour le prochain démarrage. Le démarrage
-fait la même vérification.
+S'ajoutent, quand il y a lieu :
 
-« Enregistrer » exige un « Tester » réussi. Pour H2 local, le test vérifie simplement que le
-dossier est inscriptible.
+- l'identifiant d'installation que portent les trois bases ;
+- un avertissement quand le code de l'application déclare autre chose que la structure enregistrée —
+  sans effet : il n'a la main qu'au premier démarrage ;
+- le déplacement validé, en attente du prochain redémarrage ;
+- la raison du dernier déplacement refusé ou défait au démarrage.
 
-> Le changement ne prend effet **qu'au redémarrage suivant**. La connexion n'est jamais rebranchée
-> à chaud.
+Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases) pour les règles.
+
+---
+
+## Structure des bases
+
+Le seul endroit où une base change de place après le premier démarrage. Un panneau de quatre vues :
+
+| Vue | Contenu |
+|---|---|
+| Comptes, Coffre, Configuration | en tête, le système actuel de cette base ; le formulaire de la nouvelle cible (type `H2_LOCAL`, `H2_REMOTE`, `POSTGRESQL_REMOTE`, hôte, port, base, schéma, identifiants, réglages du pool) ; **Passer** (la base reste où elle est) ou **Tester et continuer** |
+| Résumé | ce qui change et ce qui reste ; la clé de secours, puis la phrase de passe et le format de l'archive ; **Exporter et initialiser** |
+
+- **Tester et continuer** essaie la connexion, refuse une cible qui partagerait sa place, son compte
+  ou son mot de passe avec une autre base de T10 (telle que le déplacement la laisse), puis lit ce
+  que la cible contient : cette base (gardée), rien (importer depuis une archive, ou démarrer vide
+  après confirmation), une ancienne copie (refusée), la base d'une autre installation (gardée
+  seulement si les trois sont remplacées ensemble).
+- **L'archive** à importer se dépose une fois, avec la phrase de passe de son coffre, et sert aux
+  trois vues. Une nouvelle archive annule les imports choisis avec la précédente.
+- **Le Résumé** refuse ce qui mélangerait deux installations, et un import sans archive.
+- **La clé de secours** n'est consommée qu'à l'action finale. Une fois acceptée, la navigation reste
+  sur le Résumé ; la phrase de passe (deux champs, règle d'un mot de passe du realm) et le format
+  (ZIP ou TAR.GZ) apparaissent, et le bouton s'active quand tout est rempli.
+- **Exporter et initialiser** télécharge l'archive des trois bases telles qu'elles sont, puis valide
+  le déplacement. Un échec l'abandonne : rien n'attend, l'écran propose de recommencer.
+- Le déplacement s'applique **au prochain redémarrage** ; un déplacement en attente s'annule depuis
+  cet écran.
+
+**Le formulaire est borné.** L'hôte n'accepte qu'un nom d'hôte ou une adresse IP, les paramètres de
+pilote une liste fermée (voir [Configuration](02-CONFIGURATION.md#exiger-une-connexion-tls-vérifiée)).
+Le test de connexion ne renvoie que le type d'échec — authentification refusée, serveur injoignable,
+base introuvable —, jamais le message du serveur contacté : le formulaire servirait à sonder le
+réseau du serveur. Le mot de passe de la base actuelle n'est jamais renvoyé à l'écran ; celui d'un
+déplacement est scellé sur le disque.
+
+Voir [Exploitation](04-EXPLOITATION.md#déplacer-une-base) pour ce qui se passe au redémarrage, et
+[L'archive](04-EXPLOITATION.md#larchive) pour son contenu.
 
 ---
 
@@ -266,35 +305,6 @@ une action pour lever le verrou. Utile quand un utilisateur légitime s'est verr
 **Limitation de débit par IP** — nombre de tentatives par clé dans la fenêtre de 60 secondes, et
 les deux plafonds en vigueur (strict / assoupli). Les clés sont des condensats HMAC : aucune IP
 n'est lisible ici, par construction.
-
----
-
-## Transfert de base
-
-Pour les comptes et la configuration : export H2 et export des données (format PostgreSQL). Pour le
-coffre : un export chiffré seulement. Puis la restauration des trois bases. Voir
-[Exploitation](04-EXPLOITATION.md#sauvegarder-et-restaurer) pour les formats et la migration.
-
-- **Export du coffre.** Il consomme une clé de secours, puis demande une phrase de passe, soumise à
-  la même règle qu'un mot de passe du realm. Le fichier (`.gevf`) est chiffré par cette phrase, que
-  T10 ne conserve nulle part.
-- **Restauration.** On dépose les trois exports : comptes, configuration, puis le coffre, avec une
-  clé de secours et sa phrase de passe. Rien ne change sur le moment : chaque base est
-  **remplacée** au prochain démarrage du serveur, et l'on se reconnecte avec les identifiants de
-  l'installation exportée. Un dépôt incomplet attend. Un dépôt s'annule tant que le serveur n'a pas
-  redémarré.
-- La restauration ne lit **que des données** : aucune instruction SQL du fichier n'est exécutée, et
-  chaque base est remplacée en entier ou pas du tout. Elle est proposée sur tous les moteurs.
-
-**Configuration base, bornée.** L'hôte n'accepte qu'un nom d'hôte ou une adresse IP, les paramètres
-de pilote une liste fermée (voir [Configuration](02-CONFIGURATION.md#exiger-une-connexion-tls-vérifiée)).
-Le test de connexion ne renvoie que le type d'échec — authentification refusée, serveur injoignable,
-base introuvable —, jamais le message du serveur contacté : le formulaire servait à sonder le réseau
-du serveur. Le mot de passe enregistré est scellé.
-
-Les exports contiennent tous les secrets de l'installation. Ils sont générés au moment où le
-navigateur demande le fichier, jamais à l'ouverture de l'onglet, et le fichier temporaire est
-supprimé aussitôt.
 
 ---
 

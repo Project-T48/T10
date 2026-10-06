@@ -96,11 +96,12 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | Donnée | Stockage | Pourquoi |
 |---|---|---|
 | Comptes, rôles, jetons | Base des comptes (tables `conf*`/`user*`) | Données utilisateur, propres à l'environnement |
+| Identifiant d'installation et sceau de chaque base | Les trois bases, table `confInstallation` (une ligne) | Ce que la structure ne voit pas : une base remplacée derrière sa cible |
 | Empreintes (mots de passe, clés de secours, jetons) et clés de chiffrement | Base du coffre | À part des lignes qui y renvoient (`idHash`, référence opaque) : une fuite d'une base ne livre pas l'autre |
 | `confOidcProvider` (clientId/clientSecret) | Base de configuration, `clientSecret` chiffré (clé au coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | Base de configuration, `secretKey` chiffré (clé au coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
 | `RealmConfigOverride` (appName, thème, etc.), règle de mot de passe ajoutée | Base de configuration, table `confRealmSetting` (JSON) | Intrinsèque au realm : vit dans la base de configuration, séparée des comptes et du coffre |
-| `DbTargetConfigStore` (où se connecter) | Un fichier XML local par base (`target-<base>`), mot de passe scellé (`SecretCipher`), cible bornée (`DbTargetRules`) | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
+| Structure des bases (où se connecter) | `DB/structure.json` (`DbStructureStore`), mots de passe scellés (`SecretCipher`), cibles bornées (`DbTargetRules`) ; le déplacement en attente dans `dbTargetConfig/move.json` | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 
 Règle de décision : *"si je perds cette donnée en changeant de base, est-ce une vraie perte (config du realm) ou juste un retour à 'non configuré' (identifiants d'un service externe) ?"* — le second cas reste en DB.
@@ -372,21 +373,27 @@ Points de sécurité à retenir :
 - **`DbManager`** — un gestionnaire généraliste par base : pool, migrations dans sa propre table d'historique (`t10_history_<base>`), schéma créé s'il manque.
 - **`DbSeparation`** — avant d'ouvrir une base, la compare aux autres du même ensemble (`DbIdentity` : serveur, base, schéma, compte, mot de passe) : même endroit, même compte sur le même serveur ou même mot de passe → refus. H2 local compris (fichier et compte générés par base).
 - **`DbConfig`** — record de config (type, host, port, user, password, pool, paramètres, `database`, `schema`).
-- **`DbTargetConfigStore`** — override admin, un fichier local (XML) par base, lu **avant** toute connexion (voir [Stockage](#stockage--db-vs-fichiers-locaux)). Changement effectif **au redémarrage suivant**, jamais à chaud.
-- **`DbConnectivityTester`** — teste host/port/credentials avant sauvegarde (H2 local : vérifie juste que le dossier est inscriptible).
-- **`view/part/DbConfigPanel`** — un bloc par base ; formulaire admin, "Save" désactivé tant que "Test" n'a pas réussi pour les valeurs actuelles.
+- **`DbStructure`**, **`DbPlace`** — la structure : une place par base (cible `DbConfig`, ou pool fourni par l'application), qui l'a décidée (`DEFAULT`, `HOST`, `SCREEN`), et le sceau qu'elle attend.
+- **`StructureBoot`** — décide la structure une fois, à la première utilisation d'une base : la graine de l'hôte au premier démarrage (connexions, séparation et contenu vérifiés avant d'enregistrer), la structure enregistrée ensuite (écarts du code de l'hôte signalés, jamais appliqués), le déplacement en attente vérifié puis appliqué — et défait si le démarrage échoue (`settle`, `structure.previous.json`).
+- **`DbStructureStore`** — les fichiers : `structure.json`, `structure.previous.json`, `move.json`, `refused/`. Changement effectif **au redémarrage suivant**, jamais à chaud.
+- **`InstallationIdentity`** — la ligne `confInstallation` de chaque base : vérifiée au démarrage (`establish`) et par `VaultOrphanSweep` avant chaque passe.
+- **`StructureMoves`** — ce que l'écran fait : lire une cible (`inspect`), faire un déplacement de ses choix (`plan`, décisions 19 et 21), préparer l'archive et les dépôts (`prepare`), armer (`arm`).
+- **`DbMove`** — un déplacement : par base déplacée, sa place et son contenu (`KEEP`, `IMPORT`, `EMPTY`), l'installation qu'il laisse et celle sur laquelle il a été validé.
+- **`T10Archive`**, **`ArchiveFormat`** (`ZIP`, `TAR_GZ`) — l'archive des trois bases : manifeste, exports de données, coffre verrouillé (`LockedExport`). **`PendingRestore`** dépose ce qu'un déplacement importe et l'applique au démarrage.
+- **`DbConnectivityTester`** — teste une cible (H2 local : rien à joindre) ; ne renvoie que le type d'échec, jamais le message du serveur.
+- **`view/part/DbSystemView`** — *Système actuel des bases*, lecture seule. **`view/part/DbStructureWizard`** — *Structure des bases* : un `DynamicPanel` (vaadinUi) de quatre vues, `DbTargetForm` par base, Résumé verrouillé par `NavigationGuard` une fois la clé de secours acceptée, une seule action (`DownloadHandler`) qui télécharge l'archive puis arme le déplacement.
 
 ---
 
 ## Panel admin
 
 `AdminCenter` (route `/adminCenter`, ADMIN uniquement) — hub dont les onglets sont générés en
-itérant `AdminPageDisplay`. Neuf écrans : `AdminDashboard`, `RealmConfig`, `DbConfig`,
-`CaptchaConfig`, `OidcConnector`, `UserManagement`, `AuditLogViewer`, `SecurityMonitor`,
-`DbTransfer`, `Documentation`. Détail fonctionnel : [Panel admin](05-PANEL-ADMIN.md).
+itérant `AdminPageDisplay`. Dix écrans : `AdminDashboard`, `RealmConfig`, `DbSystemView`,
+`DbStructureWizard`, `CaptchaConfig`, `OidcConnector`, `UserManagement`, `AuditLogViewer`,
+`SecurityMonitor`, `Documentation`. Détail fonctionnel : [Panel admin](05-PANEL-ADMIN.md).
 
 Chaque `case` de `buildPageContent()` appelle `listRealm(rule)` si l'écran porte sur un realm, et
-ne l'appelle pas si l'écran est global (`dbConf`, `dbTransfer`).
+ne l'appelle pas si l'écran est global (`dbSystem`, `dbStructure`).
 
 **Pattern commun** (respecté par tous les formulaires) :
 - Toute action qui persiste un secret externe (DB, Captcha Turnstile, OIDC) est gardée par un bouton **Test** — Save reste désactivé tant que le test n'a pas réussi pour les valeurs actuelles.

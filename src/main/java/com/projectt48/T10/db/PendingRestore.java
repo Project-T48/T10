@@ -30,8 +30,9 @@ import java.util.stream.Stream;
 import static com.projectt48.T10.functions.I18n.getPath;
 
 /**
- * A restore of T10's three databases, deposited from the transfer screen and applied at the next
- * start (docs/PLAN-TROIS-BASES.md, step 6): each database is then replaced by its export.
+ * What a move imports from an archive (docs/PLAN-STRUCTURE-BASES.md), deposited when the move is
+ * validated and applied at the next start, into the databases the move filled from the archive
+ * only: each is then replaced by its export.
  */
 public final class PendingRestore {
 
@@ -69,21 +70,22 @@ public final class PendingRestore {
 
     /**
      * Deposits the export of the accounts or the configuration, once checked as that database's and as
-     * suiting the engine it will run on (DatabaseTransferService#expectedEngine).
+     * suiting the engine it will run on.
      *
-     * @throws IllegalStateException if it is not a T10 data export of that database
+     * @throws IllegalStateException if it is not a T10 data export of that database, or does not suit
+     * {@code engine}
      * @throws IllegalArgumentException for the vault, which arrives locked ({@link #depositVault})
      */
-    public static synchronized void deposit(DatabaseTransferService transfer, Path file) {
+    public static synchronized void deposit(DatabaseTransferService transfer, String content, DbEngine engine) {
         DbStore store = transfer.store();
         if (store.equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] The vault is deposited locked, with its passphrase.");
         }
-        transfer.checkDataExport(DatabaseTransferService.readExport(file));
+        transfer.checkDataExport(content, engine);
         try {
             Path target = fileOf(ensureDir(), store);
             Path temp = target.resolveSibling(target.getFileName() + ".tmp");
-            Files.copy(file, temp, StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
             FilePermissions.restrictToOwner(temp);
             Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
@@ -93,13 +95,14 @@ public final class PendingRestore {
     }
 
     /**
-     * Deposits the vault's export, locked by {@code passphrase}: checked as the vault's, then
-     * locked again by a secret T10 seals — the passphrase is not kept.
+     * Deposits the vault's export, locked by {@code passphrase}: checked as the vault's and as suiting
+     * {@code engine}, then locked again by a secret T10 seals — the passphrase is not kept.
      *
      * @throws IllegalStateException if the passphrase is wrong, the file altered, or it is not the
      * vault's export
      */
-    public static synchronized void depositVault(DatabaseTransferService transfer, Path locked, char[] passphrase) {
+    public static synchronized void depositVault(DatabaseTransferService transfer, byte[] locked, char[] passphrase,
+                                                 DbEngine engine) {
         if (!transfer.store().equals(T10Databases.VAULT)) {
             throw new IllegalArgumentException("[T10] Only the vault is deposited locked.");
         }
@@ -109,9 +112,9 @@ public final class PendingRestore {
             Path dir = ensureDir();
             // Under the name fileLock expects, beside where it will stay.
             work = dir.resolve("depot-" + VAULT_FILE);
-            Files.copy(locked, work, StandardCopyOption.REPLACE_EXISTING);
+            Files.write(work, locked);
             FilePermissions.restrictToOwner(work);
-            transfer.checkDataExport(read(work, passphrase));
+            transfer.checkDataExport(read(work, passphrase), engine);
 
             secret = newSecret();
             fileLock.changePassword(work, passphrase, secret);
@@ -134,22 +137,22 @@ public final class PendingRestore {
     }
 
     /**
-     * Checks that what is deposited for this database suits {@code engine} — nothing is read when
-     * nothing waits for it. What a new target is saved against: a restore that the new engine could
-     * not apply must not be left waiting for the restart that would set it aside.
+     * Checks, before the structure changes, that the deposit of this database is there and says it
+     * suits {@code engine} — its header only: every row was read when it was deposited, and is read
+     * again before anything is written.
      *
-     * @throws IllegalStateException with the reason, if the deposit does not suit {@code engine}
+     * @throws IllegalStateException with the reason, if it is missing or does not suit {@code engine}
      */
-    public static synchronized void requireDepositSuits(DatabaseTransferService transfer, DbEngine engine) {
-        DbStore store = transfer.store();
+    static synchronized void checkDeposit(DbStore store, DbEngine engine) {
         if (!deposited().contains(store)) {
-            return;
+            throw new IllegalStateException("[T10] Nothing deposited for database '" + store.name()
+                    + "', which the move fills from the archive.");
         }
         Path dir = dir();
         String content = store.equals(T10Databases.VAULT)
                 ? readVault(dir)
                 : DatabaseTransferService.readExport(fileOf(dir, store));
-        transfer.checkDataExport(content, engine);
+        DatabaseTransferService.checkHeader(content, store, engine);
     }
 
     /** The databases whose export waits for the next start. */
@@ -179,57 +182,73 @@ public final class PendingRestore {
     /** Withdraws what waits, and forgets a refused restore. */
     public static synchronized void cancel() {
         deleteTree(dir());
-        LogAPI.info("PendingRestore", "[T10] Pending restore cancelled.");
     }
 
     /**
-     * Applies a complete deposit: all three checked, then replaced in {@link #RESTORE_ORDER}.
+     * Replaces {@code stores} by their deposits: all read and checked against the engine each runs
+     * on, then replaced in {@link #RESTORE_ORDER}. Applied, the deposit is gone.
      *
-     * @return whether a restore was applied
+     * @throws IllegalStateException with the reason, if one is missing or refused — the caller sets
+     * the deposit aside with its move
      */
-    public static synchronized boolean applyIfComplete(Function<DbStore, DatabaseTransferService> transfers) {
+    public static synchronized void apply(Set<DbStore> stores, Function<DbStore, DatabaseTransferService> transfers) {
         Set<DbStore> deposited = deposited();
-        if (deposited.isEmpty()) {
-            return false;
-        }
-        if (deposited.size() < RESTORE_ORDER.size()) {
-            List<DbStore> missing = RESTORE_ORDER.stream().filter(store -> !deposited.contains(store)).toList();
-            LogAPI.warn("PendingRestore", "[T10] Incomplete restore, not applied: missing "
-                    + missing.stream().map(DbStore::name).toList() + ". It waits for all three databases.");
-            return false;
-        }
         Path dir = dir();
         DbStore current = null;
         try {
             // Everything read and checked before the first database is touched.
             Map<DbStore, String> contents = new LinkedHashMap<>();
             for (DbStore store : RESTORE_ORDER) {
+                if (!stores.contains(store)) {
+                    continue;
+                }
                 current = store;
+                if (!deposited.contains(store)) {
+                    throw new IllegalStateException("nothing deposited for it.");
+                }
                 String content = store.equals(T10Databases.VAULT)
                         ? readVault(dir)
                         : DatabaseTransferService.readExport(fileOf(dir, store));
-                // Against the engine of the database as it opened, not the one it was expected to
-                // have when the file was deposited: the set-up of the database comes first, and a
-                // deposit that no longer suits it is set aside and the database starts as it is — empty
-                // when it is new: better an empty database than a table that does not fit.
+                // Against the engine of the database as it opened.
                 DatabaseTransferService transfer = transfers.apply(store);
                 transfer.checkDataExport(content, transfer.engine());
                 contents.put(store, content);
             }
-            for (DbStore store : RESTORE_ORDER) {
-                current = store;
-                transfers.apply(store).replaceData(contents.get(store));
+            for (Map.Entry<DbStore, String> entry : contents.entrySet()) {
+                current = entry.getKey();
+                transfers.apply(entry.getKey()).replaceData(entry.getValue());
             }
         } catch (RuntimeException e) {
-            String reason = "Database '" + current.name() + "': " + e.getMessage();
-            LogAPI.error("PendingRestore", "[T10] Restore refused — " + reason
-                    + " The deposit is set aside, it will not be retried.", e);
-            setAside(dir, reason);
-            return false;
+            throw new IllegalStateException("Restore of database '" + (current == null ? "?" : current.name())
+                    + "' refused: " + e.getMessage(), e);
         }
         deleteTree(dir);
-        LogAPI.info("PendingRestore", "[T10] Restore applied: accounts, configuration and vault replaced.");
-        return true;
+        LogAPI.info("PendingRestore", "[T10] Restore applied: " + stores.stream().map(DbStore::name).toList()
+                + " replaced.");
+    }
+
+    /** The deposit no longer applies: set aside in {@code refused/}, beside the reason — never retried. */
+    public static synchronized void setAside(String reason) {
+        Path dir = dir();
+        if (!Files.isDirectory(dir)) {
+            return;
+        }
+        Path refused = dir.resolve(REFUSED_DIR);
+        try {
+            deleteTree(refused);
+            Files.createDirectories(refused);
+            FilePermissions.restrictToOwner(refused);
+            try (Stream<Path> files = Files.list(dir)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    Files.move(file, refused.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            Files.writeString(refused.resolve(REFUSED_REASON), reason, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // Not set aside: removed, rather than replayed at every start.
+            LogAPI.error("PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
+            deleteTree(dir);
+        }
     }
 
     private static String readVault(Path dir) {
@@ -250,7 +269,7 @@ public final class PendingRestore {
     }
 
     /** A locked export's content, in memory only — bounded like any import. */
-    private static String read(Path locked, char[] password) throws IOException, fileLockException {
+    static String read(Path locked, char[] password) throws IOException, fileLockException {
         ByteArrayOutputStream content = new ByteArrayOutputStream();
         fileLock.read(locked, password, new OutputStream() {
             private long written;
@@ -279,26 +298,6 @@ public final class PendingRestore {
         char[] secret = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes).toCharArray();
         Arrays.fill(bytes, (byte) 0);
         return secret;
-    }
-
-    /** The deposit moved to {@code refused/}, beside the reason — replacing an older one. */
-    private static void setAside(Path dir, String reason) {
-        Path refused = dir.resolve(REFUSED_DIR);
-        try {
-            deleteTree(refused);
-            Files.createDirectories(refused);
-            FilePermissions.restrictToOwner(refused);
-            try (Stream<Path> files = Files.list(dir)) {
-                for (Path file : files.filter(Files::isRegularFile).toList()) {
-                    Files.move(file, refused.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-            Files.writeString(refused.resolve(REFUSED_REASON), reason, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            // Not set aside: removed, rather than replayed at every start.
-            LogAPI.error("PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
-            deleteTree(dir);
-        }
     }
 
     private static void deleteTree(Path root) {

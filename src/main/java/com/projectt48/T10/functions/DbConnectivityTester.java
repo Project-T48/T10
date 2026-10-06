@@ -121,7 +121,7 @@ public final class DbConnectivityTester {
     }
 
     /** What kind of failure a SQLState reports, in words that repeat nothing the server sent. */
-    static String failureKind(String sqlState) {
+    public static String failureKind(String sqlState) {
         if (sqlState == null || sqlState.length() < 2) {
             return "Connection failed.";
         }

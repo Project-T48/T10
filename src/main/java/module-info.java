@@ -30,6 +30,8 @@ module com.projectt48.T10 {
     requires transitive com.projectt48.globalEncryptCore;
     requires com.projectt48.globalEncryptVector;
     requires com.zaxxer.hikari;
+    // The tar.gz format of the archives (ArchiveFormat)
+    requires org.apache.commons.compress;
     requires static org.jetbrains.annotations;
     requires com.webauthn4j.core;
     requires java.net.http;
@@ -51,6 +53,8 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.functions to com.google.gson;
 
     opens com.projectt48.T10.records to com.google.gson;
+    // The structure files (DbStructureStore)
+    opens com.projectt48.T10.db to com.google.gson;
 
     // Found by the container through META-INF/services on the classpath
     provides jakarta.servlet.ServletContainerInitializer

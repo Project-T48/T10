@@ -30,3 +30,14 @@ CREATE TABLE IF NOT EXISTS confHashParameterVault (
     parametersJson VARCHAR(1000) NOT NULL,
     verifyCount BIGINT NOT NULL DEFAULT 0
 );
+
+-- confInstallation — à quelle installation T10 appartient cette base, et quelle base de cette
+-- installation elle est : une seule ligne, la même installation dans les trois bases, un sceau propre
+-- à chacune (docs/PLAN-STRUCTURE-BASES.md). Une base dont l'installation diffère des deux autres, ou
+-- dont le sceau n'est plus celui que la structure enregistrée attend, n'est jamais ouverte comme si
+-- elle allait avec elles.
+CREATE TABLE IF NOT EXISTS confInstallation (
+    installationId VARCHAR(64) NOT NULL PRIMARY KEY,
+    placeSeal VARCHAR(64) NOT NULL,
+    createdAt BIGINT NOT NULL
+);

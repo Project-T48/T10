@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -125,5 +126,31 @@ class VaultOrphanSweepTest extends DatabaseTestBase {
 
         assertFalse(querySingle(vault, "SELECT idHash FROM confHashParameterVault WHERE idHash = ?",
                 rs -> rs.getString(1), idHash).isPresent());
+    }
+
+    @Test
+    @DisplayName("Beside an accounts database that is empty, or another installation's, nothing is swept")
+    void foreignDatabasesSweepNothing() throws Exception {
+        IsolatedDatabases set = IsolatedDatabases.create();
+        InstallationIdentity.establish(set.databases, null, java.util.Map.of());
+        String idHash = PasswordHasher.hash(set.databases.vault(), "orphelin-" + UUID.randomUUID(),
+                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        // The vault's accounts replaced by an empty database: nothing names its entries any more.
+        set.execute(T10Databases.ACCOUNTS, "DELETE FROM confInstallation");
+        VaultOrphanSweep sweep = new VaultOrphanSweep();
+
+        assertEquals(0, sweep.pass(set.databases, LATER).total());
+        assertEquals(0, sweep.pass(set.databases, LATER).total());
+        assertTrue(new HashVaultDataBase(set.databases.vault()).load(idHash).isPresent(), "The vault keeps everything");
+
+        // Another installation's accounts: the same.
+        IsolatedDatabases other = IsolatedDatabases.create();
+        InstallationIdentity.establish(other.databases, null, java.util.Map.of());
+        java.util.Map<DbStore, javax.sql.DataSource> mixed = new java.util.HashMap<>(set.sources);
+        mixed.put(T10Databases.ACCOUNTS, other.sources.get(T10Databases.ACCOUNTS));
+        T10Databases foreign = IsolatedDatabases.open(mixed);
+        sweep.pass(foreign, LATER);
+        sweep.pass(foreign, LATER);
+        assertTrue(new HashVaultDataBase(set.databases.vault()).load(idHash).isPresent());
     }
 }

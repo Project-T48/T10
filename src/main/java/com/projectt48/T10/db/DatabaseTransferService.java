@@ -1,6 +1,5 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.functions.DbTargetConfigStore;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
@@ -32,8 +31,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Backup and migration of T10's own data: an H2 dump for backup, and a data export any T10 database
- * can import — the way to move an installation from H2 to PostgreSQL.
+ * Backup and migration of T10's own data: a data export any T10 database can import — what a T10
+ * archive carries, and the way to move an installation from H2 to PostgreSQL.
  */
 public class DatabaseTransferService {
 
@@ -71,36 +70,6 @@ public class DatabaseTransferService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /**
-     * Native H2 dump (schema + data) at {@code target} — a backup, restored with H2's own tools.
-     *
-     * @throws IllegalStateException if the current database is not H2
-     */
-    public void exportH2Script(Path target) {
-        requireH2("The H2-format export");
-        try (Connection connection = dbManager.getConnection();
-             Statement statement = connection.createStatement();
-             ResultSet script = statement.executeQuery("SCRIPT");
-             Writer writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
-            // Comments for H2 too, which skips them: the file says whose it is, and that no other
-            // engine reads it — a restore here refuses it for that reason, not for its first CREATE.
-            writer.write("-- T10 base : " + dbManager.store().name() + "\n");
-            writer.write(DbEngine.header(EnumSet.of(DbEngine.H2)));
-            while (script.next()) {
-                String sql = script.getString(1);
-                writer.write(sql);
-                // As SCRIPT TO writes them: each statement closed, one after the other.
-                if (!sql.stripTrailing().endsWith(";")) {
-                    writer.write(";");
-                }
-                writer.write("\n");
-            }
-            LogAPI.info("DatabaseTransferService", "[T10] H2 export written to " + target);
-        } catch (IOException | SQLException e) {
-            throw new IllegalStateException("[T10] H2 export failed: " + e.getMessage(), e);
-        }
-    }
-
     /** The database this service exports and restores. */
     public DbStore store() {
         return dbManager.store();
@@ -116,31 +85,30 @@ public class DatabaseTransferService {
     }
 
     /**
-     * The engine this database will run on once what is waiting for it has been applied: the type of
-     * the target saved for the next start when there is one, the engine it runs on now otherwise.
-     * What is saved — a deposited export, a new target — is checked against this one, so that no
-     * operation recorded today is impossible at the restart.
-     */
-    public DbEngine expectedEngine() {
-        return DbTargetConfigStore.pendingType(dbManager.store()).map(DbEngine::of).orElseGet(this::engine);
-    }
-
-    /**
-     * Checks that this is a data export of this database, writing nothing, and that it suits the
-     * engine the database will run on ({@link #expectedEngine}) — what a restore is accepted on,
-     * before the restart applies it (PendingRestore).
+     * Checks that this is a data export of this database, writing nothing, and that it suits
+     * {@code engine} — the one the database runs on where the restore will write it.
      *
      * @return the number of rows it carries
      * @throws IllegalStateException if it is not a T10 data export of this database, or does not
-     * suit its engine
+     * suit {@code engine}
      */
-    public int checkDataExport(String content) {
-        return checkDataExport(content, expectedEngine());
-    }
-
-    /** {@link #checkDataExport(String)} for a given engine. */
     public int checkDataExport(String content, DbEngine engine) {
         return parseDataExport(content, engine).size();
+    }
+
+    /**
+     * Checks an export's header only: the database it names, and the engines it suits — what is
+     * looked at before a structure changes, every row having been read when it was deposited.
+     *
+     * @throws IllegalStateException if it names another database, or does not suit {@code engine}
+     */
+    static void checkHeader(String content, DbStore store, DbEngine engine) {
+        Matcher marker = STORE_MARKER.matcher(content);
+        if (marker.find() && !marker.group(1).equals(store.name())) {
+            throw new IllegalStateException("[T10] File refused: it is an export of database '" + marker.group(1)
+                    + "', not of database '" + store.name() + "'.");
+        }
+        requireEngine(content, engine, store.name());
     }
 
     /** {@link #replaceData(String)}, from a file. */
@@ -300,13 +268,13 @@ public class DatabaseTransferService {
     private static void requireEngine(String content, DbEngine engine, String store) {
         Set<DbEngine> declared = DbEngine.declaredBy(content).orElseThrow(() -> new IllegalStateException(
                 "[T10] File refused: it does not say which engines it suits (no « -- T10 moteurs » line) — an "
-                        + "export made before T10 0.0.143, or written by hand. Export database '" + store
-                        + "' again from the Database transfer screen."));
+                        + "export made before T10 0.0.143, or written by hand. Take a new archive of database '"
+                        + store + "' from the DevCenter's structure screen."));
         if (!declared.contains(engine)) {
             throw new IllegalStateException("[T10] File refused: it suits "
                     + declared.stream().map(DbEngine::token).collect(Collectors.joining(", "))
                     + " only, and database '" + store + "' runs on " + engine.token()
-                    + " when it is applied. Export it again, in the data format.");
+                    + " when it is applied. Take a new archive from the DevCenter's structure screen.");
         }
     }
 
@@ -571,8 +539,8 @@ public class DatabaseTransferService {
             // INSERTs and setval, nothing engine-specific beyond what both read: it restores on either.
             writer.write(DbEngine.header(EnumSet.allOf(DbEngine.class)));
             writer.write("-- Data only: the schema is created by Flyway when T10 starts.\n");
-            writer.write("-- Restored from the Database transfer screen, together with the other two databases:\n");
-            writer.write("-- each one is then replaced at the next startup.\n");
+            writer.write("-- Restored from the DevCenter's structure screen, inside a T10 archive: the database\n");
+            writer.write("-- is then replaced at the next startup.\n");
             writer.write("BEGIN;\n\n");
 
             List<String> tablesWithId = new ArrayList<>();
@@ -667,13 +635,5 @@ public class DatabaseTransferService {
             case Types.BOOLEAN, Types.BIT -> rs.getBoolean(index) ? "TRUE" : "FALSE";
             default -> "'" + value.toString().replace("'", "''") + "'";
         };
-    }
-
-    private void requireH2(String operation) {
-        if (dbManager.isPostgreSql()) {
-            throw new IllegalStateException("[T10] " + operation
-                    + " is only possible on an H2 database: the current database is PostgreSQL. "
-                    + "Use the data export, or the native tools (pg_dump) for a full backup.");
-        }
     }
 }

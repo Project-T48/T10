@@ -3,7 +3,6 @@ package com.projectt48.T10.view;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
-import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.AdminPageDisplay;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.enums.Role;
@@ -107,8 +106,8 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
     }
 
     /**
-     * One tab's content: every page shows the realm selector (listRealm) except dbConf, which is
-     * global.
+     * One tab's content: every page shows the realm selector (listRealm) except the database pages,
+     * which are the installation's.
      */
     private Component buildPageContent(AdminPageDisplay pageDisplay) {
         Rules rule = new Rules();
@@ -131,8 +130,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
                 listRealm(rule);
                 rule.createRuleCenter(new PasswordPolicyConfigPanel(this.config));
             }
-            // One block per database: each has its own place, login and password.
-            case dbConf -> T10Databases.STORES.forEach(store -> rule.createRuleCenter(new DbConfigPanel(store)));
+            case dbSystem -> rule.createRuleCenter(new DbSystemView());
             case captchaConf -> {
                 listRealm(rule);
                 rule.createRuleCenter(new CaptchaConfigPanel(this.config));
@@ -158,7 +156,7 @@ public abstract class AdminPanelBase extends Composite<VerticalLayout> implement
                 rule.createRuleCenter(new SecurityMonitor(this.config));
             }
             case docT10 -> rule.createRuleCenter(new Documentation(this.config));
-            case dbTransfer -> rule.createRuleCenter(new DbTransfer(this.config));
+            case dbStructure -> rule.createRuleCenter(new DbStructureWizard(this.config));
         }
 
         return rule;
