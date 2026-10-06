@@ -227,10 +227,9 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
     fichiers H2 locaux, taille maximale), `dbTargetConfig`, `dbRestorePending`, `configuration-file`
     (la clé maîtresse : chaque instance a la sienne), `configAccountAdmin`, `adminAudit`. Rien ne reste
     commun.
-44. **L'identifiant dans les noms**, en suffixe, pour que plusieurs instances cohabitent sur un même
-    serveur sans rien détruire : un nom laissé vide — par le code de l'hôte au premier démarrage, ou
-    dans l'écran — devient `accounts_<id>` (schéma PostgreSQL, la base restant `t10` ; base d'un
-    serveur H2), écrit tel quel dans la structure. Un nom donné est gardé tel quel.
+44. **L'identifiant dans les noms**, ~~en suffixe~~ **en préfixe obligatoire depuis la 0.0.146
+    (décision 47)**, pour que plusieurs instances cohabitent sur un même serveur sans rien détruire.
+    En 0.0.145 : un nom laissé vide devenait `accounts_<id>`, un nom donné était gardé tel quel.
 45. **Un identifiant ne change pas.** Dossier de l'instance perdu : le même code donne le même
     identifiant, et le premier démarrage reprend ses bases. Identifiant changé dans le code : un autre
     dossier, donc un premier démarrage, et des bases qui portent l'ancien sont refusées en nommant les
@@ -243,6 +242,8 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
     reprise garde ses noms (rien ne bouge) ; ses bases, qui portent une installation tirée avant les
     instances, reçoivent l'identifiant au démarrage si ce sont bien celles de la structure (leurs
     sceaux). Des bases déjà inscrites au nom d'une autre instance sont refusées comme ailleurs.
+    **Amendé en 0.0.146 (décision 47)** : seulement si ses bases sont des fichiers H2 locaux ; une
+    base sur un serveur sans le préfixe refuse le démarrage.
 
 ### Ce que le code a précisé (0.0.145)
 
@@ -261,10 +262,40 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
   et une cible d'une autre instance sans la bascule donne `OTHER_INSTANCE_NOT_CHOSEN`.
 - **Un déplacement validé par une autre instance** (fichiers copiés à la main d'un dossier à
   l'autre) est mis de côté au démarrage, jamais appliqué.
-- **Les noms suffixés** sont écrits à l'enregistrement (`DbManager#withInstanceNames` : graine de
+- **Les noms de l'instance** (préfixés depuis la 0.0.146) sont écrits à l'enregistrement (`DbManager#withInstanceNames` : graine de
   l'hôte et formulaire de l'écran), jamais déduits à l'ouverture : une structure d'avant la 0.0.145
   garde ses noms. L'écran compare deux cibles sur leurs noms effectifs (`withEffectiveNames`).
 - **L'export porte la ligne `confInstallation`**, qui doit dire l'instance de l'en-tête ; un export
   sans jeu (d'avant la 0.0.145) ou sans cette ligne est refusé.
 - **Une clé de secours par export** dans *Système actuel des bases* : le formulaire de clé revient
   après chaque téléchargement.
+
+## Décision du 6 octobre, après la 0.0.145 (validée, 0.0.146)
+
+47. **Le préfixe de l'instance, obligatoire sur un serveur.** PostgreSQL n'a pas de fichier : seul le
+    nom sépare deux instances sur un même serveur. Donc :
+    - **Ce qui le porte** : sur PostgreSQL, le schéma seul (la base reste libre, `t10` par défaut) ;
+      sur un serveur H2, le nom de la base. Le fichier H2 local n'en a pas besoin (dossier de
+      l'instance).
+    - **Un nom donné sans le préfixe le reçoit** : `accounts` devient `shop_accounts`,
+      `shop_accounts` reste tel quel ; vide, `shop_<base>`. L'écran affiche `shop_` fixe devant le
+      champ.
+    - **Un pool de l'application** (`DbTarget.of`) dont le schéma courant ne commence pas par
+      `<id>_` est refusé à sa première utilisation (T10 ne peut pas le renommer).
+    - **Une structure enregistrée sans le préfixe** (0.0.144 reprise sur un serveur, `accounts_shop`
+      de la 0.0.145) : démarrage refusé, en nommant la base et le nom attendu. Pas de reprise avant
+      la v1 : on repart de bases neuves.
+
+### Ce que le code a précisé (0.0.146)
+
+- `T10Instance#prefix`, `isPrefixed` (sans tenir compte de la casse : H2 met les noms en
+  majuscules) et `prefixed` (ajoute le préfixe s'il manque).
+- `DbManager#withInstanceNames` préfixe la graine de l'hôte et le formulaire ; `prefixProblem`
+  (configuration) et `suppliedPrefixProblem` (pool) disent le refus. Ouvrir une configuration non
+  préfixée (`buildDescribed`) ou un pool hors préfixe (`useSupplied`) lève une
+  `IllegalStateException`.
+- `StructureBoot` : `connectionProblem` vérifie le préfixe au premier démarrage et pour un
+  déplacement (mis de côté sinon) ; `requirePrefixedNames` refuse au démarrage une structure
+  enregistrée sans lui, avant tout le reste.
+- Une cible d'une autre instance reste possible si ses schémas ont été renommés à la main
+  (`ALTER SCHEMA … RENAME`) : la bascule de la décision 36 s'applique comme avant.

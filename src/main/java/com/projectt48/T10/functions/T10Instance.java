@@ -8,13 +8,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
  * Which T10 this is (docs/PLAN-STRUCTURE-BASES.md, decisions 41 to 46): its instance, named by the
  * realm the application declares as its default (AppConfig#withDefaultRealm(String)). Its folder is
- * {@code <T10 root>/<instance>/}, its three databases carry it, and their default names on a server
- * end with it.
+ * {@code <T10 root>/<instance>/}, its three databases carry it, and their names on a server begin
+ * with it.
  *
  * <p>An identifier, not a guarantee of uniqueness: applications that give the same one are the same
  * instance, on purpose — they share its folder and its databases. T10 stores it nowhere; it is given
@@ -109,11 +110,22 @@ public final class T10Instance {
     }
 
     /**
-     * The name a database of this instance gets on a server when none is given: its own, then the
-     * instance (decision 44).
+     * What every name of this instance on a server begins with (decision 47): {@code <instance>_} —
+     * the schema on PostgreSQL, the database on an H2 server. A server has no instance folder: the
+     * name is what keeps two instances apart there.
      */
-    public static String suffixed(String name) {
-        return name + "_" + id();
+    public static String prefix() {
+        return id() + "_";
+    }
+
+    /** Whether {@code name} begins with this instance's prefix, whatever its case (H2 folds names up). */
+    public static boolean isPrefixed(@Nullable String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).startsWith(prefix());
+    }
+
+    /** {@code name}, this instance's prefix added when it does not begin with it. */
+    public static String prefixed(String name) {
+        return isPrefixed(name) ? name : prefix() + name;
     }
 
     private static Path folder(String id) {

@@ -66,15 +66,15 @@ class RemoteDatabaseCreationTest {
     }
 
     @Test
-    @DisplayName("Empty name and schema on an H2 server that may create: the database and the schema are made, then the tables")
+    @DisplayName("Empty name and schema on an H2 server that may create: the database (prefixed) and the schema are made, then the tables")
     void emptyFieldsAreCreatedWhereTheServerAllows() throws Exception {
         Server server = h2Server(true);
         try {
-            DbManager manager = new DbManager(T10Databases.VAULT, h2Remote(server));
+            DbManager manager = new DbManager(T10Databases.VAULT, DbManager.withInstanceNames(T10Databases.VAULT, h2Remote(server)));
 
-            // The vault is opened on the database named after it, in the schema named after it.
+            // The vault is opened on the database named after it with this instance's prefix, in the schema named after it.
             assertTrue(schemaHasTable(manager, "vault", "confEncryptKeyVault"));
-            assertTrue(baseDir.resolve("vault.mv.db").toFile().exists(), "The server made the database file");
+            assertTrue(baseDir.resolve("test_vault.mv.db").toFile().exists(), "The server made the database file");
             manager.close();
         } finally {
             server.stop();
@@ -86,11 +86,11 @@ class RemoteDatabaseCreationTest {
     void h2ServerWithoutCreationIsToldAsSuch() throws Exception {
         Server server = h2Server(false);
         try {
-            DbManager manager = new DbManager(T10Databases.VAULT, h2Remote(server));
+            DbManager manager = new DbManager(T10Databases.VAULT, DbManager.withInstanceNames(T10Databases.VAULT, h2Remote(server)));
 
             IllegalStateException refused = assertThrows(IllegalStateException.class, manager::getConnection);
 
-            assertTrue(refused.getMessage().contains("'vault'") && refused.getMessage().contains("-ifNotExists"),
+            assertTrue(refused.getMessage().contains("'test_vault'") && refused.getMessage().contains("-ifNotExists"),
                     refused.getMessage());
             assertFalse(refused.getMessage().contains("Schema"), "Not a schema that cannot be created");
         } finally {

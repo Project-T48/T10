@@ -5,6 +5,7 @@ import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.DbTargetRules;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.LabelPosition;
@@ -17,6 +18,7 @@ import com.projectt48.vaadinUi.components.form.row.TextFieldRow;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.component.slider.IntegerSlider;
 import com.vaadin.flow.component.textfield.NumberField;
@@ -85,13 +87,14 @@ final class DbTargetForm extends Composite<FormComponent> {
 
         databaseField.setId("structureDatabase-" + store.name());
         databaseField.setWidthFull();
-        databaseField.setValue(initial.database() != null ? initial.database() : "");
+        // The prefix of the instance is shown before the field, not in it (decision 47).
+        databaseField.setValue(withoutPrefix(initial.type() == DatabaseType.H2_REMOTE, initial.database()));
         databaseField.setHelperText(translate.apply("T10DataBaseNameHelp"));
         TextFieldRow databaseRow = new TextFieldRow(translate.apply("T10DataBaseNameLabel"), databaseField);
 
         schemaField.setId("structureSchema-" + store.name());
         schemaField.setWidthFull();
-        schemaField.setValue(initial.schema() != null ? initial.schema() : "");
+        schemaField.setValue(withoutPrefix(initial.type() == DatabaseType.POSTGRESQL_REMOTE, initial.schema()));
         schemaField.setHelperText(translate.apply("T10DataBaseSchemaHelp"));
         TextFieldRow schemaRow = new TextFieldRow(translate.apply("T10DataBaseSchemaLabel"), schemaField);
 
@@ -137,15 +140,29 @@ final class DbTargetForm extends Composite<FormComponent> {
         });
     }
 
-    /** What a blank name becomes on this engine: the placeholder says it. */
+    /**
+     * The instance's prefix before the name it applies to on this engine — the schema on PostgreSQL,
+     * the database on an H2 server —, and what a blank name becomes in the placeholder.
+     */
     private void showDefaultNames(@Nullable DatabaseType type) {
         if (type == null || type == DatabaseType.H2_LOCAL) {
             return;
         }
         DbConfig named = DbManager.withEffectiveNames(store, DbManager.withInstanceNames(store,
                 DbConfig.update(type, "host", 1, "user", null, 1, 1, 30_000L)));
-        databaseField.setPlaceholder(named.database());
-        schemaField.setPlaceholder(named.schema());
+        boolean postgres = type == DatabaseType.POSTGRESQL_REMOTE;
+        databaseField.setPrefixComponent(postgres ? null : new Span(T10Instance.prefix()));
+        databaseField.setPlaceholder(postgres ? named.database() : withoutPrefix(true, named.database()));
+        schemaField.setPrefixComponent(postgres ? new Span(T10Instance.prefix()) : null);
+        schemaField.setPlaceholder(postgres ? withoutPrefix(true, named.schema()) : named.schema());
+    }
+
+    /** The name as the field shows it: its instance's prefix left to the field's prefix. */
+    private static String withoutPrefix(boolean prefixedHere, @Nullable String name) {
+        if (name == null) {
+            return "";
+        }
+        return prefixedHere && T10Instance.isPrefixed(name) ? name.substring(T10Instance.prefix().length()) : name;
     }
 
     @Override
@@ -187,19 +204,16 @@ final class DbTargetForm extends Composite<FormComponent> {
         if (portField.getValue() == null) {
             return refuse(translate.apply("T10DataBasePortNumber"));
         }
-        String problem = targetProblem(type, hostField.getValue(), databaseField.getValue(), schemaField.getValue(),
-                parameters);
-        if (problem != null) {
-            return refuse(problem);
-        }
-        // Minimum idle first, then maximum: the order update() takes them in. A name left blank is
-        // this instance's, written in (decision 44).
-        return DbManager.withInstanceNames(store, DbConfig.update(type, hostField.getValue().trim(),
+        // Minimum idle first, then maximum: the order update() takes them in. The name is this
+        // instance's, its prefix written in (decision 47) — and checked as it will be recorded.
+        DbConfig config = DbManager.withInstanceNames(store, DbConfig.update(type, hostField.getValue().trim(),
                         portField.getValue().intValue(), userField.getValue().trim(), passwordField.getValue(),
                         poolMinimumIdle.getValue(), poolMaximum.getValue(), poolTimeout.getValue())
                 .withParameters(parameters)
                 .withDatabase(blankToNull(databaseField.getValue()))
                 .withSchema(blankToNull(schemaField.getValue())));
+        String problem = targetProblem(type, hostField.getValue(), config.database(), config.schema(), parameters);
+        return problem == null ? config : refuse(problem);
     }
 
     /** Tries the connection to {@code config} — T10's local file is always there to be made. */

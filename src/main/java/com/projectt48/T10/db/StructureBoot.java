@@ -234,6 +234,7 @@ public final class StructureBoot {
         } else if (!PendingRestore.deposited().isEmpty()) {
             PendingRestore.setAside("A restore without the move it belonged to.");
         }
+        requirePrefixedNames(current);
         requireSuppliedPools(current);
         noteHostDifferences(current);
         return current;
@@ -295,12 +296,19 @@ public final class StructureBoot {
         if (place.isSupplied()) {
             DataSource supplied = host.apply(store).dataSource();
             try (Connection connection = supplied.getConnection()) {
-                return connection.isValid(5) ? null : "the application's pool gives a connection that is not valid";
+                if (!connection.isValid(5)) {
+                    return "the application's pool gives a connection that is not valid";
+                }
+                return DbManager.suppliedPrefixProblem(store, connection.getSchema());
             } catch (SQLException e) {
                 return "the application's pool gives no connection (" + DbConnectivityTester.failureKind(e.getSQLState()) + ")";
             }
         }
         DbConfig config = place.config();
+        String prefix = DbManager.prefixProblem(store, config);
+        if (prefix != null) {
+            return prefix;
+        }
         DbConnectivityTester.Result result = switch (config.type()) {
             case H2_LOCAL -> new DbConnectivityTester.Result(true, "");
             case POSTGRESQL_REMOTE -> DbConnectivityTester.testPostgres(config.host(), config.port(),
@@ -459,6 +467,27 @@ public final class StructureBoot {
                     + ", and the move does not take another instance's databases."
                     : null;
         };
+    }
+
+    /**
+     * Every server place recorded named for this instance (decision 47) — a structure recorded before
+     * the prefix was mandatory is not taken over: before v1, one starts again from new databases.
+     */
+    private void requirePrefixedNames(DbStructure structure) {
+        for (DbStore store : T10Databases.STORES) {
+            DbPlace place = structure.get(store);
+            if (place.isSupplied()) {
+                // Its schema is read when its pool is opened (DbManager).
+                continue;
+            }
+            String problem = DbManager.prefixProblem(store, place.config());
+            if (problem != null) {
+                throw new IllegalStateException("[T10] Start refused: database '" + store.name() + "': "
+                        + problem + " A structure recorded without the prefix is not taken over: start "
+                        + "again from new databases — delete " + T10Instance.folder() + " and start; the old "
+                        + "databases stay on their server until you remove them.");
+            }
+        }
     }
 
     /** The application's pools the structure relies on: given at every start, or no start. */

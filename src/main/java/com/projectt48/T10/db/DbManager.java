@@ -270,7 +270,12 @@ public class DbManager {
 
     private void useSupplied(DataSource supplied) {
         Engine engine = inspect(store, supplied);
-        checkSeparation(identityOf(store, supplied));
+        DbIdentity identity = identityOf(store, supplied);
+        String prefix = suppliedPrefixProblem(store, identity.schema());
+        if (prefix != null) {
+            throw new IllegalStateException("[T10] Database '" + store.name() + "' refused: " + prefix);
+        }
+        checkSeparation(identity);
         // The application's pool keeps the schema it chose: T10 migrates into it.
         migrate(supplied, engine.postgreSql(), null);
         this.postgreSql = engine.postgreSql();
@@ -281,6 +286,10 @@ public class DbManager {
     }
 
     private void buildDescribed(DbConfig config) {
+        String prefix = prefixProblem(store, config);
+        if (prefix != null) {
+            throw new IllegalStateException("[T10] Database '" + store.name() + "' refused: " + prefix);
+        }
         warnIfUnverifiedTls(config);
         boolean isPostgres = config.type() == DatabaseType.POSTGRESQL_REMOTE;
         HikariDataSource built = buildDataSource(config);
@@ -371,20 +380,54 @@ public class DbManager {
     }
 
     /**
-     * The target with the name it leaves blank given as this instance's (docs/PLAN-STRUCTURE-BASES.md,
-     * decision 44): on a PostgreSQL server, the schema {@code <store>_<instance>} in the database
-     * {@value #POSTGRESQL_DATABASE}; on an H2 server, the database {@code <store>_<instance>}. Written so
-     * into the structure, at the first start and by the screen: a name once recorded never depends on
-     * the instance again.
+     * The target with its name prefixed by this instance (docs/PLAN-STRUCTURE-BASES.md, decision 47):
+     * on a PostgreSQL server the schema, on an H2 server the database — {@code <instance>_<name>}, the
+     * prefix added when the name lacks it, the store's own name when none is given. Written so into
+     * the structure, at the first start and by the screen. A local H2 file needs none: it lives in the
+     * instance's folder.
      */
     public static DbConfig withInstanceNames(DbStore store, DbConfig config) {
         return switch (config.type()) {
             case H2_LOCAL -> config;
-            case POSTGRESQL_REMOTE -> config.schema() == null || config.schema().isBlank()
-                    ? config.withSchema(T10Instance.suffixed(store.name())) : config;
-            case H2_REMOTE -> config.database() == null || config.database().isBlank()
-                    ? config.withDatabase(T10Instance.suffixed(store.name())) : config;
+            case POSTGRESQL_REMOTE -> config.withSchema(T10Instance.prefixed(
+                    config.schema() == null || config.schema().isBlank() ? store.name() : config.schema()));
+            case H2_REMOTE -> config.withDatabase(T10Instance.prefixed(
+                    config.database() == null || config.database().isBlank() ? store.name() : config.database()));
         };
+    }
+
+    /**
+     * The name of this server target that has to begin with the instance's prefix and does not — null
+     * when it does, or when the target is T10's local file (decision 47).
+     */
+    public static @Nullable String nameWithoutPrefix(DbStore store, DbConfig config) {
+        String name = switch (config.type()) {
+            case H2_LOCAL -> null;
+            case POSTGRESQL_REMOTE -> schemaOf(store, config);
+            case H2_REMOTE -> databaseOf(store, config);
+        };
+        return name == null || T10Instance.isPrefixed(name) ? null : name;
+    }
+
+    /** Why this server target is refused for its name — null when its name begins with the prefix. */
+    public static @Nullable String prefixProblem(DbStore store, DbConfig config) {
+        String name = nameWithoutPrefix(store, config);
+        if (name == null) {
+            return null;
+        }
+        return "its " + (config.type() == DatabaseType.POSTGRESQL_REMOTE ? "schema " : "database ") + name
+                + " does not begin with this instance's prefix " + T10Instance.prefix() + " (for example "
+                + T10Instance.prefix() + store.name() + "): on a server, only the name keeps two instances apart.";
+    }
+
+    /** Why this pool of the application is refused for its schema — null when it begins with the prefix. */
+    static @Nullable String suppliedPrefixProblem(DbStore store, @Nullable String schema) {
+        if (T10Instance.isPrefixed(schema)) {
+            return null;
+        }
+        return "the application's pool works in schema " + schema + ", which does not begin with this instance's "
+                + "prefix " + T10Instance.prefix() + ": give the pool a schema of this instance (for example "
+                + T10Instance.prefix() + store.name() + ") — on a server, only the name keeps two instances apart.";
     }
 
     /**

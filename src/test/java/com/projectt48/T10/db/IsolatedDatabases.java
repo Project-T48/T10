@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.records.DbTarget;
 import org.h2.jdbcx.JdbcDataSource;
 
@@ -40,7 +41,7 @@ final class IsolatedDatabases {
         Map<DbStore, JdbcDataSource> sources = new LinkedHashMap<>();
         for (DbStore store : T10Databases.STORES) {
             JdbcDataSource source = new JdbcDataSource();
-            source.setURL("jdbc:h2:mem:t10-isolated-" + store.name() + "-" + run + ";DB_CLOSE_DELAY=-1");
+            source.setURL(T10TestInstance.h2MemoryUrl("t10-isolated-" + store.name() + "-" + run, store.name()));
             source.setUser("sa_" + store.name());
             sources.put(store, source);
         }

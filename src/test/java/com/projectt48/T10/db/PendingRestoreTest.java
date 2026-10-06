@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.DbTarget;
@@ -86,7 +87,7 @@ class PendingRestoreTest {
     private static Map<DbStore, DatabaseTransferService> isolatedSet() {
         T10Databases databases = T10Databases.decidedAtFirstUse(store -> {
             JdbcDataSource dataSource = new JdbcDataSource();
-            dataSource.setURL("jdbc:h2:mem:t10-restore-" + store.name() + "-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+            dataSource.setURL(T10TestInstance.h2MemoryUrl("t10-restore-" + store.name() + "-" + UUID.randomUUID(), store.name()));
             dataSource.setUser("sa_" + store.name());
             return DbTarget.of(dataSource);
         });

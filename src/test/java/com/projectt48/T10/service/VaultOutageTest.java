@@ -1,5 +1,6 @@
 package com.projectt48.T10.service;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.interfaces.DatabaseAccessException;
@@ -35,7 +36,7 @@ class VaultOutageTest extends AppContextTestBase {
 
     private static JdbcDataSource freshH2() {
         JdbcDataSource dataSource = new JdbcDataSource();
-        dataSource.setURL("jdbc:h2:mem:t10-outage-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        dataSource.setURL(T10TestInstance.h2MemoryUrl("t10-outage-" + UUID.randomUUID(), "vault"));
         dataSource.setUser("sa");
         return dataSource;
     }

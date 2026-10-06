@@ -19,6 +19,16 @@ public final class T10TestInstance implements BeforeAllCallback {
         T10Instance.give(ID);
     }
 
+    /**
+     * The URL of an in-memory H2 database whose connections work in {@code <instance>_<name>} — what a
+     * pool the application gives has to do (docs/PLAN-STRUCTURE-BASES.md, decision 47).
+     */
+    public static String h2MemoryUrl(String database, String schemaName) {
+        String schema = ID + "_" + schemaName;
+        return "jdbc:h2:mem:" + database + ";DB_CLOSE_DELAY=-1;INIT=CREATE SCHEMA IF NOT EXISTS " + schema
+                + "\\;SET SCHEMA " + schema;
+    }
+
     @Override
     public void beforeAll(ExtensionContext context) {
         give();

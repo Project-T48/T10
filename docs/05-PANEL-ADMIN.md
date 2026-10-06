@@ -161,8 +161,9 @@ panneau de cinq vues :
   base (gardée), rien (démarrer vide après confirmation), une ancienne copie (refusée), la base
   d'une autre instance (gardée seulement avec les deux autres). Avec import : la cible reçoit le
   fichier du jeu, quoi qu'elle contienne — la base d'une autre instance seulement avec la bascule.
-- **Un nom de base ou de schéma laissé vide** devient `<base>_<instance>` (le schéma sur PostgreSQL,
-  la base sur un serveur H2) ; le formulaire l'indique.
+- **Sur un serveur, le nom commence par l'instance** (le schéma sur PostgreSQL, la base sur un
+  serveur H2) : le formulaire affiche le préfixe `<instance>_` fixe devant le champ, on tape le
+  reste ; vide, c'est le nom de la base (`<instance>_accounts`).
 - **Le Résumé** refuse des bases gardées de deux instances, un import incomplet, et une autre
   instance prise sans la bascule. La bascule est désactivée par défaut ; l'activer demande une
   confirmation qui nomme l'instance, et elle ne bouge plus une fois la clé acceptée.

@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.records.DbTarget;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
@@ -35,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbManagerTargetTest {
 
     private static String freshH2Url() {
-        return "jdbc:h2:mem:t10-target-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1";
+        return T10TestInstance.h2MemoryUrl("t10-target-" + UUID.randomUUID(), "pool");
     }
 
     private static JdbcDataSource freshH2() {
@@ -172,7 +173,7 @@ class DbManagerTargetTest {
         // Nothing listens on port 1: the connection is refused, as from a server that is down.
         com.projectt48.T10.records.DbConfig unreachable = com.projectt48.T10.records.DbConfig.update(
                         com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE, "127.0.0.1", 1, "t10_vault", "x", 0, 1, 10_000L)
-                .withParameter("connectTimeout", "2");
+                .withParameter("connectTimeout", "2").withSchema("test_vault");
         AtomicInteger asked = new AtomicInteger();
         DbManager manager = DbManager.decidedAtFirstUse(T10Databases.VAULT, () -> {
             asked.incrementAndGet();

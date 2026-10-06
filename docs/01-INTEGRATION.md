@@ -60,7 +60,12 @@ T10 ne démarre pas — et un seul realm le porte ; les autres n'en donnent aucu
   fichiers H2 des bases, clé maîtresse, compte administrateur, audit). La racine reste
   `T10_DATA_DIR`, sinon `%ProgramData%\T10` ou `/var/lib/t10`.
 - **Ses bases** portent l'identifiant ; celles d'une autre instance sont refusées, en nommant les
-  deux. Sur un serveur, un nom de base ou de schéma laissé vide devient `accounts_shop`, etc.
+  deux. Sur un serveur, **leur nom commence par l'identifiant, obligatoirement** — le schéma sur
+  PostgreSQL (la base reste libre, `t10` par défaut), la base sur un serveur H2 : `accounts` donné
+  devient `shop_accounts`, `shop_accounts` reste tel quel, un nom vide devient `shop_accounts`, etc.
+  Un pool de l'application (`DbTarget.of`) doit travailler dans un schéma qui commence par `shop_`,
+  sinon il est refusé à sa première utilisation. Le fichier H2 local n'a pas besoin du préfixe : il
+  est déjà dans le dossier de l'instance.
 - **Le même identifiant, c'est la même instance**, voulu : deux applications qui le donnent
   partagent son dossier et ses bases (un T10 d'administration commun, par exemple). Pour deux
   déploiements séparés d'une même application, lisez l'identifiant dans la configuration de chacun.
@@ -150,7 +155,8 @@ seul serveur suffit avec trois comptes (le schéma de chaque base porte son nom 
 Le schéma est créé par Flyway à la première connexion. Pour exiger un TLS vérifié, ajoutez
 `.withParameter("sslmode", "verify-full")` à l'`DbConfig`. Pour que T10 utilise un pool de
 l'application — libertyDbConnect par exemple — passez-le à la place : `DbTarget.of(dataSource)`,
-un pool distinct par base.
+un pool distinct par base, dont le schéma courant commence par l'identifiant de l'instance (par
+exemple `currentSchema=shop_accounts` sur PostgreSQL).
 
 **Ce code ne compte qu'au premier démarrage.** C'est une graine : T10 teste les trois connexions,
 enregistre la structure obtenue, et la garde. Le modifier ensuite ne déplace aucune base — T10 le

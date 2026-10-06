@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.UserCredentials;
@@ -253,7 +254,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
 
     private static DbManager isolatedAccounts() {
         JdbcDataSource dataSource = new JdbcDataSource();
-        dataSource.setURL("jdbc:h2:mem:t10-restore-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        dataSource.setURL(T10TestInstance.h2MemoryUrl("t10-restore-" + UUID.randomUUID(), "accounts"));
         dataSource.setUser("sa");
         return new DbManager(T10Databases.ACCOUNTS, dataSource);
     }

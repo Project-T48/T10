@@ -253,6 +253,36 @@ class StructureBootTest {
         assertTrue(InstallationIdentity.consistent(databases));
     }
 
+    @Test
+    @DisplayName("A pool of the application outside a schema of this instance refuses the first start, which records nothing")
+    void firstStartRefusesAnUnprefixedPool() {
+        giveAll(IsolatedDatabases.newSources());
+        JdbcDataSource publicSchema = new JdbcDataSource();
+        publicSchema.setURL("jdbc:h2:mem:t10-public-" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        given.put(T10Databases.VAULT, DbTarget.of(publicSchema));
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> boot().structure());
+
+        assertTrue(refused.getMessage().contains("'vault'") && refused.getMessage().contains("schema PUBLIC")
+                && refused.getMessage().contains(T10Instance.prefix()), refused.getMessage());
+        assertTrue(DbStructureStore.recorded().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A structure recorded without the prefix is not taken over: the start is refused, naming the database")
+    void unprefixedStructureRefusesTheStart() throws Exception {
+        Server server = h2Server();
+        DbConfig unprefixed = h2Remote(server, "comptes", "Pw-Comptes-2026").withDatabase("accounts");
+        DbStructureStore.record(new DbStructure(DbPlace.internal(unprefixed, DbPlace.Origin.SCREEN),
+                DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.DEFAULT),
+                DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.DEFAULT)));
+
+        IllegalStateException refused = assertThrows(IllegalStateException.class, () -> boot().structure());
+
+        assertTrue(refused.getMessage().contains("'accounts'") && refused.getMessage().contains("database accounts")
+                && refused.getMessage().contains(T10Instance.prefix() + "accounts"), refused.getMessage());
+    }
+
     // ===== Afterwards =====
 
     @Test
@@ -287,8 +317,8 @@ class StructureBootTest {
         given.put(T10Databases.CONFIGURATION, new DbTarget(h2Remote(server, "reglages", "Reglages-Mot-2")));
         DbStructure recorded = boot().structure();
         assertEquals(DbPlace.Origin.HOST, recorded.get(T10Databases.ACCOUNTS).origin());
-        assertEquals("accounts_" + T10Instance.id(), recorded.get(T10Databases.ACCOUNTS).config().database(),
-                "A name left blank is recorded with the instance");
+        assertEquals(T10Instance.id() + "_accounts", recorded.get(T10Databases.ACCOUNTS).config().database(),
+                "A name left blank is recorded prefixed by the instance");
 
         // Read back from its file, passwords unsealed: the same as what the code gives.
         StructureBoot next = boot();
@@ -329,12 +359,12 @@ class StructureBootTest {
     /** Each database's place on the server: its own login. */
     private static DbConfig serverTarget(Server server, DbStore store) {
         if (store.equals(T10Databases.ACCOUNTS)) {
-            return h2Remote(server, "comptes", "Pw-Comptes-2026");
+            return DbManager.withInstanceNames(store, h2Remote(server, "comptes", "Pw-Comptes-2026"));
         }
         if (store.equals(T10Databases.VAULT)) {
-            return h2Remote(server, "coffre", "Pw-Coffre-2026");
+            return DbManager.withInstanceNames(store, h2Remote(server, "coffre", "Pw-Coffre-2026"));
         }
-        return h2Remote(server, "reglages", "Pw-Reglages-2026");
+        return DbManager.withInstanceNames(store, h2Remote(server, "reglages", "Pw-Reglages-2026"));
     }
 
     /** The set the running databases export, its three files given to the « Import » view. */
@@ -497,16 +527,27 @@ class StructureBootTest {
     @Test
     @DisplayName("A move validated by another instance is set aside at the start, never applied")
     void moveOfAnotherInstanceIsSetAside() throws Exception {
+        moveIsSetAsideWith(new DbMove.StoreMove(DbPlace.internal(serverTarget(h2Server(), T10Databases.ACCOUNTS),
+                DbPlace.Origin.SCREEN), DbMove.Content.KEEP), OTHER, "validated by instance " + OTHER);
+    }
+
+    @Test
+    @DisplayName("A move to a target named without the prefix is set aside at the start, never applied")
+    void moveToAnUnprefixedTargetIsSetAside() throws Exception {
+        DbConfig unprefixed = h2Remote(h2Server(), "comptes", "Pw-Comptes-2026").withDatabase("accounts");
+        moveIsSetAsideWith(new DbMove.StoreMove(DbPlace.internal(unprefixed, DbPlace.Origin.SCREEN),
+                DbMove.Content.EMPTY), T10Instance.id(), "does not begin with this instance's prefix");
+    }
+
+    private void moveIsSetAsideWith(DbMove.StoreMove accounts, String instance, String reasonSays) throws Exception {
         Running running = running();
-        DbMove.StoreMove kept = new DbMove.StoreMove(DbPlace.internal(serverTarget(h2Server(), T10Databases.ACCOUNTS),
-                DbPlace.Origin.SCREEN), DbMove.Content.KEEP);
-        StructureMoves.arm(new DbMove(kept, null, null, OTHER, OTHER, null, false, 0L));
+        StructureMoves.arm(new DbMove(accounts, null, null, instance, instance, null, false, 0L));
 
         StructureBoot next = boot();
 
         assertTrue(next.structure().get(T10Databases.ACCOUNTS).isSupplied());
         String reason = DbStructureStore.lastMoveRefusal().orElseThrow();
-        assertTrue(reason.contains("validated by instance " + OTHER), reason);
+        assertTrue(reason.contains(reasonSays), reason);
         assertTrue(hasUser(start(next), running.idUser()));
     }
 
