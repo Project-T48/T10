@@ -5,6 +5,8 @@ import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.AppLifecycleObserver;
+import com.projectt48.T10.realm.T18;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AppConfig;
@@ -54,6 +56,25 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
         // Process-wide switch with no reset of its own: leaving it off would silently disable the
         // account for every test class that runs after this one.
         Admin.setBootstrapAdminEnabled(true);
+    }
+
+    @Test
+    @DisplayName("No administrator before the databases are established: an empty accounts database may be a move's target, not yet imported")
+    void noAdministratorBeforeTheDatabasesAreEstablished() {
+        // This JVM's start never settled its databases (AppLifecycleObserver#databasesKnown is not
+        // called here): the state of a start that applies a move, before the import fills it.
+        assertFalse(AppLifecycleObserver.databasesEstablished());
+        String realmId = "T18";
+        if (!AppContext.get().isRealmRegistered(realmId)) {
+            AppContext.registerRealm(new AppConfig(T18.class).withAppName("Realm without users"),
+                    AppContext.get().getDatabases(), AppContext.get().getKeyService());
+        }
+        assertTrue(Accounts.isFirstRun(realmId));
+
+        AdminAccountBootstrap.ensureAdminAccounts();
+
+        assertTrue(Accounts.isFirstRun(realmId), "Nobody created in a database not yet established");
+        assertTrue(Accounts.idUserForRescue(realmId, AdminAccountBootstrap.bootstrapAdminEmail(realmId)).isEmpty());
     }
 
     @Test

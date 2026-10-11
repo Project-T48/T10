@@ -132,6 +132,15 @@ public class AppLifecycleObserver {
         } else {
             AppContext.get().applyStoredSettings();
         }
+        // Only now may an empty accounts database mean a realm without users: before, it may be the
+        // target of a move whose import has not run, or out of step with the others.
+        if (STRUCTURE.isEstablished()) {
+            AdminAccountBootstrap.ensureAdminAccounts();
+        } else {
+            LogAPI.warn("AppLifecycleObserver", "[T10] Administrator accounts not checked at this start: the three "
+                    + "databases could not all be read. A realm without users gets its administrator at the next "
+                    + "start that reads them.");
+        }
         // Each sweep reads what each realm allows and what each database holds.
         AccountRequestPurge.start();
         VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
@@ -175,7 +184,6 @@ public class AppLifecycleObserver {
         if (realmCount > 0 && !hostRealmPending(configs)) {
             LogAPI.info("AppLifecycleObserver", "[T10] Retrieving " + realmCount + " T10 realm(s) via System Properties...");
             if (loadFromSystemProperties(realmCount)) {
-                AdminAccountBootstrap.ensureAdminAccounts();
                 return;
             }
             // Nothing restorable: fall through to the host's in-memory registrations rather than
@@ -202,11 +210,12 @@ public class AppLifecycleObserver {
         }
 
         LogAPI.info("AppLifecycleObserver", "[T10] " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " active realm(s).");
+        // No administrator created here: the databases are not settled yet (whenDatabasesKnown).
+    }
 
-        // Admin bootstrap: creates an ADMIN account for each newly registered realm with no users
-        // yet, run after all realms on this init path are registered.
-        AdminAccountBootstrap.ensureAdminAccounts();
-
+    /** Whether this start's databases are settled and go together (StructureBoot#isEstablished). */
+    public static boolean databasesEstablished() {
+        return STRUCTURE.isEstablished();
     }
 
     /**

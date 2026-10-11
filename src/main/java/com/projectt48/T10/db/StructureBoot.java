@@ -48,6 +48,8 @@ public final class StructureBoot {
     private volatile @Nullable IllegalStateException refusal;
     private final List<HostDifference> hostDifferences = new ArrayList<>();
     private boolean settled;
+    // Whether settle checked the three as going together: what they hold may then be judged.
+    private volatile boolean established;
 
     /** @param host what the application's initialisation code gives for each database, null for none */
     public StructureBoot(Function<DbStore, DbTarget> host) {
@@ -92,6 +94,16 @@ public final class StructureBoot {
     /** Why this start is refused — empty when it is not. */
     public Optional<String> refusal() {
         return Optional.ofNullable(refusal).map(IllegalStateException::getMessage);
+    }
+
+    /**
+     * Whether this start's databases are the ones it runs on, for good: settled — the move applied,
+     * its import restored — and the three checked as going together. Until then an empty database
+     * may only be one an import has yet to fill, or one out of step with the others: nothing may
+     * conclude from what it does not hold (AdminAccountBootstrap creates nobody before).
+     */
+    public boolean isEstablished() {
+        return established && refusal == null;
     }
 
     /** The move this start applied, null when none. */
@@ -150,6 +162,7 @@ public final class StructureBoot {
                 LogAPI.info("StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::name).toList()
                         + " moved.");
             }
+            established = seals != null;
             return restored;
         } catch (RuntimeException | SQLException e) {
             String reason = e.getMessage();

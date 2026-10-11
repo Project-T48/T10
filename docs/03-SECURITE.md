@@ -550,9 +550,15 @@ silence (journalisée), et l'écriture se poursuit.
 ## Le compte admin de bootstrap
 
 Au tout premier démarrage d'un realm sans utilisateur, T10 crée un administrateur, affiche ses
-identifiants sur la console **et les écrit en clair** dans `configAccountAdmin/<realmId>.json` —
+identifiants sur la console **et les écrit en clair** dans `configAccountAdmin/<realmId>.xml` —
 mot de passe compris. Ses clés de secours lui sont remises à sa première connexion, comme à tout
 compte.
+
+**Seulement une fois les bases établies** (0.0.149) : après l'application d'un déplacement et de son
+import, et une fois les trois bases reconnues comme allant ensemble. Avant, une base de comptes vide
+peut être la cible d'un déplacement que l'import n'a pas encore remplie : un administrateur créé là
+n'aurait été celui de personne, et son fichier aurait remplacé le vrai. Un démarrage qui ne peut pas
+lire les trois bases ne crée aucun administrateur ; le suivant le fera.
 
 **C'est le seul endroit de T10 où un secret n'est ni haché ni chiffré.** C'est délibéré : il faut
 bien un moyen d'entrer la première fois. Ce que cela implique :

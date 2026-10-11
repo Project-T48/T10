@@ -4,6 +4,7 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.records.AppConfig;
@@ -15,8 +16,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Automatically creates an admin account on a realm's very first startup (no user registered yet,
- * cf.
+ * Automatically creates an admin account for a realm with no user yet, once the start's databases
+ * are established (StructureBoot#isEstablished).
  */
 public final class AdminAccountBootstrap {
 
@@ -72,10 +73,13 @@ public final class AdminAccountBootstrap {
 
     /**
      * Iterates all realms currently registered in AppContext and creates an admin account for each
-     * one that has no users yet.
+     * one that has no users yet — once the databases of this start are established, and not before:
+     * an accounts database seen empty earlier may be the target of a move whose import has not run,
+     * and an administrator created there would replace nobody's (the file in configAccountAdmin
+     * then names an account that exists nowhere). The start calls this again when they are.
      */
     public static void ensureAdminAccounts() {
-        if (!AppContext.isInitialized()) {
+        if (!AppContext.isInitialized() || !AppLifecycleObserver.databasesEstablished()) {
             return;
         }
         for (AppConfig realmConfig : AppContext.get().getAllConfigs().values()) {

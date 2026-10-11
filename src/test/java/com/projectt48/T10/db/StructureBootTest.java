@@ -454,7 +454,12 @@ class StructureBootTest {
             assertEquals(DatabaseType.H2_REMOTE, structure.get(store).config().type(), store.name());
         }
         T10Databases databases = open(next);
+        // Before settle the targets are opened but still empty: nothing may conclude from that —
+        // an administrator created now would be nobody's once the import has run.
+        assertFalse(hasUser(databases, running.idUser()), "The import has not run yet");
+        assertFalse(next.isEstablished(), "Not established before settle");
         assertTrue(next.settle(databases, transfers(databases)), "A restore was applied");
+        assertTrue(next.isEstablished());
 
         assertTrue(hasUser(databases, running.idUser()), "The accounts came with the set");
         assertTrue(InstallationIdentity.consistent(databases));
@@ -568,6 +573,7 @@ class StructureBootTest {
 
         assertTrue(refused.getMessage().contains("The move is undone"), refused.getMessage());
         assertTrue(next.refusal().isPresent(), "This start serves nothing");
+        assertFalse(next.isEstablished(), "Nor creates anything from what it read");
         assertTrue(DbStructureStore.recorded().orElseThrow().get(T10Databases.ACCOUNTS).isSupplied());
         assertFalse(DbStructureStore.hasPrevious());
         assertTrue(DbStructureStore.lastMoveRefusal().isPresent());
