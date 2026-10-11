@@ -70,6 +70,7 @@ import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
@@ -126,11 +127,12 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
     public void beforeEnter(BeforeEnterEvent event) {
         VaadinSession session = event.getUI().getSession();
         this.realmConfig = Realms.getCurrentRealmConfig(session);
+        this.requestedPaths = TargetUrlCache.pendingPathsForDisplay(VaadinSessionBridge.toHttpSession(session));
+        signIntoAnotherRealmIfThisOneIsOpen(session);
 
         // Captured here, not at click time, because this is the one point GUARANTEED to run on a
         // real top-level HTTP request
         this.stashedDeviceToken = RequestOrigin.currentHeader(DeviceTokenService.HEADER_NAME);
-        this.requestedPaths = TargetUrlCache.pendingPathsForDisplay(VaadinSessionBridge.toHttpSession(session));
 
         this.darkTheme = isDarkTheme(VaadinSessionBridge.toHttpSession(session));
         T48Theme.apply(this.darkTheme);
@@ -167,6 +169,54 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             // registered under it
             Forward.to(event, Realms.defaultLandingPath());
         }
+    }
+
+    /**
+     * The login opened with nothing asked of the realm it would show, that realm already signed in:
+     * the login the visitor came for is another realm's. Chosen as the realm selector chooses, so
+     * the tab follows it. Nothing changes when a page waits for this realm or steps are owed on it,
+     * and the landing page stays the answer when every realm is open.
+     */
+    private void signIntoAnotherRealmIfThisOneIsOpen(VaadinSession session) {
+        String current = this.realmConfig.getRealmId();
+        SecurityContext context = SecurityContext.getHttp(VaadinSessionBridge.toHttpSession(session), this.realmConfig, current);
+        if (context.getStatus() != SecurityContext.AuthStatus.AUTHENTICATED
+                || AppContext.get().getRegistrationStepService().hasUnansweredStep(current, context.getUserId())) {
+            return;
+        }
+        List<String> loginRealms = Realms.getAllRealmIds().stream()
+                .map(Realms::getRealmConfig)
+                .flatMap(Optional::stream)
+                .filter(config -> !config.isTechnicalRealm() && config.isLoginAllowed())
+                .map(AppConfig::getRealmId)
+                .toList();
+        realmToSignInto(current, loginRealms, realmId -> Auth.isAuthenticated(realmId, session), this.requestedPaths)
+                .flatMap(Realms::getRealmConfig)
+                .ifPresent(other -> {
+                    Realms.setRequestedRealm(other.getRealmId(), session);
+                    this.realmConfig = other;
+                });
+    }
+
+    /**
+     * Which realm a login on the open realm {@code current} should show instead — empty to keep the
+     * current answer (the page waiting for it, or the landing page).
+     *
+     * @param loginRealms the realms one can sign into, in their order
+     * @param open        whether a realm is signed in already
+     * @param waiting     the requested paths by realm ({@link TargetUrlCache#ANY_REALM} for a page of every realm)
+     */
+    static Optional<String> realmToSignInto(String current, List<String> loginRealms,
+                                            Predicate<String> open, Map<String, String> waiting) {
+        if (!open.test(current) || waiting.containsKey(current) || waiting.containsKey(TargetUrlCache.ANY_REALM)) {
+            return Optional.empty();
+        }
+        List<String> closed = loginRealms.stream()
+                .filter(realmId -> !realmId.equals(current) && !open.test(realmId))
+                .toList();
+        // A page asked for under one of them says which login the visitor is after.
+        return closed.stream().filter(waiting::containsKey).findFirst()
+                .or(() -> closed.stream().findFirst());
     }
 
     private void content() {
