@@ -7,6 +7,7 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.StructureBoot;
 import com.projectt48.T10.db.T10Databases;
+import com.projectt48.T10.db.LostSecrets;
 import com.projectt48.T10.db.VaultOrphanSweep;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
@@ -144,6 +145,7 @@ public class AppLifecycleObserver {
         // Each sweep reads what each realm allows and what each database holds.
         AccountRequestPurge.start();
         VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
+        LostSecrets.start(() -> AppContext.get().getDatabases(), RealmRegister.getLostSecretRepairSeed());
     }
 
     public static void initialize() throws SQLException {

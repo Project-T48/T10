@@ -3,6 +3,7 @@ package com.projectt48.T10.context;
 import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
+import com.projectt48.T10.captcha.AltchaStandIn;
 import com.projectt48.T10.captcha.CaptchaConfigService;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
@@ -14,6 +15,7 @@ import com.projectt48.T10.functions.RegistrationStepDeclarations;
 import com.projectt48.T10.security.UnguardedServlets;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
+import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
@@ -453,7 +455,11 @@ public class AppContext {
             return null;
         }
         return captchaConfigService.getConfig(config.getRealmId())
-                .map(override -> config.withCaptcha(override.provider(), override.siteKey(), override.secretKey()))
+                .map(override -> override.secretLost()
+                        // A secret lost from the vault: ALTCHA with a key of T10's own, never a
+                        // captcha nobody can pass — it guards the screen it is repaired from.
+                        ? config.withCaptcha(CaptchaProvider.ALTCHA, null, AltchaStandIn.keyFor(config.getRealmId()))
+                        : config.withCaptcha(override.provider(), override.siteKey(), override.secretKey()))
                 .orElse(config);
     }
 
@@ -466,7 +472,22 @@ public class AppContext {
      * on the next resolveCaptchaConfig() call, no restart required.
      */
     public void setCaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
+        requireAltchaKeyUnderRule(realmId, provider, secretKey);
         captchaConfigService.setConfig(realmId, provider, siteKey, secretKey);
+    }
+
+    /**
+     * An ALTCHA key is T10's own HMAC key, chosen by whoever configures it: held to the realm's
+     * password rule like any secret typed here. Turnstile's comes from Cloudflare and is left as is.
+     *
+     * @throws IllegalArgumentException if it falls short of realmId's rule
+     */
+    static void requireAltchaKeyUnderRule(String realmId, CaptchaProvider provider, String secretKey) {
+        if (provider == CaptchaProvider.ALTCHA && !Password.isValid(realmId, secretKey)) {
+            throw new IllegalArgumentException("[T10] The ALTCHA secret key of realm " + realmId
+                    + " does not satisfy the realm's password rule (" + Password.ruleSummary(Password.policyOf(realmId))
+                    + ").");
+        }
     }
 
     /**
@@ -695,6 +716,14 @@ public class AppContext {
      */
     public List<OidcProviderConfig> getOidcProviders(String realmId) {
         return oidcProviderService.getAllForRealm(realmId);
+    }
+
+    /**
+     * This realm's OIDC providers whose client secret the vault lost: listed for the administrator
+     * to enter it again, never used to sign in.
+     */
+    public Set<String> getOidcLostSecrets(String realmId) {
+        return oidcProviderService.lostSecrets(realmId);
     }
 
     public AccountVerifiedService getAccountVerifiedService() {

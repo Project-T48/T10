@@ -1,6 +1,8 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.testing.T10TestInstance;
+import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.realm.T10;
@@ -103,7 +105,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
 
         // Altcha's challenge is served by T10 itself
         assertTrue(problems(new AppConfig(T12.class)
-                .withCaptcha(CaptchaProvider.ALTCHA, null, "secret-key")).isEmpty());
+                .withCaptcha(CaptchaProvider.ALTCHA, null, RandomText.password(Definitions.of(T12.class), 40))).isEmpty());
     }
 
     @Test

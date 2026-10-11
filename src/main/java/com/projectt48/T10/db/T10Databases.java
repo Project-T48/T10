@@ -49,18 +49,27 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
 
     /**
      * Every column that names an entry of the vault: what VaultOrphanSweep reads to know which
-     * entries are still somebody's.
+     * entries are still somebody's, and LostSecrets to find the rows naming one it lost.
      */
     public static final List<VaultReference> VAULT_REFERENCES = List.of(
-            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH),
-            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "secretVaultRef", VaultReference.Kind.KEY),
-            new VaultReference(ACCOUNTS, "confUserRealm", "password", VaultReference.Kind.HASH),
-            new VaultReference(ACCOUNTS, "confUserRealm", "twoFactorSecret", VaultReference.Kind.ENCRYPTED),
-            new VaultReference(ACCOUNTS, "userKey", "valueKey", VaultReference.Kind.HASH),
-            new VaultReference(ACCOUNTS, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH),
-            new VaultReference(ACCOUNTS, "userApiToken", "secretHash", VaultReference.Kind.HASH),
-            new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED),
-            new VaultReference(CONFIGURATION, "confCaptchaConfig", "captchaSecretKey", VaultReference.Kind.ENCRYPTED));
+            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "passwordHashRef", VaultReference.Kind.HASH,
+                    VaultReference.OnLost.DELETE_ROW, "realmId", "idRequest"),
+            new VaultReference(ACCOUNTS, "confAccountBlobVerif", "secretVaultRef", VaultReference.Kind.KEY,
+                    VaultReference.OnLost.DELETE_ROW, "realmId", "idRequest"),
+            new VaultReference(ACCOUNTS, "confUserRealm", "password", VaultReference.Kind.HASH,
+                    VaultReference.OnLost.MARK, "realmId", "idUser"),
+            new VaultReference(ACCOUNTS, "confUserRealm", "twoFactorSecret", VaultReference.Kind.ENCRYPTED,
+                    VaultReference.OnLost.MARK, "realmId", "idUser"),
+            new VaultReference(ACCOUNTS, "userKey", "valueKey", VaultReference.Kind.HASH,
+                    VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
+            new VaultReference(ACCOUNTS, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH,
+                    VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
+            new VaultReference(ACCOUNTS, "userApiToken", "secretHash", VaultReference.Kind.HASH,
+                    VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
+            new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED,
+                    VaultReference.OnLost.MARK, "realmId", "providerId"),
+            new VaultReference(CONFIGURATION, "confCaptchaConfig", "captchaSecretKey", VaultReference.Kind.ENCRYPTED,
+                    VaultReference.OnLost.MARK, "realmId", null));
 
     /**
      * What T10 kept in its database directory before its three databases: the single local H2 file,

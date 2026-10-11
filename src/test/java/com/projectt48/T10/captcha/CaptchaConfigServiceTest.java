@@ -2,6 +2,7 @@ package com.projectt48.T10.captcha;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CaptchaProvider;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.T10.testing.AppContextTestBase;
@@ -52,7 +53,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
     @DisplayName("Saving twice updates rather than duplicating")
     void savingTwiceUpdates() {
         AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.TURNSTILE, "site-1", "secret-1");
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site-2", "secret-2");
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site-2", RandomText.password(HOST_REALM, 40));
 
         CaptchaConfig stored = AppContext.get().getCaptchaConfigOverride(HOST_REALM).orElseThrow();
         assertEquals(CaptchaProvider.ALTCHA, stored.provider());
@@ -64,7 +65,7 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
     @Test
     @DisplayName("Removing an override restores the unconfigured state")
     void removingRestoresDefault() {
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site", "secret");
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site", RandomText.password(HOST_REALM, 40));
         AppContext.get().resetCaptchaConfig(HOST_REALM);
 
         assertTrue(AppContext.get().getCaptchaConfigOverride(HOST_REALM).isEmpty());
@@ -76,13 +77,14 @@ class CaptchaConfigServiceTest extends AppContextTestBase {
         AppConfig staticConfig = AppContext.get().getConfig(HOST_REALM)
                 .withCaptcha(CaptchaProvider.TURNSTILE, "site-statique", "secret-statique");
 
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site-admin", "secret-admin");
+        String adminKey = RandomText.password(HOST_REALM, 40);
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site-admin", adminKey);
 
         AppConfig effective = AppContext.get().resolveCaptchaConfig(staticConfig, false);
 
         assertEquals(CaptchaProvider.ALTCHA, effective.getCaptchaProvider(),
                 "The admin edit must take precedence over the host's static value");
-        assertEquals("secret-admin", effective.getCaptchaSecretKey(),
+        assertEquals(adminKey, effective.getCaptchaSecretKey(),
                 "The effective secret must be the admin's — this is the bug that broke Altcha "
                         + "silently after an edit");
     }

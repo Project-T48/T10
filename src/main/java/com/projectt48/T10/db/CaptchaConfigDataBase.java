@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CaptchaProvider;
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
@@ -81,9 +82,13 @@ public class CaptchaConfigDataBase {
         return queryList(dbManager, sql, this::mapRow);
     }
 
+    /**
+     * A secret the vault lost is read as such, not as an exception: getAll() serves every realm's
+     * fallback, and one lost key must not take the others down with it.
+     */
     private CaptchaConfig mapRow(ResultSet rs) throws SQLException {
-        String decryptedSecret = GlobalEncryptCipher.decrypt(vault, rs.getString("captchaSecretKey"));
+        GlobalEncryptCipher.Read secret = GlobalEncryptCipher.read(vault, rs.getString("captchaSecretKey"));
         return new CaptchaConfig(rs.getString("realmId"), CaptchaProvider.valueOf(rs.getString("captchaProvider")),
-                rs.getString("captchaSiteKey"), decryptedSecret);
+                rs.getString("captchaSiteKey"), secret.value(), secret.state() == SecretState.LOST);
     }
 }

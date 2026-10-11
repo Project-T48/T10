@@ -329,3 +329,33 @@ L'identifiant d'instance et le sceau de chaque base rendent sûre la suppression
   clé maîtresse comme `structure.json`.
 - Écran : `LeftDatabasesPart`, dans `DbSystemView`, absent quand rien n'est laissé ; journal
   d'administration `db.left.delete`, `db.left.refused`, `db.left.forget`.
+
+## Décisions du 11 octobre : les secrets perdus (0.0.152)
+
+Le nettoyage du coffre retire ce que personne ne nomme ; l'inverse — une ligne qui nomme ce que le
+coffre n'a plus — restait une exception au déchiffrement, sans recours.
+
+52. **Une base restaurée seule depuis une sauvegarde plus ancienne d'elle-même** n'est pas un défaut :
+    le nettoyage du coffre est une mesure de stabilité. Documenté (04-EXPLOITATION), rien de codé.
+53. **Un secret perdu refuse toujours, n'éteint jamais une protection** : il se lit `LOST`
+    (`SecretState`, à côté de `NONE` et `PRESENT`), jamais comme « rien de configuré » — une double
+    authentification perdue reste demandée. Le marqueur `T10:LOST` s'écrit dans la colonne même : pas de
+    colonne en plus.
+54. **Un secret perdu ne ferme jamais la porte par laquelle on le répare** : le captcha passe à ALTCHA
+    avec une clé de T10, pas en erreur (le développeur qui n'a que le web resterait dehors).
+55. **La réparation est au développeur** : désactivée par défaut, une API (`RealmRegister#repairLostSecrets`,
+    posée une fois) et un interrupteur à l'écran. Comptes et configuration, même règle.
+56. **La clé ALTCHA suit la règle des mots de passe du realm** (écran, `Captcha.setConfig`, et `withCaptcha`
+    au démarrage) ; l'écran en génère une.
+
+### Ce que le code a précisé (0.0.152)
+
+- `GlobalEncryptCipher#read` rend l'état et la valeur ; `PasswordHasher#verify` refuse un marqueur ou une
+  empreinte absente au prix d'une vérification ; les lecteurs (comptes, OIDC, captcha) ne lèvent plus.
+- `LostSecrets` (paquet `db`) : `scan` (les lignes d'abord, le coffre ensuite), passe horaire à deux
+  observations et comparer-puis-écrire (`WHERE colonne = valeur lue`) ; `VaultReference#onLost` dit
+  `MARK` ou `DELETE_ROW` par colonne. Choix dans `lost-secret-repair.txt`, à côté de la structure.
+- `AltchaStandIn` : une clé par realm, tirée sous sa règle, gardée le temps de la JVM.
+- Écrans : `LostSecretsPart` dans `DbSystemView` ; le captcha montre la clé perdue, la règle et
+  « Générer une clé » ; un fournisseur OIDC perdu n'est plus proposé à la connexion, marqué pour
+  l'administrateur ; journal `vault.lost.mark`, `vault.lost.delete`, `vault.lost.repair`.

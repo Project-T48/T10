@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.logFacility.LogAPI;
@@ -78,6 +79,10 @@ public final class VaultOrphanSweep {
                             + " WHERE " + reference.column() + " IS NOT NULL",
                     rs -> rs.getString(1));
             for (String value : values) {
+                if (SecretState.isMarker(value)) {
+                    // A secret already lost names nothing: neither a reference nor a value unread.
+                    continue;
+                }
                 switch (reference.kind()) {
                     case HASH -> referencedHashes.add(value);
                     case KEY -> referencedKeys.add(value);

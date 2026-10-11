@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 // =====================================================================
 public final class Oidc {
@@ -28,6 +29,25 @@ public final class Oidc {
 
     public static List<OidcProviderConfig> listOidcProviders(String realmId) {
         return AppContext.get().getOidcProviders(realmId);
+    }
+
+    /**
+     * The providers of this realm that may sign somebody in — those whose client secret was lost
+     * from the vault left out (see {@link #lostSecretProviders}).
+     */
+    public static List<OidcProviderConfig> listUsableOidcProviders(String realmId) {
+        Set<String> lost = lostSecretProviders(realmId);
+        return listOidcProviders(realmId).stream()
+                .filter(provider -> !lost.contains(provider.providerId()))
+                .toList();
+    }
+
+    /**
+     * This realm's providers whose client secret was lost from the vault: refused at sign-in until
+     * an administrator enters it again.
+     */
+    public static Set<String> lostSecretProviders(String realmId) {
+        return AppContext.get().getOidcLostSecrets(realmId);
     }
 
     /** One registered provider by id, empty if this realm has no such provider. */

@@ -255,11 +255,21 @@ final class ApiSupport {
         return at > 0 ? email.substring(0, at) : email;
     }
 
+    /**
+     * A provider that may be used to sign in — refused when its client secret was lost from the
+     * vault: cut until an administrator enters it again, never tried without it.
+     */
     static OidcProviderConfig requireOidcProvider(String realmId, String providerId) {
-        return AppContext.get().getOidcProvider(realmId, providerId)
+        OidcProviderConfig config = AppContext.get().getOidcProvider(realmId, providerId)
                 .orElseThrow(() -> new IllegalStateException(
                         "[T10] No OIDC provider '" + providerId + "' registered for realm " + realmId
                                 + " — see AppContext.registerOidcProvider()."));
+        if (AppContext.get().getOidcLostSecrets(realmId).contains(providerId)) {
+            throw new IllegalStateException("[T10] OIDC provider '" + providerId + "' of realm " + realmId
+                    + " cannot be used: its client secret was lost from the vault. Enter it again from the "
+                    + "administration screen, or register the provider again.");
+        }
+        return config;
     }
 
     static String oidcStateKey(String realmId, String providerId) {

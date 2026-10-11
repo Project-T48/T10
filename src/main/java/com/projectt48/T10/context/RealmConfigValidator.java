@@ -5,6 +5,7 @@ import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
+import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
@@ -150,6 +151,7 @@ public final class RealmConfigValidator {
             missing.add("site key (widget rendering)");
         }
         if (missing.isEmpty()) {
+            checkAltchaKey(config, realmId, provider, fromAdminOverride, effective.getCaptchaSecretKey(), problems);
             return;
         }
 
@@ -160,6 +162,25 @@ public final class RealmConfigValidator {
                     + " Values coming from the administration screen: fix them from that screen.");
         } else {
             problems.add("- " + detail + " Complete withCaptcha(...) or remove it.");
+        }
+    }
+
+    /**
+     * An ALTCHA key given in code is held to the realm's password rule as declared in code, like a
+     * key typed on the screen (AppContext#setCaptchaConfig). One from the screen was checked there,
+     * against the rule of that moment: not judged again here.
+     */
+    private static void checkAltchaKey(AppConfig config, String realmId, CaptchaProvider provider,
+                                       boolean fromAdminOverride, String secretKey, List<String> problems) {
+        if (provider != CaptchaProvider.ALTCHA || fromAdminOverride) {
+            return;
+        }
+        Class<? extends FullRealmDefinition> realmClass = config.getRealmClass();
+        PasswordPolicySupport rule = (realmClass != null) ? Definitions.of(realmClass) : Password.declaredPolicyOf(realmId);
+        if (!Password.matches(rule, secretKey)) {
+            problems.add("- Realm [" + realmId + "]: the ALTCHA secret key given to withCaptcha(...) does not satisfy "
+                    + "the realm's password rule (" + Password.ruleSummary(rule) + "). It is an HMAC key: give a "
+                    + "longer, random one.");
         }
     }
 

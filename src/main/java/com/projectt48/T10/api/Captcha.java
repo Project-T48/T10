@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
@@ -30,6 +31,19 @@ public final class Captcha {
                 .orElse(false);
     }
 
+    /**
+     * What the administration screen recorded for this realm, empty when nothing was — its
+     * {@link CaptchaConfig#secretLost()} says the vault lost the key, ALTCHA standing in meanwhile.
+     */
+    public static Optional<CaptchaConfig> storedConfig(String realmId) {
+        return AppContext.get().getCaptchaConfigOverride(realmId);
+    }
+
+    /**
+     * Records this realm's captcha. An ALTCHA key is held to the realm's password rule.
+     *
+     * @throws IllegalArgumentException if an ALTCHA key falls short of that rule
+     */
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
         AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey);
     }

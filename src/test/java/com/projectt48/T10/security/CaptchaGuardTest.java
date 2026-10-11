@@ -6,6 +6,7 @@ import com.projectt48.T10.api.Captcha;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CaptchaProvider;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
@@ -54,7 +55,7 @@ class CaptchaGuardTest extends AppContextTestBase {
 
     @BeforeEach
     void captchaOnTheHostRealm() {
-        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site", "secret");
+        AppContext.get().setCaptchaConfig(HOST_REALM, CaptchaProvider.ALTCHA, "site", RandomText.password(HOST_REALM, 40));
         session = new FakeHttpSession();
     }
 

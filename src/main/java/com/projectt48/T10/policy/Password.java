@@ -110,6 +110,29 @@ public final class Password {
                 + join(parts, translate(bundle, "T10PasswordRuleAnd", locale)) + ".";
     }
 
+    /**
+     * The rule in a few words, for the logs and exceptions of a key held to it (an ALTCHA key):
+     * no language there, the screens say it with {@link #requirementsMessage}.
+     */
+    public static String ruleSummary(PasswordPolicySupport policy) {
+        List<String> parts = new ArrayList<>();
+        parts.add("at least " + effectiveMinLength(policy) + " characters");
+        if (policy.passwordRequiresUppercase()) {
+            parts.add("an uppercase letter");
+        }
+        if (policy.passwordRequiresLowercase()) {
+            parts.add("a lowercase letter");
+        }
+        if (policy.passwordRequiresDigit()) {
+            parts.add("a digit");
+        }
+        String special = specialCharacters(policy);
+        if (!special.isEmpty()) {
+            parts.add("one of " + special);
+        }
+        return String.join(", ", parts);
+    }
+
     /** The minimum actually applied. */
     public static int effectiveMinLength(PasswordPolicySupport policy) {
         return Math.max(policy.passwordMinLength(), PasswordPolicySupport.ABSOLUTE_MIN_LENGTH);

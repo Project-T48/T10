@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.EncryptKeyVaultDataBase;
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.exception.globalEncryptException;
@@ -12,6 +13,10 @@ import com.projectt48.modelUnify.api.ModelUnify;
 import com.projectt48.modelUnify.enums.ExportFormat;
 import com.projectt48.modelUnify.models.ParameterExport;
 import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
+
+import java.util.Optional;
 
 public final class GlobalEncryptCipher {
 
@@ -74,6 +79,9 @@ public final class GlobalEncryptCipher {
         if (storedValue == null) {
             return null;
         }
+        if (SecretState.isMarker(storedValue)) {
+            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: the secret was lost from the vault.");
+        }
 
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
         if (output == null) {
@@ -98,6 +106,58 @@ public final class GlobalEncryptCipher {
         }
     }
 
+    /** A stored secret as read: what it is, and its value when the vault still has it. */
+    public record Read(SecretState state, @Nullable String value) {
+        static final Read NONE = new Read(SecretState.NONE, null);
+        static final Read LOST = new Read(SecretState.LOST, null);
+    }
+
+    /**
+     * Reads a value produced by {@link #encrypt}, without failing on a secret the vault lost: the
+     * reader gets a refusal to give ({@link SecretState#LOST}), not an exception that takes every
+     * other row of its query down with it. A vault that cannot be reached still throws
+     * (DatabaseAccessException): an outage is not a loss.
+     */
+    public static Read read(DbManager dbManager, @Nullable String storedValue) {
+        if (storedValue == null) {
+            return Read.NONE;
+        }
+        if (SecretState.isMarker(storedValue)) {
+            return Read.LOST;
+        }
+        encryptOutput output = importBlob(storedValue);
+        if (output == null) {
+            LogAPI.warn("GlobalEncryptCipher", "[T10] Encrypted value unreadable: read as a lost secret.");
+            return Read.LOST;
+        }
+        String idTransaction = output.getIdTransactionCallEncrypt();
+        Optional<String> key = new EncryptKeyVaultDataBase(dbManager).getKey(idTransaction);
+        if (key.isEmpty()) {
+            return Read.LOST;
+        }
+        output.getSymmetricEncrypt().setKeySymmetricEncrypt(key.get());
+        String reassembledModel = ModelUnify.exportModel(ParameterExport.builder(output)
+                .format(ExportFormat.JSON)
+                .includeXmlDeclaration(true)
+                .build());
+        try {
+            return new Read(SecretState.PRESENT, globalEncrypt.decryptData(reassembledModel));
+        } catch (globalEncryptException e) {
+            LogAPI.warn("GlobalEncryptCipher", "[T10] Decryption failed for transaction " + idTransaction + " ("
+                    + e.getMessage() + "): read as a lost secret.");
+            return Read.LOST;
+        }
+    }
+
+    /** The blob, or null when the value does not read as one. */
+    private static @Nullable encryptOutput importBlob(String storedValue) {
+        try {
+            return ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
     /**
      * Deletes the vault entry backing a stored blob (see EncryptKeyVaultDataBase — the physical
      * key/ciphertext separation this class enforces).
@@ -116,7 +176,8 @@ public final class GlobalEncryptCipher {
      * screen takes its only copy with it, and nothing in the table would name its key any more).
      */
     public static String vaultRefOf(String storedValue) {
-        if (storedValue == null) {
+        // The marker names no entry: there is nothing of it in the vault to remember or delete.
+        if (storedValue == null || SecretState.isMarker(storedValue)) {
             return null;
         }
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());

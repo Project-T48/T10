@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.OidcPrompt;
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
@@ -8,8 +9,10 @@ import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
@@ -88,8 +91,27 @@ public class OidcProviderDataBase {
         return queryList(dbManager, sql, this::mapRow, realmId);
     }
 
+    /**
+     * This realm's providers whose client secret the vault lost: still listed, so an administrator
+     * can enter it again, but none of them signs anybody in (ApiSupport#requireOidcProvider).
+     */
+    public Set<String> lostSecrets(String realmId) {
+        List<String[]> rows = queryList(dbManager,
+                "SELECT providerId, clientSecret FROM confOidcProvider WHERE realmId = ?",
+                rs -> new String[]{rs.getString("providerId"), rs.getString("clientSecret")}, realmId);
+        Set<String> lost = new HashSet<>();
+        for (String[] row : rows) {
+            if (GlobalEncryptCipher.read(vault, row[1]).state() == SecretState.LOST) {
+                lost.add(row[0]);
+            }
+        }
+        return lost;
+    }
+
     private OidcProviderConfig mapRow(ResultSet rs) throws SQLException {
-        String decryptedSecret = GlobalEncryptCipher.decrypt(vault, rs.getString("clientSecret"));
+        // A secret the vault lost reads as none here, so one lost secret never takes the realm's
+        // other providers down with it; that it may not be used is lostSecrets()'s to say.
+        String decryptedSecret = GlobalEncryptCipher.read(vault, rs.getString("clientSecret")).value();
         return new OidcProviderConfig(
                 rs.getString("providerId"), rs.getString("displayName"), rs.getString("clientId"), decryptedSecret,
                 rs.getString("authorizationEndpoint"), rs.getString("tokenEndpoint"), rs.getString("jwksUri"),

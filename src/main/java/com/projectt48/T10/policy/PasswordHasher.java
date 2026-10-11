@@ -2,6 +2,7 @@ package com.projectt48.T10.policy;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.HashVaultDataBase;
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.globalEncryptCore.model.hashOutput;
@@ -42,14 +43,23 @@ public final class PasswordHasher {
         return output.idHash();
     }
 
-    /** Verifies rawValue against the hash stored under idHash. */
+    /**
+     * Verifies rawValue against the hash stored under idHash. A hash the vault lost (or the marker
+     * written in its place, SecretState#MARKER) never verifies — and costs the same time as one that
+     * does not match, so a broken account cannot be told from a wrong password.
+     */
     public static boolean verify(DbManager dbManager, String rawValue, String idHash) {
         if (rawValue == null || idHash == null || idHash.isBlank()) {
+            return false;
+        }
+        if (SecretState.isMarker(idHash)) {
+            verifyDummy(rawValue);
             return false;
         }
         HashVaultDataBase vault = new HashVaultDataBase(dbManager);
         Optional<hashOutput> stored = vault.load(idHash);
         if (stored.isEmpty()) {
+            verifyDummy(rawValue);
             return false;
         }
         boolean ok = globalEncrypt.verifyHashModel(rawValue, stored.get());

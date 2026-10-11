@@ -8,13 +8,23 @@ import java.io.Serializable;
  * Persisted, admin-editable CAPTCHA override for one realm (see CaptchaConfigService) — takes
  * precedence over the realm's static AppConfig#withCaptcha() value when present (see
  * AppContext#resolveCaptchaConfig).
+ *
+ * @param secretLost the vault lost its secret key ({@code secretKey} is then null): the realm is
+ * protected by ALTCHA with a key of T10's own until an administrator enters it again — a captcha
+ * that could no longer be solved would lock out the very screen it is repaired from
  */
-public record CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) implements Serializable {
+public record CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey,
+                            boolean secretLost) implements Serializable {
 
     public CaptchaConfig {
         if (realmId == null || realmId.isBlank()) {
             throw new IllegalArgumentException("realmId is required for a CaptchaConfig.");
         }
         provider = (provider != null) ? provider : CaptchaProvider.NONE;
+    }
+
+    /** A configuration as given, its secret in hand. */
+    public CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
+        this(realmId, provider, siteKey, secretKey, false);
     }
 }

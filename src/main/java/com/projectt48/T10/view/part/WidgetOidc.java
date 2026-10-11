@@ -21,6 +21,7 @@ import com.vaadin.flow.server.VaadinSession;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 public class WidgetOidc extends Composite<VerticalLayout> {
 
@@ -30,6 +31,9 @@ public class WidgetOidc extends Composite<VerticalLayout> {
     private final ComponentList<OidcProviderConfig> componentList;
     private boolean adminAction = false;
     private boolean connected = false;
+    /** The providers whose secret the vault lost, as the last rendering found them. */
+    private Set<String> lost = Set.of();
+    private final FormComponent holder;
 
     public WidgetOidc(AppConfig realmConfig) {
         this.appConfig = realmConfig;
@@ -38,8 +42,11 @@ public class WidgetOidc extends Composite<VerticalLayout> {
         getContent().setMargin(false);
         componentList = new ComponentList<>(ComponentList.Orientation.HORIZONTAL, this::providerWidget);
 
+        // Always attached, shown when there is something to show: the flags set after construction
+        // (adminAction) may list providers the first rendering left out — one whose secret is lost.
+        holder = new FormComponent().add(componentList);
+        getContent().add(holder);
         displayForm();
-        if (componentList.isVisible()) getContent().add(new FormComponent().add(componentList));
     }
 
     /** Re-renders every provider, with the actions the current flags allow. */
@@ -47,11 +54,14 @@ public class WidgetOidc extends Composite<VerticalLayout> {
         List<OidcProviderConfig> oidc = getOidc(this.realmId);
         componentList.setItems(oidc);
         componentList.setVisible(!oidc.isEmpty());
+        holder.setVisible(!oidc.isEmpty());
     }
 
     private Widget providerWidget(OidcProviderConfig providerConfig) {
         Widget item = new Widget(adminAction, connected);
-        item.setTitle(providerConfig.displayName());
+        item.setTitle(lost.contains(providerConfig.providerId())
+                ? providerConfig.displayName() + " — " + Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcSecretLost", VaadinSession.getCurrent())
+                : providerConfig.displayName());
         // vaadinUi ships these in English: the visitor's language comes from the realm's bundle.
         item.setActionText(Prefs.translate(realmId, I18nName.account.getValue(), "T10OidcSignIn", VaadinSession.getCurrent()));
         item.setModifyText(" " + Prefs.translate(realmId, I18nName.account.getValue(), "T10ButtonEdit", VaadinSession.getCurrent()));
@@ -125,7 +135,11 @@ public class WidgetOidc extends Composite<VerticalLayout> {
 
     private List<OidcProviderConfig> getOidc(String realmId) {
         if (realmId == null || realmId.isEmpty()) return Collections.emptyList();
-        List<OidcProviderConfig> providers = Oidc.listOidcProviders(realmId);
+        // A provider whose secret the vault lost signs nobody in: offered to the administrator only,
+        // to enter it again.
+        lost = adminAction ? Oidc.lostSecretProviders(realmId) : Set.of();
+        List<OidcProviderConfig> providers = adminAction ? Oidc.listOidcProviders(realmId)
+                : Oidc.listUsableOidcProviders(realmId);
         if (providers.isEmpty()) {
             return Collections.emptyList();
         }

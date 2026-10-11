@@ -30,6 +30,7 @@ public class RealmRegister {
 
     private final Map<String, AppConfig> realmConfigs = new HashMap<>();
     private static volatile T10DbTargets dbTargets = null;
+    private static volatile Boolean lostSecretRepairSeed = null;
     private AppConfig initialiseApp;
 
     // Auto-registers T10's internal realm when the class loads
@@ -86,6 +87,27 @@ public class RealmRegister {
                     + "DevCenter's structure screen moves the databases.");
         }
         return this;
+    }
+
+    /**
+     * Whether T10 repairs the rows naming a secret its vault lost (docs/04-EXPLOITATION.md): an
+     * account's password or second factor, an OIDC provider's secret, a captcha key marked lost; a
+     * rescue key, a trusted device, an API token, a request waiting deleted. Off unless said here.
+     * A seed: recorded at the first start that finds nothing recorded, then the DevCenter's
+     * « Current database system » screen alone changes it.
+     */
+    public RealmRegister repairLostSecrets(boolean enabled) {
+        synchronized (RealmRegister.class) {
+            RealmRegister.lostSecretRepairSeed = enabled;
+        }
+        return this;
+    }
+
+    /** What the application's code said of the repair of lost secrets — null when it said nothing. */
+    public static Boolean getLostSecretRepairSeed() {
+        synchronized (RealmRegister.class) {
+            return lostSecretRepairSeed;
+        }
     }
 
     public RealmRegister appPref(AppConfig initialiseApp) {

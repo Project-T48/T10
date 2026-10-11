@@ -131,6 +131,7 @@ public class DbSystemView extends Composite<VerticalLayout> {
                 translate("T10DbSystemMoveRefusedTitle"), reason)));
         getContent().add(form);
         getContent().add(new LeftDatabasesPart(realmId, adminIdUser, text, this::translate, boot::structure));
+        getContent().add(new LostSecretsPart(realmId, adminIdUser, this::translate, () -> AppContext.get().getDatabases()));
 
         FormComponent export = new FormComponent();
         export.add(rules.createTitle(translate("T10DbSystemExportTitle")));

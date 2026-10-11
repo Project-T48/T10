@@ -9,6 +9,7 @@ import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Persistent OIDC provider registry (confOidcProvider), replacing AppContext's former
@@ -49,5 +50,10 @@ public class OidcProviderService {
 
     public List<OidcProviderConfig> getAllForRealm(String realmId) {
         return oidcProviderRepository.getAllForRealm(realmId);
+    }
+
+    /** This realm's providers whose client secret the vault lost (OidcProviderDataBase#lostSecrets). */
+    public Set<String> lostSecrets(String realmId) {
+        return oidcProviderRepository.lostSecrets(realmId);
     }
 }

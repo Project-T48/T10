@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.UserId;
@@ -76,11 +77,13 @@ public class UserDataBase {
             if (!PasswordHasher.verify(vault, rawPassword, storedIdHash)) {
                 return null;
             }
+            // A second factor the vault lost is read as null here: nothing decides on this copy —
+            // whether a code is asked is isUseOtp's, which reads a lost one as asked.
             return new UserCredentials(
                     idUser,
                     rs.getString("username"),
                     rawPassword,
-                    GlobalEncryptCipher.decrypt(vault, rs.getString("twoFactorSecret"))
+                    GlobalEncryptCipher.read(vault, rs.getString("twoFactorSecret")).value()
             );
         }, realmId, idUser);
 
@@ -92,19 +95,32 @@ public class UserDataBase {
         return result;
     }
 
+    /** The second factor's secret — empty when there is none, and when the vault lost it. */
     public Optional<String> findTwoFactorByIdUser(String realmId, String idUser) {
+        return readTwoFactor(realmId, idUser)
+                .filter(read -> read.state() == SecretState.PRESENT)
+                .map(GlobalEncryptCipher.Read::value);
+    }
+
+    private Optional<GlobalEncryptCipher.Read> readTwoFactor(String realmId, String idUser) {
         String sql = "SELECT twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
         return querySingle(dbManager, sql, rs -> rs.getString("twoFactorSecret"), realmId, idUser)
-                .map(secret -> GlobalEncryptCipher.decrypt(vault, secret));
+                .map(secret -> GlobalEncryptCipher.read(vault, secret));
     }
     public List<String> findAllRealmByIdUser(String idUser) {
         String sql = "SELECT realmId FROM confUserRealm WHERE  idUser = ?";
         return queryList(dbManager, sql, rs -> rs.getString("realmId"),idUser);
     }
 
+    /**
+     * Whether a code is asked of idUser here. A second factor the vault lost still is — no code
+     * then matches, and the way out is the one for a lost authenticator (a rescue key): a loss never
+     * switches the protection off.
+     */
     public boolean isUseOtp(String realmId, String idUser) {
-        return findTwoFactorByIdUser(realmId, idUser)
-                .map(secret -> !secret.isBlank())
+        return readTwoFactor(realmId, idUser)
+                .map(read -> read.state() == SecretState.LOST
+                        || (read.state() == SecretState.PRESENT && read.value() != null && !read.value().isBlank()))
                 .orElse(false);
     }
 

@@ -80,7 +80,7 @@ public class OidcConnector extends Composite<VerticalLayout> {
         Oidc.consumeProbeResult(session)
                 .ifPresent(probe -> formContainer.add(probeReport(probe, rules, session)));
 
-        if (displayListOidc && !Oidc.listOidcProviders(this.realmId).isEmpty()) {
+        if (displayListOidc && !Oidc.listUsableOidcProviders(this.realmId).isEmpty()) {
             formContainer.add(probeLauncher(rules, session));
         }
 
@@ -141,7 +141,8 @@ public class OidcConnector extends Composite<VerticalLayout> {
 
         PasswordField clientSecretField = new PasswordField();
         clientSecretField.setId("clientSecret");
-        if (oidcConfig != null) clientSecretField.setValue(oidcConfig.clientSecret());
+        // A secret the vault lost reads as none: the field waits for it to be entered again.
+        if (oidcConfig != null) clientSecretField.setValue(oidcConfig.clientSecret() != null ? oidcConfig.clientSecret() : "");
         clientSecretField.setWidthFull();
         clientSecretField.setRequired(true);
         formContainer.add(new PasswordFieldRow(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcClientSecretHelp", session), clientSecretField));
@@ -228,7 +229,8 @@ public class OidcConnector extends Composite<VerticalLayout> {
         container.add(rules.createRuleLabelLeft(translate("T10OidcProbeHelp", session)));
 
         Select<OidcProviderConfig> providerSelect = new Select<>();
-        List<OidcProviderConfig> providers = Oidc.listOidcProviders(this.realmId);
+        // Only a provider that can sign in can be probed.
+        List<OidcProviderConfig> providers = Oidc.listUsableOidcProviders(this.realmId);
         providerSelect.setItems(providers);
         providerSelect.setItemLabelGenerator(OidcProviderConfig::displayName);
         providerSelect.setValue(providers.getFirst());

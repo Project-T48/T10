@@ -134,7 +134,10 @@ S'ajoutent, quand il y a lieu :
   (vérifiée, déjà absente, en usage, changée, serveur muet, pool de l'application), et **Supprimer les
   bases laissées** — une clé de secours, toutes ensemble, effacées entièrement (fichier, schéma, base de
   l'instance sur un serveur H2). Une base qui ne passe pas la vérification retient tout ; **Retirer de la
-  liste sans supprimer** la sort de la liste.
+  liste sans supprimer** la sort de la liste ;
+- les **secrets introuvables dans le coffre** (0.0.152) : groupés par sorte (mot de passe, double
+  authentification, clé de secours, appareil, jeton API, demande, secret OIDC, clé du captcha), marqués
+  perdus ou non, et **Réparer automatiquement** — désactivé par défaut, voir 04-EXPLOITATION.
 
 Deux actions :
 
@@ -199,7 +202,12 @@ Fournisseur (`NONE`, `TURNSTILE`, `ALTCHA`) et clés. La clé de site part dans 
 clé secrète ne quitte jamais le serveur et est chiffrée en base.
 
 Le test de connectivité Turnstile vérifie que Cloudflare reconnaît la clé secrète, sans résoudre de
-défi réel. Altcha est auto-hébergé : il n'a aucune clé externe à valider.
+défi réel. Altcha est auto-hébergé : il n'a aucune clé externe à valider. Sa clé est une clé HMAC
+qui suit la **règle des mots de passe du realm** (rappelée sous le champ, refusée en dessous) ;
+**Générer une clé** en tire une conforme.
+
+Une clé secrète perdue du coffre est signalée en tête : le realm est alors protégé par ALTCHA avec
+une clé de T10, jamais bloqué, jusqu'à ce que la clé soit saisie et enregistrée à nouveau.
 
 Activer un captcha ne concerne pas que les pages : la connexion, la création de compte et la
 récupération par clé de secours l'exigent aussi quand elles arrivent par un servlet ou un client
@@ -211,7 +219,9 @@ déclarer `@AccountRealm(captchaExempt = true)`, sinon ses connexions sont refus
 ## Configuration OIDC
 
 Enregistrement des fournisseurs d'identité. Découverte automatique via
-`.well-known/openid-configuration` à partir de l'`issuer`.
+`.well-known/openid-configuration` à partir de l'`issuer`. Un fournisseur dont le secret est perdu du
+coffre n'est plus proposé à la connexion ; ici, son nom porte « secret introuvable dans le coffre » :
+le modifier pour saisir à nouveau le secret.
 
 - **L'identifiant du fournisseur est généré aléatoirement et non modifiable.** Il apparaît dans
   l'URL de retour : le laisser éditable casserait une intégration déjà déclarée chez l'IdP.
