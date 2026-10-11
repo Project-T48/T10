@@ -41,6 +41,8 @@ public class ServletSecurityFilter implements Filter {
 
     private static final String BASIC_PREFIX = "Basic ";
     private static final String BEARER_PREFIX = "Bearer ";
+    /** When a client may try again after a database failure: a pool reconnects within that time. */
+    static final int OUTAGE_RETRY_AFTER_SECONDS = 60;
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -70,9 +72,12 @@ public class ServletSecurityFilter implements Filter {
             }
             // Logged in full where it happened (JdbcSupport)
             LogAPI.warn("ServletSecurityFilter", "[T10] Database failure during " + req.getMethod() + " "
-                    + req.getRequestURI() + ": response 500. " + outage.getMessage());
+                    + req.getRequestURI() + ": response 503. " + outage.getMessage());
             resp.reset();
-            deny(resp, ServletDenial.SERVER_ERROR, null);
+            // What the screens say too (ViewErrorHandler): unavailable for now, not broken — a client
+            // retries later rather than reporting a fault.
+            resp.setHeader("Retry-After", String.valueOf(OUTAGE_RETRY_AFTER_SECONDS));
+            deny(resp, ServletDenial.UNAVAILABLE, null);
         } finally {
             UserSessionContext.clearCurrentRealm();
             CurrentHttpRequest.set(previous);

@@ -311,7 +311,7 @@ Le journal d'audit est conservé : c'est la trace des actions d'administration.
 Une lecture qui échoue **n'est jamais une réponse**. Elle revenait vide — pas de blocage, pas de
 rôle, pas de compte — et la requête continuait comme si c'était la réponse : pendant une panne, un
 compte bloqué passait pour débloqué, et un bon mot de passe pour un mauvais. Elle lève maintenant
-`DatabaseAccessException`, et le filtre HTTP répond **500** (`server_error`), pour un servlet comme
+`DatabaseAccessException`, et le filtre HTTP répond **503** (`unavailable`, `Retry-After: 60` ; 500 avant 0.0.150), pour un servlet comme
 pour Vaadin. Une navigation Vaadin affiche sa page d'erreur ; une action dans une page déjà ouverte
 passe par le gestionnaire d'erreurs Vaadin de l'application. Une suppression qui échoue échoue
 aussi : elle ne se déclare plus faite.

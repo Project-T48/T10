@@ -345,8 +345,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A database failure while answering ends the request with 500 — never a guess")
-    void databaseFailureAnswers500() throws Exception {
+    @DisplayName("A database failure while answering ends the request with 503 and a Retry-After — never a guess")
+    void databaseFailureAnswers503() throws Exception {
         FakeHttp.Response response = new FakeHttp.Response();
         // Wrapped, as a servlet lets it out: the filter looks through the causes.
         FilterChain failing = (request, resp) -> {
@@ -356,8 +356,9 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         filter.doFilter(new FakeHttp.Request().servlet("public", PublicServlet.class).build(), response.build(), failing);
 
-        assertEquals(500, response.status());
-        assertTrue(response.body().contains("\"server_error\""), response.body());
+        assertEquals(503, response.status());
+        assertTrue(response.body().contains("\"unavailable\""), response.body());
+        assertEquals(String.valueOf(ServletSecurityFilter.OUTAGE_RETRY_AFTER_SECONDS), response.header("Retry-After"));
     }
 
     @Test
