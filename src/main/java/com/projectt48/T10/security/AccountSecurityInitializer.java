@@ -4,7 +4,6 @@ import com.projectt48.T10.api.T10Menu;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.view.RealmSwitcherMenu;
 import com.projectt48.T10.view.ViewErrorHandler;
-import com.projectt48.T10.view.part.ReadyOrdersPopup;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.ServiceInitEvent;
 import com.vaadin.flow.server.VaadinServiceInitListener;
@@ -54,9 +53,6 @@ public class AccountSecurityInitializer implements VaadinServiceInitListener {
                     ui.addComponentAsFirst(new RealmSwitcherMenu());
                 }
             });
-
-            // 3. What the orders placed before this connection bring, on the first page it shows.
-            ui.addAfterNavigationListener(afterNavigationEvent -> ReadyOrdersPopup.offer(ui));
         });
     }
 }

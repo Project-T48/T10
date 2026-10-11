@@ -1,5 +1,7 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.api.Arrival;
+import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.functions.Forward;
 import com.projectt48.T10.functions.PreferenceByContext;
@@ -28,7 +30,9 @@ import com.vaadin.flow.server.VaadinSession;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 public class AccountSecurityFilter implements BeforeEnterListener {
 
@@ -191,6 +195,21 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             }
         }
 
+        // 2ter. Arrival: what a login left to hand over or to ask comes before any page — the host's
+        // public ones too, which cannot be relied on to show it (Arrival). The page asked for is
+        // kept for afterwards.
+        if (tabSession != null && !CompleteAccountView.class.isAssignableFrom(targetClass) && !sentHere) {
+            Optional<String> due = Arrival.dueRealm(tabSession, Arrays.asList(tabRealmId, resolvedRealmId));
+            if (due.isPresent()) {
+                TargetUrlCache.saveLocation(tabSession, due.get(), event.getLocation().getPathWithQueryParameters());
+                if (!due.get().equals(tabRealmId)) {
+                    Realms.setRequestedRealm(due.get(), tabSession);
+                }
+                Forward.to(event, CompleteAccountView.class);
+                return;
+            }
+        }
+
         // 3. Public route or Login view (target).
         if (annotation.access() == RouteAccess.PUBLIC || LoginView.class.isAssignableFrom(targetClass)) {
             if (!sentHere) {
@@ -255,6 +274,8 @@ public class AccountSecurityFilter implements BeforeEnterListener {
                     + resolvedRealmId + "].");
             // Logged in there, and sent on to finish: the realm is the visitor's to work in.
             rememberForNewTabs(tabSession, resolvedRealmId);
+            // Kept for afterwards, as the arrival keeps it: the steps lead back to the page asked for.
+            saveLocationSafely(session, resolvedRealmId, event);
             Forward.to(event, "completeAccount");
             return;
         }

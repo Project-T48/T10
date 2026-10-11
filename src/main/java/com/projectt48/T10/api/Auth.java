@@ -258,11 +258,20 @@ public final class Auth {
                     .toList();
             ApiSupport.markOrdersReady(session, realmId, ready);
             ApiSupport.markOrdersToOffer(session, realmId, !ready.isEmpty());
+            // Keys noted at a former connection are not kept: a new connection prepares its own.
+            ApiSupport.keepKeysToNote(session, realmId, List.of());
         } catch (RuntimeException failure) {
             // A login that otherwise succeeded must not fail over this: the order stays in the
             // table and the next connection offers it again.
             LogAPI.config("Auth", "[T10] Pending orders not collected for the session on "
                     + realmId + ": " + failure.getMessage());
+        }
+        try {
+            Arrival.noteAtLogin(realmId, idUser, session);
+        } catch (RuntimeException failure) {
+            // The steps stay enforced on the realm's own pages (AccountSecurityFilter).
+            LogAPI.config("Auth", "[T10] Arrival not decided for the session on " + realmId + ": "
+                    + failure.getMessage());
         }
     }
 

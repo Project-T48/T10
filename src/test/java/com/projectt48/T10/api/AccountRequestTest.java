@@ -235,23 +235,58 @@ class AccountRequestTest extends AppContextTestBase {
     @DisplayName("Asking for rescue keys is paid for by the next connection, not by this one")
     void keysAreHandedOverAtTheNextConnection() {
         logInOnHost();
-        // The first connection collects the keys ordered when the account was created.
-        assertFalse(Orders.collectKeys(HOST_REALM, session).isEmpty());
+        // The first connection hands over the keys ordered when the account was created.
+        assertFalse(Orders.keysToNote(HOST_REALM, session).isEmpty());
+        assertTrue(Orders.keysNoted(HOST_REALM, session));
         Orders.ask(HOST_REALM, PendingOrderType.resetKey, session);
 
         // Not in this session, and that is the entire mechanism: the order was placed after it
         // opened, so nothing about it has been proved.
-        assertTrue(Orders.collectKeys(HOST_REALM, session).isEmpty(),
+        assertTrue(Orders.keysToNote(HOST_REALM, session).isEmpty(),
                 "An order placed in this session is not collected in this session");
 
         // Signing in again is the proof
         HttpSession later = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, later));
 
-        assertFalse(Orders.collectKeys(HOST_REALM, later).isEmpty(),
+        assertFalse(Orders.keysToNote(HOST_REALM, later).isEmpty(),
                 "Signing in again pays the order, and the keys are handed over");
-        assertTrue(Orders.collectKeys(HOST_REALM, later).isEmpty(),
+        assertTrue(Orders.keysNoted(HOST_REALM, later));
+        assertTrue(Orders.keysToNote(HOST_REALM, later).isEmpty(),
                 "And only once: the order is consumed by being executed");
+    }
+
+    @Test
+    @DisplayName("Rescue keys are stored only once noted: until then the old ones work, and a lost page loses nothing")
+    void keysAreStoredOnlyOnceNoted() {
+        logInOnHost();
+        List<String> first = Orders.keysToNote(HOST_REALM, session);
+        assertFalse(first.isEmpty());
+        assertEquals(first, Orders.keysToNote(HOST_REALM, session), "The same keys on every page of this connection");
+        assertEquals(0, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser), "Nothing stored before they are noted");
+
+        // The page is lost — a closed tab, an expired session: the order is still there.
+        HttpSession again = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
+        List<String> second = Orders.keysToNote(HOST_REALM, again);
+        assertFalse(second.isEmpty(), "The next connection offers a new set");
+        assertTrue(Orders.keysNoted(HOST_REALM, again));
+        assertEquals(second.size(), RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser));
+        assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false));
+        // (A wrong key is checked only once, last: the brute-force guard delays the next try.)
+
+        // A replacement: the noted keys keep working until the new ones are noted in turn.
+        Orders.ask(HOST_REALM, PendingOrderType.resetKey, again);
+        HttpSession third = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, third));
+        List<String> replacing = Orders.keysToNote(HOST_REALM, third);
+        assertFalse(replacing.isEmpty());
+        assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false),
+                "Shown but not noted: the old keys still work");
+        assertTrue(Orders.keysNoted(HOST_REALM, third));
+        assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, replacing.getFirst(), false));
+        assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false),
+                "Noted: the replaced set is gone");
     }
 
     @Test
@@ -461,7 +496,8 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(Orders.takeOffer(HOST_REALM, session));
         assertFalse(Orders.takeOffer(HOST_REALM, session), "Once per login, not on every page");
 
-        Orders.collectKeys(HOST_REALM, session);
+        Orders.keysToNote(HOST_REALM, session);
+        Orders.keysNoted(HOST_REALM, session);
         HttpSession next = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
         assertFalse(Orders.takeOffer(HOST_REALM, next), "Nothing is waiting: nothing to show");

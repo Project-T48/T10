@@ -267,8 +267,8 @@ Entre-temps, plus rien n'y est exécuté : le filtre HTTP refuse toute action ve
 
 **À l'inverse, quand un realm s'ouvre**, les autres onglets de la session restés sur sa page de
 connexion la quittent d'eux-mêmes, par le push, pour la page d'accueil. L'onglet où la connexion a
-eu lieu suit son propre chemin — l'application, où ce que les ordres en attente apportent (clés,
-export, suppression) s'affiche sur la première page ; un onglet sur la connexion d'un autre realm garde sa saisie ; sans push, l'onglet reste sur le
+eu lieu suit son propre chemin — la vue d'arrivée de T10 d'abord quand la connexion apporte quelque chose (clés,
+export, suppression, étapes d'inscription), puis la page demandée ; un onglet sur la connexion d'un autre realm garde sa saisie ; sans push, l'onglet reste sur le
 formulaire jusqu'à sa prochaine action.
 
 ---

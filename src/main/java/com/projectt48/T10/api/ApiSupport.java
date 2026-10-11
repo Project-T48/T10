@@ -302,7 +302,7 @@ final class ApiSupport {
     }
 
     /**
-     * Set at the login that found orders ready, taken by the first page shown (ReadyOrdersPopup).
+     * Set at the login that found orders ready, taken when the arrival view has offered them (Arrival).
      */
     private static final String ORDERS_TO_OFFER = "T10_ORDERS_TO_OFFER";
 
@@ -318,11 +318,59 @@ final class ApiSupport {
     }
 
     static boolean takeOrdersToOffer(HttpSession session, String realmId) {
-        if (session == null || session.getAttribute(ORDERS_TO_OFFER + "_" + realmId) == null) {
+        if (!hasOrdersToOffer(session, realmId)) {
             return false;
         }
         session.removeAttribute(ORDERS_TO_OFFER + "_" + realmId);
         return true;
+    }
+
+    static boolean hasOrdersToOffer(HttpSession session, String realmId) {
+        return session != null && session.getAttribute(ORDERS_TO_OFFER + "_" + realmId) != null;
+    }
+
+    /**
+     * Keys prepared for this session to note, in clear, until noted (Orders#keysToNote) — the same
+     * ones at every page, nothing stored before.
+     */
+    private static final String KEYS_TO_NOTE = "T10_KEYS_TO_NOTE";
+
+    @SuppressWarnings("unchecked")
+    static List<String> keysToNote(HttpSession session, String realmId) {
+        if (session == null) {
+            return List.of();
+        }
+        Object kept = session.getAttribute(KEYS_TO_NOTE + "_" + realmId);
+        return kept instanceof List<?> list ? List.copyOf((List<String>) list) : List.of();
+    }
+
+    static void keepKeysToNote(HttpSession session, String realmId, List<String> keys) {
+        if (session == null) {
+            return;
+        }
+        if (keys == null || keys.isEmpty()) {
+            session.removeAttribute(KEYS_TO_NOTE + "_" + realmId);
+        } else {
+            session.setAttribute(KEYS_TO_NOTE + "_" + realmId, List.copyOf(keys));
+        }
+    }
+
+    /** Set at a login that left something to hand over or to ask: see Arrival. */
+    private static final String ARRIVAL_DUE = "T10_ARRIVAL_DUE";
+
+    static void markArrivalDue(HttpSession session, String realmId, boolean due) {
+        if (session == null) {
+            return;
+        }
+        if (due) {
+            session.setAttribute(ARRIVAL_DUE + "_" + realmId, Boolean.TRUE);
+        } else {
+            session.removeAttribute(ARRIVAL_DUE + "_" + realmId);
+        }
+    }
+
+    static boolean isArrivalDue(HttpSession session, String realmId) {
+        return session != null && session.getAttribute(ARRIVAL_DUE + "_" + realmId) != null;
     }
 
     /** Forgets one order for this session, once it has actually been carried out. */

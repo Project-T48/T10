@@ -93,6 +93,37 @@ public class PendingOrderService {
         return keys;
     }
 
+    /**
+     * The keys a waiting key order would hand over, in clear, nothing written yet: shown to be
+     * noted, then stored by {@link #commitKeys}. Empty when no key order waits.
+     */
+    public List<String> prepareKeys(String realmId, String idUser, PendingOrderType type) {
+        if (realmId == null || idUser == null || !isKeyOrder(type) || !isWaiting(realmId, idUser, type)) {
+            return List.of();
+        }
+        return AppContext.get().getKeyService().prepareKeys(idUser, realmId, type == PendingOrderType.resetKey);
+    }
+
+    /**
+     * Stores keys prepared by {@link #prepareKeys} and takes the order away — once their holder has
+     * said they are noted. False, nothing changed, when the order no longer waits or the keys no
+     * longer fit: the order is then offered again at the next connection.
+     */
+    public boolean commitKeys(String realmId, String idUser, PendingOrderType type, List<String> keys) {
+        if (realmId == null || idUser == null || !isKeyOrder(type) || !isWaiting(realmId, idUser, type)) {
+            return false;
+        }
+        if (!AppContext.get().getKeyService().storeKeys(idUser, realmId, keys, type == PendingOrderType.resetKey)) {
+            return false;
+        }
+        consume(realmId, idUser, type);
+        return true;
+    }
+
+    private static boolean isKeyOrder(PendingOrderType type) {
+        return type == PendingOrderType.addKey || type == PendingOrderType.resetKey;
+    }
+
     public void consume(String realmId, String idUser, PendingOrderType type) {
         repository.consume(realmId, idUser, type);
         LogAPI.config("PendingOrderService", "[T10] Order " + type + " executed on " + realmId + " for " + idUser + ".");

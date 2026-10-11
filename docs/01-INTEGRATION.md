@@ -334,7 +334,7 @@ switch (result) {
 > donné cet accord, et l'adresse peut déposer de nouveau avec un autre identifiant.
 >
 > **Des clés se redemandent par reconnexion** : `Orders.ask(realm, PendingOrderType.addKey, session)`
-> (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante (`Orders.collectKeys`).
+> (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante sur la vue d'arrivée (`Orders.keysToNote`, enregistrées seulement par `Orders.keysNoted`).
 > `RescueKeys.regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée à votre code
 > agissant de sa propre autorité — jamais à un écran.
 >
@@ -379,7 +379,7 @@ switch (result) {
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
-| `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `collectKeys` · `takeOffer` |
+| `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
 | `Events` | les sept écouteurs — voir la section suivante |

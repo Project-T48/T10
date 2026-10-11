@@ -49,7 +49,7 @@ public class KeyService {
         ArrayList<String> keys = new ArrayList<>();
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty()) return keys;
 
-        ReentrantLock lock = REGENERATION_LOCKS[Math.floorMod((idRealm + ":" + idUser).hashCode(), REGENERATION_STRIPES)];
+        ReentrantLock lock = lockFor(idUser, idRealm);
         lock.lock();
         try {
             if (removeAllKey) {
@@ -59,7 +59,7 @@ public class KeyService {
 
             int missing = getEnumLength().getValue() - countKey;
             if (missing > 0) {
-                keys.addAll(generateInParallel(idUser, idRealm, missing));
+                keys.addAll(storeInParallel(idUser, idRealm, freshValues(missing)));
             }
         } finally {
             lock.unlock();
@@ -67,15 +67,59 @@ public class KeyService {
         return keys;
     }
 
-    /** Hashes and stores {@code missing} fresh rescue keys, several at a time. */
-    private List<String> generateInParallel(String idUser, String idRealm, int missing) {
-        // Key material is generated up front: it is cheap, and it keeps the parallel section to the
-        // one thing that is actually slow.
-        List<String> values = new ArrayList<>(missing);
-        for (int i = 0; i < missing; i++) {
+    /**
+     * The keys {@link #setKeys} would store, in clear, with nothing written: what is shown to be
+     * noted before anything changes (see {@link #storeKeys}). Empty when the set is already full.
+     */
+    public List<String> prepareKeys(String idUser, String idRealm, boolean removeAllKey) {
+        if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty()) return List.of();
+        int missing = getEnumLength().getValue() - (removeAllKey ? 0 : getCountKey(idUser, idRealm));
+        return missing > 0 ? freshValues(missing) : List.of();
+    }
+
+    /**
+     * Stores keys prepared by {@link #prepareKeys} once they have been noted — after deleting the
+     * whole set when removeAllKey. Refused, nothing written, when they no longer fit: keys used or
+     * added since they were prepared.
+     */
+    public boolean storeKeys(String idUser, String idRealm, List<String> values, boolean removeAllKey) {
+        if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty() || values == null) return false;
+        ReentrantLock lock = lockFor(idUser, idRealm);
+        lock.lock();
+        try {
+            if (removeAllKey) {
+                if (values.size() != getEnumLength().getValue()) {
+                    return false;
+                }
+                keyDataBase.deleteAllKey(idUser, idRealm);
+            } else if (values.size() > getEnumLength().getValue() - getCountKey(idUser, idRealm)) {
+                return false;
+            }
+            if (!values.isEmpty()) {
+                storeInParallel(idUser, idRealm, values);
+            }
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static ReentrantLock lockFor(String idUser, String idRealm) {
+        return REGENERATION_LOCKS[Math.floorMod((idRealm + ":" + idUser).hashCode(), REGENERATION_STRIPES)];
+    }
+
+    /** Key material: cheap, generated up front so that only the hashing runs in parallel. */
+    private List<String> freshValues(int count) {
+        List<String> values = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
             values.add(RandomText.generateSecureRescueKey(getEnumLength()));
         }
+        return values;
+    }
 
+    /** Hashes and stores {@code values}, several at a time. */
+    private List<String> storeInParallel(String idUser, String idRealm, List<String> values) {
+        int missing = values.size();
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_HASHES);
         if (parallelism == 1 || missing == 1) {
             values.forEach(value -> keyDataBase.generateKey(idUser, idRealm, value,

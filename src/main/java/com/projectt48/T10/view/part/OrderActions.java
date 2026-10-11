@@ -34,8 +34,8 @@ import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonRed;
 
 /**
- * Carrying out an order this session may carry out — shared by the account page and the window
- * opened at the connection (ReadyOrdersPopup).
+ * Carrying out an order this session may carry out — shared by the account page and the arrival view
+ * at the connection (Arrival, CompleteAccountView).
  */
 public final class OrderActions {
 
@@ -121,7 +121,7 @@ public final class OrderActions {
                 new SnackBar(translate(realmId, "T10OrderRefusedByApp"), SnackBar.Type.ERROR).show();
                 return;
             }
-            // The load also takes down the window this button may sit in (ReadyOrdersPopup).
+            // The load also takes down the arrival view this button may sit in.
             new SnackBar(translate(realmId, "T10SnackbarMAJreussite"), SnackBar.Type.SUCCESS).show();
             Landing.goAfterSnackbar();
         });

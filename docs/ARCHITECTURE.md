@@ -252,9 +252,10 @@ ordre dans `userPendingOrder`, jamais transitive : seul le realm qui l'a reçu l
 | `enums.PendingOrderType` | les cinq ordres ; `expires()` (les clés, sur la rétention du realm), `needsTheHost()` (export et effacement), `isErasure()` |
 | `service.PendingOrderService` | les règles : un même ordre une fois (premier `createdAt` gardé), un effacement seul et qui remplace les autres, `resetKey` remplace `addKey` ; `carryOut` revérifie en base avant d'agir |
 | `api.Orders` | `ask` / `withdraw` / `waiting` ; `isReady` = marqué à la connexion **et** encore en base |
-| `api.Auth` (`noteWaitingOrders`) | à chaque connexion, tous chemins confondus, relève les ordres prêts et arme la fenêtre de présentation |
-| `view.part.ReadyOrdersPopup` | sur la première page d'une connexion qui en a trouvé : clés affichées, export et effacement proposés, une fois |
-| `view.part.OrderActions` | l'export et la confirmation d'effacement, partagés par cette fenêtre et *Mon compte* |
+| `api.Auth` (`noteWaitingOrders`) | à chaque connexion, tous chemins confondus, relève les ordres prêts et marque l'arrivée due (`Arrival.noteAtLogin`) |
+| `api.Arrival` | marquée à la connexion quand des ordres sont prêts ou une étape due ; le filtre envoie alors toute page — publique comprise — sur la vue d'arrivée, la page demandée gardée |
+| `view.CompleteAccountView` | la vue d'arrivée : clés à noter (enregistrées seulement au clic « J'ai noté mes clés », les anciennes valables jusque-là), puis export et effacement proposés une fois, puis étapes d'inscription, puis la page demandée |
+| `view.part.OrderActions` | l'export et la confirmation d'effacement, partagés par la vue d'arrivée et *Mon compte* |
 
 Toute création de compte commande ses premières clés (`UserService.firstKeysAtFirstConnection`) : aucun
 chemin ne génère de clés hors d'un ordre.

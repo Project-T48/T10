@@ -120,4 +120,30 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         assertTrue(elapsed.toSeconds() < 15,
                 "Generation in " + elapsed.toSeconds() + "s — the parallel path seems bypassed");
     }
+
+    @Test
+    @DisplayName("Prepared keys are stored only when handed back, and a set that no longer fits is refused")
+    void preparedKeysAreStoredOnlyWhenHandedBack() {
+        String idUser = freshUser();
+        int full = keyService.getEnumLength().getValue();
+
+        List<String> prepared = keyService.prepareKeys(idUser, REALM, false);
+        assertEquals(full, prepared.size(), "An empty set is topped up entirely");
+        assertEquals(0, keyService.getCountKey(idUser, REALM), "Preparing writes nothing");
+
+        // Another set landed in between: the prepared one no longer fits.
+        List<String> landed = keyService.setKeys(idUser, REALM, true);
+        assertFalse(keyService.storeKeys(idUser, REALM, prepared, false), "More keys than are missing");
+        assertTrue(keyService.verifyRescueKey(idUser, REALM, landed.getFirst(), false), "The set in place is untouched");
+
+        // A replacement takes a full set, and only a full set.
+        List<String> replacing = keyService.prepareKeys(idUser, REALM, true);
+        assertFalse(keyService.storeKeys(idUser, REALM, replacing.subList(0, 1), true), "Half a replacement");
+        assertTrue(keyService.verifyRescueKey(idUser, REALM, landed.getFirst(), false));
+        assertTrue(keyService.storeKeys(idUser, REALM, replacing, true));
+        assertEquals(full, keyService.getCountKey(idUser, REALM));
+        assertTrue(keyService.verifyRescueKey(idUser, REALM, replacing.getLast(), false));
+        // Last: after a wrong key the brute-force guard delays the next try.
+        assertFalse(keyService.verifyRescueKey(idUser, REALM, landed.getFirst(), false), "The replaced set is gone");
+    }
 }

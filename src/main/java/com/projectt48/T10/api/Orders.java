@@ -6,10 +6,11 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Proof by reconnection: an order is placed while connected and carried out at the next connection
@@ -93,22 +94,73 @@ public final class Orders {
         return isReady(realmId, PendingOrderType.resetKey, session) || isReady(realmId, PendingOrderType.addKey, session);
     }
 
-    /** Carries out the key orders this session may collect and returns the keys, in clear, once. */
-    public static List<String> collectKeys(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
-        List<String> handed = new ArrayList<>();
-        for (PendingOrderType type : ApiSupport.ordersReady(session, realmId)) {
-            if (type.needsTheHost()) {
-                continue;
-            }
-            handed.addAll(AppContext.get().getPendingOrderService().carryOut(realmId, idUser, type));
-            ApiSupport.forgetOrderReady(session, realmId, type);
-        }
-        return List.copyOf(handed);
+    /** Whether the export or erasure this connection found ready is still to be offered once. */
+    public static boolean hasOffer(String realmId, HttpSession session) {
+        return ApiSupport.hasOrdersToOffer(session, realmId);
     }
 
-    public static List<String> collectKeys(String realmId, VaadinSession session) {
-        return collectKeys(realmId, VaadinSessionBridge.toHttpSession(session));
+    public static boolean hasOffer(String realmId, VaadinSession session) {
+        return hasOffer(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * The keys the key order this session may collect hands over, in clear — nothing stored yet:
+     * they become the account's keys only once {@link #keysNoted} says so, and until then the old
+     * ones still work. The same keys at every call of this session; empty when no key order is
+     * ready.
+     */
+    public static List<String> keysToNote(String realmId, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
+        List<String> kept = ApiSupport.keysToNote(session, realmId);
+        if (!kept.isEmpty()) {
+            return kept;
+        }
+        Optional<PendingOrderType> order = readyKeyOrder(realmId, session);
+        if (order.isEmpty()) {
+            return List.of();
+        }
+        List<String> keys = AppContext.get().getPendingOrderService().prepareKeys(realmId, idUser, order.get());
+        if (keys.isEmpty()) {
+            // A set already full: nothing to note, the order is simply done.
+            AppContext.get().getPendingOrderService().commitKeys(realmId, idUser, order.get(), List.of());
+            ApiSupport.forgetOrderReady(session, realmId, order.get());
+            return List.of();
+        }
+        ApiSupport.keepKeysToNote(session, realmId, keys);
+        return keys;
+    }
+
+    public static List<String> keysToNote(String realmId, VaadinSession session) {
+        return keysToNote(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /**
+     * Its holder has noted the keys {@link #keysToNote} showed: they are stored, the order goes.
+     *
+     * @return false when they could not be — the order then stays, and the next connection offers
+     * a new set
+     */
+    public static boolean keysNoted(String realmId, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Rescue keys noted");
+        List<String> keys = ApiSupport.keysToNote(session, realmId);
+        Optional<PendingOrderType> order = readyKeyOrder(realmId, session);
+        ApiSupport.keepKeysToNote(session, realmId, List.of());
+        if (keys.isEmpty() || order.isEmpty()) {
+            return false;
+        }
+        ApiSupport.forgetOrderReady(session, realmId, order.get());
+        return AppContext.get().getPendingOrderService().commitKeys(realmId, idUser, order.get(), keys);
+    }
+
+    public static boolean keysNoted(String realmId, VaadinSession session) {
+        return keysNoted(realmId, VaadinSessionBridge.toHttpSession(session));
+    }
+
+    /** The key order this session may collect — replacing the set before topping it up. */
+    private static Optional<PendingOrderType> readyKeyOrder(String realmId, HttpSession session) {
+        return Stream.of(PendingOrderType.resetKey, PendingOrderType.addKey)
+                .filter(type -> isReady(realmId, type, session))
+                .findFirst();
     }
 
 }

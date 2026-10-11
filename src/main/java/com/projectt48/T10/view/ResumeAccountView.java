@@ -607,11 +607,15 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
         popup.open();
     }
 
-    /** Hands over the keys an order was placed for, and says so either way. */
+    /**
+     * Shows the keys an order was placed for; they replace the old ones only once noted — closing the
+     * window without saying so leaves everything as it was.
+     */
     private void showCollectedKeys(TextField numberOfKey, Runnable refresh) {
+        String realmId = this.realmConfig.getRealmId();
         List<String> keys;
         try {
-            keys = Orders.collectKeys(this.realmConfig.getRealmId(), VaadinSession.getCurrent());
+            keys = Orders.keysToNote(realmId, VaadinSession.getCurrent());
         } catch (RuntimeException refused) {
             new SnackBar(translate("T10KeyOrderFailed"), SnackBar.Type.ERROR).show();
             return;
@@ -621,10 +625,20 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
             refresh.run();
             return;
         }
-        new SnackBar(translate("T10KeyOrderDone"), SnackBar.Type.SUCCESS).show();
 
         Popup popupContainer = new Popup(null, false, RandomText.generate(Length.idShort));
-        popupContainer.add(new DisplaySecureKey(this.realmConfig.getRealmId(), keys, popupContainer));
+        popupContainer.add(new Rules().createRuleLabelLeft(translate("T10KeysToNote")));
+        popupContainer.add(new DisplaySecureKey(realmId, keys, popupContainer));
+        Button noted = new Button(translate("T10KeysNotedButton"));
+        noted.addClickListener(e -> {
+            if (Orders.keysNoted(realmId, VaadinSession.getCurrent())) {
+                new SnackBar(translate("T10KeysNotedDone"), SnackBar.Type.SUCCESS).show();
+            } else {
+                new SnackBar(translate("T10KeysNotStored"), SnackBar.Type.ERROR).show();
+            }
+            popupContainer.close();
+        });
+        popupContainer.addFooter(new ButtonRow(buttonGreen, noted));
         popupContainer.setPopupStateListener(new Popup.PopupStateListener() {
             @Override
             public void onOpen() {
