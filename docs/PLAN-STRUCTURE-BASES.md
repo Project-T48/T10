@@ -184,8 +184,8 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
 36. **On n'écrase pas la base d'une autre installation**, sauf bascule au Résumé « Écraser la base
     d'une autre installation », désactivée par défaut, montrée seulement quand une cible en contient
     une ; activée, la confirmation nomme l'installation écrasée.
-37. **Pas de suppression des anciennes données** : trop complexe à gérer pour T10. Ce qu'un
-    déplacement laisse derrière lui reste ; on le retire à la main.
+37. ~~**Pas de suppression des anciennes données**~~ — **remplacée par les décisions 48 à 51 (0.0.151)**. Ce qu'un
+    déplacement laissait derrière lui restait ; on le retirait à la main.
 38. **Aucune API externe** pour la structure : c'est le cœur de T10. Export, import et déplacement
     passent seulement par les écrans du DevCenter ; le code reste dans le paquet interne `db` (non
     exporté par `module-info`). Prolonge la décision 15.
@@ -299,3 +299,33 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
   enregistrée sans lui, avant tout le reste.
 - Une cible d'une autre instance reste possible si ses schémas ont été renommés à la main
   (`ALTER SCHEMA … RENAME`) : la bascule de la décision 36 s'applique comme avant.
+
+## Décisions du 11 octobre : ce qu'un déplacement laisse (0.0.151)
+
+L'identifiant d'instance et le sceau de chaque base rendent sûre la suppression que la décision 37
+écartait : T10 prouve, avant d'effacer, que ce qu'il efface est bien la base qu'il a quittée.
+
+48. **À la demande**, jamais automatique : une rubrique « Bases laissées par un déplacement » de
+    *Système actuel des bases*, disponible **dès** le démarrage qui a réussi le déplacement — l'archive
+    téléchargée, obligatoire, en garde la copie.
+49. **Entièrement** : le fichier H2 local, le **schéma** PostgreSQL (`DROP SCHEMA … CASCADE` — jamais la
+    base de données, qui reste libre), la base de l'instance sur un serveur H2 (`DROP ALL OBJECTS DELETE
+    FILES`). Il ne reste que les journaux. Un compte qui ne possède pas son schéma : refus, « supprimez-le
+    vous-même ».
+50. **Groupée** : une action, une clé de secours, pour toutes les bases laissées. Tout ou rien sur les
+    vérifications — une base qui n'est plus celle laissée (autre instance, autre sceau) ou dont le serveur
+    ne répond pas retient tout ; on peut la **retirer de la liste sans supprimer**. Puis une par une : une
+    suppression qui échoue reste dans la liste, le même bouton la reprend.
+51. **Les vérifications** : chaque base laissée est ouverte et doit porter cette instance **et** le sceau
+    noté au départ, **et** ce sceau n'est celui d'aucune base en usage — un déplacement qui garde la même
+    base sous une autre adresse (un nom au lieu d'une IP) ne laisse rien. Déjà vide ou en usage : retirée
+    de la liste sans rien effacer. Un pool de l'application : listé, à retirer à la main (T10 ne peut pas le
+    rouvrir). Un déplacement défait ne laisse rien ; ceux faits avant la 0.0.151 non plus (rien n'a été noté).
+
+### Ce que le code a précisé (0.0.151)
+
+- `LeftDatabases` (paquet `db`) : `noteMove` (appelé par `StructureBoot#settle` quand le déplacement a
+  réussi), `check`, `deleteAll`, `forget`. La liste vit dans `DB/left.json`, mots de passe scellés par la
+  clé maîtresse comme `structure.json`.
+- Écran : `LeftDatabasesPart`, dans `DbSystemView`, absent quand rien n'est laissé ; journal
+  d'administration `db.left.delete`, `db.left.refused`, `db.left.forget`.

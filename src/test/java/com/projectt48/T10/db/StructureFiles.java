@@ -70,7 +70,7 @@ final class StructureFiles {
 
     private static List<Path> files() {
         List<Path> files = new java.util.ArrayList<>();
-        for (String name : new String[]{"structure.json", "structure.previous.json"}) {
+        for (String name : new String[]{"structure.json", "structure.previous.json", "left.json"}) {
             Path file = structureDir().resolve(name);
             if (Files.isRegularFile(file)) {
                 files.add(file);
@@ -90,6 +90,7 @@ final class StructureFiles {
         try {
             Files.deleteIfExists(structureDir().resolve("structure.json"));
             Files.deleteIfExists(structureDir().resolve("structure.previous.json"));
+            Files.deleteIfExists(structureDir().resolve("left.json"));
             if (Files.isDirectory(moveDir())) {
                 try (Stream<Path> paths = Files.walk(moveDir())) {
                     for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {

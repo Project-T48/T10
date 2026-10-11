@@ -130,6 +130,7 @@ public class DbSystemView extends Composite<VerticalLayout> {
         DbStructureStore.lastMoveRefusal().ifPresent(reason -> form.add(DbPlaceText.callout(Tone.ERROR,
                 translate("T10DbSystemMoveRefusedTitle"), reason)));
         getContent().add(form);
+        getContent().add(new LeftDatabasesPart(realmId, adminIdUser, text, this::translate, boot::structure));
 
         FormComponent export = new FormComponent();
         export.add(rules.createTitle(translate("T10DbSystemExportTitle")));

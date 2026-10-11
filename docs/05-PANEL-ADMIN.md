@@ -129,7 +129,12 @@ S'ajoutent, quand il y a lieu :
 - un avertissement quand le code de l'application déclare autre chose que la structure enregistrée —
   sans effet : il n'a la main qu'au premier démarrage ;
 - le déplacement validé, en attente du prochain redémarrage ;
-- la raison du dernier déplacement refusé ou défait au démarrage.
+- la raison du dernier déplacement refusé ou défait au démarrage ;
+- les **bases laissées par un déplacement** (0.0.151) : chacune telle qu'elle est trouvée maintenant
+  (vérifiée, déjà absente, en usage, changée, serveur muet, pool de l'application), et **Supprimer les
+  bases laissées** — une clé de secours, toutes ensemble, effacées entièrement (fichier, schéma, base de
+  l'instance sur un serveur H2). Une base qui ne passe pas la vérification retient tout ; **Retirer de la
+  liste sans supprimer** la sort de la liste.
 
 Deux actions :
 

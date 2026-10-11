@@ -115,8 +115,9 @@ class StructureBootTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        Server server = Server.createTcpServer("-tcpPort", String.valueOf(port), "-baseDir", serverDir.toString(),
-                "-ifNotExists").start();
+        // Its own folder: two servers are two machines, not two doors on the same files.
+        Server server = Server.createTcpServer("-tcpPort", String.valueOf(port), "-baseDir",
+                Files.createTempDirectory(serverDir, "h2").toString(), "-ifNotExists").start();
         servers.add(server);
         return server;
     }
@@ -580,6 +581,122 @@ class StructureBootTest {
         assertTrue(PendingRestore.lastRefusal().isPresent());
         T10Databases after = start(boot());
         assertTrue(hasUser(after, running.idUser()), "The next start is the one before the move");
+        assertTrue(LeftDatabases.listed().isEmpty(), "A move undone leaves nothing behind");
+    }
+
+    // ===== What a move leaves behind (decisions 48 to 51) =====
+
+    /** This instance on databases T10 reaches itself, on {@code server}, one account in it. */
+    private Running runningOn(Server server) throws SQLException {
+        for (DbStore store : T10Databases.STORES) {
+            given.put(store, new DbTarget(serverTarget(server, store)));
+        }
+        StructureBoot boot = boot();
+        T10Databases databases = start(boot);
+        String idUser = "laisse-" + UUID.randomUUID();
+        IsolatedDatabases.execute(databases, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)",
+                idUser, idUser + "@example.com");
+        return new Running(boot, databases, idUser);
+    }
+
+    @Test
+    @DisplayName("What a move leaves is listed at the start that succeeds, checked, and deleted all together")
+    void leftDatabasesAreDeletedTogether() throws Exception {
+        Server first = h2Server();
+        Running running = runningOn(first);
+        validatedMove(running, h2Server());
+        StructureBoot next = boot();
+        T10Databases databases = start(next);
+        running.databases().close();
+
+        assertEquals(3, LeftDatabases.listed().size(), "The three it moved away from");
+        assertTrue(LeftDatabases.check(next.structure()).stream()
+                .allMatch(checked -> checked.state() == LeftDatabases.State.READY), LeftDatabases.check(next.structure()).toString());
+
+        LeftDatabases.Outcome outcome = LeftDatabases.deleteAll(next.structure());
+
+        assertFalse(outcome.refused());
+        assertEquals(3, outcome.deleted().size());
+        assertTrue(outcome.failed().isEmpty());
+        assertTrue(LeftDatabases.listed().isEmpty());
+        for (DbStore store : T10Databases.STORES) {
+            assertTrue(InstallationIdentity.peek(store, serverTarget(first, store), false).isEmpty(),
+                    store.name() + " is gone from the first server");
+        }
+        assertTrue(hasUser(databases, running.idUser()), "The databases in use are untouched");
+        assertTrue(InstallationIdentity.consistent(databases));
+    }
+
+    @Test
+    @DisplayName("One left database that is no longer the one left holds the whole deletion back")
+    void oneChangedDatabaseHoldsTheDeletionBack() throws Exception {
+        Server first = h2Server();
+        Running running = runningOn(first);
+        validatedMove(running, h2Server());
+        StructureBoot next = boot();
+        start(next);
+        // Another database of this instance where the vault was left.
+        IsolatedDatabases.execute(running.databases(), T10Databases.VAULT, "UPDATE confInstallation SET placeSeal = ?",
+                UUID.randomUUID().toString());
+        running.databases().close();
+
+        LeftDatabases.Outcome outcome = LeftDatabases.deleteAll(next.structure());
+
+        assertTrue(outcome.refused());
+        assertEquals(List.of(T10Databases.VAULT.name()),
+                outcome.blocking().stream().map(checked -> checked.left().storeName()).toList());
+        assertEquals(LeftDatabases.State.CHANGED, outcome.blocking().getFirst().state());
+        assertTrue(outcome.deleted().isEmpty(), "Nothing deleted, not even the two that could go");
+        assertTrue(InstallationIdentity.peek(T10Databases.ACCOUNTS, serverTarget(first, T10Databases.ACCOUNTS), false)
+                .isPresent());
+        assertEquals(3, LeftDatabases.listed().size());
+
+        LeftDatabases.forget(outcome.blocking().getFirst().left().id());
+        assertEquals(2, LeftDatabases.deleteAll(next.structure()).deleted().size(), "Forgotten, it no longer holds anything back");
+    }
+
+    @Test
+    @DisplayName("A move that keeps the same database under another address leaves nothing to delete")
+    void sameDatabaseElsewhereIsNeverLeft() throws Exception {
+        Server server = h2Server();
+        Running running = runningOn(server);
+        DbConfig sameByName = DbManager.withInstanceNames(T10Databases.ACCOUNTS, DbConfig.update(DatabaseType.H2_REMOTE,
+                "localhost", server.getPort(), "comptes", "Pw-Comptes-2026", 1, 5, 10_000L));
+        StructureMoves.Inspection found = StructureMoves.inspect(T10Databases.ACCOUNTS, sameByName,
+                running.boot().structure());
+        assertEquals(StructureMoves.Held.SAME_DATABASE, found.held());
+        DbMove move = StructureMoves.plan(T10Instance.id(), Map.of(T10Databases.ACCOUNTS, new StructureMoves.Planned(
+                        DbPlace.internal(sameByName, DbPlace.Origin.SCREEN), DbMove.Content.KEEP, found.instance())),
+                null, false, 0L).move();
+        StructureMoves.prepare(transfers(running.databases()), move, null, ArchiveFormat.ZIP, PASSPHRASE.clone(),
+                OutputStream.nullOutputStream());
+        StructureMoves.arm(move);
+        running.databases().close();
+
+        StructureBoot next = boot();
+        T10Databases databases = start(next);
+
+        assertEquals("localhost", next.structure().get(T10Databases.ACCOUNTS).config().host());
+        assertTrue(hasUser(databases, running.idUser()));
+        assertTrue(LeftDatabases.listed().isEmpty(), "Same seal: the database in use, never one to delete");
+    }
+
+    @Test
+    @DisplayName("The application's pools a move leaves are T10's to list, not to delete")
+    void suppliedPoolsAreLeftToTheApplication() throws Exception {
+        Running running = running();
+        validatedMove(running, h2Server());
+        StructureBoot next = boot();
+        start(next);
+
+        assertTrue(LeftDatabases.check(next.structure()).stream()
+                .allMatch(checked -> checked.state() == LeftDatabases.State.MANUAL));
+        LeftDatabases.Outcome outcome = LeftDatabases.deleteAll(next.structure());
+
+        assertFalse(outcome.refused());
+        assertTrue(outcome.deleted().isEmpty());
+        assertEquals(3, outcome.forgotten().size(), "Taken off the list: removing them is the application's");
+        assertTrue(hasUser(running.databases(), running.idUser()), "The pools are untouched");
     }
 
     @Test

@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -33,6 +35,8 @@ public final class DbStructureStore {
     /** The structure a move replaced, kept until the start that applies it has succeeded. */
     private static final String PREVIOUS = "structure.previous.json";
     private static final String MOVE = "move.json";
+    /** What moves left behind, until deleted from the screen (LeftDatabases). */
+    private static final String LEFT = "left.json";
     private static final String REFUSED_DIR = "refused";
     private static final String REFUSED_REASON = "raison.txt";
 
@@ -151,6 +155,27 @@ public final class DbStructureStore {
         } catch (IOException e) {
             return Optional.of(e.getMessage());
         }
+    }
+
+    /** The databases moves left behind, their passwords in clear — empty when none. */
+    static synchronized List<LeftDatabases.Left> left() {
+        return read(structureDir().resolve(LEFT), LeftDatabases.Left[].class)
+                .map(left -> Arrays.stream(left)
+                        .map(one -> new LeftDatabases.Left(one.id(), one.storeName(), unsealed(one.place()), one.leftAt()))
+                        .toList())
+                .orElse(List.of());
+    }
+
+    /** Records them, their passwords sealed — the file removed when none is left. */
+    static synchronized void recordLeft(List<LeftDatabases.Left> left) {
+        Path file = structureDir().resolve(LEFT);
+        if (left.isEmpty()) {
+            deleteQuietly(file);
+            return;
+        }
+        write(file, left.stream()
+                .map(one -> new LeftDatabases.Left(one.id(), one.storeName(), sealed(one.place()), one.leftAt()))
+                .toArray(LeftDatabases.Left[]::new));
     }
 
     // ===== Passwords =====

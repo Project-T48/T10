@@ -44,6 +44,8 @@ public final class StructureBoot {
 
     private @Nullable DbStructure resolved;
     private @Nullable DbMove applied;
+    // The structure the applied move replaced: what it leaves behind (LeftDatabases).
+    private @Nullable DbStructure before;
     // Read on every request (ServletSecurityFilter): volatile, without the lock.
     private volatile @Nullable IllegalStateException refusal;
     private final List<HostDifference> hostDifferences = new ArrayList<>();
@@ -161,6 +163,7 @@ public final class StructureBoot {
                 DbStructureStore.cancelMove();
                 LogAPI.info("StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::name).toList()
                         + " moved.");
+                noteLeft();
             }
             established = seals != null;
             return restored;
@@ -203,6 +206,19 @@ public final class StructureBoot {
         }
     }
 
+    /** What the move leaves behind, for the screen — a failure here does not undo a move that succeeded. */
+    private void noteLeft() {
+        if (before == null || resolved == null) {
+            return;
+        }
+        try {
+            LeftDatabases.noteMove(before, resolved, applied, System.currentTimeMillis());
+        } catch (RuntimeException e) {
+            LogAPI.error("StructureBoot", "[T10] What the move left behind is not listed: " + e.getMessage()
+                    + " Remove the old databases by hand.", e);
+        }
+    }
+
     private void undoMove(String reason) {
         try {
             DbStructureStore.restorePrevious();
@@ -233,6 +249,7 @@ public final class StructureBoot {
             String problem = problemWith(current, move.get());
             if (problem == null) {
                 DbStructureStore.keepPrevious(current);
+                before = current;
                 current = move.get().applyTo(current);
                 DbStructureStore.record(current);
                 applied = move.get();
