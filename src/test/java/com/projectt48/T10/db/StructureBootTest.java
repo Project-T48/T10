@@ -284,6 +284,47 @@ class StructureBootTest {
                 && refused.getMessage().contains(T10Instance.prefix() + "accounts"), refused.getMessage());
     }
 
+    @Test
+    @DisplayName("Structure lost, server databases renamed (a 0.0.145 schema): the next start takes them back, content intact")
+    void lostStructureTakesBackRenamedServerDatabases() throws Exception {
+        Path base = Files.createTempDirectory(serverDir, "h2");
+        Server before = Server.createTcpServer("-tcpPort", "0", "-baseDir", base.toString(), "-ifNotExists").start();
+        servers.add(before);
+        for (DbStore store : T10Databases.STORES) {
+            given.put(store, new DbTarget(DbManager.withInstanceNames(store,
+                    h2Remote(before, "ancien_" + store.name(), "Pw-" + store.name() + "-2026").withDatabase("ancien_" + store.name())), null));
+        }
+        T10Databases first = start(boot());
+        String idUser = "renomme-" + UUID.randomUUID();
+        IsolatedDatabases.execute(first, T10Databases.ACCOUNTS, "INSERT INTO confUser (idUser, email) VALUES (?, ?)",
+                idUser, idUser + "@example.com");
+        first.close();
+        before.stop();
+
+        // What the owner does by hand: the names this instance expects now (ALTER SCHEMA … RENAME on
+        // PostgreSQL), and the instance's folder gone with its structure.
+        for (DbStore store : T10Databases.STORES) {
+            Files.move(base.resolve(T10Instance.prefix() + "ancien_" + store.name() + ".mv.db"),
+                    base.resolve(T10Instance.prefix() + store.name() + ".mv.db"));
+        }
+        StructureFiles.setAside();
+        Server after = Server.createTcpServer("-tcpPort", "0", "-baseDir", base.toString(), "-ifNotExists").start();
+        servers.add(after);
+        for (DbStore store : T10Databases.STORES) {
+            given.put(store, new DbTarget(DbManager.withInstanceNames(store, h2Remote(after, "ancien_" + store.name(), "Pw-" + store.name() + "-2026")), null));
+        }
+
+        T10Databases databases = start(boot());
+
+        assertTrue(hasUser(databases, idUser), "The renamed databases are the ones opened, their content intact");
+        assertTrue(InstallationIdentity.consistent(databases));
+        DbStructure recorded = DbStructureStore.recorded().orElseThrow();
+        for (DbStore store : T10Databases.STORES) {
+            assertEquals(InstallationIdentity.read(databases.get(store)).orElseThrow().seal(), recorded.get(store).seal(),
+                    "Recorded again with the seals they carry");
+        }
+    }
+
     // ===== Afterwards =====
 
     @Test

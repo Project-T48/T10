@@ -425,6 +425,14 @@ public class DbManager {
         if (T10Instance.isPrefixed(schema)) {
             return null;
         }
+        if (schema == null || schema.isBlank()) {
+            // What the driver answers when the schema the pool names does not exist (PostgreSQL's
+            // search_path, currentSchema) — or when it names none: never "schema null".
+            return "the application's pool works in no schema: the schema it names (currentSchema, search_path) "
+                    + "does not exist on the server, or it names none. Create a schema of this instance (for example "
+                    + T10Instance.prefix() + store.name() + ") and give it to the pool — on a server, only the name "
+                    + "keeps two instances apart.";
+        }
         return "the application's pool works in schema " + schema + ", which does not begin with this instance's "
                 + "prefix " + T10Instance.prefix() + ": give the pool a schema of this instance (for example "
                 + T10Instance.prefix() + store.name() + ") — on a server, only the name keeps two instances apart.";

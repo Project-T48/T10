@@ -110,4 +110,18 @@ class DbTargetRulesTest {
         assertTrue(DbConnectivityTester.failureKind("08001").contains("unreachable"));
         assertEquals("Connection failed.", DbConnectivityTester.failureKind(null));
     }
+
+    @Test
+    @DisplayName("A name is held to 63 characters, the instance's prefix included — and the refusal says so")
+    void nameLength() {
+        assertEquals(63 - "test_".length(), DbTargetRules.lengthAfterPrefix());
+        String longest = "test_" + "a".repeat(DbTargetRules.lengthAfterPrefix());
+        DbConfig postgres = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "u", "p", 1, 5, 30_000L);
+        assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres.withSchema(longest)));
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> DbTargetRules.requireAllowed(postgres.withSchema(longest + "a")));
+        assertTrue(refused.getMessage().contains("at most 63") && refused.getMessage().contains("prefix"),
+                refused.getMessage());
+    }
 }

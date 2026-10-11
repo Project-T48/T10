@@ -34,8 +34,24 @@ public final class DbTargetRules {
     /** A schema T10 creates and quotes: lower case on every engine. */
     private static final Pattern SCHEMA_NAME = Pattern.compile("[a-z][a-z0-9_]{0,62}");
 
+    /**
+     * The longest name: PostgreSQL keeps 63 characters of a name (NAMEDATALEN − 1) and would cut
+     * the rest — two instances could then meet under one name. H2's names are held to it too.
+     */
+    public static final int NAME_MAX_LENGTH = 63;
+
     private DbTargetRules() {
         // utility class
+    }
+
+    /** What is left of {@link #NAME_MAX_LENGTH} after this instance's prefix — for the name typed. */
+    public static int lengthAfterPrefix() {
+        return NAME_MAX_LENGTH - T10Instance.prefix().length();
+    }
+
+    /** Whether this name is longer than {@link #NAME_MAX_LENGTH}, its prefix included. */
+    public static boolean isTooLong(@Nullable String name) {
+        return name != null && name.length() > NAME_MAX_LENGTH;
     }
 
     /**
@@ -101,6 +117,11 @@ public final class DbTargetRules {
         }
         if (!isValidPort(config.port())) {
             throw new IllegalArgumentException("[T10] Database port refused: " + config.port() + ".");
+        }
+        if (isTooLong(config.database()) || isTooLong(config.schema())) {
+            String name = isTooLong(config.database()) ? config.database() : config.schema();
+            throw new IllegalArgumentException("[T10] Name refused: [" + name + "] is " + name.length()
+                    + " characters long, at most " + NAME_MAX_LENGTH + " — the instance's prefix included.");
         }
         if (!isValidDatabaseName(config.database())) {
             throw new IllegalArgumentException("[T10] Database name refused: [" + config.database()

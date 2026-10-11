@@ -501,7 +501,9 @@ public final class StructureBoot {
 
     /**
      * Every server place recorded named for this instance (decision 47) — a structure recorded before
-     * the prefix was mandatory is not taken over: before v1, one starts again from new databases.
+     * the prefix was mandatory is not taken over. Its databases are, once renamed with the prefix and
+     * the structure deleted: the next start finds them carrying this instance and records them again
+     * (StructureBootTest#lostStructureTakesBackRenamedServerDatabases).
      */
     private void requirePrefixedNames(DbStructure structure) {
         for (DbStore store : T10Databases.STORES) {
@@ -513,9 +515,15 @@ public final class StructureBoot {
             String problem = DbManager.prefixProblem(store, place.config());
             if (problem != null) {
                 throw new IllegalStateException("[T10] Start refused: database '" + store.name() + "': "
-                        + problem + " A structure recorded without the prefix is not taken over: start "
-                        + "again from new databases — delete " + T10Instance.folder() + " and start; the old "
-                        + "databases stay on their server until you remove them.");
+                        + problem + " A structure recorded without the prefix is not taken over. To keep these "
+                        + "databases: rename each with the prefix ("
+                        + (place.config().type() == com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE
+                        ? "ALTER SCHEMA " + DbManager.schemaOf(store, place.config()) + " RENAME TO "
+                        + T10Instance.prefix() + store.name()
+                        : "the file of database " + DbManager.databaseOf(store, place.config()) + " on the H2 server, to "
+                        + T10Instance.prefix() + store.name()) + "), have the application's code give those names, delete "
+                        + DbStructureStore.structureFile() + " and start — they are taken back with their content. "
+                        + "To start from new databases instead: delete " + T10Instance.folder() + ".");
             }
         }
     }

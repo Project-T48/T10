@@ -86,4 +86,14 @@ class InstanceNamesTest {
         DbManager accepted = DbManager.decidedAtFirstUse(T10Databases.ACCOUNTS, () -> DbTarget.of(prefixed));
         assertDoesNotThrow(() -> accepted.getConnection().close(), "A pool in test_accounts is taken");
     }
+
+    @Test
+    @DisplayName("A pool working in no schema is told so, never « schema null »")
+    void poolWithoutSchemaIsExplained() {
+        String problem = DbManager.suppliedPrefixProblem(T10Databases.ACCOUNTS, null);
+        assertNotNull(problem);
+        assertTrue(problem.contains("no schema") && problem.contains("does not exist"), problem);
+        assertTrue(!problem.contains("schema null"), problem);
+        assertTrue(problem.contains("test_accounts"), "It names what to create: " + problem);
+    }
 }

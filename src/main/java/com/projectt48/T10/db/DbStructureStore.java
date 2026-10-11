@@ -48,6 +48,11 @@ public final class DbStructureStore {
         return Path.of(getPath(CommonDir.dbConf, null));
     }
 
+    /** The recorded structure's file — named in a refusal that asks for it to go. */
+    static Path structureFile() {
+        return structureDir().resolve(STRUCTURE);
+    }
+
     private static Path moveDir() {
         return Path.of(getPath(CommonDir.dbTargetConf, null));
     }

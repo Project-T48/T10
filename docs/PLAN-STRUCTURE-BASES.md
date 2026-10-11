@@ -359,3 +359,16 @@ coffre n'a plus — restait une exception au déchiffrement, sans recours.
 - Écrans : `LostSecretsPart` dans `DbSystemView` ; le captcha montre la clé perdue, la règle et
   « Générer une clé » ; un fournisseur OIDC perdu n'est plus proposé à la connexion, marqué pour
   l'administrateur ; journal `vault.lost.mark`, `vault.lost.delete`, `vault.lost.repair`.
+
+## Les limites laissées en 0.0.146, tranchées le 11 octobre (0.0.153)
+
+- **Dossier de l'instance perdu** : documenté (04-EXPLOITATION) — sur un serveur, les bases sont
+  reprises avec leur contenu ; en H2 local, bases neuves.
+- **Préfixe ajouté sans avertissement** à un nom donné par le code : comportement voulu, documenté.
+- **Longueur restante** : 63 caractères au plus, préfixe compris (`DbTargetRules#NAME_MAX_LENGTH`) ; le
+  champ préfixé est borné à ce qui reste et le dit ; un nom trop long est refusé en le disant.
+- **« schema null »** : un pool qui ne travaille dans aucun schéma est refusé en disant que le schéma
+  qu'il nomme n'existe pas.
+- **Bases de la 0.0.145** : récupérables — renommées avec le préfixe, `DB/structure.json` supprimé, elles
+  sont reprises avec leur contenu (`StructureBootTest#lostStructureTakesBackRenamedServerDatabases`) ; le
+  refus du démarrage donne désormais ce chemin.

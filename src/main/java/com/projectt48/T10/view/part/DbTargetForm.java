@@ -151,6 +151,16 @@ final class DbTargetForm extends Composite<FormComponent> {
         DbConfig named = DbManager.withEffectiveNames(store, DbManager.withInstanceNames(store,
                 DbConfig.update(type, "host", 1, "user", null, 1, 1, 30_000L)));
         boolean postgres = type == DatabaseType.POSTGRESQL_REMOTE;
+        // The prefixed name is held to 63 characters prefix included: the field says what is left.
+        TextField prefixedField = postgres ? schemaField : databaseField;
+        TextField otherField = postgres ? databaseField : schemaField;
+        prefixedField.setMaxLength(DbTargetRules.lengthAfterPrefix());
+        otherField.setMaxLength(DbTargetRules.NAME_MAX_LENGTH);
+        String remaining = translate.apply("T10DataBaseNameRemaining")
+                .replace("{0}", String.valueOf(DbTargetRules.lengthAfterPrefix()))
+                .replace("{1}", T10Instance.prefix());
+        prefixedField.setHelperText(translate.apply(postgres ? "T10DataBaseSchemaHelp" : "T10DataBaseNameHelp") + " " + remaining);
+        otherField.setHelperText(translate.apply(postgres ? "T10DataBaseNameHelp" : "T10DataBaseSchemaHelp"));
         databaseField.setPrefixComponent(postgres ? null : new Span(T10Instance.prefix()));
         databaseField.setPlaceholder(postgres ? named.database() : withoutPrefix(true, named.database()));
         schemaField.setPrefixComponent(postgres ? new Span(T10Instance.prefix()) : null);
@@ -237,6 +247,11 @@ final class DbTargetForm extends Composite<FormComponent> {
                                            Map<String, String> parameters) {
         if (!DbTargetRules.isValidHost(host == null ? null : host.trim())) {
             return translate.apply("T10DataBaseHostInvalid");
+        }
+        if (DbTargetRules.isTooLong(database) || DbTargetRules.isTooLong(schema)) {
+            return translate.apply("T10DataBaseNameRemaining")
+                    .replace("{0}", String.valueOf(DbTargetRules.lengthAfterPrefix()))
+                    .replace("{1}", T10Instance.prefix());
         }
         if (!DbTargetRules.isValidDatabaseName(blankToNull(database))) {
             return translate.apply("T10DataBaseNameInvalid");
