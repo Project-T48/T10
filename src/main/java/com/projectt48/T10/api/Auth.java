@@ -66,16 +66,17 @@ public final class Auth {
         try {
             Optional<UserId> account = Accounts.idUserForRescue(realmId, email);
 
-            boolean relaxed = false;
+            // The device this token was given to, matched once and rotated by its id below.
+            Optional<Long> device = Optional.empty();
             if (deviceToken != null && !deviceToken.isBlank()) {
                 if (account.isPresent()) {
-                    relaxed = AppContext.get().getDeviceTokenService()
-                            .isRecognized(account.get().idUser(), realmId, deviceToken);
+                    device = AppContext.get().getDeviceTokenService()
+                            .recognize(account.get().idUser(), realmId, deviceToken);
                 } else {
                    PasswordHasher.verifyDummy(deviceToken);
                 }
             }
-            IpRateLimiter.assertNotRateLimited("login:" + realmId, clientIp, relaxed);
+            IpRateLimiter.assertNotRateLimited("login:" + realmId, clientIp, device.isPresent());
 
             if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
                 // Said before anything about the account, as the password check would have said it.
@@ -119,9 +120,10 @@ public final class Auth {
                 return new AuthResult.Success(connect.idUser(), null);
             }
             ApiSupport.securityContext(realmId, session).login(idUser, session);
-            String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken);
+            String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken,
+                    account.isPresent() && account.get().idUser().equals(connect.idUser()) ? device : Optional.empty());
             AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
-            ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, connect.idUser()));
+            ApiSupport.fireLoginSuccess(realmId, connect.idUser());
             notePendingAccountRequests(realmId, connect.idUser(), session);
             return success;
 
@@ -162,7 +164,7 @@ public final class Auth {
             return false;
         }
         ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session);
-        ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
+        ApiSupport.fireLoginSuccess(realmId, idUser);
         notePendingAccountRequests(realmId, idUser, session);
         LogAPI.config("Auth", "[T10] Session opened following the registration on " + realmId
                 + " for identity " + idUser + ".");
@@ -185,9 +187,9 @@ public final class Auth {
 
         UserId pending = secContext.getUser();
         try {
-            boolean relaxed = deviceToken != null && !deviceToken.isBlank()
-                    && AppContext.get().getDeviceTokenService().isRecognized(pending.idUser(), realmId, deviceToken);
-            IpRateLimiter.assertNotRateLimited("otp:" + realmId, clientIp, relaxed);
+            Optional<Long> device = AppContext.get().getDeviceTokenService()
+                    .recognize(pending.idUser(), realmId, deviceToken);
+            IpRateLimiter.assertNotRateLimited("otp:" + realmId, clientIp, device.isPresent());
 
             Optional<AuthResult.Blocked> blocked = blockedResult(realmId, pending.idUser());
             if (blocked.isPresent()) {
@@ -201,9 +203,9 @@ public final class Auth {
             }
 
             secContext.login(pending, session);
-            String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken);
+            String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken, device);
             AuthResult.Success success = new AuthResult.Success(pending.idUser(), newDeviceToken);
-            ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, pending.idUser()));
+            ApiSupport.fireLoginSuccess(realmId, pending.idUser());
             notePendingAccountRequests(realmId, pending.idUser(), session);
             return success;
 
@@ -275,11 +277,12 @@ public final class Auth {
         }
     }
 
-    private static String issueDeviceToken(String idUser, String realmId, String presentedToken) {
+    /** A new token for the device — the one {@code device} recognised forgotten. None asked: none given. */
+    private static String issueDeviceToken(String idUser, String realmId, String presentedToken, Optional<Long> device) {
         if (presentedToken == null) {
             return null;
         }
-        return AppContext.get().getDeviceTokenService().verifyAndRotate(idUser, realmId, presentedToken);
+        return AppContext.get().getDeviceTokenService().rotate(idUser, realmId, device);
     }
 
     public static void logout(String realmId, HttpSession session) {

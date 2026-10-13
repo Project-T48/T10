@@ -183,10 +183,10 @@ public class AccountSecurityFilter implements BeforeEnterListener {
             // The realm whose captcha this page stands behind is the one it displays.
             AppConfig gatedRealm = annotation.bindsRealm() ? config : AppContext.get().getConfig(tabRealmId);
             String gatedRealmId = gatedRealm.getRealmId();
-            // That realm's own captcha, never another's.
-            AppConfig captchaConfig = AppContext.get().resolveCaptchaConfig(gatedRealm, false);
-            if (captchaConfig.getCaptchaProvider() != CaptchaProvider.NONE
-                    && !TargetUrlCache.isCaptchaPassed(httpSession, gatedRealmId)) {
+            // Passed already: nothing to resolve. Otherwise that realm's own captcha, never another's.
+            AppConfig captchaConfig = TargetUrlCache.isCaptchaPassed(httpSession, gatedRealmId)
+                    ? null : AppContext.get().resolveCaptchaConfig(gatedRealm, false);
+            if (captchaConfig != null && captchaConfig.getCaptchaProvider() != CaptchaProvider.NONE) {
                 // Query string included
                 TargetUrlCache.saveLocation(httpSession, gatedRealmId, event.getLocation().getPathWithQueryParameters());
                 TargetUrlCache.saveCaptchaChallenge(httpSession, gatedRealmId, captchaConfig.getRealmId());

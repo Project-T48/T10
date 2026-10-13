@@ -72,38 +72,15 @@ public final class GlobalEncryptCipher {
     /**
      * Decrypts a value produced by {@link #encrypt(DbManager, String)}.
      *
-     * @throws IllegalStateException if the blob is unreadable, the associated key is missing from
-     * the vault, or GlobalEncrypt rejects the decryption (globalEncryptException
+     * @throws IllegalStateException if the secret reads as lost ({@link #read}): the blob is unreadable,
+     * its key is missing from the vault, or GlobalEncrypt rejects the decryption
      */
     public static String decrypt(DbManager dbManager, String storedValue) {
-        if (storedValue == null) {
-            return null;
+        Read read = read(dbManager, storedValue);
+        if (read.state() == SecretState.LOST) {
+            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: the secret is lost or unreadable.");
         }
-        if (SecretState.isMarker(storedValue)) {
-            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: the secret was lost from the vault.");
-        }
-
-        encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
-        if (output == null) {
-            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: blob cannot be deserialized.");
-        }
-
-        String idTransaction = output.getIdTransactionCallEncrypt();
-        String key = new EncryptKeyVaultDataBase(dbManager).getKey(idTransaction)
-                .orElseThrow(() -> new IllegalStateException(
-                        "[T10] Decryption key not found in the vault for the transaction: " + idTransaction));
-
-        output.getSymmetricEncrypt().setKeySymmetricEncrypt(key);
-        String reassembledModel = ModelUnify.exportModel(ParameterExport.builder(output)
-                .format(ExportFormat.JSON)
-                .includeXmlDeclaration(true)
-                .build());
-
-        try {
-            return globalEncrypt.decryptData(reassembledModel);
-        } catch (globalEncryptException e) {
-            throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: " + e.getMessage(), e);
-        }
+        return read.value();
     }
 
     /** A stored secret as read: what it is, and its value when the vault still has it. */
@@ -163,11 +140,7 @@ public final class GlobalEncryptCipher {
      * key/ciphertext separation this class enforces).
      */
     public static void deleteVaultEntry(DbManager dbManager, String storedValue) {
-        String idTransaction = vaultRefOf(storedValue);
-        if (idTransaction == null) {
-            return;
-        }
-        new EncryptKeyVaultDataBase(dbManager).deleteKey(idTransaction);
+        deleteVaultKey(dbManager, vaultRefOf(storedValue));
     }
 
     /**
@@ -182,6 +155,18 @@ public final class GlobalEncryptCipher {
         }
         encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
         return (output == null) ? null : output.getIdTransactionCallEncrypt();
+    }
+
+    /**
+     * The same, never throwing: null for the marker and for a value that does not read as a blob —
+     * for the passes over every stored value (VaultOrphanSweep, LostSecrets).
+     */
+    public static @Nullable String vaultRefOrNull(@Nullable String storedValue) {
+        if (storedValue == null || SecretState.isMarker(storedValue)) {
+            return null;
+        }
+        encryptOutput output = importBlob(storedValue);
+        return output == null ? null : output.getIdTransactionCallEncrypt();
     }
 
     /** Deletes a vault entry by the reference {@link #vaultRefOf} gave. */

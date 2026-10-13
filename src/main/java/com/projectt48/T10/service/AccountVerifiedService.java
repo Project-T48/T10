@@ -99,10 +99,11 @@ public class AccountVerifiedService {
         }
         boolean joinsExistingIdentity = existingIdUser.isPresent();
 
-        Optional<StoredAccountRequest> blocking = accountVerifiedRepository
-                .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
+        Optional<StoredAccountRequest> latest = accountVerifiedRepository
+                .findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail);
+        Optional<StoredAccountRequest> blocking = latest
                 .filter(this::blocksNewRequest)
-                .filter(latest -> !(byOwner && latest.refusedByUser() && !latest.refusedByAdmin()));
+                .filter(last -> !(byOwner && last.refusedByUser() && !last.refusedByAdmin()));
         if (blocking.isPresent()) {
             StoredAccountRequest previous = blocking.get();
             // blockedUntil, not expiryOf: what the visitor is owed is the date they may file again,
@@ -115,8 +116,7 @@ public class AccountVerifiedService {
         // A waiting request that has run out of its delay is deleted here rather than waited for:
         // the address is free again exactly when the setting says it is, not when the sweep next
         // runs.
-        accountVerifiedRepository.findLatestForRealmAndEmail(config.getRealmId(), normalizedEmail)
-                .filter(StoredAccountRequest::isPending)
+        latest.filter(StoredAccountRequest::isPending)
                 .ifPresent(expired -> delete(expired.idRequest(), expired.email()));
 
         if (username == null || username.isBlank()) {

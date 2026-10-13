@@ -250,7 +250,7 @@ public class UserService {
         // Anti-enumeration: always run both queries, so response time/count can't reveal whether
         // the email exists (previously an unknown email skipped the second query).
         Optional<String> foundIdUser = userRepository.findIdUserByEmail(email);
-        String idUserToCheck = foundIdUser.orElse("00000000-0000-0000-0000-000000000000");
+        String idUserToCheck = foundIdUser.orElse(UserDataBase.UNKNOWN_EMAIL_SENTINEL_ID_USER);
         boolean registeredOnRealm = userRepository.isRegisteredOnRealm(config.getRealmId(), idUserToCheck);
 
         if (foundIdUser.isPresent() && registeredOnRealm) {

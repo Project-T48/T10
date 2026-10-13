@@ -11,7 +11,6 @@ import com.projectt48.vaadinUi.components.form.row.OtpFieldRow;
 import com.projectt48.vaadinUi.components.popup.Popup;
 import com.projectt48.vaadinUi.components.rules.Rules;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
-import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Image;
@@ -30,8 +29,6 @@ public class OtpGenerate extends Composite<VerticalLayout> {
     private final String username;
     private final SubmitButton submitButton;
     private final Popup popup;
-    /** The title this step puts in the popup's header. */
-    private Component header;
 
     public OtpGenerate(AppConfig realmConfig, @Nonnull String username, @Nonnull SubmitButton submitButton, Popup popup) {
         this.realmId = realmConfig.getRealmId();
@@ -82,9 +79,8 @@ public class OtpGenerate extends Composite<VerticalLayout> {
         Div cardParticularDev = new CardContainer().createCardParticularDev();
         cardParticularDev.setText(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10accountOtpTitle", VaadinSession.getCurrent()));
 
-        this.header = new Rules().createRuleCenter(cardParticularDev);
         if (this.popup != null) {
-            popup.addHeader(this.header);
+            popup.addHeader(new Rules().createRuleCenter(cardParticularDev));
         } else {
             // Shown as a step of a panel rather than in a popup (see LoginView): its title belongs
             // to it, since there is no popup header to lend one.

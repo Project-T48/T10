@@ -23,9 +23,15 @@ public class ApiTokenDataBase {
     }
 
     /** The stored secret hash for a publicId, or empty if no such token. */
-    public Optional<String> findSecretHash(String publicId) {
-        return querySingle(dbManager, "SELECT secretHash FROM userApiToken WHERE publicId = ?",
-                rs -> rs.getString("secretHash"), publicId);
+    /** A token with its secret's hash — what a verification needs, in one read. */
+    public record Stored(ApiTokenInfo info, String secretHash) {
+    }
+
+    public Optional<Stored> findWithSecretHash(String publicId) {
+        return querySingle(dbManager,
+                "SELECT publicId, idUser, idRealm, label, roles, createdAt, lastUsedAt, expiresAt, revokedAt, secretHash "
+                        + "FROM userApiToken WHERE publicId = ?",
+                rs -> new Stored(toInfo(rs), rs.getString("secretHash")), publicId);
     }
 
     public Optional<ApiTokenInfo> findByPublicId(String publicId) {

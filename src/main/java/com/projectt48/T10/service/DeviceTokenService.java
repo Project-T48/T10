@@ -6,6 +6,8 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 
+import java.util.Optional;
+
 /** Thin wrapper over DeviceTokenDataBase (mirrors OidcProviderService's shape). */
 public class DeviceTokenService {
 
@@ -30,10 +32,18 @@ public class DeviceTokenService {
 
     /** Read-only recognition check — does NOT consume/rotate presentedToken. */
     public boolean isRecognized(String idUser, String idRealm, String presentedToken) {
+        return recognize(idUser, idRealm, presentedToken).isPresent();
+    }
+
+    /**
+     * The same, giving the device recognised — to hand to {@link #rotate} afterwards, so the token is
+     * matched once (a key derivation per remembered device), not twice.
+     */
+    public Optional<Long> recognize(String idUser, String idRealm, String presentedToken) {
         if (idUser == null || idRealm == null || presentedToken == null || presentedToken.isBlank()) {
-            return false;
+            return Optional.empty();
         }
-        return repository.findMatchingId(idUser, idRealm, presentedToken).isPresent();
+        return repository.findMatchingId(idUser, idRealm, presentedToken);
     }
 
     /**
@@ -43,10 +53,17 @@ public class DeviceTokenService {
      * @return the new raw token
      */
     public String verifyAndRotate(String idUser, String idRealm, String presentedTokenOrNull) {
-        if (presentedTokenOrNull != null && !presentedTokenOrNull.isBlank()) {
-            repository.findMatchingId(idUser, idRealm, presentedTokenOrNull)
-                    .ifPresent(id -> repository.delete(idUser, idRealm, id));
-        }
+        return rotate(idUser, idRealm, recognize(idUser, idRealm, presentedTokenOrNull));
+    }
+
+    /**
+     * The same, for a device {@link #recognize} found already: forgotten (when there is one), a new
+     * token issued.
+     *
+     * @return the new raw token
+     */
+    public String rotate(String idUser, String idRealm, Optional<Long> recognized) {
+        recognized.ifPresent(id -> repository.delete(idUser, idRealm, id));
         String raw = RandomText.generateSecureRescueKey(Length.idLong);
         repository.insert(idUser, idRealm, raw, PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
         repository.keepNewest(idUser, idRealm, maxDevices);

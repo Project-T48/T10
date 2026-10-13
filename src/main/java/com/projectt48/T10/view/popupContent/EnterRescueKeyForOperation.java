@@ -4,6 +4,8 @@ import com.projectt48.T10.interfaces.TooManyAttemptsException;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.functions.RandomText;
 import com.projectt48.vaadinUi.components.cardcontainer.CardContainer;
 import com.projectt48.vaadinUi.components.otpfield.OtpField;
 import com.projectt48.vaadinUi.components.form.FormComponent;
@@ -17,6 +19,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.VaadinSession;
+import jakarta.annotation.Nullable;
 
 import java.util.function.Consumer;
 
@@ -28,6 +31,21 @@ public class EnterRescueKeyForOperation extends Composite<VerticalLayout> {
 
     public EnterRescueKeyForOperation(String idRealm, String idUser, Consumer<String> onProcessComplete, Runnable onCancel, Popup popup) {
         this(idRealm, idUser, onProcessComplete, onCancel, popup, null);
+    }
+
+    /**
+     * Opens a popup asking idUser for one rescue key, then closes it and runs {@code then} with the
+     * key — cancelling closes it and runs nothing.
+     *
+     * @param headerText what the popup's header says, null for the generic title
+     */
+    public static void ask(String idRealm, String idUser, @Nullable String headerText, Consumer<String> then) {
+        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
+        popup.add(new EnterRescueKeyForOperation(idRealm, idUser, key -> {
+            popup.close();
+            then.accept(key);
+        }, popup::close, popup, headerText));
+        popup.open();
     }
 
     /**

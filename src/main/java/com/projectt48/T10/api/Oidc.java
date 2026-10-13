@@ -36,10 +36,7 @@ public final class Oidc {
      * from the vault left out (see {@link #lostSecretProviders}).
      */
     public static List<OidcProviderConfig> listUsableOidcProviders(String realmId) {
-        Set<String> lost = lostSecretProviders(realmId);
-        return listOidcProviders(realmId).stream()
-                .filter(provider -> !lost.contains(provider.providerId()))
-                .toList();
+        return AppContext.get().getUsableOidcProviders(realmId);
     }
 
     /**
@@ -304,7 +301,7 @@ public final class Oidc {
 
             secContext.login(account, session);
             AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
-            ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
+            ApiSupport.fireLoginSuccess(realmId, idUser.get());
             // As at the end of a password login: arriving through a provider is still arriving, and
             // the requests waiting on this address are waiting all the same.
             Auth.notePendingAccountRequests(realmId, idUser.get(), session);

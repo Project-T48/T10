@@ -15,7 +15,6 @@ import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
@@ -67,32 +66,24 @@ public class UserDataBase {
         return querySingle(dbManager, sql, rs -> rs.getInt("count") == 0, realmId).orElse(true);
     }
 
-    /** Verifies the password for an idUser already resolved (via username or email) on a realm. */
+    /**
+     * Verifies the password for an idUser already resolved (via username or email) on a realm. The
+     * credentials carry no second factor (null): whether a code is asked is isUseOtp's, which reads
+     * a lost one as asked. The password is checked once the row is read, its connection given back.
+     */
     public Optional<UserCredentials> findByIdUserRealmAndPassword(String realmId, String idUser, String rawPassword) {
-        String sql = "SELECT username, password, twoFactorSecret FROM confUserRealm WHERE realmId = ? AND idUser = ?";
-        AtomicBoolean rowFound = new AtomicBoolean(false);
-        Optional<UserCredentials> result = querySingle(dbManager, sql, rs -> {
-            rowFound.set(true);
-            String storedIdHash = rs.getString("password");
-            if (!PasswordHasher.verify(vault, rawPassword, storedIdHash)) {
-                return null;
-            }
-            // A second factor the vault lost is read as null here: nothing decides on this copy —
-            // whether a code is asked is isUseOtp's, which reads a lost one as asked.
-            return new UserCredentials(
-                    idUser,
-                    rs.getString("username"),
-                    rawPassword,
-                    GlobalEncryptCipher.read(vault, rs.getString("twoFactorSecret")).value()
-            );
-        }, realmId, idUser);
-
-        // Exactly one hash pass always runs: real (inside the mapper) if a row was found
-        if (!rowFound.get()) {
+        String sql = "SELECT username, password FROM confUserRealm WHERE realmId = ? AND idUser = ?";
+        Optional<String[]> row = querySingle(dbManager, sql,
+                rs -> new String[] {rs.getString("username"), rs.getString("password")}, realmId, idUser);
+        if (row.isEmpty()) {
+            // Exactly one hash pass always runs: this one when no row was found
             PasswordHasher.verifyDummy(rawPassword);
+            return Optional.empty();
         }
-
-        return result;
+        if (!PasswordHasher.verify(vault, rawPassword, row.get()[1])) {
+            return Optional.empty();
+        }
+        return Optional.of(new UserCredentials(idUser, row.get()[0], rawPassword, null));
     }
 
     /** The second factor's secret — empty when there is none, and when the vault lost it. */
@@ -120,7 +111,7 @@ public class UserDataBase {
     public boolean isUseOtp(String realmId, String idUser) {
         return readTwoFactor(realmId, idUser)
                 .map(read -> read.state() == SecretState.LOST
-                        || (read.state() == SecretState.PRESENT && read.value() != null && !read.value().isBlank()))
+                        || (read.value() != null && !read.value().isBlank()))
                 .orElse(false);
     }
 

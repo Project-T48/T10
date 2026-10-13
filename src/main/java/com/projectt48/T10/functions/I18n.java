@@ -3,6 +3,7 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.LocaleSupport;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserSettings;
@@ -289,10 +290,18 @@ public class I18n {
         if (realmClass == null || !LocaleSupport.class.isAssignableFrom(realmClass)) {
             return java.util.Optional.empty();
         }
+        if (FullRealmDefinition.class.isAssignableFrom(realmClass)) {
+            // A realm: its own instance (Definitions), never a second one of the host's class.
+            try {
+                return java.util.Optional.of(Definitions.of(realmClass.asSubclass(FullRealmDefinition.class)));
+            } catch (RuntimeException e) {
+                LogAPI.warn("I18n", "[T10] Unable to instantiate the realm class [" + realmClass.getName()
+                        + "] for LocaleSupport: " + e.getMessage());
+                return java.util.Optional.empty();
+            }
+        }
         return LOCALE_SUPPORT_CACHE.computeIfAbsent(realmClass, cls -> {
             try {
-                // Note: if config can store the realm instance directly instead of
-                // re-instantiating, prefer config.getRealmInstance()
                 return java.util.Optional.of((LocaleSupport) cls.getDeclaredConstructor().newInstance());
             } catch (Exception e) {
                 LogAPI.warn("I18n", "[T10] Unable to instantiate the realm class [" + cls.getName() + "] for LocaleSupport: " + e.getMessage());

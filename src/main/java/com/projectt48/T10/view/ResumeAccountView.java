@@ -596,15 +596,7 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
 
     /** Asks for one rescue key, then runs the action with it. */
     private void askKeyThen(java.util.function.Consumer<String> action) {
-        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
-        EnterRescueKeyForOperation form = new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
-                code -> {
-                    popup.close();
-                    action.accept(code);
-                },
-                popup::close, popup);
-        popup.add(form);
-        popup.open();
+        EnterRescueKeyForOperation.ask(this.realmConfig.getRealmId(), this.idUser, null, action);
     }
 
     /**

@@ -9,10 +9,10 @@ import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
@@ -75,10 +75,21 @@ public class OidcProviderDataBase {
         rawSecret.ifPresent(secret -> GlobalEncryptCipher.deleteVaultEntry(vault, secret));
     }
 
+    /** A provider as stored, and whether the vault lost its client secret (read as null then). */
+    public record Stored(OidcProviderConfig config, boolean secretLost) {
+    }
+
+    private static final String COLUMNS = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, "
+            + "tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider";
+
     public Optional<OidcProviderConfig> get(String realmId, String providerId) {
-        String sql = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, "
-                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider WHERE realmId = ? AND providerId = ?";
-        return querySingle(dbManager, sql, this::mapRow, realmId, providerId);
+        return find(realmId, providerId).map(Stored::config);
+    }
+
+    /** One provider with the state of its secret, read once. */
+    public Optional<Stored> find(String realmId, String providerId) {
+        return querySingle(dbManager, COLUMNS + " WHERE realmId = ? AND providerId = ?", this::mapRow, realmId,
+                providerId);
     }
 
     /**
@@ -86,9 +97,12 @@ public class OidcProviderDataBase {
      * Oidc#listOidcProviders).
      */
     public List<OidcProviderConfig> getAllForRealm(String realmId) {
-        String sql = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, "
-                + "jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider WHERE realmId = ?";
-        return queryList(dbManager, sql, this::mapRow, realmId);
+        return listForRealm(realmId).stream().map(Stored::config).toList();
+    }
+
+    /** This realm's providers with the state of each secret, read once (one query). */
+    public List<Stored> listForRealm(String realmId) {
+        return queryList(dbManager, COLUMNS + " WHERE realmId = ?", this::mapRow, realmId);
     }
 
     /**
@@ -96,27 +110,21 @@ public class OidcProviderDataBase {
      * can enter it again, but none of them signs anybody in (ApiSupport#requireOidcProvider).
      */
     public Set<String> lostSecrets(String realmId) {
-        List<String[]> rows = queryList(dbManager,
-                "SELECT providerId, clientSecret FROM confOidcProvider WHERE realmId = ?",
-                rs -> new String[]{rs.getString("providerId"), rs.getString("clientSecret")}, realmId);
-        Set<String> lost = new HashSet<>();
-        for (String[] row : rows) {
-            if (GlobalEncryptCipher.read(vault, row[1]).state() == SecretState.LOST) {
-                lost.add(row[0]);
-            }
-        }
-        return lost;
+        return listForRealm(realmId).stream().filter(Stored::secretLost).map(stored -> stored.config().providerId())
+                .collect(Collectors.toSet());
     }
 
-    private OidcProviderConfig mapRow(ResultSet rs) throws SQLException {
+    private Stored mapRow(ResultSet rs) throws SQLException {
         // A secret the vault lost reads as none here, so one lost secret never takes the realm's
-        // other providers down with it; that it may not be used is lostSecrets()'s to say.
-        String decryptedSecret = GlobalEncryptCipher.read(vault, rs.getString("clientSecret")).value();
-        return new OidcProviderConfig(
+        // other providers down with it; that it may not be used is carried beside it.
+        GlobalEncryptCipher.Read secret = GlobalEncryptCipher.read(vault, rs.getString("clientSecret"));
+        String decryptedSecret = secret.value();
+        return new Stored(new OidcProviderConfig(
                 rs.getString("providerId"), rs.getString("displayName"), rs.getString("clientId"), decryptedSecret,
                 rs.getString("authorizationEndpoint"), rs.getString("tokenEndpoint"), rs.getString("jwksUri"),
                 rs.getString("issuer"), parseScopes(rs.getString("scopes")), rs.getString("userinfoEndpoint"),
-                rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt")));
+                rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt"))),
+                secret.state() == SecretState.LOST);
     }
 
     /**

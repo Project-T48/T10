@@ -232,7 +232,7 @@ public final class Accounts {
         // Here and not at filing: a host's listener is told an account was registered when one was,
         // which is this moment and no earlier.
         settled.idUserIfCreated().ifPresent(idUser ->
-                ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
+                ApiSupport.fireUserRegistered(realmId, idUser));
         return Optional.of(settled);
     }
 
@@ -323,7 +323,7 @@ public final class Accounts {
             AccountRequest request = AppContext.get().getAccountVerifiedService()
                     .submit(realmId, email, username, rawPassword, verifiedTwoFactorSecret, null, BrowserContext.current());
             request.idUserIfCreated().ifPresent(idUser ->
-                    ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
+                    ApiSupport.fireUserRegistered(realmId, idUser));
             return Optional.of(request);
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();
@@ -346,7 +346,7 @@ public final class Accounts {
             AccountRequest request = AppContext.get().getAccountVerifiedService()
                     .submit(realmId, email, username, rawPassword, null, null, BrowserContext.current());
             request.idUserIfCreated().ifPresent(idUser ->
-                    ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser)));
+                    ApiSupport.fireUserRegistered(realmId, idUser));
             return Optional.of(request);
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();
@@ -389,8 +389,7 @@ public final class Accounts {
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByAdmin(idRequest, email);
-        idUser.ifPresent(created -> ApiSupport.fireUserRegistered(request.realmId(),
-                ApiSupport.buildPublicUserInfo(request.realmId(), created)));
+        idUser.ifPresent(created -> ApiSupport.fireUserRegistered(request.realmId(), created));
         return idUser;
     }
 
@@ -499,7 +498,7 @@ public final class Accounts {
         idUser.ifPresent(created -> {
             LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + consumed.realmId()
                     + " at its owner's request, validated from " + realmId + ".");
-            ApiSupport.fireUserRegistered(consumed.realmId(), ApiSupport.buildPublicUserInfo(consumed.realmId(), created));
+            ApiSupport.fireUserRegistered(consumed.realmId(), created);
         });
         return idUser;
     }
@@ -534,7 +533,7 @@ public final class Accounts {
         idUser.ifPresent(created -> {
             LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + request.realmId()
                     + " at its owner's request, validated from " + realmId + ".");
-            ApiSupport.fireUserRegistered(request.realmId(), ApiSupport.buildPublicUserInfo(request.realmId(), created));
+            ApiSupport.fireUserRegistered(request.realmId(), created);
         });
         return idUser;
     }
@@ -625,7 +624,7 @@ public final class Accounts {
                     .addRealmToIdentity(targetRealmId, ownIdUser, username, password, twoFactorSecret, null);
             LogAPI.info("Accounts", "[T10] Identity [" + idUser + "] present on " + targetRealmId
                     + " at its own request, from " + fromRealmId + ".");
-            ApiSupport.fireUserRegistered(targetRealmId, ApiSupport.buildPublicUserInfo(targetRealmId, idUser));
+            ApiSupport.fireUserRegistered(targetRealmId, idUser);
             return Optional.of(idUser);
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();

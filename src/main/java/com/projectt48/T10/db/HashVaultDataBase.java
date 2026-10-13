@@ -38,18 +38,27 @@ public class HashVaultDataBase {
     }
 
     public Optional<hashOutput> load(String idHash) {
-        Optional<String> hashData = querySingle(dbManager,
-                "SELECT hashData FROM confHashValueVault WHERE idHash = ?",
-                rs -> rs.getString("hashData"), idHash);
-        if (hashData.isEmpty()) {
-            return Optional.empty();
-        }
+        return loadForVerify(idHash).map(Loaded::hash);
+    }
+
+    /** A hash with the verifications counted since its last rehash. */
+    public record Loaded(hashOutput hash, long verifyCount) {
+    }
+
+    /** The hash, its parameters and its count, in one query — empty when either half is missing. */
+    public Optional<Loaded> loadForVerify(String idHash) {
         return querySingle(dbManager,
-                "SELECT parametersJson FROM confHashParameterVault WHERE idHash = ?",
-                rs -> rs.getString("parametersJson"), idHash)
-                .map(json -> ModelUnify.importData(ParameterImport.builder(json, HashParameters.class).build()))
-                .map(params -> new hashOutput(idHash, hashData.get(), params.salt(),
-                        params.allParameterAlgorithm(), params.level(), params.typeHash()));
+                "SELECT v.hashData, p.parametersJson, p.verifyCount FROM confHashValueVault v "
+                        + "JOIN confHashParameterVault p ON p.idHash = v.idHash WHERE v.idHash = ?",
+                rs -> {
+                    HashParameters params = ModelUnify.importData(
+                            ParameterImport.builder(rs.getString("parametersJson"), HashParameters.class).build());
+                    if (params == null) {
+                        return null;
+                    }
+                    return new Loaded(new hashOutput(idHash, rs.getString("hashData"), params.salt(),
+                            params.allParameterAlgorithm(), params.level(), params.typeHash()), rs.getLong("verifyCount"));
+                }, idHash);
     }
 
     /**
@@ -76,18 +85,15 @@ public class HashVaultDataBase {
     }
 
     /**
-     * Read-then-write, not atomic: under concurrent verifications of the SAME idHash the count
-     * could be off by one, which only shifts the rehash trigger by a verification or two — not a
-     * correctness concern for this bookkeeping.
+     * Counts one more verification, in the database itself (never lost to a concurrent one).
+     *
+     * @param counted the count {@link #loadForVerify} read
+     * @return that count plus this one — what the rehash trigger reads
      */
-    public long incrementVerifyCount(String idHash) {
-        long current = querySingle(dbManager, "SELECT verifyCount FROM confHashParameterVault WHERE idHash = ?",
-                rs -> rs.getLong("verifyCount"), idHash).orElse(0L);
-        long updated = current + 1;
-        executeUpdateQuiet(dbManager, "UPDATE confHashParameterVault SET verifyCount = ? WHERE idHash = ?",
-                "Error updating the verification counter: " + idHash,
-                updated, idHash);
-        return updated;
+    public long incrementVerifyCount(String idHash, long counted) {
+        executeUpdateQuiet(dbManager, "UPDATE confHashParameterVault SET verifyCount = verifyCount + 1 WHERE idHash = ?",
+                "Error updating the verification counter: " + idHash, idHash);
+        return counted + 1;
     }
 
     /**

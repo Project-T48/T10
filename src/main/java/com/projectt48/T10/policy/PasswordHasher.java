@@ -52,21 +52,18 @@ public final class PasswordHasher {
         if (rawValue == null || idHash == null || idHash.isBlank()) {
             return false;
         }
-        if (SecretState.isMarker(idHash)) {
-            verifyDummy(rawValue);
-            return false;
-        }
         HashVaultDataBase vault = new HashVaultDataBase(dbManager);
-        Optional<hashOutput> stored = vault.load(idHash);
+        Optional<HashVaultDataBase.Loaded> stored = SecretState.isMarker(idHash) ? Optional.empty()
+                : vault.loadForVerify(idHash);
         if (stored.isEmpty()) {
             verifyDummy(rawValue);
             return false;
         }
-        boolean ok = globalEncrypt.verifyHashModel(rawValue, stored.get());
+        boolean ok = globalEncrypt.verifyHashModel(rawValue, stored.get().hash());
         if (ok) {
-            long count = vault.incrementVerifyCount(idHash);
+            long count = vault.incrementVerifyCount(idHash, stored.get().verifyCount());
             if (count >= REHASH_EVERY_N_VERIFICATIONS) {
-                vault.update(globalEncrypt.rehashData(rawValue, stored.get()));
+                vault.update(globalEncrypt.rehashData(rawValue, stored.get().hash()));
                 // Reset, not left to grow: verifyCount reads as "verifications since the last
                 // rehash," not a lifetime total
                 vault.resetVerifyCount(idHash);

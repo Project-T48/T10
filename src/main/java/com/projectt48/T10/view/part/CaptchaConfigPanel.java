@@ -1,5 +1,6 @@
 package com.projectt48.T10.view.part;
 
+import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Captcha;
 import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.captcha.AltchaStandIn;
@@ -8,8 +9,6 @@ import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.RandomText;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.vaadinUi.components.feedback.Tone;
@@ -46,13 +45,14 @@ public class CaptchaConfigPanel extends Composite<VerticalLayout> {
         String realmId = realmConfig.getRealmId();
         VaadinSession session = VaadinSession.getCurrent();
 
-        AppConfig effective = Captcha.resolveConfig(realmId).orElse(realmConfig);
-        // A key the vault lost: what was recorded is shown, its secret waiting to be entered again —
-        // never the key ALTCHA stands in with meanwhile (AltchaStandIn).
-        Optional<CaptchaConfig> lost = Captcha.storedConfig(realmId).filter(CaptchaConfig::secretLost);
-        CaptchaProvider shownProvider = lost.map(CaptchaConfig::provider).orElse(effective.getCaptchaProvider());
-        String shownSiteKey = lost.map(CaptchaConfig::siteKey).orElse(effective.getCaptchaSiteKey());
-        String shownSecretKey = lost.isPresent() ? null : effective.getCaptchaSecretKey();
+        // What is configured, never what is in effect: a key the vault lost shows what was recorded,
+        // its secret (null) waiting to be entered again — never the key ALTCHA stands in with meanwhile
+        // (AltchaStandIn).
+        Optional<CaptchaConfig> stored = Captcha.storedConfig(realmId);
+        boolean lost = stored.map(CaptchaConfig::secretLost).orElse(false);
+        CaptchaProvider shownProvider = stored.map(CaptchaConfig::provider).orElse(realmConfig.getCaptchaProvider());
+        String shownSiteKey = stored.map(CaptchaConfig::siteKey).orElse(realmConfig.getCaptchaSiteKey());
+        String shownSecretKey = stored.isPresent() ? stored.get().secretKey() : realmConfig.getCaptchaSecretKey();
 
         getContent().setPadding(false);
         getContent().setMargin(false);
@@ -61,7 +61,7 @@ public class CaptchaConfigPanel extends Composite<VerticalLayout> {
         container.setVisible(shownProvider != CaptchaProvider.NONE);
         formContainer.add(new Rules().createTitle(
                 Prefs.translate(realmId, I18nName.account.getValue(), "T10CaptchaConfigTitle", session) + " — " + realmId));
-        if (lost.isPresent()) {
+        if (lost) {
             formContainer.add(DbPlaceText.callout(Tone.WARNING,
                     Prefs.translate(realmId, I18nName.account.getValue(), "T10CaptchaSecretLostTitle", session),
                     Prefs.translate(realmId, I18nName.account.getValue(), "T10CaptchaSecretLost", session)));
@@ -87,7 +87,7 @@ public class CaptchaConfigPanel extends Composite<VerticalLayout> {
 
         // An ALTCHA key is T10's own HMAC key: held to the realm's password rule, said here, and
         // one drawn under it on demand.
-        String rule = Password.requirementsMessage(realmId, VaadinSessionBridge.toHttpSession(session));
+        String rule = Accounts.getPasswordRequirements(realmId, session);
         Div altchaKey = new Div();
         altchaKey.setWidthFull();
         altchaKey.add(new Rules().createRuleLabelLeft(

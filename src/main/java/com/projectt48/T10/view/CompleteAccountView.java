@@ -98,7 +98,8 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
 
         // Nothing owed: this page has no reason to exist for this account, and landing on it by
         // typing its address should not look like an error.
-        if (nextPhase() == Phase.DONE) {
+        Phase phase = nextPhase();
+        if (phase == Phase.DONE) {
             Arrival.done(this.realmConfig.getRealmId(), session);
             Location target = new Location(Realms.consumeReturnLocation(this.realmConfig.getRealmId(), session));
             if (target.getQueryParameters().getParameters().isEmpty()) {
@@ -108,7 +109,7 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
             }
             return;
         }
-        showNext();
+        show(phase);
     }
 
     /** What comes next: the keys, then what is ready, then the steps — nothing once all is done. */
@@ -147,7 +148,11 @@ public class CompleteAccountView extends Composite<VerticalLayout> implements Be
     }
 
     private void showNext() {
-        switch (nextPhase()) {
+        show(nextPhase());
+    }
+
+    private void show(Phase phase) {
+        switch (phase) {
             case KEYS -> showKeys();
             case ORDERS -> showOrders();
             case STEPS -> showNextStep();

@@ -434,14 +434,7 @@ public class AccountRequestTable extends Composite<VerticalLayout> {
 
     /** Asks for one rescue key, then runs the order. */
     private void askKeyThen(java.util.function.Consumer<String> order) {
-        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
-        popup.add(new EnterRescueKeyForOperation(this.realmConfig.getRealmId(), this.idUser,
-                key -> {
-                    popup.close();
-                    order.accept(key);
-                },
-                popup::close, popup, translate("T10AccountRequestsKeyAsked")));
-        popup.open();
+        EnterRescueKeyForOperation.ask(this.realmConfig.getRealmId(), this.idUser, translate("T10AccountRequestsKeyAsked"), order);
     }
 
     /**

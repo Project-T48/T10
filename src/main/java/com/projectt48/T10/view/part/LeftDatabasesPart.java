@@ -75,9 +75,9 @@ class LeftDatabasesPart extends Composite<VerticalLayout> {
         form.add(rules.createRuleLabelLeft(translate.apply("T10DbLeftHelp")));
         boolean blocked = false;
         for (LeftDatabases.Checked one : checked) {
-            blocked |= one.state() == LeftDatabases.State.CHANGED || one.state() == LeftDatabases.State.UNREACHABLE;
+            blocked |= one.state().blocksDeletion();
             form.add(DbPlaceText.callout(tone(one.state()), text.label(one.left().store()), describe(one)));
-            if (one.state() == LeftDatabases.State.CHANGED || one.state() == LeftDatabases.State.UNREACHABLE) {
+            if (one.state().blocksDeletion()) {
                 form.add(new ButtonRow(buttonGrey, new Button(translate.apply("T10DbLeftForget"), event -> {
                     LeftDatabases.forget(one.left().id());
                     AdminAuditLogger.log(adminIdUser, realmId, "db.left.forget",
@@ -95,10 +95,7 @@ class LeftDatabasesPart extends Composite<VerticalLayout> {
     }
 
     private String describe(LeftDatabases.Checked one) {
-        String where = one.left().place().isSupplied()
-                ? translate.apply("T10DbLeftSupplied")
-                : text.shortTarget(one.left().store(), one.left().place().config());
-        return where + "\n" + translate.apply("T10DbLeftAt") + " " + WHEN.format(Instant.ofEpochMilli(one.left().leftAt()))
+        return text.shortPlace(one.left().store(), one.left().place()) + "\n" + translate.apply("T10DbLeftAt") + " " + WHEN.format(Instant.ofEpochMilli(one.left().leftAt()))
                 + "\n" + translate.apply(switch (one.state()) {
                     case READY -> "T10DbLeftReady";
                     case GONE -> "T10DbLeftGone";
@@ -106,7 +103,7 @@ class LeftDatabasesPart extends Composite<VerticalLayout> {
                     case CHANGED -> "T10DbLeftChanged";
                     case UNREACHABLE -> "T10DbLeftUnreachable";
                     case MANUAL -> "T10DbLeftManual";
-                }) + (one.detail().isEmpty() || one.state() == LeftDatabases.State.READY ? "" : " (" + one.detail() + ")");
+                }) + (one.detail().isEmpty() ? "" : " (" + one.detail() + ")");
     }
 
     private static Tone tone(LeftDatabases.State state) {
@@ -181,9 +178,7 @@ class LeftDatabasesPart extends Composite<VerticalLayout> {
 
     private String lines(List<LeftDatabases.Checked> checked) {
         return checked.stream()
-                .map(one -> text.label(one.left().store()) + " — " + (one.left().place().isSupplied()
-                        ? translate.apply("T10DbLeftSupplied")
-                        : text.shortTarget(one.left().store(), one.left().place().config()))
+                .map(one -> text.label(one.left().store()) + " — " + text.shortPlace(one.left().store(), one.left().place())
                         + (one.detail().isEmpty() ? "" : " : " + one.detail()))
                 .collect(Collectors.joining("\n"));
     }

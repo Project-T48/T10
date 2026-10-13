@@ -26,8 +26,7 @@ public final class Captcha {
     /** Whether a captcha actually stands in front of this realm — provider set and not NONE. */
     public static boolean isEnabled(String realmId) {
         return resolveConfig(realmId)
-                .map(config -> config.getCaptchaProvider() != null
-                        && config.getCaptchaProvider() != CaptchaProvider.NONE)
+                .map(AppConfig::hasCaptcha)
                 .orElse(false);
     }
 

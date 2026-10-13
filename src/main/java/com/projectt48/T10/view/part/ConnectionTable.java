@@ -5,8 +5,6 @@ import com.projectt48.T10.api.Prefs;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.enums.I18nName;
-import com.projectt48.T10.enums.Length;
-import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.IdentityProofRefusedException;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConnectionInfo;
@@ -18,7 +16,6 @@ import com.projectt48.vaadinUi.components.feedback.Tone;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.form.row.ButtonRow;
 import com.projectt48.vaadinUi.components.gridtable.GridTable;
-import com.projectt48.vaadinUi.components.popup.Popup;
 import com.projectt48.vaadinUi.components.rules.Rules;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.projectt48.vaadinUi.utils.FontAwesomeIcon;
@@ -157,14 +154,7 @@ public class ConnectionTable extends Composite<VerticalLayout> {
 
     /** Asks for one rescue key — checked, not yet spent — then goes on. */
     private void askKeyThen(String headerText, Consumer<String> next) {
-        Popup popup = new Popup(null, false, RandomText.generate(Length.idShort));
-        popup.add(new EnterRescueKeyForOperation(realmId, idUser,
-                key -> {
-                    popup.close();
-                    next.accept(key);
-                },
-                popup::close, popup, headerText));
-        popup.open();
+        EnterRescueKeyForOperation.ask(realmId, idUser, headerText, next);
     }
 
     private String date(long epochMillis) {

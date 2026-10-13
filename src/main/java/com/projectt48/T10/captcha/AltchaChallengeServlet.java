@@ -1,7 +1,6 @@
 package com.projectt48.T10.captcha;
 
 import com.projectt48.T10.api.Captcha;
-import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.records.AppConfig;
@@ -28,18 +27,12 @@ public class AltchaChallengeServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String realmId = req.getParameter("realmId");
-        if (realmId == null || realmId.isBlank() || !Realms.isRealmRegistered(realmId)) {
-            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or missing realmId");
-            return;
-        }
-
-        AppConfig staticConfig = Realms.getRealmConfig(realmId).orElse(null);
-        if (staticConfig == null) {
-            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or missing realmId");
-            return;
-        }
         // Must go through resolveCaptchaConfig, not the raw registered AppConfig
         AppConfig config = Captcha.resolveConfig(realmId).orElse(null);
+        if (config == null) {
+            resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown or missing realmId");
+            return;
+        }
         if (config.getCaptchaProvider() != CaptchaProvider.ALTCHA
                 || config.getCaptchaSecretKey() == null || config.getCaptchaSecretKey().isBlank()) {
             resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Altcha not configured for this realm");

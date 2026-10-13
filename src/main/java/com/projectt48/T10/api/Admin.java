@@ -62,7 +62,7 @@ public final class Admin {
         LogAPI.info("Admin", "[T10] Administrator account provisioned on " + realmId + ": request "
                 + filed.idRequest() + " validated"
                 + (joins ? " silently at startup, attached to the existing identity " + idUser + "." : "."));
-        ApiSupport.fireUserRegistered(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser));
+        ApiSupport.fireUserRegistered(realmId, idUser);
         Set<Role> after = AppContext.get().getRoleService().getRoles(realmId, idUser);
         ApiSupport.fireRoleChanged(realmId, idUser, EnumSet.noneOf(Role.class), after);
         return Optional.of(idUser);

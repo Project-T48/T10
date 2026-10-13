@@ -56,4 +56,14 @@ public class OidcProviderService {
     public Set<String> lostSecrets(String realmId) {
         return oidcProviderRepository.lostSecrets(realmId);
     }
+
+    /** This realm's providers with the state of each secret, read once. */
+    public List<OidcProviderDataBase.Stored> listStored(String realmId) {
+        return oidcProviderRepository.listForRealm(realmId);
+    }
+
+    /** One provider with the state of its secret, read once. */
+    public Optional<OidcProviderDataBase.Stored> findStored(String realmId, String providerId) {
+        return oidcProviderRepository.find(realmId, providerId);
+    }
 }

@@ -20,10 +20,10 @@ public final class Realms {
     }
 
     public static Optional<AppConfig> getRealmConfig(String realmId) {
-        if (realmId == null || realmId.isBlank() || !AppContext.get().isRealmRegistered(realmId)) {
+        if (realmId == null || realmId.isBlank()) {
             return Optional.empty();
         }
-        return Optional.of(AppContext.get().getAllConfigs().get(realmId));
+        return AppContext.get().findConfig(realmId);
     }
 
     public static List<String> getAllRealmIds() {

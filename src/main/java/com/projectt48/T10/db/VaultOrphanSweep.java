@@ -134,16 +134,11 @@ public final class VaultOrphanSweep {
 
     /** The key an encrypted value names — null, and said, when the value no longer reads as one. */
     private static String keyOf(String encrypted, VaultReference reference) {
-        try {
-            String key = GlobalEncryptCipher.vaultRefOf(encrypted);
-            if (key == null) {
-                throw new IllegalStateException("no named key");
-            }
-            return key;
-        } catch (RuntimeException unreadable) {
+        String key = GlobalEncryptCipher.vaultRefOrNull(encrypted);
+        if (key == null) {
             LogAPI.warn("VaultOrphanSweep", "[T10] Encrypted value unreadable in " + reference.table() + "."
                     + reference.column() + ": no vault key is deleted until the value can be read again.");
-            return null;
         }
+        return key;
     }
 }

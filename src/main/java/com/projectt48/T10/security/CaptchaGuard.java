@@ -2,7 +2,6 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.records.AppConfig;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,8 +29,7 @@ public final class CaptchaGuard {
             return false;
         }
         AppConfig captcha = AppContext.get().resolveCaptchaConfig(AppContext.get().getConfig(realmId), false);
-        if (captcha == null || captcha.getCaptchaProvider() == null
-                || captcha.getCaptchaProvider() == CaptchaProvider.NONE) {
+        if (captcha == null || !captcha.hasCaptcha()) {
             return false;
         }
         HttpSession solvedIn = (session != null) ? session : request.getSession(false);

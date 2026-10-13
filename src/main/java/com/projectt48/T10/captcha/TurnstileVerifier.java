@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.projectt48.T10.interfaces.CaptchaVerifier;
 import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
 
 import java.io.IOException;
 import java.net.URI;
@@ -39,23 +40,8 @@ public final class TurnstileVerifier implements CaptchaVerifier {
             return false;
         }
 
-        StringBuilder form = new StringBuilder()
-                .append("secret=").append(urlEncode(secretKey))
-                .append("&response=").append(urlEncode(captchaToken));
-        if (clientIp != null && !clientIp.isBlank()) {
-            form.append("&remoteip=").append(urlEncode(clientIp));
-        }
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(SITEVERIFY_URL))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8))
-                .build();
-
         try {
-            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = siteverify(secretKey, captchaToken, clientIp);
             if (response.statusCode() != 200) {
                 LogAPI.warn("TurnstileVerifier", "[T10] Turnstile siteverify answered HTTP " + response.statusCode());
                 return false;
@@ -72,6 +58,28 @@ public final class TurnstileVerifier implements CaptchaVerifier {
             LogAPI.warn("TurnstileVerifier", "[T10] Unreadable Turnstile response: " + e);
             return false;
         }
+    }
+
+    /**
+     * One call to Cloudflare's siteverify — the verification above, and the check of a key before it
+     * is saved (CaptchaConnectivityTester).
+     */
+    static HttpResponse<String> siteverify(String secretKey, String token, @Nullable String clientIp)
+            throws IOException, InterruptedException {
+        StringBuilder form = new StringBuilder()
+                .append("secret=").append(urlEncode(secretKey))
+                .append("&response=").append(urlEncode(token));
+        if (clientIp != null && !clientIp.isBlank()) {
+            form.append("&remoteip=").append(urlEncode(clientIp));
+        }
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(SITEVERIFY_URL))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8))
+                .build();
+        return HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static String urlEncode(String value) {

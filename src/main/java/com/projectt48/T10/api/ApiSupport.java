@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.logFacility.LogAPI;
+import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PendingOrderType;
@@ -16,6 +17,7 @@ import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 final class ApiSupport {
 
@@ -32,61 +34,43 @@ final class ApiSupport {
         // static facade, not instantiable
     }
 
-    static void fireUserRegistered(String realmId, PublicUserInfo user) {
-        for (T10Callbacks.UserRegisteredListener listener : USER_REGISTERED_LISTENERS) {
-            CALLBACK_EXECUTOR.submit(() -> {
-                try {
-                    listener.onUserRegistered(realmId, user);
-                } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onUserRegistered failed (ignored): " + e);
-                }
-            });
+    /** The account just created, built for the listeners only — none registered, nothing read. */
+    static void fireUserRegistered(String realmId, String idUser) {
+        if (!USER_REGISTERED_LISTENERS.isEmpty()) {
+            PublicUserInfo user = buildPublicUserInfo(realmId, idUser);
+            fire(USER_REGISTERED_LISTENERS, "onUserRegistered", listener -> listener.onUserRegistered(realmId, user));
         }
     }
 
-    static void fireLoginSuccess(String realmId, PublicUserInfo user) {
-        for (T10Callbacks.LoginSuccessListener listener : LOGIN_SUCCESS_LISTENERS) {
-            CALLBACK_EXECUTOR.submit(() -> {
-                try {
-                    listener.onLoginSuccess(realmId, user);
-                } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginSuccess failed (ignored): " + e);
-                }
-            });
+    /** The account just signed in, built for the listeners only — none registered, nothing read. */
+    static void fireLoginSuccess(String realmId, String idUser) {
+        if (!LOGIN_SUCCESS_LISTENERS.isEmpty()) {
+            PublicUserInfo user = buildPublicUserInfo(realmId, idUser);
+            fire(LOGIN_SUCCESS_LISTENERS, "onLoginSuccess", listener -> listener.onLoginSuccess(realmId, user));
         }
     }
 
     static void fireRoleChanged(String realmId, String idUser, Set<Role> previousRoles, Set<Role> newRoles) {
-        for (T10Callbacks.RoleChangedListener listener : ROLE_CHANGED_LISTENERS) {
-            CALLBACK_EXECUTOR.submit(() -> {
-                try {
-                    listener.onRoleChanged(realmId, idUser, previousRoles, newRoles);
-                } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onRoleChanged failed (ignored): " + e);
-                }
-            });
-        }
+        fire(ROLE_CHANGED_LISTENERS, "onRoleChanged", listener -> listener.onRoleChanged(realmId, idUser, previousRoles, newRoles));
     }
 
     static void fireLoginFailure(String realmId, String identifier) {
-        for (T10Callbacks.LoginFailureListener listener : LOGIN_FAILURE_LISTENERS) {
-            CALLBACK_EXECUTOR.submit(() -> {
-                try {
-                    listener.onLoginFailure(realmId, identifier);
-                } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onLoginFailure failed (ignored): " + e);
-                }
-            });
-        }
+        fire(LOGIN_FAILURE_LISTENERS, "onLoginFailure", listener -> listener.onLoginFailure(realmId, identifier));
     }
 
     static void fireAccountLocked(String realmId, String identifier, long retryAfterSeconds) {
-        for (T10Callbacks.AccountLockedListener listener : ACCOUNT_LOCKED_LISTENERS) {
+        fire(ACCOUNT_LOCKED_LISTENERS, "onAccountLocked",
+                listener -> listener.onAccountLocked(realmId, identifier, retryAfterSeconds));
+    }
+
+    /** Each listener told on the callback thread, one that throws ignored. */
+    private static <L> void fire(List<L> listeners, String callback, Consumer<L> call) {
+        for (L listener : listeners) {
             CALLBACK_EXECUTOR.submit(() -> {
                 try {
-                    listener.onAccountLocked(realmId, identifier, retryAfterSeconds);
+                    call.accept(listener);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback onAccountLocked failed (ignored): " + e);
+                    LogAPI.warn("ApiSupport", "[T10] Callback " + callback + " failed (ignored): " + e);
                 }
             });
         }
@@ -260,16 +244,17 @@ final class ApiSupport {
      * vault: cut until an administrator enters it again, never tried without it.
      */
     static OidcProviderConfig requireOidcProvider(String realmId, String providerId) {
-        OidcProviderConfig config = AppContext.get().getOidcProvider(realmId, providerId)
+        // The provider and the state of its secret, read together once.
+        OidcProviderDataBase.Stored stored = AppContext.get().findOidcProvider(realmId, providerId)
                 .orElseThrow(() -> new IllegalStateException(
                         "[T10] No OIDC provider '" + providerId + "' registered for realm " + realmId
                                 + " — see AppContext.registerOidcProvider()."));
-        if (AppContext.get().getOidcLostSecrets(realmId).contains(providerId)) {
+        if (stored.secretLost()) {
             throw new IllegalStateException("[T10] OIDC provider '" + providerId + "' of realm " + realmId
                     + " cannot be used: its client secret was lost from the vault. Enter it again from the "
                     + "administration screen, or register the provider again.");
         }
-        return config;
+        return stored.config();
     }
 
     static String oidcStateKey(String realmId, String providerId) {

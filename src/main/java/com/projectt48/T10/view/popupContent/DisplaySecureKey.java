@@ -31,7 +31,6 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static com.projectt48.T10.functions.PreferenceByContext.isDarkTheme;
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonGreen;
 
@@ -44,7 +43,6 @@ public class DisplaySecureKey extends Composite<VerticalLayout> {
 
     public DisplaySecureKey(String idRealm, List<String> keysUser , Popup popup) {
         this.popup = popup;
-        boolean darkTheme = isDarkTheme(VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent()));
         this.idRealm = idRealm;
         this.keysUser = keysUser;
         init();

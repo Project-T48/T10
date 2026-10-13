@@ -108,6 +108,11 @@ final class DbPlaceText {
         };
     }
 
+    /** The same for a place, which may be the application's pool. */
+    String shortPlace(DbStore store, DbPlace place) {
+        return place.isSupplied() ? translate.apply("T10DbPlaceSupplied") : shortTarget(store, place.config());
+    }
+
     String content(DbMove.Content content) {
         return translate.apply(switch (content) {
             case KEEP -> "T10DbStructureContentKeep";

@@ -6,6 +6,7 @@ import com.google.gson.JsonParseException;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.functions.FilePermissions;
+import com.projectt48.T10.functions.LocalFiles;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.logFacility.LogAPI;
@@ -246,15 +247,9 @@ public final class DbStructureStore {
     }
 
     private static void write(Path file, Object value) {
-        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
-            Files.createDirectories(file.getParent());
-            FilePermissions.restrictToOwner(file.getParent());
-            Files.writeString(temp, GSON.toJson(value), StandardCharsets.UTF_8);
-            FilePermissions.restrictToOwner(temp);
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            LocalFiles.writeTextAtomically(file, GSON.toJson(value));
         } catch (IOException e) {
-            deleteQuietly(temp);
             throw new IllegalStateException("[T10] " + file + " could not be written: " + e.getMessage(), e);
         }
     }

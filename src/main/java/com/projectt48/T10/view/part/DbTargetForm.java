@@ -156,10 +156,7 @@ final class DbTargetForm extends Composite<FormComponent> {
         TextField otherField = postgres ? databaseField : schemaField;
         prefixedField.setMaxLength(DbTargetRules.lengthAfterPrefix());
         otherField.setMaxLength(DbTargetRules.NAME_MAX_LENGTH);
-        String remaining = translate.apply("T10DataBaseNameRemaining")
-                .replace("{0}", String.valueOf(DbTargetRules.lengthAfterPrefix()))
-                .replace("{1}", T10Instance.prefix());
-        prefixedField.setHelperText(translate.apply(postgres ? "T10DataBaseSchemaHelp" : "T10DataBaseNameHelp") + " " + remaining);
+        prefixedField.setHelperText(translate.apply(postgres ? "T10DataBaseSchemaHelp" : "T10DataBaseNameHelp") + " " + nameRemaining());
         otherField.setHelperText(translate.apply(postgres ? "T10DataBaseNameHelp" : "T10DataBaseSchemaHelp"));
         databaseField.setPrefixComponent(postgres ? null : new Span(T10Instance.prefix()));
         databaseField.setPlaceholder(postgres ? named.database() : withoutPrefix(true, named.database()));
@@ -242,6 +239,13 @@ final class DbTargetForm extends Composite<FormComponent> {
         return null;
     }
 
+    /** How many characters the prefixed name has left, after the instance's prefix. */
+    private String nameRemaining() {
+        return translate.apply("T10DataBaseNameRemaining")
+                .replace("{0}", String.valueOf(DbTargetRules.lengthAfterPrefix()))
+                .replace("{1}", T10Instance.prefix());
+    }
+
     /** What is wrong with a server target before anything connects to it — or null. */
     private @Nullable String targetProblem(DatabaseType type, String host, String database, String schema,
                                            Map<String, String> parameters) {
@@ -249,9 +253,7 @@ final class DbTargetForm extends Composite<FormComponent> {
             return translate.apply("T10DataBaseHostInvalid");
         }
         if (DbTargetRules.isTooLong(database) || DbTargetRules.isTooLong(schema)) {
-            return translate.apply("T10DataBaseNameRemaining")
-                    .replace("{0}", String.valueOf(DbTargetRules.lengthAfterPrefix()))
-                    .replace("{1}", T10Instance.prefix());
+            return nameRemaining();
         }
         if (!DbTargetRules.isValidDatabaseName(blankToNull(database))) {
             return translate.apply("T10DataBaseNameInvalid");

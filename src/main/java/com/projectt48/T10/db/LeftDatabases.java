@@ -63,16 +63,25 @@ public final class LeftDatabases {
         /** Its server does not answer: it holds the deletion back. */
         UNREACHABLE,
         /** The application's own pool: T10 cannot open it again — to remove by hand. */
-        MANUAL
+        MANUAL;
+
+        /** One that may not be deleted, nor anything with it. */
+        public boolean blocksDeletion() {
+            return this == CHANGED || this == UNREACHABLE;
+        }
     }
 
     /** A left database as it was found, and why. */
     public record Checked(Left left, State state, String detail) {
     }
 
-    /** What a deletion did. */
-    public record Outcome(boolean refused, List<Checked> deleted, List<Checked> failed, List<Checked> blocking,
+    /** What a deletion did — refused, nothing deleted, when one of them blocks it. */
+    public record Outcome(List<Checked> deleted, List<Checked> failed, List<Checked> blocking,
                           List<Checked> forgotten) {
+
+        public boolean refused() {
+            return !blocking.isEmpty();
+        }
     }
 
     private LeftDatabases() {
@@ -121,9 +130,6 @@ public final class LeftDatabases {
         try {
             row = InstallationIdentity.peek(left.store(), left.place().config(), false);
         } catch (SQLException e) {
-            if (isNothingOfT10s(e)) {
-                return new Checked(left, State.GONE, "no T10 table there");
-            }
             if (DbManager.isOutage(e)) {
                 return new Checked(left, State.UNREACHABLE, e.getMessage());
             }
@@ -154,10 +160,10 @@ public final class LeftDatabases {
     public static synchronized Outcome deleteAll(DbStructure current) {
         List<Checked> checked = check(current);
         List<Checked> blocking = checked.stream()
-                .filter(c -> c.state() == State.CHANGED || c.state() == State.UNREACHABLE).toList();
+                .filter(c -> c.state().blocksDeletion()).toList();
         if (!blocking.isEmpty()) {
             LogAPI.warn("LeftDatabases", "[T10] Deletion of the left databases refused: " + describe(blocking));
-            return new Outcome(true, List.of(), List.of(), blocking, List.of());
+            return new Outcome(List.of(), List.of(), blocking, List.of());
         }
         List<Checked> deleted = new ArrayList<>();
         List<Checked> failed = new ArrayList<>();
@@ -183,7 +189,7 @@ public final class LeftDatabases {
             }
         }
         DbStructureStore.recordLeft(remaining);
-        return new Outcome(false, deleted, failed, List.of(), forgotten);
+        return new Outcome(deleted, failed, List.of(), forgotten);
     }
 
     /** Takes one off the list without deleting anything — a server gone for good, a pool. */
@@ -224,14 +230,6 @@ public final class LeftDatabases {
                 statement.execute("DROP ALL OBJECTS DELETE FILES");
             }
         }
-    }
-
-    /** A schema or database still there, with none of T10's tables in it. */
-    private static boolean isNothingOfT10s(SQLException e) {
-        String state = e.getSQLState();
-        // PostgreSQL undefined_table; H2 table not found.
-        return "42P01".equals(state) || "42S02".equals(state) || "42S04".equals(state) || "42102".equals(state)
-                || "42104".equals(state);
     }
 
     private static String describe(List<Checked> checked) {

@@ -108,22 +108,21 @@ public class ApiTokenService {
             return Optional.empty();
         }
 
-        Optional<String> storedHash = repository.findSecretHash(publicId);
-        if (storedHash.isEmpty()) {
+        // The token and its secret's hash, read together once.
+        Optional<ApiTokenDataBase.Stored> stored = repository.findWithSecretHash(publicId);
+        if (stored.isEmpty()) {
             // Exactly one hash pass always runs, real or dummy
             PasswordHasher.verifyDummy(secret);
             return Optional.empty();
         }
-        if (!PasswordHasher.verify(vault, secret, storedHash.get())) {
+        if (!PasswordHasher.verify(vault, secret, stored.get().secretHash())) {
             return Optional.empty();
         }
 
-        Optional<ApiTokenInfo> stored = repository.findByPublicId(publicId);
-        if (stored.isEmpty() || !stored.get().isUsableAt(System.currentTimeMillis())) {
+        ApiTokenInfo info = stored.get().info();
+        if (!info.isUsableAt(System.currentTimeMillis())) {
             return Optional.empty();
         }
-
-        ApiTokenInfo info = stored.get();
         repository.touchLastUsed(publicId, System.currentTimeMillis());
 
         Set<Role> effective = intersectWithAccountRoles(info.realmId(), info.idUser(), info.roles());

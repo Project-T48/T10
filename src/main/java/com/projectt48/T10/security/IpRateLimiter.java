@@ -1,6 +1,8 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
+
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -14,8 +16,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -43,18 +43,13 @@ public final class IpRateLimiter {
     private static final Map<String, Window> COUNTS = new ConcurrentHashMap<>();
 
     static {
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "ip-rate-limiter-maintenance");
-            t.setDaemon(true);
-            return t;
-        });
         // Rotating the key AND clearing COUNTS together is deliberate: old HMACs are meaningless
         // under a new key anyway, so this single action satisfies both "renewed every 24h" and
         // bounded memory
-        scheduler.scheduleAtFixedRate(IpRateLimiter::rotateKey,
-                KEY_ROTATION_SECONDS, KEY_ROTATION_SECONDS, TimeUnit.SECONDS);
-        scheduler.scheduleAtFixedRate(IpRateLimiter::evictStaleEntries,
-                CLEANUP_INTERVAL_SECONDS, CLEANUP_INTERVAL_SECONDS, TimeUnit.SECONDS);
+        PeriodicTask.every("ip-rate-limiter-key-rotation", KEY_ROTATION_SECONDS, KEY_ROTATION_SECONDS, TimeUnit.SECONDS,
+                IpRateLimiter::rotateKey);
+        PeriodicTask.every("ip-rate-limiter-cleaner", CLEANUP_INTERVAL_SECONDS, CLEANUP_INTERVAL_SECONDS,
+                TimeUnit.SECONDS, IpRateLimiter::evictStaleEntries);
     }
 
     private IpRateLimiter() {

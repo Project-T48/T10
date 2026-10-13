@@ -118,12 +118,7 @@ public final class LostSecrets {
             case HASH -> !hashes.contains(row.value());
             case KEY -> !keys.contains(row.value());
             case ENCRYPTED -> {
-                String key;
-                try {
-                    key = GlobalEncryptCipher.vaultRefOf(row.value());
-                } catch (RuntimeException unreadable) {
-                    key = null;
-                }
+                String key = GlobalEncryptCipher.vaultRefOrNull(row.value());
                 yield key != null && !keys.contains(key);
             }
         };
@@ -156,23 +151,26 @@ public final class LostSecrets {
             if (!suspects.contains(row.key())) {
                 continue;
             }
-            if (repair(databases, row)) {
-                if (row.reference().onLost() == VaultReference.OnLost.MARK) {
-                    marked++;
-                } else {
-                    deleted++;
-                }
+            VaultReference.OnLost done = repair(databases, row);
+            if (done == VaultReference.OnLost.MARK) {
+                marked++;
+            } else if (done == VaultReference.OnLost.DELETE_ROW) {
+                deleted++;
             }
         }
         suspects = Set.copyOf(lostNow);
         return new Result(marked, deleted);
     }
 
-    /** The row repaired — if it still names what it named: a secret changed meanwhile is not lost. */
-    private static boolean repair(T10Databases databases, Found row) {
+    /**
+     * The row repaired — if it still names what it named: a secret changed meanwhile is not lost.
+     * What was done, or null when nothing was.
+     */
+    private static @Nullable VaultReference.OnLost repair(T10Databases databases, Found row) {
         VaultReference reference = row.reference();
+        VaultReference.OnLost onLost = reference.onLost();
         DbManager store = databases.get(reference.store());
-        int changed = switch (reference.onLost()) {
+        int changed = switch (onLost) {
             case MARK -> executeUpdate(store,
                     "UPDATE " + reference.table() + " SET " + reference.column() + " = ? WHERE " + reference.column() + " = ?",
                     "Error marking a lost secret in " + reference.table(), SecretState.MARKER, row.value());
@@ -181,13 +179,13 @@ public final class LostSecrets {
                     "Error deleting a row whose secret was lost in " + reference.table(), row.value());
         };
         if (changed == 0) {
-            return false;
+            return null;
         }
         String what = reference.table() + "." + reference.column() + (row.who() != null ? " (" + row.who() + ")" : "");
-        LogAPI.warn("LostSecrets", "[T10] Secret lost from the vault, " + (reference.onLost() == VaultReference.OnLost.MARK
+        LogAPI.warn("LostSecrets", "[T10] Secret lost from the vault, " + (onLost == VaultReference.OnLost.MARK
                 ? "marked as lost" : "row deleted") + ": " + what + ", realm " + row.realmId() + ".");
         AdminAuditLogger.log(AUDIT_ACTOR, row.realmId(),
-                reference.onLost() == VaultReference.OnLost.MARK ? "vault.lost.mark" : "vault.lost.delete", what);
-        return true;
+                onLost == VaultReference.OnLost.MARK ? "vault.lost.mark" : "vault.lost.delete", what);
+        return onLost;
     }
 }

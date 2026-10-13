@@ -26,19 +26,19 @@ public final class DbTargetRules {
     /** H2 server settings a panel-saved target may carry: none — INIT is one of them. */
     public static final Set<String> H2_REMOTE_PARAMETERS = Set.of();
 
-    private static final Pattern HOST_NAME = Pattern.compile(
-            "(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*");
-    private static final Pattern IPV6_LITERAL = Pattern.compile("\\[[0-9A-Fa-f:.]{2,45}]");
-    /** A database name T10 puts in a connection URL: nothing that could change the URL. */
-    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]{1,63}");
-    /** A schema T10 creates and quotes: lower case on every engine. */
-    private static final Pattern SCHEMA_NAME = Pattern.compile("[a-z][a-z0-9_]{0,62}");
-
     /**
      * The longest name: PostgreSQL keeps 63 characters of a name (NAMEDATALEN − 1) and would cut
      * the rest — two instances could then meet under one name. H2's names are held to it too.
      */
     public static final int NAME_MAX_LENGTH = 63;
+
+    private static final Pattern HOST_NAME = Pattern.compile(
+            "(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*");
+    private static final Pattern IPV6_LITERAL = Pattern.compile("\\[[0-9A-Fa-f:.]{2,45}]");
+    /** A database name T10 puts in a connection URL: nothing that could change the URL. */
+    private static final Pattern DATABASE_NAME = Pattern.compile("[A-Za-z0-9_-]{1," + NAME_MAX_LENGTH + "}");
+    /** A schema T10 creates and quotes: lower case on every engine. */
+    private static final Pattern SCHEMA_NAME = Pattern.compile("[a-z][a-z0-9_]{0," + (NAME_MAX_LENGTH - 1) + "}");
 
     private DbTargetRules() {
         // utility class
@@ -118,10 +118,11 @@ public final class DbTargetRules {
         if (!isValidPort(config.port())) {
             throw new IllegalArgumentException("[T10] Database port refused: " + config.port() + ".");
         }
-        if (isTooLong(config.database()) || isTooLong(config.schema())) {
-            String name = isTooLong(config.database()) ? config.database() : config.schema();
-            throw new IllegalArgumentException("[T10] Name refused: [" + name + "] is " + name.length()
-                    + " characters long, at most " + NAME_MAX_LENGTH + " — the instance's prefix included.");
+        for (String name : new String[] {config.database(), config.schema()}) {
+            if (isTooLong(name)) {
+                throw new IllegalArgumentException("[T10] Name refused: [" + name + "] is " + name.length()
+                        + " characters long, at most " + NAME_MAX_LENGTH + " — the instance's prefix included.");
+            }
         }
         if (!isValidDatabaseName(config.database())) {
             throw new IllegalArgumentException("[T10] Database name refused: [" + config.database()

@@ -36,6 +36,18 @@ public class WidgetOidc extends Composite<VerticalLayout> {
     private final FormComponent holder;
 
     public WidgetOidc(AppConfig realmConfig) {
+        this(realmConfig, false, false);
+    }
+
+    /**
+     * With its flags given at once: rendered once, rather than again by each setter.
+     *
+     * @param adminAction the providers' edit and delete actions (an administrator's screen)
+     * @param connected the providers offered to sign in with
+     */
+    public WidgetOidc(AppConfig realmConfig, boolean adminAction, boolean connected) {
+        this.adminAction = adminAction;
+        this.connected = connected;
         this.appConfig = realmConfig;
         this.realmId = realmConfig.getRealmId();
         getContent().setPadding(false);
@@ -53,7 +65,6 @@ public class WidgetOidc extends Composite<VerticalLayout> {
     private void displayForm() {
         List<OidcProviderConfig> oidc = getOidc(this.realmId);
         componentList.setItems(oidc);
-        componentList.setVisible(!oidc.isEmpty());
         holder.setVisible(!oidc.isEmpty());
     }
 

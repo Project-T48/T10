@@ -1,6 +1,8 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.T10.interfaces.TooManyAttemptsException;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -9,8 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -42,13 +42,8 @@ public final class BruteForceGuard {
         // Periodic purge independent of access: without it, an attacker could grow ATTEMPTS
         // unbounded via failures under keys never looked up again (checkBlocked only purges the key
         // it reads).
-        ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "brute-force-guard-cleaner");
-            t.setDaemon(true);
-            return t;
-        });
-        cleaner.scheduleAtFixedRate(BruteForceGuard::evictStaleEntries,
-                RESET_AFTER_SECONDS, RESET_AFTER_SECONDS, TimeUnit.SECONDS);
+        PeriodicTask.every("brute-force-guard-cleaner", RESET_AFTER_SECONDS, RESET_AFTER_SECONDS, TimeUnit.SECONDS,
+                BruteForceGuard::evictStaleEntries);
     }
 
     private BruteForceGuard() {

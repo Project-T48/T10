@@ -8,6 +8,7 @@ import com.projectt48.T10.captcha.CaptchaConfigService;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
 import com.projectt48.T10.db.DbStore;
+import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
@@ -405,6 +406,11 @@ public class AppContext {
         return realmConfigs.containsKey(realmId);
     }
 
+    /** One realm's config, read without copying the map — empty when it is not registered. */
+    public Optional<AppConfig> findConfig(String realmId) {
+        return Optional.ofNullable(realmConfigs.get(realmId));
+    }
+
     /**
      * Default realm id, or null if no config is marked via AppConfig.withDefaultRealm(String) — see
      * {@link #resolveDefaultRealm()}.
@@ -424,7 +430,7 @@ public class AppContext {
         }
 
         Optional<AppConfig> defaultRealm = resolveDefaultRealm().map(this::effectiveCaptchaConfig);
-        if (defaultRealm.isPresent() && hasCaptcha(defaultRealm.get())) {
+        if (defaultRealm.isPresent() && defaultRealm.get().hasCaptcha()) {
             return defaultRealm.get();
         }
 
@@ -461,10 +467,6 @@ public class AppContext {
                         ? config.withCaptcha(CaptchaProvider.ALTCHA, null, AltchaStandIn.keyFor(config.getRealmId()))
                         : config.withCaptcha(override.provider(), override.siteKey(), override.secretKey()))
                 .orElse(config);
-    }
-
-    private static boolean hasCaptcha(AppConfig config) {
-        return config.getCaptchaProvider() != null && config.getCaptchaProvider() != CaptchaProvider.NONE;
     }
 
     /**
@@ -724,6 +726,17 @@ public class AppContext {
      */
     public Set<String> getOidcLostSecrets(String realmId) {
         return oidcProviderService.lostSecrets(realmId);
+    }
+
+    /** The providers of this realm that may sign somebody in: those whose secret the vault still has. */
+    public List<OidcProviderConfig> getUsableOidcProviders(String realmId) {
+        return oidcProviderService.listStored(realmId).stream().filter(stored -> !stored.secretLost())
+                .map(OidcProviderDataBase.Stored::config).toList();
+    }
+
+    /** One provider with the state of its secret, read once. */
+    public Optional<OidcProviderDataBase.Stored> findOidcProvider(String realmId, String providerId) {
+        return oidcProviderService.findStored(realmId, providerId);
     }
 
     public AccountVerifiedService getAccountVerifiedService() {

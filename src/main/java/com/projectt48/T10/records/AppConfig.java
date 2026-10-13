@@ -438,6 +438,11 @@ public final class AppConfig {
         return captchaProvider;
     }
 
+    /** Whether a captcha stands in front of this realm: a provider other than NONE. */
+    public boolean hasCaptcha() {
+        return captchaProvider != CaptchaProvider.NONE;
+    }
+
     /**
      * Public site key sent to the browser to render the captcha widget — null if no captcha is
      * configured.

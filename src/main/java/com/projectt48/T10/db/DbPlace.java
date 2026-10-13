@@ -66,11 +66,6 @@ public record DbPlace(Kind kind, @Nullable DbConfig config, Origin origin, @Null
         return new DbPlace(kind, newConfig, origin, seal);
     }
 
-    /** Whether the two reach the same database the same way — their seal aside. */
-    public boolean sameTarget(DbPlace other) {
-        return other != null && kind == other.kind && Objects.equals(config, other.config);
-    }
-
     /** The masked form: a password never reaches a log or an error message. */
     @Override
     public String toString() {

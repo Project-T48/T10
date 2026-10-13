@@ -6,13 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 
 /**
  * Verifies a Turnstile secretKey is actually recognized by Cloudflare BEFORE an admin saves it (see
@@ -23,12 +17,6 @@ import java.time.Duration;
  */
 public final class CaptchaConnectivityTester {
 
-    private static final String SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-    private static final int TIMEOUT_SECONDS = 10;
-
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(TIMEOUT_SECONDS))
-            .build();
     private static final Gson GSON = new Gson();
 
     private CaptchaConnectivityTester() {
@@ -46,17 +34,8 @@ public final class CaptchaConnectivityTester {
 
         // Deliberately bogus but NON-EMPTY response: an empty one makes Cloudflare report
         // missing-input-response and skip evaluating the secret entirely (see class javadoc)
-        String form = "secret=" + urlEncode(secretKey) + "&response=" + urlEncode("t10-connectivity-check");
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(SITEVERIFY_URL))
-                .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
-                .build();
-
         try {
-            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = TurnstileVerifier.siteverify(secretKey, "t10-connectivity-check", null);
             // Cloudflare returns a structured error-codes body on both 200 (success:false) and 400
             // (e.g. a rejected secret)
             JsonObject json = GSON.fromJson(response.body(), JsonObject.class);
@@ -83,9 +62,5 @@ public final class CaptchaConnectivityTester {
         } catch (RuntimeException e) {
             return new Result(false, "Unreadable response from Cloudflare: " + e.getMessage());
         }
-    }
-
-    private static String urlEncode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }

@@ -89,7 +89,7 @@ public final class Passkeys {
         SecurityContext secContext = ApiSupport.securityContext(realmId, session);
         secContext.login(new UserId(idUser.get()), session);
         AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
-        ApiSupport.fireLoginSuccess(realmId, ApiSupport.buildPublicUserInfo(realmId, idUser.get()));
+        ApiSupport.fireLoginSuccess(realmId, idUser.get());
         Auth.notePendingAccountRequests(realmId, idUser.get(), session);
         return success;
     }

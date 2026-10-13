@@ -415,8 +415,7 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
                 this::openCreateAccountTab,
                 this.stashedDeviceToken
         ));
-        WidgetOidc oidcWidget = new WidgetOidc(this.realmConfig);
-        oidcWidget.connect(true);
+        WidgetOidc oidcWidget = new WidgetOidc(this.realmConfig, false, true);
         tab.add(oidcWidget);
         return tab;
     }

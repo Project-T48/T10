@@ -1,5 +1,6 @@
 package com.projectt48.T10.view;
 
+import com.projectt48.T10.functions.T10Version;
 import com.projectt48.T10.functions.ViewTitle;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Realms;
@@ -21,8 +22,6 @@ import com.vaadin.flow.router.BeforeEnterObserver;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.VaadinSession;
 
-import java.io.InputStream;
-import java.util.Properties;
 
 import static com.projectt48.T10.enums.RouteAccess.PUBLIC;
 
@@ -66,13 +65,7 @@ public class HomeView extends Composite<VerticalLayout> implements BeforeEnterOb
 
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
-        Properties props = new Properties();
-        try (InputStream in = getClass().getResourceAsStream("/app.properties")) {
-            props.load(in);
-            version = props.getProperty("app.version");
-        } catch (Exception ignored) {
-            version = "0.0.1";
-        }
+        version = T10Version.version();
         this.vaadinSession = event.getUI().getSession();
         this.config = Realms.getCurrentRealmConfig(this.vaadinSession);
         this.darkTheme = Prefs.isDarkTheme(this.vaadinSession);

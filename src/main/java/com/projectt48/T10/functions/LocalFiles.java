@@ -18,6 +18,7 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Serializable;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
@@ -56,6 +57,26 @@ public class LocalFiles {
             LogAPI.error("LocalFiles", "[T10] Atomic write of the XML file failed: " + filePath, e);
         }
         return filePath.normalize().toString();
+    }
+
+    /**
+     * Writes a small text file whole or not at all, readable by the owner only: a temporary file
+     * restricted before anything is written in it, then moved over the file — removed if that fails.
+     */
+    public static void writeTextAtomically(Path file, String content) throws IOException {
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(file.getParent());
+            FilePermissions.restrictToOwner(file.getParent());
+            Files.deleteIfExists(temp);
+            Files.createFile(temp);
+            FilePermissions.restrictToOwner(temp);
+            Files.writeString(temp, content, StandardCharsets.UTF_8);
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            Files.deleteIfExists(temp);
+            throw e;
+        }
     }
 
     /**
