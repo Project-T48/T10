@@ -114,6 +114,9 @@ public class LoginForm extends Composite<VerticalLayout> {
                     // flaw being waited out, which is not something to hand the login page.
                     case AuthResult.SystemDisabled ignored ->
                             new SnackBar(Prefs.translate(realmId, I18nName.account.getValue(), "T10SnackbarSystemDisabled", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();
+                    case AuthResult.LinkRequired ignored -> {
+                        // Never happens: only a provider's return answers this (OidcCallbackServlet).
+                    }
                 }
             }
         });

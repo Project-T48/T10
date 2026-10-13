@@ -3,6 +3,7 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
+import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
@@ -33,14 +34,19 @@ public class OidcProviderDataBase {
 
     public void add(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "INSERT INTO confOidcProvider (realmId, providerId, displayName, clientId, clientSecret, "
-                + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                + "clientSecretLevel, clientSecretAlgo, authorizationEndpoint, tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, "
+                + "tokenEndpointAuthMethod, idTokenSigningAlgs, endSessionEndpoint, logoutAtProvider) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
+        OidcDiscovery discovery = config.discovery();
         executeUpdate(dbManager, sql, "Error saving the OIDC provider: " + config.providerId(),
                 realmId, config.providerId(), config.displayName(), config.clientId(),
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
-                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config));
+                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config),
+                discovery != null ? discovery.tokenEndpointAuthMethod() : null,
+                discovery != null ? String.join(",", discovery.idTokenSigningAlgorithms()) : null,
+                discovery != null ? discovery.endSessionEndpoint() : null, config.logoutAtProvider());
     }
 
     /**
@@ -49,14 +55,32 @@ public class OidcProviderDataBase {
      */
     public void update(String realmId, OidcProviderConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confOidcProvider SET displayName = ?, clientId = ?, clientSecret = ?, clientSecretLevel = ?, "
-                + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ? "
+                + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ?, "
+                + "tokenEndpointAuthMethod = ?, idTokenSigningAlgs = ?, endSessionEndpoint = ?, logoutAtProvider = ? "
                 + "WHERE realmId = ? AND providerId = ?";
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
+        OidcDiscovery discovery = config.discovery();
         executeUpdate(dbManager, sql, "Error updating the OIDC provider: " + config.providerId(),
                 config.displayName(), config.clientId(), encryptedSecret,
                 encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
                 config.authorizationEndpoint(), config.tokenEndpoint(), config.jwksUri(), config.issuer(),
-                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config), realmId, config.providerId());
+                serializeScopes(config.scopes()), config.userinfoEndpoint(), config.requireEmailVerified(), storedPrompt(config),
+                discovery != null ? discovery.tokenEndpointAuthMethod() : null,
+                discovery != null ? String.join(",", discovery.idTokenSigningAlgorithms()) : null,
+                discovery != null ? discovery.endSessionEndpoint() : null, config.logoutAtProvider(),
+                realmId, config.providerId());
+    }
+
+    /**
+     * Stores what discovery said beyond the endpoints, and nothing else: the client secret and its
+     * vault key are left as they are.
+     */
+    public void updateDiscovery(String realmId, String providerId, OidcDiscovery discovery) {
+        String sql = "UPDATE confOidcProvider SET tokenEndpointAuthMethod = ?, idTokenSigningAlgs = ?, "
+                + "endSessionEndpoint = ? WHERE realmId = ? AND providerId = ?";
+        executeUpdate(dbManager, sql, "Error saving the discovery of the OIDC provider: " + providerId,
+                discovery.tokenEndpointAuthMethod(), String.join(",", discovery.idTokenSigningAlgorithms()),
+                discovery.endSessionEndpoint(), realmId, providerId);
     }
 
     /**
@@ -80,7 +104,8 @@ public class OidcProviderDataBase {
     }
 
     private static final String COLUMNS = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, "
-            + "tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt FROM confOidcProvider";
+            + "tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, "
+            + "tokenEndpointAuthMethod, idTokenSigningAlgs, endSessionEndpoint, logoutAtProvider FROM confOidcProvider";
 
     public Optional<OidcProviderConfig> get(String realmId, String providerId) {
         return find(realmId, providerId).map(Stored::config);
@@ -123,8 +148,19 @@ public class OidcProviderDataBase {
                 rs.getString("providerId"), rs.getString("displayName"), rs.getString("clientId"), decryptedSecret,
                 rs.getString("authorizationEndpoint"), rs.getString("tokenEndpoint"), rs.getString("jwksUri"),
                 rs.getString("issuer"), parseScopes(rs.getString("scopes")), rs.getString("userinfoEndpoint"),
-                rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt"))),
+                rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt")),
+                null, null, null, storedDiscovery(rs), rs.getBoolean("logoutAtProvider")),
                 secret.state() == SecretState.LOST);
+    }
+
+    /** Null for a provider registered before these columns: it is discovered again at first use. */
+    private static OidcDiscovery storedDiscovery(ResultSet rs) throws SQLException {
+        String method = rs.getString("tokenEndpointAuthMethod");
+        if (method == null) {
+            return null;
+        }
+        return new OidcDiscovery(method, parseScopes(rs.getString("idTokenSigningAlgs")),
+                rs.getString("endSessionEndpoint"));
     }
 
     /**

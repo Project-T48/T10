@@ -203,7 +203,8 @@ final class ApiSupport {
      */
     static Optional<FederatedArrival> resolveOrCreateFederatedAccount(String realmId, String email,
                                                                       Map<String, Object> claims,
-                                                                      OidcProviderConfig config) {
+                                                                      OidcProviderConfig config,
+                                                                      OidcIdentity identity) {
         Optional<UserId> existing = Accounts.idUserForRescue(realmId, email);
         if (existing.isPresent()) {
             return Optional.of(new FederatedArrival(existing.get().idUser()));
@@ -216,7 +217,7 @@ final class ApiSupport {
             username = baseUsername + (++suffix);
         }
 
-        return Accounts.registerFederatedAccount(realmId, email, username, RandomText.password(realmId, 32))
+        return Accounts.registerFederatedAccount(realmId, email, username, RandomText.password(realmId, 32), identity)
                 // A refusal still standing on this address keeps it out, provider or not.
                 .filter(request -> !request.isRejected())
                 .map(request -> new FederatedArrival(request.idUserIfCreated().orElse(null)));
@@ -254,7 +255,7 @@ final class ApiSupport {
                     + " cannot be used: its client secret was lost from the vault. Enter it again from the "
                     + "administration screen, or register the provider again.");
         }
-        return stored.config();
+        return AppContext.get().completeOidcDiscovery(realmId, stored.config());
     }
 
     static String oidcStateKey(String realmId, String providerId) {
@@ -268,6 +269,24 @@ final class ApiSupport {
 
     /** Where a probe leaves what it found, for the screen that asked for it. */
     static final String OIDC_PROBE_RESULT = "T10_OIDC_PROBE_RESULT";
+
+    /**
+     * Marks an attempt as linking the provider to the account named (Mon compte), not as a sign-in:
+     * holds that account's idUser.
+     */
+    static String oidcLinkingKey(String realmId, String providerId) {
+        return "T10_OIDC_LINKING_" + realmId + "_" + providerId;
+    }
+
+    /** Where a linking attempt leaves how it ended, for Mon compte. */
+    static String oidcLinkResultKey(String realmId) {
+        return "T10_OIDC_LINK_RESULT_" + realmId;
+    }
+
+    /** The realm's last sign-in through a provider in this session (OidcSignIn). */
+    static String oidcSignInKey(String realmId) {
+        return "T10_OIDC_SIGN_IN_" + realmId;
+    }
 
     /** Orders this session may collect, marked when it opened — see Auth#noteWaitingOrders. */
     private static final String ORDERS_READY = "T10_ORDERS_READY";

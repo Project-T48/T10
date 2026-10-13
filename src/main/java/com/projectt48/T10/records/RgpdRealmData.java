@@ -25,7 +25,8 @@ public record RgpdRealmData(String idUser,
                    Set<Role> roles,
                    Integer numberOfKey,
                    List<ApiTokenExport> apiTokens,
-                   UserSettings settingRecord) implements Serializable {
+                   UserSettings settingRecord,
+                   List<OidcLink> oidcLinks) implements Serializable {
 
     /** Starts an entry from the parts that are always present, whatever was selected. */
     public static Builder builder(String idUser, String idRealm,
@@ -51,6 +52,7 @@ public record RgpdRealmData(String idUser,
         private Integer numberOfKey;
         private List<ApiTokenExport> apiTokens;
         private UserSettings settingRecord;
+        private List<OidcLink> oidcLinks;
 
         private Builder(String idUser, String idRealm,
                         Set<RgpdCategory> includedCategories, Set<RgpdCategory> omittedCategories) {
@@ -62,8 +64,14 @@ public record RgpdRealmData(String idUser,
 
         /** {@link RgpdCategory#IDENTITY}. */
         public Builder identity(String email, String username) {
+            return identity(email, username, List.of());
+        }
+
+        /** Same, with the provider identities that sign in to the account. */
+        public Builder identity(String email, String username, List<OidcLink> oidcLinks) {
             this.email = email;
             this.username = username;
+            this.oidcLinks = List.copyOf(oidcLinks);
             return this;
         }
 
@@ -104,7 +112,7 @@ public record RgpdRealmData(String idUser,
         public RgpdRealmData build() {
             return new RgpdRealmData(idUser, idRealm, includedCategories, omittedCategories,
                     email, levelPasswordCrypt, algoPasswordHashType, otp, username,
-                    roles, numberOfKey, apiTokens, settingRecord);
+                    roles, numberOfKey, apiTokens, settingRecord, oidcLinks);
         }
     }
 }

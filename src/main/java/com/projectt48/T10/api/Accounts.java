@@ -10,6 +10,7 @@ import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.ConsumedRequest;
+import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.T10.records.PublicUserInfo;
@@ -336,16 +337,17 @@ public final class Accounts {
      * Oidc#handleOidcCallback), settled as any other: created at once, or left waiting when the
      * address already belongs to an identity elsewhere, or when the realm validates its sign-ups.
      *
+     * @param identity who the provider says it is, linked to the account once it exists
      * @return empty if the installation is switched off (KillSwitch) or the realm takes no sign-ups
      */
     static Optional<AccountRequest> registerFederatedAccount(String realmId, String email, String username,
-                                                             String rawPassword) {
+                                                             String rawPassword, OidcIdentity identity) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
         try {
             AccountRequest request = AppContext.get().getAccountVerifiedService()
-                    .submit(realmId, email, username, rawPassword, null, null, BrowserContext.current());
+                    .submit(realmId, email, username, rawPassword, null, null, BrowserContext.current(), identity);
             request.idUserIfCreated().ifPresent(idUser ->
                     ApiSupport.fireUserRegistered(realmId, idUser));
             return Optional.of(request);

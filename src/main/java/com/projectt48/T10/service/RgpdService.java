@@ -56,7 +56,8 @@ public class RgpdService {
             RgpdRealmData.Builder entry = RgpdRealmData.builder(idUser, realmId, included, omitted);
 
             if (included.contains(RgpdCategory.IDENTITY)) {
-                entry.identity(userService.email(idUser), userService.username(realmId, idUser));
+                entry.identity(userService.email(idUser), userService.username(realmId, idUser),
+                        AppContext.get().getOidcLinkService().list(realmId, idUser));
             }
             if (included.contains(RgpdCategory.AUTHENTICATION)) {
                 entry.authentication(userService.level(realmId, idUser),
@@ -89,6 +90,9 @@ public class RgpdService {
         // and never consults confUserRealm, so a token left behind would keep authenticating after
         // the account it belongs to is gone.
         AppContext.get().getApiTokenService().deleteAllForUser(idUser, realmId);
+        // Same again: a provider identity left linked would still name this account at its next
+        // return.
+        AppContext.get().getOidcLinkService().forget(realmId, idUser);
         AppContext.get().getDeviceTokenService().deleteAll(idUser, realmId);
         AppContext.get().getKeyService().deleteAllKeys(idUser, realmId);
         AppContext.get().getRoleService().deleteRoles(realmId, idUser);
@@ -147,6 +151,7 @@ public class RgpdService {
             // Every realm's record of the steps this identity had finished
             AppContext.get().getRegistrationStepService().forgetEverywhere(idUser);
             AppContext.get().getPendingOrderService().forgetEverywhere(idUser);
+            AppContext.get().getOidcLinkService().forgetEverywhere(idUser);
         }
         return identityDeleted;
     }

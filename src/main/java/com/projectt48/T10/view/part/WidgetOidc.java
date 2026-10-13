@@ -9,6 +9,7 @@ import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.RequestOrigin;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.records.OidcSignIn;
 import com.projectt48.vaadinUi.components.componentlist.ComponentList;
 import com.projectt48.vaadinUi.components.form.FormComponent;
 import com.projectt48.vaadinUi.components.popup.Popup;
@@ -19,8 +20,11 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.server.VaadinSession;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 public class WidgetOidc extends Composite<VerticalLayout> {
@@ -122,16 +126,55 @@ public class WidgetOidc extends Composite<VerticalLayout> {
         }
         if (connected) {
             item.setOnAction(() -> {
-                String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")
-                        + "?realmId=" + java.net.URLEncoder.encode(this.realmId, java.nio.charset.StandardCharsets.UTF_8)
-                        + "&providerId=" + java.net.URLEncoder.encode(providerConfig.providerId(), java.nio.charset.StandardCharsets.UTF_8);
-                String authorizationUrl = Oidc.buildOidcAuthorizationUrl(
-                        realmId, providerConfig.providerId(), redirectUri, VaadinSession.getCurrent());
-                UI.getCurrent().getPage().setLocation(authorizationUrl);
+                // This browser already signed in through this provider: asked before leaving, since
+                // the provider's own session would otherwise send the same person straight back.
+                Optional<OidcSignIn> previous = Oidc.lastSignIn(realmId, VaadinSession.getCurrent())
+                        .filter(signIn -> signIn.providerId().equals(providerConfig.providerId()));
+                if (previous.isPresent()) {
+                    askWhichAccount(providerConfig, previous.get());
+                } else {
+                    leaveFor(providerConfig, false);
+                }
             });
         } else item.setOnAction(() -> {
         });
         return item;
+    }
+
+    /** « Continuer en tant que … » or « Autre compte ». */
+    private void askWhichAccount(OidcProviderConfig providerConfig, OidcSignIn previous) {
+        ConfirmDialog choice = new ConfirmDialog();
+        choice.setHeader(providerConfig.displayName());
+        choice.setText(translate("T10OidcContinueQuestion"));
+        choice.setConfirmText(translate("T10OidcContinueAs").replace("{0}", previous.accountLabel()));
+        choice.addConfirmListener(event -> leaveFor(providerConfig, false));
+        choice.setRejectable(true);
+        choice.setRejectText(translate("T10OidcAnotherAccount"));
+        choice.addRejectListener(event -> leaveFor(providerConfig, true));
+        choice.setCancelable(true);
+        choice.setCancelText(translate("T10ButtonCancel"));
+        choice.open();
+    }
+
+    /** @param anotherAccount the provider is asked to let the person choose the account */
+    private void leaveFor(OidcProviderConfig providerConfig, boolean anotherAccount) {
+        String authorizationUrl = Oidc.buildOidcAuthorizationUrl(realmId, providerConfig.providerId(),
+                callbackUri(realmId, providerConfig.providerId()), VaadinSession.getCurrent(), anotherAccount);
+        UI.getCurrent().getPage().setLocation(authorizationUrl);
+    }
+
+    /**
+     * Where the provider sends the browser back for this realm and provider — the address to declare
+     * at the provider (OidcCallbackServlet).
+     */
+    public static String callbackUri(String realmId, String providerId) {
+        return RequestOrigin.absoluteUrl("/oidc-callback")
+                + "?realmId=" + URLEncoder.encode(realmId, StandardCharsets.UTF_8)
+                + "&providerId=" + URLEncoder.encode(providerId, StandardCharsets.UTF_8);
+    }
+
+    private String translate(String key) {
+        return Prefs.translate(realmId, I18nName.account.getValue(), key, VaadinSession.getCurrent());
     }
 
     public void adminAction(boolean adminAction) {

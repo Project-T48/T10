@@ -1,11 +1,20 @@
 package com.projectt48.T10.view;
 
 import com.projectt48.T10.api.Auth;
+import com.projectt48.T10.api.Oidc;
 import com.projectt48.T10.api.Realms;
+import com.projectt48.T10.functions.RequestOrigin;
+import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.MenuEntry;
+import com.projectt48.T10.records.OidcSignIn;
+import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.VaadinSession;
+import jakarta.servlet.http.HttpSession;
+
+import java.util.List;
+import java.util.Optional;
 
 /**
  * What choosing a row of the account menu does, for T10's menu and for an application's own alike
@@ -52,7 +61,23 @@ public final class MenuActions {
     }
 
     public static void logoutAll() {
-        Auth.logoutAll(VaadinSession.getCurrent());
+        HttpSession session = VaadinSessionBridge.toHttpSession(VaadinSession.getCurrent());
+        // Read before the sign-out, as /logout does: which providers signed this browser in, and
+        // whether one of them is set to end its own session too.
+        List<OidcSignIn> signIns = Oidc.signInsOf(session);
+        Optional<Oidc.EndSession> endSession = Optional.empty();
+        try {
+            endSession = Oidc.endSessions(signIns, RequestOrigin.absoluteUrl("/login"));
+        } catch (RuntimeException unavailable) {
+            // T10's own sign-out never depends on the provider's.
+            LogAPI.warn("MenuActions", "[T10] Sign-out at the provider skipped: " + unavailable.getMessage());
+        }
+        Auth.logoutAll(session);
+        Oidc.rememberAfterSignOut(session, signIns, endSession);
+        if (endSession.isPresent()) {
+            UI.getCurrent().getPage().setLocation(endSession.get().url());
+            return;
+        }
         // Nothing private is reachable any more, whichever page this was. A page load, not a
         // navigation: the new page must build its own context rather than inherit the one of the
         // page being left (see LoginView, same move).

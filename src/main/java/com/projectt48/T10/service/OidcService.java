@@ -7,41 +7,55 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.projectt48.T10.interfaces.OidcVerificationException;
+import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
+import com.projectt48.globalEncryptVector.api.certificate.joseException;
+import com.projectt48.globalEncryptVector.api.certificate.jsonWebKeySet;
+import com.projectt48.globalEncryptVector.api.certificate.jwtClaims;
+import com.projectt48.globalEncryptVector.api.certificate.jwtVerifier;
 import com.projectt48.logFacility.LogAPI;
-import org.jspecify.annotations.NonNull;
 
 import java.io.IOException;
-import java.math.BigInteger;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.security.interfaces.RSAPublicKey;
-import java.security.spec.RSAPublicKeySpec;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Server-side OIDC/OAuth2 identity federation (Authorization Code + PKCE), via
- * java.net.http.HttpClient — no extra third-party dependency.
+ * java.net.http.HttpClient. Every token check — signature, key choice, claims — is
+ * globalEncrypt-vector's (jwtVerifier); this class only fetches what it needs and says what to
+ * expect.
  */
 public class OidcService {
 
     private static final Duration JWKS_CACHE_TTL = Duration.ofMinutes(10);
     /**
      * Shortest time between two JWKS fetches forced by a key id the cached set does not hold — see
-     * resolveSigningKey.
+     * verifyIdToken.
      */
     private static final Duration JWKS_FORCED_REFRESH_INTERVAL = Duration.ofMinutes(1);
+
+    /** What T10 accepts an ID token signed with, among what the provider says it uses. */
+    private static final Set<enumJwsAlgorithm> SUPPORTED_ALGORITHMS =
+            EnumSet.of(enumJwsAlgorithm.RS256, enumJwsAlgorithm.PS256, enumJwsAlgorithm.ES256);
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -60,36 +74,21 @@ public class OidcService {
         this.jwksForcedRefreshInterval = jwksForcedRefreshInterval;
     }
 
-    private static @NonNull JsonObject getChosen(OidcProviderConfig config, String kid, JsonArray keys) {
-        JsonObject matched = null;
-        JsonObject fallbackSingleRsaKey = null;
-        int rsaKeyCount = 0;
-
-        for (JsonElement element : keys) {
-            JsonObject jwk = element.getAsJsonObject();
-            String kty = jwk.has("kty") ? jwk.get("kty").getAsString() : null;
-            if (!"RSA".equals(kty)) {
-                continue;
-            }
-            rsaKeyCount++;
-            fallbackSingleRsaKey = jwk;
-            String jwkKid = jwk.has("kid") ? jwk.get("kid").getAsString() : null;
-            if (kid != null && kid.equals(jwkKid)) {
-                matched = jwk;
-                break;
-            }
-        }
-
-        JsonObject chosen = matched != null ? matched : (rsaKeyCount == 1 ? fallbackSingleRsaKey : null);
-        if (chosen == null) {
-            throw new OidcVerificationException("[T10] No matching JWKS signing key (kid=" + kid
-                    + ") for provider " + config.providerId());
-        }
-        return chosen;
-    }
-
     private static String optString(JsonObject json, String key) {
         return (json.has(key) && !json.get(key).isJsonNull()) ? json.get(key).getAsString() : null;
+    }
+
+    private static List<String> optStrings(JsonObject json, String key) {
+        if (!json.has(key) || !json.get(key).isJsonArray()) {
+            return null;
+        }
+        List<String> values = new ArrayList<>();
+        for (JsonElement element : json.getAsJsonArray(key)) {
+            if (element.isJsonPrimitive()) {
+                values.add(element.getAsString());
+            }
+        }
+        return values;
     }
 
     private static String urlEncode(String value) {
@@ -125,35 +124,7 @@ public class OidcService {
         }
         String normalizedIssuer = issuerUrl.replaceAll("/+$", "");
         String discoveryUrl = normalizedIssuer + "/.well-known/openid-configuration";
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(discoveryUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
-
-        HttpResponse<String> response;
-        try {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Network failure during OIDC discovery (" + discoveryUrl + ") for provider " + providerId, e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] OIDC discovery interrupted for provider " + providerId, e);
-        }
-
-        if (response.statusCode() != 200) {
-            throw new OidcVerificationException("[T10] OIDC discovery document refused (HTTP " + response.statusCode()
-                    + ") for provider " + providerId + " at " + discoveryUrl);
-        }
-
-        JsonObject document;
-        try {
-            document = gson.fromJson(response.body(), JsonObject.class);
-        } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] OIDC discovery document unreadable for provider " + providerId, e);
-        }
+        JsonObject document = fetchJson(get(discoveryUrl), "OIDC discovery (" + discoveryUrl + ")", providerId);
 
         String discoveredIssuer = optString(document, "issuer");
         String normalizedDiscoveredIssuer = discoveredIssuer == null ? null : discoveredIssuer.replaceAll("/+$", "");
@@ -174,10 +145,51 @@ public class OidcService {
 
         return new OidcProviderConfig(providerId, displayName, clientId, clientSecret,
                 authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, scopes, userinfoEndpoint, requireEmailVerified,
-                prompt);
+                prompt).withDiscovery(discoveryOf(document, providerId));
+    }
+
+    /**
+     * What a known provider's discovery document says today beyond its endpoints — for a provider
+     * registered before T10 read it.
+     *
+     * @throws OidcVerificationException if the document can't be fetched or read
+     */
+    public OidcDiscovery rediscover(OidcProviderConfig config) {
+        String discoveryUrl = config.issuer().replaceAll("/+$", "") + "/.well-known/openid-configuration";
+        return discoveryOf(fetchJson(get(discoveryUrl), "OIDC discovery (" + discoveryUrl + ")", config.providerId()),
+                config.providerId());
+    }
+
+    /**
+     * The secret goes in a header unless the provider only takes it in the body; a provider that
+     * says nothing takes it in a header (OIDC Discovery, token_endpoint_auth_methods_supported).
+     *
+     * @throws OidcVerificationException the provider takes neither way T10 knows
+     */
+    private static OidcDiscovery discoveryOf(JsonObject document, String providerId) {
+        List<String> methods = optStrings(document, "token_endpoint_auth_methods_supported");
+        String method;
+        if (methods == null || methods.isEmpty() || methods.contains(OidcDiscovery.CLIENT_SECRET_BASIC)) {
+            method = OidcDiscovery.CLIENT_SECRET_BASIC;
+        } else if (methods.contains(OidcDiscovery.CLIENT_SECRET_POST)) {
+            method = OidcDiscovery.CLIENT_SECRET_POST;
+        } else {
+            throw new OidcVerificationException("[T10] Provider " + providerId + " accepts its client secret only as "
+                    + methods + ": T10 sends it as client_secret_basic or client_secret_post.");
+        }
+        return new OidcDiscovery(method, optStrings(document, "id_token_signing_alg_values_supported"),
+                optString(document, "end_session_endpoint"));
     }
 
     public AuthorizationRequest buildAuthorizationUrl(OidcProviderConfig config, String redirectUri) {
+        return buildAuthorizationUrl(config, redirectUri, config.prompt());
+    }
+
+    /**
+     * Same, asking the provider {@code prompt} this once whatever its settings say — « Autre
+     * compte » asks it to offer the choice of account.
+     */
+    public AuthorizationRequest buildAuthorizationUrl(OidcProviderConfig config, String redirectUri, OidcPrompt prompt) {
         String state = randomUrlSafeToken();
         String nonce = randomUrlSafeToken();
         String codeVerifier = randomUrlSafeToken();
@@ -192,14 +204,34 @@ public class OidcService {
                 + "&nonce=" + urlEncode(nonce)
                 + "&code_challenge=" + urlEncode(codeChallenge)
                 + "&code_challenge_method=S256";
-        // Only when the provider's settings ask for it: without it, a provider still holding its
-        // own session sends the same account straight back, as single sign-on intends (OidcPrompt).
-        String prompt = config.prompt().getParameter();
-        if (prompt != null) {
-            url += "&prompt=" + urlEncode(prompt);
+        // Only when asked: without it, a provider still holding its own session sends the same
+        // account straight back, as single sign-on intends (OidcPrompt).
+        String promptParameter = (prompt == null ? OidcPrompt.DEFAULT : prompt).getParameter();
+        if (promptParameter != null) {
+            url += "&prompt=" + urlEncode(promptParameter);
         }
 
         return new AuthorizationRequest(url, state, nonce, codeVerifier, redirectUri);
+    }
+
+    /**
+     * Where the browser goes to end the provider's own session (OIDC RP-Initiated Logout), or null
+     * when this provider is not set to or publishes no such address.
+     *
+     * @param idToken the ID token of the sign-in being ended, sent as a hint when known
+     */
+    public String buildEndSessionUrl(OidcProviderConfig config, String idToken, String postLogoutRedirectUri) {
+        String endpoint = config.effectiveDiscovery().endSessionEndpoint();
+        if (!config.logoutAtProvider() || endpoint == null) {
+            return null;
+        }
+        StringBuilder url = new StringBuilder(endpoint).append(endpoint.contains("?") ? '&' : '?')
+                .append("client_id=").append(urlEncode(config.clientId()))
+                .append("&post_logout_redirect_uri=").append(urlEncode(postLogoutRedirectUri));
+        if (idToken != null) {
+            url.append("&id_token_hint=").append(urlEncode(idToken));
+        }
+        return url.toString();
     }
 
     /**
@@ -210,41 +242,10 @@ public class OidcService {
         String form = "grant_type=authorization_code"
                 + "&code=" + urlEncode(code)
                 + "&redirect_uri=" + urlEncode(redirectUri)
-                + "&client_id=" + urlEncode(config.clientId())
-                + "&client_secret=" + urlEncode(config.clientSecret())
                 + "&code_verifier=" + urlEncode(codeVerifier);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(config.tokenEndpoint()))
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> response;
-        try {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Network failure during the OIDC code exchange for provider " + config.providerId(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] OIDC code exchange interrupted for provider " + config.providerId(), e);
-        }
-
-        if (response.statusCode() != 200) {
-            LogAPI.warn("OidcService", "[T10] OIDC code exchange refused by " + config.providerId()
-                    + " (HTTP " + response.statusCode() + "): " + response.body());
-            throw new OidcVerificationException("[T10] OIDC code exchange refused by provider " + config.providerId());
-        }
-
-        JsonObject json;
-        try {
-            json = gson.fromJson(response.body(), JsonObject.class);
-        } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] OIDC token response unreadable for provider " + config.providerId(), e);
-        }
-
+        HttpRequest request = tokenRequest(config, form, Duration.ofSeconds(15));
+        JsonObject json = fetchJson(request, "OIDC code exchange", config.providerId());
         String idToken = optString(json, "id_token");
         if (idToken == null) {
             throw new OidcVerificationException("[T10] Response of OIDC provider " + config.providerId() + " without id_token.");
@@ -253,32 +254,105 @@ public class OidcService {
     }
 
     /**
-     * Verifies signature (RS256 only, see class javadoc), issuer, audience, nonce and expiration,
-     * then returns all claims (email, sub, name, etc. — caller picks what it needs).
+     * A POST of {@code form} to the provider's token endpoint, the client authenticated the way the
+     * provider takes it — the code exchange and OidcConnectivityTester alike.
+     */
+    static HttpRequest tokenRequest(OidcProviderConfig config, String form, Duration timeout) {
+        HttpRequest.Builder request = HttpRequest.newBuilder()
+                .uri(URI.create(config.tokenEndpoint()))
+                .timeout(timeout)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/json");
+        if (config.effectiveDiscovery().secretInHeader()) {
+            // RFC 6749, 2.3.1: each part form-encoded before the pair is.
+            String credentials = urlEncode(config.clientId()) + ":" + urlEncode(nullToEmpty(config.clientSecret()));
+            request.header("Authorization", "Basic "
+                    + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
+        } else {
+            form += "&client_id=" + urlEncode(config.clientId())
+                    + "&client_secret=" + urlEncode(nullToEmpty(config.clientSecret()));
+        }
+        return request.POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8)).build();
+    }
+
+    /**
+     * Verifies the ID token — signature by one of the provider's keys, issuer, audience and
+     * authorized party, expiry, not-before and issued-at within a minute's clock skew, nonce —
+     * through globalEncrypt-vector, then returns all its claims (email, sub, name, etc.).
      *
      * @throws OidcVerificationException if any check fails
      */
     public Map<String, Object> verifyIdToken(OidcProviderConfig config, String idToken, String expectedNonce) {
-        String[] parts = idToken.split("\\.");
-        if (parts.length != 3) {
-            throw new OidcVerificationException("[T10] Malformed OIDC ID token for provider " + config.providerId());
+        Set<enumJwsAlgorithm> algorithms = acceptedAlgorithms(config);
+        try {
+            return claimsOf(verifier(config, algorithms, getJwks(config, false)).verify(idToken, expectedNonce));
+        } catch (joseException refused) {
+            if (refused.reason() != joseException.reason.UNKNOWN_KEY) {
+                throw refusedToken(config, refused);
+            }
+            // A key id the cached set does not hold is what a provider rotating its keys looks
+            // like: the set is fetched again at once, rather than every login signed with the new
+            // key being refused until the cache expires.
+            try {
+                return claimsOf(verifier(config, algorithms, getJwks(config, true)).verify(idToken, expectedNonce));
+            } catch (joseException stillRefused) {
+                throw refusedToken(config, stillRefused);
+            }
         }
+    }
 
-        JsonObject header = parseJsonSegment(parts[0], config, "header");
-        String alg = header.has("alg") ? header.get("alg").getAsString() : null;
-        if (!"RS256".equals(alg)) {
-            throw new OidcVerificationException("[T10] Unsupported ID token signature algorithm (" + alg
-                    + ") — only RS256 is implemented, provider " + config.providerId());
+    private static jwtVerifier verifier(OidcProviderConfig config, Set<enumJwsAlgorithm> algorithms, jsonWebKeySet keys) {
+        enumJwsAlgorithm[] others = algorithms.stream().skip(1).toArray(enumJwsAlgorithm[]::new);
+        return jwtVerifier.builder(keys)
+                .algorithms(algorithms.iterator().next(), others)
+                .issuer(config.issuer())
+                .idToken(config.clientId())
+                .build();
+    }
+
+    /**
+     * What the provider says it signs with and T10 can check; RS256, which OIDC requires of every
+     * provider, when that leaves nothing.
+     */
+    static Set<enumJwsAlgorithm> acceptedAlgorithms(OidcProviderConfig config) {
+        Set<enumJwsAlgorithm> accepted = EnumSet.noneOf(enumJwsAlgorithm.class);
+        for (String name : config.effectiveDiscovery().idTokenSigningAlgorithms()) {
+            try {
+                enumJwsAlgorithm algorithm = enumJwsAlgorithm.fromJoseName(name);
+                if (SUPPORTED_ALGORITHMS.contains(algorithm)) {
+                    accepted.add(algorithm);
+                }
+            } catch (IllegalArgumentException unknown) {
+                // An algorithm vector does not know (HS256, none…) is never accepted.
+            }
         }
-        String kid = header.has("kid") ? header.get("kid").getAsString() : null;
+        return accepted.isEmpty() ? EnumSet.of(enumJwsAlgorithm.RS256) : accepted;
+    }
 
-        RSAPublicKey signingKey = resolveSigningKey(config, kid);
-        verifySignature(signingKey, parts, config);
+    private static OidcVerificationException refusedToken(OidcProviderConfig config, joseException refused) {
+        return new OidcVerificationException("[T10] ID token of provider " + config.providerId() + " refused ("
+                + refused.reason() + "): " + refused.getMessage(), refused);
+    }
 
-        JsonObject payload = parseJsonSegment(parts[1], config, "payload");
-        validateClaims(config, payload, expectedNonce);
-
-        return flattenClaims(payload);
+    /**
+     * The claims as the rest of T10 reads them: text, booleans and numbers as such, anything
+     * nested as its JSON.
+     */
+    private Map<String, Object> claimsOf(jwtClaims claims) {
+        Map<String, Object> flat = new HashMap<>();
+        claims.asMap().forEach((name, value) -> {
+            if (value == null) {
+                return;
+            }
+            if (value instanceof String || value instanceof Boolean) {
+                flat.put(name, value);
+            } else if (value instanceof BigDecimal number) {
+                flat.put(name, number.toPlainString());
+            } else {
+                flat.put(name, gson.toJson(value));
+            }
+        });
+        return flat;
     }
 
     /**
@@ -296,28 +370,7 @@ public class OidcService {
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-
-        HttpResponse<String> response;
-        try {
-            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Network failure during the OIDC UserInfo call for provider " + config.providerId(), e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] OIDC UserInfo call interrupted for provider " + config.providerId(), e);
-        }
-
-        if (response.statusCode() != 200) {
-            throw new OidcVerificationException("[T10] OIDC UserInfo endpoint refused (HTTP " + response.statusCode()
-                    + ") for provider " + config.providerId());
-        }
-
-        JsonObject document;
-        try {
-            document = gson.fromJson(response.body(), JsonObject.class);
-        } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] OIDC UserInfo response unreadable for provider " + config.providerId(), e);
-        }
+        JsonObject document = fetchJson(request, "OIDC UserInfo call", config.providerId());
 
         String sub = optString(document, "sub");
         if (sub == null || !sub.equals(expectedSub)) {
@@ -325,81 +378,9 @@ public class OidcService {
                     + ") does not match the ID token's (" + expectedSub + ") for provider " + config.providerId());
         }
 
-        return flattenClaims(document);
-    }
-
-    private void verifySignature(RSAPublicKey signingKey, String[] parts, OidcProviderConfig config) {
-        byte[] signedContent = (parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII);
-        byte[] signature;
-        try {
-            signature = Base64.getUrlDecoder().decode(parts[2]);
-        } catch (IllegalArgumentException e) {
-            throw new OidcVerificationException("[T10] ID token signature unreadable for provider " + config.providerId(), e);
-        }
-
-        try {
-            Signature verifier = Signature.getInstance("SHA256withRSA");
-            verifier.initVerify(signingKey);
-            verifier.update(signedContent);
-            if (!verifier.verify(signature)) {
-                throw new OidcVerificationException("[T10] Invalid OIDC ID token signature for provider " + config.providerId());
-            }
-        } catch (GeneralSecurityException e) {
-            throw new OidcVerificationException("[T10] Technical failure verifying the ID token signature for " + config.providerId(), e);
-        }
-    }
-
-    private void validateClaims(OidcProviderConfig config, JsonObject payload, String expectedNonce) {
-        String issuer = payload.has("iss") ? payload.get("iss").getAsString() : null;
-        if (!config.issuer().equals(issuer)) {
-            throw new OidcVerificationException("[T10] Unexpected ID token issuer (" + issuer + ") for provider " + config.providerId());
-        }
-
-        if (!audienceContains(payload, config.clientId())) {
-            throw new OidcVerificationException("[T10] Unexpected ID token audience for provider " + config.providerId());
-        }
-
-        String nonce = payload.has("nonce") ? payload.get("nonce").getAsString() : null;
-        if (expectedNonce != null && !expectedNonce.equals(nonce)) {
-            throw new OidcVerificationException("[T10] Invalid ID token nonce (possible replay?) for provider " + config.providerId());
-        }
-
-        // Required, as OIDC Core makes it: a token without an expiry never stops being valid, and
-        // was accepted as such.
-        if (!payload.has("exp")) {
-            throw new OidcVerificationException("[T10] OIDC ID token without expiry date (exp) for provider " + config.providerId());
-        }
-        long exp;
-        try {
-            exp = payload.get("exp").getAsLong();
-        } catch (RuntimeException unreadable) {
-            throw new OidcVerificationException("[T10] Expiry date (exp) unreadable in the ID token of provider " + config.providerId(), unreadable);
-        }
-        if (Instant.now().getEpochSecond() > exp) {
-            throw new OidcVerificationException("[T10] Expired OIDC ID token for provider " + config.providerId());
-        }
-    }
-
-    private boolean audienceContains(JsonObject payload, String clientId) {
-        if (!payload.has("aud")) {
-            return false;
-        }
-        JsonElement audEl = payload.get("aud");
-        if (audEl.isJsonArray()) {
-            for (JsonElement entry : audEl.getAsJsonArray()) {
-                if (clientId.equals(entry.getAsString())) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return audEl.isJsonPrimitive() && clientId.equals(audEl.getAsString());
-    }
-
-    private Map<String, Object> flattenClaims(JsonObject payload) {
         Map<String, Object> claims = new HashMap<>();
-        for (String key : payload.keySet()) {
-            JsonElement value = payload.get(key);
+        for (String key : document.keySet()) {
+            JsonElement value = document.get(key);
             // JsonNull isn't a JsonPrimitive
             if (value.isJsonNull()) {
                 continue;
@@ -409,52 +390,13 @@ public class OidcService {
         return claims;
     }
 
-    private JsonObject parseJsonSegment(String base64UrlSegment, OidcProviderConfig config, String segmentLabel) {
-        try {
-            byte[] decoded = Base64.getUrlDecoder().decode(base64UrlSegment);
-            return gson.fromJson(new String(decoded, StandardCharsets.UTF_8), JsonObject.class);
-        } catch (RuntimeException e) {
-            throw new OidcVerificationException("[T10] " + segmentLabel + " of the ID token unreadable for provider " + config.providerId(), e);
-        }
-    }
-
-    private RSAPublicKey resolveSigningKey(OidcProviderConfig config, String kid) {
-        JsonArray keys = getJwks(config, false);
-        // A key id the cached set does not hold is what a provider rotating its keys looks like:
-        // the set is fetched again at once, rather than every login signed with the new key being
-        // refused until the cache expires
-        if (kid != null && !containsKeyId(keys, kid)) {
-            keys = getJwks(config, true);
-        }
-
-        JsonObject chosen = getChosen(config, kid, keys);
-
-        try {
-            BigInteger modulus = new BigInteger(1, Base64.getUrlDecoder().decode(chosen.get("n").getAsString()));
-            BigInteger exponent = new BigInteger(1, Base64.getUrlDecoder().decode(chosen.get("e").getAsString()));
-            KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            return (RSAPublicKey) keyFactory.generatePublic(new RSAPublicKeySpec(modulus, exponent));
-        } catch (GeneralSecurityException | RuntimeException e) {
-            throw new OidcVerificationException("[T10] Invalid JWKS signing key for provider " + config.providerId(), e);
-        }
-    }
-
-    private static boolean containsKeyId(JsonArray keys, String kid) {
-        for (JsonElement element : keys) {
-            if (element.isJsonObject() && kid.equals(optString(element.getAsJsonObject(), "kid"))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * The provider's key set — from the cache while it is fresh.
      *
      * @param unknownKeyId asked because a token names a key id the cached set lacks: the cache then
      * only stands if it was fetched less than jwksForcedRefreshInterval ago
      */
-    private JsonArray getJwks(OidcProviderConfig config, boolean unknownKeyId) {
+    private jsonWebKeySet getJwks(OidcProviderConfig config, boolean unknownKeyId) {
         CachedJwks cached = jwksCache.get(config.jwksUri());
         if (cached != null) {
             boolean usable = unknownKeyId
@@ -464,29 +406,71 @@ public class OidcService {
                 return cached.keys();
             }
         }
+        String body = send(get(config.jwksUri()), "JWKS retrieval", config.providerId());
+        jsonWebKeySet keys;
+        try {
+            keys = jsonWebKeySet.parse(body);
+        } catch (joseException unreadable) {
+            throw new OidcVerificationException("[T10] JWKS of provider " + config.providerId() + " refused ("
+                    + unreadable.reason() + "): " + unreadable.getMessage(), unreadable);
+        }
+        jwksCache.put(config.jwksUri(), new CachedJwks(keys, Instant.now()));
+        return keys;
+    }
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(config.jwksUri()))
+    private static HttpRequest get(String url) {
+        return HttpRequest.newBuilder()
+                .uri(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/json")
                 .GET()
                 .build();
+    }
 
+    /** The answer to {@code request}, read as a JSON object. */
+    private JsonObject fetchJson(HttpRequest request, String action, String providerId) {
+        String body = send(request, action, providerId);
         try {
-            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                throw new OidcVerificationException("[T10] JWKS retrieval refused by provider " + config.providerId() + " (HTTP " + response.statusCode() + ")");
+            JsonObject json = gson.fromJson(body, JsonObject.class);
+            if (json == null) {
+                throw new OidcVerificationException("[T10] " + action + " answered nothing for provider " + providerId);
             }
-            JsonObject json = gson.fromJson(response.body(), JsonObject.class);
-            JsonArray keys = json.getAsJsonArray("keys");
-            jwksCache.put(config.jwksUri(), new CachedJwks(keys, Instant.now()));
-            return keys;
+            return json;
+        } catch (RuntimeException e) {
+            if (e instanceof OidcVerificationException refused) {
+                throw refused;
+            }
+            throw new OidcVerificationException("[T10] " + action + " answered something unreadable for provider "
+                    + providerId, e);
+        }
+    }
+
+    /**
+     * The body of a 200 answer to {@code request}.
+     *
+     * @throws OidcVerificationException network failure, interruption, or any other status
+     */
+    private String send(HttpRequest request, String action, String providerId) {
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
-            throw new OidcVerificationException("[T10] Network failure during JWKS retrieval for provider " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] Network failure during the " + action + " for provider " + providerId, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OidcVerificationException("[T10] JWKS retrieval interrupted for provider " + config.providerId(), e);
+            throw new OidcVerificationException("[T10] " + action + " interrupted for provider " + providerId, e);
         }
+        if (response.statusCode() != 200) {
+            LogAPI.warn("OidcService", "[T10] " + action + " refused by " + providerId
+                    + " (HTTP " + response.statusCode() + "): " + response.body());
+            throw new OidcVerificationException("[T10] " + action + " refused (HTTP " + response.statusCode()
+                    + ") by provider " + providerId);
+        }
+        return response.body();
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     private String randomUrlSafeToken() {
@@ -505,7 +489,7 @@ public class OidcService {
         }
     }
 
-    private record CachedJwks(JsonArray keys, Instant fetchedAt) {
+    private record CachedJwks(jsonWebKeySet keys, Instant fetchedAt) {
         boolean isFresh() {
             return Instant.now().isBefore(fetchedAt.plus(JWKS_CACHE_TTL));
         }

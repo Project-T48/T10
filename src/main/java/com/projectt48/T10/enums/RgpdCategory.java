@@ -5,7 +5,7 @@ import java.util.Set;
 /** The categories a GDPR export can be narrowed to (see Rgpd#export). */
 public enum RgpdCategory {
 
-    /** Email and username. */
+    /** Email, username, and the provider identities (issuer, subject) that sign in to the account. */
     IDENTITY("T10RgpdCategoryIdentity"),
 
     /** How authentication is configured: password hash shape, and whether 2FA is on. */

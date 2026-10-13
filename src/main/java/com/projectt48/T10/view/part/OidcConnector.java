@@ -34,8 +34,6 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.annotation.Nullable;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static com.projectt48.vaadinUi.components.form.ButtonClass.buttonBlue;
@@ -162,6 +160,18 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptLabel", session), Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcPromptHelp", session),
                 promptSelect));
 
+        // Off by default: the provider refuses to send the browser back to an address not declared
+        // there, and the help names the one to declare.
+        Checkbox logoutAtProviderCheckbox = new Checkbox();
+        logoutAtProviderCheckbox.setValue(oidcConfig != null && oidcConfig.logoutAtProvider());
+        String logoutHelp = translate("T10OidcLogoutAtProviderHelp", session)
+                .replace("{0}", RequestOrigin.absoluteUrl("/login"));
+        if (oidcConfig != null && oidcConfig.discovery() != null && oidcConfig.discovery().endSessionEndpoint() == null) {
+            logoutHelp += " " + translate("T10OidcLogoutAtProviderUnavailable", session);
+        }
+        formContainer.add(new ToggleButtonRow(translate("T10OidcLogoutAtProviderLabel", session), logoutHelp,
+                logoutAtProviderCheckbox));
+
         // Discovery (issuer reachable, valid endpoints) already runs as part of "Connect"
         Button testButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonTest", session));
         Button connectButton = new Button(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10ButtonConnect", session));
@@ -205,10 +215,11 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 Oidc.registerOidcProviderByDiscovery(
                         realmId, providerIdField.getValue(), displayName, issuerUrlField.getValue(),
                         clientIdField.getValue(), clientSecretField.getValue(), null, requireEmailVerifiedCheckbox.getValue(),
-                        promptSelect.getValue());
+                        promptSelect.getValue(), logoutAtProviderCheckbox.getValue());
                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.connect",
                         "providerId=" + providerIdField.getValue() + ", issuer=" + issuerUrlField.getValue()
-                                + ", prompt=" + promptSelect.getValue());
+                                + ", prompt=" + promptSelect.getValue()
+                                + ", logoutAtProvider=" + logoutAtProviderCheckbox.getValue());
                 new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectedSuccess", session)
                         .replace("{0}", providerIdField.getValue()), SnackBar.Type.SUCCESS).show();
             } catch (Exception e) {
@@ -241,11 +252,9 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 new SnackBar(translate("T10SnackbarFormInvalid", session), SnackBar.Type.ERROR).show();
                 return;
             }
-            String redirectUri = RequestOrigin.absoluteUrl("/oidc-callback")
-                    + "?realmId=" + URLEncoder.encode(this.realmId, StandardCharsets.UTF_8)
-                    + "&providerId=" + URLEncoder.encode(target.providerId(), StandardCharsets.UTF_8);
             try {
-                String url = Oidc.buildOidcProbeUrl(this.realmId, target.providerId(), redirectUri, session);
+                String url = Oidc.buildOidcProbeUrl(this.realmId, target.providerId(),
+                        WidgetOidc.callbackUri(this.realmId, target.providerId()), session);
                 UI.getCurrent().getPage().setLocation(url);
             } catch (IllegalArgumentException refused) {
                 new SnackBar(refused.getMessage(), SnackBar.Type.ERROR).show();

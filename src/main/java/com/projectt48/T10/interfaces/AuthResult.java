@@ -33,6 +33,14 @@ public sealed interface AuthResult {
     record AwaitingValidation() implements AuthResult {
     }
 
+    /**
+     * An identity provider signed in somebody whose address has an account on this realm, without
+     * saying it verified that address: the account is not opened, its holder links the provider
+     * from Mon compte, password in hand (see Oidc#startLinking).
+     */
+    record LinkRequired() implements AuthResult {
+    }
+
     /** Login is disabled on this realm (AppConfig.isLoginAllowed() == false). */
     record LoginDisabled() implements AuthResult {
     }

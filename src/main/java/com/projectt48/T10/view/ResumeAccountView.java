@@ -35,6 +35,7 @@ import com.projectt48.vaadinUi.components.tablayout.TabLayout;
 import com.projectt48.T10.view.part.AccountRequestTable;
 import com.projectt48.T10.view.part.ConnectionTable;
 import com.projectt48.T10.view.part.OrderActions;
+import com.projectt48.T10.view.part.WidgetOidc;
 import com.projectt48.vaadinUi.components.snackbar.SnackBar;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
@@ -103,6 +104,10 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                     "T10AccountRequestsWaitingNotice", session) + " (" + waiting + ")",
                     SnackBar.Type.SUCCESS).show();
         }
+        // Back from the provider a linking went to (OidcCallbackServlet): how it ended, once.
+        Oidc.consumeLinkResult(this.realmConfig.getRealmId(), session).ifPresent(result -> new SnackBar(
+                Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), result.getMessageKey(), session),
+                result.succeeded() ? SnackBar.Type.SUCCESS : SnackBar.Type.ERROR).show());
         new PlayCircleAnimation(
                 this,
                 PlayCircleAnimation.getAnimationStyleByTheme(this.darkTheme),
@@ -353,6 +358,11 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
 
         // --- 4. Passkeys (WebAuthn) ---
         addPasskeySection();
+
+        selectPart.add(rule.createRuleGuideLine());
+
+        // --- 4bis. Identity providers linked to this account ---
+        addOidcLinkSection();
 
         selectPart.add(rule.createRuleGuideLine());
 
@@ -738,6 +748,96 @@ public class ResumeAccountView extends Composite<VerticalLayout> implements Befo
                 );
             }
         }
+    }
+
+    /**
+     * The provider identities that open this account: linking one takes the account's password and
+     * a trip to the provider, unlinking one a rescue key.
+     */
+    private void addOidcLinkSection() {
+        String realmId = this.realmConfig.getRealmId();
+        List<OidcProviderConfig> providers = Oidc.listUsableOidcProviders(realmId);
+        List<OidcLink> links = Oidc.myLinks(realmId, VaadinSession.getCurrent());
+        if (providers.isEmpty() && links.isEmpty()) {
+            return;
+        }
+        selectPart.add(rule.createTitle(translate("T10OidcLinksTitle")));
+        selectPart.add(rule.createRuleLabelLeft(translate("T10OidcLinksHelp")));
+
+        if (!providers.isEmpty()) {
+            Select<OidcProviderConfig> providerSelect = new Select<>();
+            providerSelect.setItems(providers);
+            providerSelect.setItemLabelGenerator(OidcProviderConfig::displayName);
+            providerSelect.setValue(providers.getFirst());
+
+            PasswordField passwordField = new PasswordField();
+            passwordField.setWidthFull();
+
+            Button linkButton = new Button(translate("T10OidcLinkButton"));
+            linkButton.addClickListener(e -> {
+                OidcProviderConfig provider = providerSelect.getValue();
+                if (provider == null || passwordField.isEmpty()) {
+                    new SnackBar(translate("T10SnackbarFormInvalid"), SnackBar.Type.ERROR).show();
+                    return;
+                }
+                Optional<String> leave;
+                try {
+                    leave = Oidc.startLinking(realmId, provider.providerId(), passwordField.getValue(),
+                            WidgetOidc.callbackUri(realmId, provider.providerId()), VaadinSession.getCurrent());
+                } catch (TooManyAttemptsException tooMany) {
+                    new SnackBar(translate("T10SnackbarTooManyAttempts") + " (" + tooMany.getRetryAfterSeconds() + "s)",
+                            SnackBar.Type.ERROR).show();
+                    return;
+                } finally {
+                    passwordField.clear();
+                }
+                if (leave.isEmpty()) {
+                    new SnackBar(translate("T10OidcLinkWrongPassword"), SnackBar.Type.ERROR).show();
+                    return;
+                }
+                UI.getCurrent().getPage().setLocation(leave.get());
+            });
+
+            selectPart.createMultiColumnRow(new SelectRow<>(translate("T10ProviderLabel"), providerSelect),
+                    new PasswordFieldRow(translate("T10OidcLinkPasswordLabel"), passwordField),
+                    new ButtonRow(buttonGreen, linkButton));
+        }
+
+        for (OidcLink link : links) {
+            TextField summary = new TextField();
+            summary.setValue(describe(link, providers));
+            summary.setWidthFull();
+            summary.setReadOnly(true);
+
+            Button unlinkButton = new Button(translate("T10OidcUnlinkButton"));
+            unlinkButton.addClickListener(e -> askKeyThen(key -> {
+                try {
+                    boolean done = Oidc.unlink(realmId, link.identity().issuer(), link.identity().subject(), key,
+                            VaadinSession.getCurrent());
+                    new SnackBar(translate(done ? "T10OidcUnlinked" : "T10SnackbarNothingChanged"),
+                            SnackBar.Type.SUCCESS).show();
+                } catch (IdentityProofRefusedException refused) {
+                    keyRefused();
+                    return;
+                }
+                selectContent();
+            }));
+            selectPart.createMultiColumnRow(new TextFieldRow(null, summary), new ButtonRow(buttonRed, unlinkButton));
+        }
+    }
+
+    /** One line describing a link: the provider, when it was linked, and when it last signed in. */
+    private String describe(OidcLink link, List<OidcProviderConfig> providers) {
+        // The provider by its issuer: the link outlives a provider registered again under another id.
+        String provider = providers.stream()
+                .filter(config -> config.issuer().equals(link.identity().issuer()))
+                .map(OidcProviderConfig::displayName)
+                .findFirst()
+                .orElse(link.identity().issuer());
+        String used = link.lastUsedAt() == null
+                ? translate("T10ApiTokenNeverUsed")
+                : translate("T10ApiTokenLastUsed") + " " + new Date(link.lastUsedAt());
+        return provider + " — " + translate("T10OidcLinkedOn") + " " + new Date(link.linkedAt()) + " — " + used;
     }
 
     @Override

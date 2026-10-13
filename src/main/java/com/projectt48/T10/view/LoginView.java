@@ -457,6 +457,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             case AuthResult.CaptchaRequired ignored -> {
                 // Already handled by LoginForm (the page reloads through the captcha)
             }
+            case AuthResult.LinkRequired ignored -> {
+                // Never happens: only a provider's return answers this (OidcCallbackServlet).
+            }
         }
     }
 
@@ -526,6 +529,9 @@ public class LoginView extends Composite<VerticalLayout> implements BeforeEnterO
             }
             case AuthResult.AwaitingValidation ignored -> {
                 // Never happens: a code step only follows an account that exists.
+            }
+            case AuthResult.LinkRequired ignored -> {
+                // Never happens: only a provider's return answers this.
             }
             case AuthResult.LoginDisabled ignored ->
                     new SnackBar(Prefs.translate(this.realmConfig.getRealmId(), I18nName.account.getValue(), "T10SnackbarAccountOtpNotValid", VaadinSession.getCurrent()), SnackBar.Type.ERROR).show();

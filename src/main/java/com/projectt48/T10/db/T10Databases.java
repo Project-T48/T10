@@ -31,6 +31,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "confAccountBlobVerif",
             "confUserRegistrationStep",
             "userPendingOrder",
+            "userOidcLink",
             "confInstallation"));
     public static final DbStore VAULT = new DbStore("vault", "classpath:db/migration/T10/vault", List.of(
             "confEncryptKeyVault",

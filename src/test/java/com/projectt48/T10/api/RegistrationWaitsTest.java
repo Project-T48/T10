@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.interfaces.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -72,7 +73,7 @@ class RegistrationWaitsTest extends AppContextTestBase {
         // Found on the runtime walkthrough: the provider's return created the account at once,
         // joining an identity whose owner was never asked.
         ApiSupport.FederatedArrival arrival = ApiSupport.resolveOrCreateFederatedAccount(SECOND_HOST_REALM, email,
-                Map.of("email", email), PROVIDER).orElseThrow();
+                Map.of("email", email), PROVIDER, identity()).orElseThrow();
 
         assertTrue(arrival.waiting(), "No account must exist before the holder's agreement");
         assertTrue(Accounts.idUserForRescue(SECOND_HOST_REALM, email).isEmpty());
@@ -99,25 +100,43 @@ class RegistrationWaitsTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A provider's arrival on a realm that validates its sign-ups waits too")
+    @DisplayName("A provider's arrival on a realm that validates its sign-ups waits, and is linked once validated")
     void providerArrivalOnAVerifyingRealmWaits() {
-        ApiSupport.FederatedArrival arrival = ApiSupport.resolveOrCreateFederatedAccount(VERIFYING_REALM, address(),
-                Map.of(), PROVIDER).orElseThrow();
+        String email = address();
+        OidcIdentity identity = identity();
+        ApiSupport.FederatedArrival arrival = ApiSupport.resolveOrCreateFederatedAccount(VERIFYING_REALM, email,
+                Map.of(), PROVIDER, identity).orElseThrow();
 
         assertTrue(arrival.waiting());
+        assertTrue(AppContext.get().getOidcLinkService().find(VERIFYING_REALM, identity).isEmpty(),
+                "No link before the account exists");
+
+        // The identity waited with the request: the account the validation creates is linked.
+        String idRequest = AppContext.get().getAccountVerifiedService().getPendingForRealm(VERIFYING_REALM).stream()
+                .filter(request -> request.email().equals(email)).findFirst().orElseThrow().idRequest();
+        String idUser = Accounts.validateAccountRequest(VERIFYING_REALM, email, idRequest).orElseThrow();
+        assertEquals(idUser, AppContext.get().getOidcLinkService().find(VERIFYING_REALM, identity)
+                .orElseThrow().idUser());
     }
 
     @Test
-    @DisplayName("A provider's new address on an open realm gets its account at once, and the same one afterwards")
+    @DisplayName("A provider's new address on an open realm gets its account at once, linked, and the same one afterwards")
     void providerArrivalOnAnOpenRealmIsCreated() {
         String email = address();
+        OidcIdentity identity = identity();
 
         ApiSupport.FederatedArrival first = ApiSupport.resolveOrCreateFederatedAccount(HOST_REALM, email,
-                Map.of("email", email), PROVIDER).orElseThrow();
+                Map.of("email", email), PROVIDER, identity).orElseThrow();
         ApiSupport.FederatedArrival again = ApiSupport.resolveOrCreateFederatedAccount(HOST_REALM, email,
-                Map.of("email", email), PROVIDER).orElseThrow();
+                Map.of("email", email), PROVIDER, identity).orElseThrow();
 
         assertFalse(first.waiting());
         assertEquals(first.idUser(), again.idUser());
+        assertEquals(first.idUser(), AppContext.get().getOidcLinkService().find(HOST_REALM, identity)
+                .orElseThrow().idUser(), "The account the provider created is linked at its creation");
+    }
+
+    private static OidcIdentity identity() {
+        return new OidcIdentity(PROVIDER.issuer(), "sub-" + UUID.randomUUID(), PROVIDER.providerId());
     }
 }

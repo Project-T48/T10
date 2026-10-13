@@ -241,7 +241,17 @@ le modifier pour saisir à nouveau le secret.
   - *propose de choisir le compte* (`prompt=select_account`) : tous les fournisseurs ne le prennent
     pas en charge, ceux qui l'ignorent se comportent comme par défaut ;
   - *redemande le consentement* (`prompt=consent`).
+- **Déconnecter aussi chez le fournisseur** (depuis 0.0.156, désactivé par défaut) : la déconnexion
+  de T10 ferme aussi la session du fournisseur, puis il renvoie sur la page de connexion. L'aide du
+  réglage donne l'adresse de retour à déclarer chez le fournisseur **avant** de l'activer — sans quoi
+  il affiche une erreur. Un fournisseur qui ne publie pas d'adresse de déconnexion le dit ; le réglage
+  y reste sans effet.
 - Si le jeton d'identité ne porte pas l'email, T10 interroge `/userinfo` avant de refuser.
+- **Un compte existant n'est ouvert par un fournisseur que lié** (depuis 0.0.156) : à sa première
+  connexion par le fournisseur quand celui-ci dit l'adresse vérifiée, sinon par son titulaire depuis
+  *Mon compte* → *Sécurité* → *Fournisseurs d'identité liés* (mot de passe du compte). Le lien tient
+  sur l'émetteur et le sujet du fournisseur : supprimer puis réenregistrer un fournisseur du même
+  émetteur ne le défait pas.
 
 Suppression d'un fournisseur : confirmation obligatoire.
 

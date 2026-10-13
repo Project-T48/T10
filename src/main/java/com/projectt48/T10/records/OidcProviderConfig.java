@@ -24,7 +24,9 @@ public record OidcProviderConfig(
         OidcPrompt prompt,
         List<String> emailClaims,
         List<String> emailVerifiedClaims,
-        List<String> usernameClaims
+        List<String> usernameClaims,
+        OidcDiscovery discovery,
+        boolean logoutAtProvider
 ) implements Serializable {
 
     /** What OIDC says an address is called. */
@@ -53,6 +55,17 @@ public record OidcProviderConfig(
                 issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, null, null, null);
     }
 
+    /** With claim names, nothing discovered beyond the endpoints, no sign-out at the provider. */
+    public OidcProviderConfig(String providerId, String displayName, String clientId, String clientSecret,
+                              String authorizationEndpoint, String tokenEndpoint, String jwksUri, String issuer,
+                              List<String> scopes, String userinfoEndpoint, boolean requireEmailVerified,
+                              OidcPrompt prompt, List<String> emailClaims, List<String> emailVerifiedClaims,
+                              List<String> usernameClaims) {
+        this(providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, jwksUri,
+                issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, emailClaims, emailVerifiedClaims,
+                usernameClaims, null, false);
+    }
+
     /**
      * Returns a NEW config reading the address, its verified flag and the name under other claim
      * names — other fields unchanged.
@@ -61,7 +74,30 @@ public record OidcProviderConfig(
                                              List<String> usernameClaims) {
         return new OidcProviderConfig(providerId, displayName, clientId, clientSecret, authorizationEndpoint,
                 tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt,
-                emailClaims, emailVerifiedClaims, usernameClaims);
+                emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
+    }
+
+    /** Returns a NEW config with what discovery said beyond the endpoints — other fields unchanged. */
+    public OidcProviderConfig withDiscovery(OidcDiscovery discovery) {
+        return new OidcProviderConfig(providerId, displayName, clientId, clientSecret, authorizationEndpoint,
+                tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt,
+                emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
+    }
+
+    /**
+     * Returns a NEW config that also ends the provider's own session when T10 signs out — only
+     * once T10's address after sign-out is declared at the provider, which otherwise shows an
+     * error page.
+     */
+    public OidcProviderConfig withLogoutAtProvider(boolean logoutAtProvider) {
+        return new OidcProviderConfig(providerId, displayName, clientId, clientSecret, authorizationEndpoint,
+                tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt,
+                emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
+    }
+
+    /** What discovery said, or what a provider not yet discovered again is used with. */
+    public OidcDiscovery effectiveDiscovery() {
+        return discovery != null ? discovery : OidcDiscovery.LEGACY;
     }
 
     public OidcProviderConfig {

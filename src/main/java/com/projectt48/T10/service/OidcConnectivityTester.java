@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.projectt48.T10.records.OidcProviderConfig;
 
 import java.io.IOException;
-import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -44,17 +43,10 @@ public final class OidcConnectivityTester {
 
         String form = "grant_type=authorization_code"
                 + "&code=" + urlEncode("t10-connectivity-check")
-                + "&redirect_uri=" + urlEncode("https://t10-connectivity-check.invalid/oidc-callback")
-                + "&client_id=" + urlEncode(config.clientId())
-                + "&client_secret=" + urlEncode(config.clientSecret() != null ? config.clientSecret() : "");
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(config.tokenEndpoint()))
-                .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
-                .build();
+                + "&redirect_uri=" + urlEncode("https://t10-connectivity-check.invalid/oidc-callback");
+        // The secret sent as the real exchange sends it: a provider taking it only in a header would
+        // otherwise answer invalid_client, and the admin be told a right secret is wrong.
+        HttpRequest request = OidcService.tokenRequest(config, form, Duration.ofSeconds(TIMEOUT_SECONDS));
 
         try {
             HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());

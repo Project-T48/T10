@@ -34,8 +34,20 @@ public class OidcCallbackServlet extends HttpServlet {
     /** The message when the return does not even name its realm. */
     private static final String CANCELLED = "T10OidcCallbackCancelled";
 
+    /** The account is blocked — said only once the provider has vouched for who arrives. */
+    private static final String BLOCKED = "T10SnackbarAccountBlocked";
+
+    /** The realm does not take logins now, through a provider or otherwise. */
+    private static final String LOGIN_DISABLED = "T10OidcLoginDisabled";
+
+    /** The address has an account here that this identity never opened: linked from Mon compte. */
+    private static final String LINK_REQUIRED = "T10OidcLinkRequired";
+
     /** Where a probe's return lands: the admin panel, which reads what it found and shows it. */
     private static final String PROBE_RETURN = "adminCenter";
+
+    /** Where a linking's return lands: Mon compte, which says how it ended. */
+    private static final String LINK_RETURN = "resumeAccount";
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
@@ -66,6 +78,15 @@ public class OidcCallbackServlet extends HttpServlet {
             return;
         }
 
+        // A linking, asked from Mon compte: signs nobody in, links the identity to the account
+        // that asked (see Oidc#handleOidcLink).
+        if (Oidc.isLinking(realmId, providerId, session)) {
+            Oidc.handleOidcLink(realmId, providerId, code, state, session);
+            Realms.setRequestedRealm(realmId, session);
+            redirect(req, resp, LINK_RETURN);
+            return;
+        }
+
         AuthResult result;
         try {
             result = Oidc.handleOidcCallback(realmId, providerId, code, state, session);
@@ -88,6 +109,14 @@ public class OidcCallbackServlet extends HttpServlet {
             // A registration was filed on the provider's address and waits, as any other would.
             Realms.setRequestedRealm(realmId, session);
             fail(req, resp, AWAITING_VALIDATION);
+        } else if (result instanceof AuthResult.Blocked) {
+            Realms.setRequestedRealm(realmId, session);
+            fail(req, resp, BLOCKED);
+        } else if (result instanceof AuthResult.LoginDisabled) {
+            fail(req, resp, LOGIN_DISABLED);
+        } else if (result instanceof AuthResult.LinkRequired) {
+            Realms.setRequestedRealm(realmId, session);
+            fail(req, resp, LINK_REQUIRED);
         } else {
             fail(req, resp, LOGIN_ERROR);
         }

@@ -20,6 +20,7 @@ import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PendingAccount;
+import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.modelUnify.api.ModelUnify;
 import com.projectt48.modelUnify.enums.ExportFormat;
@@ -72,16 +73,18 @@ public class AccountVerifiedService {
     public AccountRequest file(String realmId, String email, String username, String rawPassword,
                                @Nullable String verifiedSecret, @Nullable Role role,
                                @Nullable String browserContext) {
-        return file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext, false);
+        return file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext, false, null);
     }
 
     /**
      * @param byOwner filed by the owner of the address, proven: a refusal they wrote on that realm
      * answered somebody else's request and never holds them out
+     * @param federated the provider identity filing it, linked to the account once it exists
      */
     private AccountRequest file(String realmId, String email, String username, String rawPassword,
                                 @Nullable String verifiedSecret, @Nullable Role role,
-                                @Nullable String browserContext, boolean byOwner) {
+                                @Nullable String browserContext, boolean byOwner,
+                                @Nullable OidcIdentity federated) {
         AppConfig config = config(realmId);
         Role effectiveRole = (role != null) ? role : Role.USER;
         if (!config.isSelfRegistrationAllowed() && effectiveRole != Role.ADMIN) {
@@ -142,7 +145,9 @@ public class AccountVerifiedService {
                 passwordIdHash, encryptedSecret,
                 encryptedSecret != null ? GlobalEncryptCipher.DEFAULT_LEVEL.name() : null,
                 encryptedSecret != null ? GlobalEncryptCipher.DEFAULT_ALGO.name() : null,
-                effectiveRole.name(), joinsExistingIdentity);
+                effectiveRole.name(), joinsExistingIdentity,
+                federated != null ? federated.issuer() : null, federated != null ? federated.subject() : null,
+                federated != null ? federated.providerId() : null);
 
         // Decided now, by the rule in force now: an agreement not needed is filed as given.
         StatusAccountInVerify userApproval = joinsExistingIdentity
@@ -179,7 +184,7 @@ public class AccountVerifiedService {
      */
     public AccountRequest fileApprovedByUser(String realmId, String email, String username, String rawPassword,
                                              @Nullable String verifiedSecret, @Nullable String browserContext) {
-        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, null, browserContext, true);
+        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, null, browserContext, true, null);
         if (filed.alreadyFiled()) {
             throw new IllegalArgumentException(filed.refusedByAdmin()
                     ? "A realm administrator has refused this address: only they can lift this refusal."
@@ -201,7 +206,18 @@ public class AccountVerifiedService {
     public AccountRequest submit(String realmId, String email, String username, String rawPassword,
                                  @Nullable String verifiedSecret, @Nullable Role role,
                                  @Nullable String browserContext) {
-        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext);
+        return submit(realmId, email, username, rawPassword, verifiedSecret, role, browserContext, null);
+    }
+
+    /**
+     * Same, filed by a provider's identity: it keeps that identity until the account exists, then
+     * links it — at once, or when the request is validated.
+     */
+    public AccountRequest submit(String realmId, String email, String username, String rawPassword,
+                                 @Nullable String verifiedSecret, @Nullable Role role,
+                                 @Nullable String browserContext, @Nullable OidcIdentity federated) {
+        AccountRequest filed = file(realmId, email, username, rawPassword, verifiedSecret, role, browserContext,
+                false, federated);
         if (filed.alreadyFiled()) {
             // Nothing was filed: an earlier request is in the way and this answers with it.
             return filed;
@@ -460,6 +476,7 @@ public class AccountVerifiedService {
             accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
             LogAPI.info("AccountVerifiedService", "[T10] Request " + consumed.idRequest()
                     + " validated: account created on " + pending.realmId() + " for identity " + idUser + ".");
+            linkFederatedIdentity(pending, idUser);
             return idUser;
         } catch (RuntimeException failure) {
             // Nobody refused: the account can no longer be created (its identifier was taken while
@@ -469,6 +486,27 @@ public class AccountVerifiedService {
             LogAPI.warn("AccountVerifiedService", "[T10] Request " + consumed.idRequest() + " deleted: the account"
                     + " could not be created on " + pending.realmId() + " (" + failure.getMessage() + ").");
             throw failure;
+        }
+    }
+
+    /**
+     * The provider identity that filed the request now signs in to the account — the account stands
+     * even if that fails: its holder can still link it from Mon compte.
+     */
+    private static void linkFederatedIdentity(PendingAccount pending, String idUser) {
+        OidcIdentity identity = pending.oidcIdentity();
+        if (identity == null) {
+            return;
+        }
+        try {
+            if (AppContext.get().getOidcLinkService().link(pending.realmId(), idUser, identity)
+                    == OidcLinkService.Outcome.OTHER_ACCOUNT) {
+                LogAPI.warn("AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
+                        + " without its provider identity: " + identity.issuer() + " already signs in to another account.");
+            }
+        } catch (RuntimeException failure) {
+            LogAPI.warn("AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
+                    + " without its provider identity (" + failure.getMessage() + ").");
         }
     }
 

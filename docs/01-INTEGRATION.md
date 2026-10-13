@@ -251,6 +251,7 @@ switch (result) {
     case AuthResult.LoginDisabled d    -> connexionFermeeSurCeRealm();
     case AuthResult.SystemDisabled d   -> installationDesactivee();
     case AuthResult.CaptchaRequired c  -> passerParLeCaptcha();
+    case AuthResult.LinkRequired l     -> lierDepuisMonCompte();   // retour OIDC seulement
 }
 ```
 
@@ -352,6 +353,42 @@ switch (result) {
 > (`loginWithPasskey`) et le retour d'un fournisseur OIDC (`handleOidcCallback`) : `LoginDisabled`,
 > comme pour le mot de passe.
 
+> **Fournisseurs OIDC, depuis 0.0.156 — l'identité, pas l'adresse.** Un retour de fournisseur ouvre
+> le compte que **son identité** — l'émetteur (`iss`) et le sujet (`sub`) — ouvre déjà sur ce realm
+> (table `userOidcLink` de la base des comptes), quelle que soit l'adresse qu'il annonce ce jour-là.
+> Sans lien :
+>
+> - l'adresse a déjà un compte et le fournisseur dit l'avoir **vérifiée** (`email_verified=true`) :
+>   le compte est ouvert et lié ;
+> - l'adresse a déjà un compte et il ne le dit pas (silence ou `false`) : `AuthResult.LinkRequired`,
+>   rien n'est ouvert — le titulaire se connecte avec son mot de passe et lie le fournisseur depuis
+>   *Mon compte* → *Sécurité* (`Oidc.startLinking`, mot de passe du compte ; `Oidc.unlink`, une clé de
+>   secours) ;
+> - l'adresse est nouvelle : le compte est créé et lié ; une inscription qui attend garde l'identité
+>   avec la demande, le lien est posé quand le compte est créé.
+>
+> `AuthResult` gagne donc un cas : un `switch` exhaustif ne compile plus sans `LinkRequired`. Seul le
+> retour d'un fournisseur le répond. Le retour de `/oidc-callback` dit aussi `Blocked`,
+> `LoginDisabled` et `LinkRequired` (au lieu d'une erreur générique).
+>
+> **Jetons.** La vérification de l'ID token est celle de globalEncrypt-vector (`jwtVerifier`) :
+> signature RS256, PS256 ou ES256 selon ce que la découverte du fournisseur annonce, émetteur,
+> audience et `azp`, `exp`, `nbf` et `iat` à une minute près, `nonce`. Un ID token sans `iat` est
+> refusé (OIDC l'exige). Le secret client part dans l'en-tête `Authorization` (`client_secret_basic`)
+> sauf si le fournisseur ne prend que le corps. Un fournisseur enregistré avant 0.0.156 est redécouvert
+> une fois, à son premier usage, et sa réponse enregistrée ; injoignable, il sert comme avant jusqu'au
+> démarrage suivant.
+>
+> **Continuer, ou un autre compte.** Le retour réussi est noté dans la session (`Oidc.lastSignIn`) ;
+> le bouton du fournisseur sur la page de connexion demande alors, **avant de partir**,
+> « Continuer en tant que … » ou « Autre compte » (`buildOidcAuthorizationUrl(..., true)` envoie
+> `prompt=select_account`). `/logout` le garde dans la nouvelle session du navigateur, sans le jeton.
+>
+> **Déconnexion chez le fournisseur** — réglage par fournisseur, **désactivé** par défaut
+> (`registerOidcProviderByDiscovery(..., prompt, logoutAtProvider)`). Activé, `/logout` termine
+> T10 puis envoie le navigateur à l'`end_session_endpoint` du fournisseur, avec `id_token_hint`, et
+> le fournisseur le renvoie sur `/login`. Déclarez cette adresse de retour chez lui d'abord.
+
 > **HTTP Basic, depuis 0.0.115.** Un servlet protégé accepte toujours Basic, mais ne l'annonce plus :
 > son `401` porte `WWW-Authenticate: Bearer realm="T10"` seul. Annoncé, Basic faisait ouvrir au
 > navigateur sa propre fenêtre de connexion, puis rejouer ce qu'on y avait tapé à chaque requête,
@@ -380,7 +417,7 @@ switch (result) {
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
 | `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
 | `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
-| `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` |
+| `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `setDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |

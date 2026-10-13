@@ -22,6 +22,7 @@ import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
+import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
 import com.projectt48.logFacility.LogAPI;
@@ -52,6 +53,7 @@ public class AppContext {
     private final AccountVerifiedService userVerifiedService;
     private final com.projectt48.T10.service.RegistrationStepService registrationSteps;
     private final com.projectt48.T10.service.PendingOrderService pendingOrders;
+    private final OidcLinkService oidcLinks;
     private final UserSettingService userSetting;
     private final RoleService roleService;
     private final WebAuthnService webAuthnService;
@@ -97,6 +99,7 @@ public class AppContext {
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
         this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(accounts);
         this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(accounts);
+        this.oidcLinks = new OidcLinkService(accounts);
         this.roleService = new RoleService(accounts);
         this.webAuthnService = new WebAuthnService(accounts);
         this.oidcService = new OidcService();
@@ -695,9 +698,47 @@ public class AppContext {
     public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
                                                  String clientId, String clientSecret, List<String> scopes,
                                                  boolean requireEmailVerified, OidcPrompt prompt) {
+        registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
+                requireEmailVerified, prompt, false);
+    }
+
+    /**
+     * Same, saying whether signing out of T10 also ends the provider's own session (see
+     * OidcProviderConfig#withLogoutAtProvider).
+     */
+    public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
+                                                 String clientId, String clientSecret, List<String> scopes,
+                                                 boolean requireEmailVerified, OidcPrompt prompt,
+                                                 boolean logoutAtProvider) {
         OidcProviderConfig config = getOidcService().discoverProvider(providerId, displayName, issuerUrl, clientId,
                 clientSecret, scopes, requireEmailVerified, prompt);
-        registerOidcProvider(realmId, config);
+        registerOidcProvider(realmId, config.withLogoutAtProvider(logoutAtProvider));
+    }
+
+    /** Providers already asked again in this run — see completeOidcDiscovery. */
+    private final Set<String> oidcRediscoveryTried = ConcurrentHashMap.newKeySet();
+
+    /**
+     * A provider registered before T10 read what its discovery says beyond the endpoints, completed
+     * by asking it again — once per run: an issuer that does not answer is used as before
+     * (OidcDiscovery#LEGACY) and asked again at the next start, not at every sign-in.
+     */
+    public OidcProviderConfig completeOidcDiscovery(String realmId, OidcProviderConfig config) {
+        if (config.discovery() != null || !oidcRediscoveryTried.add(realmId + "/" + config.providerId())) {
+            return config;
+        }
+        try {
+            OidcDiscovery discovery = getOidcService().rediscover(config);
+            oidcProviderService.updateDiscovery(realmId, config.providerId(), discovery);
+            LogAPI.info("AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
+                    + " discovered again: secret sent as " + discovery.tokenEndpointAuthMethod()
+                    + ", ID tokens signed with " + discovery.idTokenSigningAlgorithms() + ".");
+            return config.withDiscovery(discovery);
+        } catch (RuntimeException unreachable) {
+            LogAPI.warn("AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
+                    + " could not be discovered again, used as before until the next start: " + unreachable.getMessage());
+            return config;
+        }
     }
 
     /**
@@ -756,5 +797,10 @@ public class AppContext {
      */
     public com.projectt48.T10.service.PendingOrderService getPendingOrderService() {
         return pendingOrders;
+    }
+
+    /** Which account of a realm a provider's identity signs in to — see service.OidcLinkService. */
+    public OidcLinkService getOidcLinkService() {
+        return oidcLinks;
     }
 }
