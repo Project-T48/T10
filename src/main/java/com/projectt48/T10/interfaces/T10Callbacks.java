@@ -1,6 +1,7 @@
 package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.PublicUserInfo;
 
 import java.util.Set;
@@ -31,22 +32,18 @@ public final class T10Callbacks {
     }
 
     /**
-     * Failed authentication attempt (invalid credentials or wrong OTP) — identifier is the email
-     * for a login failure, the idUser for an OTP failure (no email available at that point in the
-     * 2FA flow).
+     * Failed authentication attempt — wrong password, wrong code, unknown passkey, refused provider
+     * return. The attempt names the account when T10 knows it, whatever the path (LoginAttempt).
      */
     @FunctionalInterface
     public interface LoginFailureListener {
-        void onLoginFailure(String realmId, String identifier);
+        void onLoginFailure(String realmId, LoginAttempt attempt);
     }
 
-    /**
-     * Lockout triggered by BruteForceGuard (too many recent attempts) — same note on identifier as
-     * LoginFailureListener.
-     */
+    /** Lockout triggered by BruteForceGuard (too many recent attempts). */
     @FunctionalInterface
     public interface AccountLockedListener {
-        void onAccountLocked(String realmId, String identifier, long retryAfterSeconds);
+        void onAccountLocked(String realmId, LoginAttempt attempt, long retryAfterSeconds);
     }
 
     /** This account has asked for its data, and the application holds some of it. */

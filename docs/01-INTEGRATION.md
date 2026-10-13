@@ -342,9 +342,15 @@ switch (result) {
 > attente sur l'adresse du compte qui vient de se connecter : de quoi le dire sur votre page
 > d'accueil. T10 le dit sur les siennes.
 
-> **Compte bloqué.** `Blocked` est répondu avant la vérification du mot de passe et du code TOTP,
-> donc quel que soit le mot de passe. Un servlet protégé répond `403 account_blocked`, au Basic comme
-> au jeton ; `Tokens.check(jeton)` distingue `VALID`, `BLOCKED` et `INVALID`.
+> **Compte bloqué, depuis 0.0.155.** `Blocked` n'est répondu qu'**après** un mot de passe juste : un
+> mauvais reçoit `InvalidCredentials`, comme pour un compte inconnu, et n'apprend ni que le compte
+> existe ni qu'il est bloqué. De même pour un jeton : `Tokens.check(jeton)` ne répond `BLOCKED`
+> qu'au secret juste, `INVALID` sinon. Un servlet protégé répond alors `403 account_blocked`, au Basic
+> comme au jeton. L'anti-bruteforce compte les essais d'un compte bloqué comme les autres.
+>
+> **Connexion désactivée.** Un realm dont la connexion est coupée refuse aussi la passkey
+> (`loginWithPasskey`) et le retour d'un fournisseur OIDC (`handleOidcCallback`) : `LoginDisabled`,
+> comme pour le mot de passe.
 
 > **HTTP Basic, depuis 0.0.115.** Un servlet protégé accepte toujours Basic, mais ne l'annonce plus :
 > son `401` porte `WWW-Authenticate: Bearer realm="T10"` seul. Annoncé, Basic faisait ouvrir au
@@ -354,9 +360,10 @@ switch (result) {
 > ne s'authentifie plus, qu'il passe à un jeton.
 >
 > Un appel Basic qui arrive **avec une session** n'authentifie que sa requête : la session d'un
-> visiteur n'est jamais connectée par une servlet. Sans session, il en ouvre une, comme avant
-> (`Auth.authenticateRequest`, que vous pouvez appeler de la même façon depuis vos propres points
-> d'entrée). Un compte à second facteur y reçoit `403 second_factor_required` — un appel seul ne peut
+> visiteur n'est jamais connectée par une servlet. Sans session, il en ouvre une, une fois le mot
+> de passe accepté seulement : un appel refusé n'en laisse aucune (`Auth.authenticateRequest`, qui
+> prend depuis 0.0.155 un `Supplier<HttpSession>` appelé à ce moment-là — `() -> req.getSession(true)`
+> —, ou `null` pour authentifier la requête seule). Un compte à second facteur y reçoit `403 second_factor_required` — un appel seul ne peut
 > pas porter le code, un jeton d'API le peut — et rien n'est noté dans la session. Un compte qui doit
 > encore une étape d'inscription au realm reçoit `403 registration_incomplete`, plus `forbidden`.
 
@@ -467,8 +474,14 @@ n'est fait, et la demande reste proposée à la connexion suivante.
 
 ```java
 Events.onLoginSuccess((realmId, user) -> auditMetier.connexion(user.idUser()));
-Events.onAccountLocked((realmId, identifiant, delai) -> alerter(identifiant, delai));
+Events.onAccountLocked((realmId, essai, delai) -> alerter(essai.idUser(), delai));
 ```
+
+`onLoginFailure` et `onAccountLocked` reçoivent, depuis 0.0.155, un `LoginAttempt` aux mêmes champs
+quel que soit le chemin : `path()` (`PASSWORD`, `OTP`, `PASSKEY`, `OIDC`), `idUser()` — le compte,
+dès que T10 le connaît, `null` sinon —, `identifier()` — ce qui a été présenté : le nom ou l'adresse
+tapés, l'adresse envoyée par le fournisseur — et `providerId()` pour OIDC. Comptez les échecs par
+`idUser()` : un mot de passe et un code faux du même compte tombent sous la même clé.
 
 | Écouteur | Déclenchement |
 |---|---|

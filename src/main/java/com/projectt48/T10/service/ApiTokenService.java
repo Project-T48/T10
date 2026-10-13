@@ -130,27 +130,6 @@ public class ApiTokenService {
                 effective, info.createdAt(), info.lastUsedAt(), info.expiresAt(), info.revokedAt()));
     }
 
-    /**
-     * The token a presented value names, if that token is still usable — its secret NOT checked.
-     */
-    public Optional<ApiTokenInfo> findUsable(String presentedToken) {
-        String publicId = extractPublicId(presentedToken);
-        if (publicId == null || extractSecret(presentedToken) == null) {
-            return Optional.empty();
-        }
-        return repository.findByPublicId(publicId)
-                .filter(info -> info.isUsableAt(System.currentTimeMillis()));
-    }
-
-    /**
-     * One hash pass on the presented secret, compared with nothing: what verify() would have spent,
-     * for an answer given without it (Tokens#check) that must not come back faster.
-     */
-    public void spendVerificationTime(String presentedToken) {
-        String secret = extractSecret(presentedToken);
-        PasswordHasher.verifyDummy(secret != null ? secret : "");
-    }
-
     public List<ApiTokenInfo> list(String realmId, String idUser) {
         return repository.listForUser(idUser, realmId);
     }

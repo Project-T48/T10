@@ -30,7 +30,9 @@ proposée à qui n'a pas le rôle sur le realm administré, et `Admin.updateRole
 serveur — un développeur d'un realm n'accorde pas `DEV` sur un autre realm qu'il administre. Symétriquement, un
 enregistrement de rôles par un administrateur ordinaire **préserve** le `DEV` de sa cible : le
 formulaire ne propose pas le rôle, donc chacun de ses envois l'omet, et enregistrer remplace le
-jeu de rôles.
+jeu de rôles. Depuis 0.0.155, `Admin.updateRoles(…, session)` refuse tout appel d'une session qui
+n'est ni `ADMIN` ni `DEV` sur ce realm (`IllegalArgumentException`) : seul l'octroi de `DEV` était
+contrôlé, et un `USER` pouvait se rendre `ADMIN` par l'API.
 
 **Le compte primaire de chaque realm reçoit `DEV` à chaque démarrage** (voir
 `AdminAccountBootstrap`) : c'est le compte que reçoit la personne qui installe l'application, et le

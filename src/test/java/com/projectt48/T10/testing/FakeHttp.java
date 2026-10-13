@@ -88,6 +88,11 @@ public final class FakeHttp {
             return sessionIdChanges;
         }
 
+        /** The session this request holds now — the one it came with, or one created since; null if none. */
+        public HttpSession currentSession() {
+            return session;
+        }
+
         public HttpServletRequest build() {
             return proxy(HttpServletRequest.class, (method, args) -> switch (method.getName()) {
                 case "getMethod" -> httpMethod;

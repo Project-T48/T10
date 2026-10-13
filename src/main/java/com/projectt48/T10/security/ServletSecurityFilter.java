@@ -359,10 +359,10 @@ public class ServletSecurityFilter implements Filter {
 
         // A session that came with the request is a visitor's, and a browser replays remembered
         // credentials by itself: logging that session in would reopen, at the next request, a realm
-        // its owner has just left
-        HttpSession sessionToOpen = (session == null) ? req.getSession(true) : null;
+        // its owner has just left. Created only once the password is accepted: a refused attempt
+        // leaves no session behind.
         AuthResult result = Auth.authenticateRequest(realmId, credentials[0], credentials[1],
-                req.getRemoteAddr(), sessionToOpen);
+                req.getRemoteAddr(), (session == null) ? () -> req.getSession(true) : null);
 
         // No renewal here: the login itself renews the session id, as on every other path
         // (SecurityContext, through CurrentHttpRequest).
@@ -372,10 +372,11 @@ public class ServletSecurityFilter implements Filter {
             case AuthResult.AwaitingOtp awaiting -> allowPending
                     ? Authentication.of(new Caller(awaiting.idUser(), null))
                     : Authentication.refused(ServletDenial.SECOND_FACTOR_REQUIRED, false);
-            // All three settled before the password is looked at (Auth#login), so naming them tells
+            // Both settled before the password is looked at (Auth#login), so naming them tells
             // nothing about the credentials.
             case AuthResult.CaptchaRequired ignored -> Authentication.refused(ServletDenial.CAPTCHA_REQUIRED, false);
             case AuthResult.Locked locked -> Authentication.tooManyAttempts(locked.retryAfterSeconds());
+            // Only said to a caller whose password was right.
             case AuthResult.Blocked ignored -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED, false);
             // Wrong password, unknown account, login closed: one answer, or the difference would
             // tell a caller which accounts exist and which passwords are right.

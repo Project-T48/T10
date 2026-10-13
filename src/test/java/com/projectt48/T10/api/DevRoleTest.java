@@ -101,6 +101,25 @@ class DevRoleTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A session that is not ADMIN on the realm changes no role at all")
+    void nonAdminSessionChangesNoRole() {
+        HttpSession userSession = new FakeHttpSession();
+        String email = "user-" + UUID.randomUUID() + "@example.com";
+        String userIdUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
+                .orElseThrow().idUser();
+        Roles.setRoles(HOST_REALM, userIdUser, Set.of(Role.USER));
+        Auth.login(HOST_REALM, email, PASSWORD, null, null, userSession);
+
+        // Code review 0.0.155: only granting DEV was checked — a USER could make itself ADMIN.
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.updateRoles(HOST_REALM, userIdUser, Set.of(Role.USER, Role.ADMIN), userSession));
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.ADMIN), new FakeHttpSession()));
+        assertEquals(Set.of(Role.USER), Roles.getRoles(HOST_REALM, userIdUser), "A refusal must not write anything");
+        assertEquals(Set.of(Role.USER), Roles.getRoles(HOST_REALM, targetIdUser));
+    }
+
+    @Test
     @DisplayName("An unauthenticated session grants nothing")
     void anonymousSessionCannotGrantDev() {
         assertFalse(Admin.canGrantDevRole(HOST_REALM,new FakeHttpSession()));

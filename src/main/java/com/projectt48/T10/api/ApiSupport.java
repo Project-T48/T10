@@ -54,13 +54,13 @@ final class ApiSupport {
         fire(ROLE_CHANGED_LISTENERS, "onRoleChanged", listener -> listener.onRoleChanged(realmId, idUser, previousRoles, newRoles));
     }
 
-    static void fireLoginFailure(String realmId, String identifier) {
-        fire(LOGIN_FAILURE_LISTENERS, "onLoginFailure", listener -> listener.onLoginFailure(realmId, identifier));
+    static void fireLoginFailure(String realmId, LoginAttempt attempt) {
+        fire(LOGIN_FAILURE_LISTENERS, "onLoginFailure", listener -> listener.onLoginFailure(realmId, attempt));
     }
 
-    static void fireAccountLocked(String realmId, String identifier, long retryAfterSeconds) {
+    static void fireAccountLocked(String realmId, LoginAttempt attempt, long retryAfterSeconds) {
         fire(ACCOUNT_LOCKED_LISTENERS, "onAccountLocked",
-                listener -> listener.onAccountLocked(realmId, identifier, retryAfterSeconds));
+                listener -> listener.onAccountLocked(realmId, attempt, retryAfterSeconds));
     }
 
     /** Each listener told on the callback thread, one that throws ignored. */

@@ -11,6 +11,7 @@ import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.PendingOrder;
 import com.projectt48.T10.records.UserCredentials;
@@ -24,6 +25,7 @@ import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 // =====================================================================
 public final class Auth {
@@ -31,41 +33,44 @@ public final class Auth {
     }
 
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, HttpSession session) {
-        return authenticate(realmId, email, rawPassword, clientIp, deviceToken, session, true);
+        return authenticate(realmId, email, rawPassword, clientIp, deviceToken, () -> session, true);
     }
 
     /**
      * Credentials presented with a single request (HTTP Basic), checked exactly as {@link #login}
-     * checks them — kill switch, captcha, rate limit, block, password — without leaving anything
+     * checks them — kill switch, captcha, rate limit, password, block — without leaving anything
      * half-open.
      *
-     * @param sessionToOpen the session a successful login opens, or null to authenticate the
-     * request alone.
+     * @param sessionToOpen gives the session a successful login opens — asked only once the
+     * password is accepted, so a refused attempt leaves no session behind; null, or giving null,
+     * to authenticate the request alone.
      * @return as login(), except that an account owing a second factor gets AwaitingOtp with
      * nothing recorded anywhere
      */
     public static AuthResult authenticateRequest(String realmId, String email, String rawPassword, String clientIp,
-                                                 HttpSession sessionToOpen) {
-        return authenticate(realmId, email, rawPassword, clientIp, null, sessionToOpen, false);
+                                                 Supplier<HttpSession> sessionToOpen) {
+        return authenticate(realmId, email, rawPassword, clientIp, null,
+                sessionToOpen != null ? sessionToOpen : () -> null, false);
     }
 
     /**
+     * @param session asked for only when something is recorded in it: at once when interactive,
+     * otherwise once the login is accepted
      * @param interactive whether the caller can go on to a second-factor step: only then is the
      * session marked as awaiting the code
      */
     private static AuthResult authenticate(String realmId, String email, String rawPassword, String clientIp,
-                                           String deviceToken, HttpSession session, boolean interactive) {
+                                           String deviceToken, Supplier<HttpSession> session, boolean interactive) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "login");
         }
         // Before the credentials are looked at, so a robot learns nothing about them
         // (CaptchaGuard).
-        if (CaptchaGuard.isRequired(realmId, session)) {
+        if (CaptchaGuard.isRequired(realmId, interactive ? session.get() : null)) {
             return new AuthResult.CaptchaRequired();
         }
+        Optional<UserId> account = Accounts.idUserForRescue(realmId, email);
         try {
-            Optional<UserId> account = Accounts.idUserForRescue(realmId, email);
-
             // The device this token was given to, matched once and rotated by its id below.
             Optional<Long> device = Optional.empty();
             if (deviceToken != null && !deviceToken.isBlank()) {
@@ -83,48 +88,44 @@ public final class Auth {
                 return new AuthResult.LoginDisabled();
             }
 
-            if (account.isPresent()) {
-                Optional<AuthResult.Blocked> blocked = blockedResult(realmId, account.get().idUser());
-                if (blocked.isPresent()) {
-                    PasswordHasher.verifyDummy(rawPassword != null ? rawPassword : "");
-                    return blocked.get();
-                }
-            }
-
             Optional<UserCredentials> result = AppContext.get().getUserService()
                     .authenticate(realmId, email, rawPassword);
 
             if (result.isEmpty()) {
-                ApiSupport.fireLoginFailure(realmId, email);
+                ApiSupport.fireLoginFailure(realmId,
+                        LoginAttempt.password(account.map(UserId::idUser).orElse(null), email));
                 return new AuthResult.InvalidCredentials();
             }
 
             UserCredentials connect = result.get();
             UserId idUser = new UserId(connect.idUser());
 
-            // Once more: a block set while the password was being checked.
-            Optional<AuthResult.Blocked> blockedMeanwhile = blockedResult(realmId, connect.idUser());
-            if (blockedMeanwhile.isPresent()) {
-                return blockedMeanwhile.get();
+            // Only once the password is right: a wrong one learns nothing about the account, not
+            // even that it is blocked.
+            Optional<AuthResult.Blocked> blocked = blockedResult(realmId, connect.idUser());
+            if (blocked.isPresent()) {
+                return blocked.get();
             }
 
             if (AppContext.get().getUserService().isUseOtp(realmId, connect.idUser())) {
                 if (interactive) {
-                    ApiSupport.securityContext(realmId, session).setAwaiting2Fa(idUser, session);
+                    HttpSession awaiting = session.get();
+                    ApiSupport.securityContext(realmId, awaiting).setAwaiting2Fa(idUser, awaiting);
                 }
                 return new AuthResult.AwaitingOtp(connect.idUser());
             }
 
-            if (session == null) {
+            HttpSession opened = session.get();
+            if (opened == null) {
                 // One request authenticated, no session opened: nothing to announce as a login.
                 return new AuthResult.Success(connect.idUser(), null);
             }
-            ApiSupport.securityContext(realmId, session).login(idUser, session);
+            ApiSupport.securityContext(realmId, opened).login(idUser, opened);
             String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken,
                     account.isPresent() && account.get().idUser().equals(connect.idUser()) ? device : Optional.empty());
             AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
             ApiSupport.fireLoginSuccess(realmId, connect.idUser());
-            notePendingAccountRequests(realmId, connect.idUser(), session);
+            notePendingAccountRequests(realmId, connect.idUser(), opened);
             return success;
 
         } catch (RealmLoginDisabledException e) {
@@ -132,7 +133,8 @@ public final class Auth {
         } catch (AccountAwaitingValidationException e) {
             return new AuthResult.AwaitingValidation();
         } catch (TooManyAttemptsException e) {
-            ApiSupport.fireAccountLocked(realmId, email, e.getRetryAfterSeconds());
+            ApiSupport.fireAccountLocked(realmId,
+                    LoginAttempt.password(account.map(UserId::idUser).orElse(null), email), e.getRetryAfterSeconds());
             return new AuthResult.Locked(e.getRetryAfterSeconds());
         }
     }
@@ -198,7 +200,7 @@ public final class Auth {
 
             String secret = AppContext.get().getUserService().verify2FaCode(realmId, pending.idUser(), code);
             if (secret == null) {
-                ApiSupport.fireLoginFailure(realmId, pending.idUser());
+                ApiSupport.fireLoginFailure(realmId, LoginAttempt.otp(pending.idUser()));
                 return new AuthResult.InvalidCredentials();
             }
 
@@ -210,7 +212,7 @@ public final class Auth {
             return success;
 
         } catch (TooManyAttemptsException e) {
-            ApiSupport.fireAccountLocked(realmId, pending.idUser(), e.getRetryAfterSeconds());
+            ApiSupport.fireAccountLocked(realmId, LoginAttempt.otp(pending.idUser()), e.getRetryAfterSeconds());
             return new AuthResult.Locked(e.getRetryAfterSeconds());
         }
     }

@@ -48,8 +48,8 @@ class TokensTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A blocked account is told so before the secret is looked at")
-    void blockIsToldBeforeTheSecret() {
+    @DisplayName("A blocked account is told so only with the token's right secret")
+    void blockIsToldOnlyWithTheSecret() {
         String idUser = register();
         String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
         String wrongSecret = token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A");
@@ -57,11 +57,13 @@ class TokensTest extends AppContextTestBase {
 
         Admin.blockAccount(HOST_REALM, idUser, "tokens-test", MINUTE);
         try {
-            // Told only after a right secret, "blocked" confirmed the secret.
-            ApiTokenCheck check = Tokens.check(wrongSecret);
-            assertEquals(ApiTokenCheck.Status.BLOCKED, check.status(), "Blocked, whatever the secret presented");
+            // Code review 0.0.155, the owner's choice: told before the secret, "blocked" named the
+            // account behind a public id to whoever held it.
+            assertEquals(ApiTokenCheck.Status.INVALID, Tokens.check(wrongSecret).status(),
+                    "A wrong secret learns nothing, not even the block");
+            ApiTokenCheck check = Tokens.check(token);
+            assertEquals(ApiTokenCheck.Status.BLOCKED, check.status());
             assertEquals(HOST_REALM, check.info().realmId());
-            assertEquals(ApiTokenCheck.Status.BLOCKED, Tokens.check(token).status());
         } finally {
             Admin.unblockAccount(HOST_REALM, idUser);
         }

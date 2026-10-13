@@ -54,19 +54,21 @@ public final class Tokens {
         if (KillSwitch.isEngaged()) {
             return ApiTokenCheck.invalid();
         }
-        ApiTokenService service = AppContext.get().getApiTokenService();
-        Optional<ApiTokenInfo> owner = service.findUsable(presentedToken);
-        if (owner.isPresent()) {
-            Optional<AccountBlock> block = AppContext.get().getUserBlockService()
-                    .getActiveBlock(owner.get().idUser(), owner.get().realmId());
-            if (block.isPresent()) {
-                service.spendVerificationTime(presentedToken);
-                LogAPI.warn("Tokens", "[T10] API token refused — publicId [" + owner.get().publicId()
-                        + "]: account blocked on realm [" + owner.get().realmId() + "].");
-                return ApiTokenCheck.blocked(owner.get(), block.get().timestampEnd());
-            }
+        Optional<ApiTokenInfo> verified = AppContext.get().getApiTokenService().verify(presentedToken);
+        if (verified.isEmpty()) {
+            return ApiTokenCheck.invalid();
         }
-        return service.verify(presentedToken).map(ApiTokenCheck::valid).orElseGet(ApiTokenCheck::invalid);
+        // Only once the secret is right: a token guessed from its public part learns nothing,
+        // not even that its account is blocked.
+        ApiTokenInfo info = verified.get();
+        Optional<AccountBlock> block = AppContext.get().getUserBlockService()
+                .getActiveBlock(info.idUser(), info.realmId());
+        if (block.isPresent()) {
+            LogAPI.warn("Tokens", "[T10] API token refused — publicId [" + info.publicId()
+                    + "]: account blocked on realm [" + info.realmId() + "].");
+            return ApiTokenCheck.blocked(info, block.get().timestampEnd());
+        }
+        return ApiTokenCheck.valid(info);
     }
 
     public static List<ApiTokenInfo> list(String realmId, String idUser) {

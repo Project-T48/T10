@@ -10,6 +10,7 @@ import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.ConsumedRequest;
+import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.T10.records.PublicUserInfo;
 import com.projectt48.T10.records.UserId;
@@ -744,7 +745,9 @@ public final class Accounts {
         } catch (RealmLoginDisabledException e) {
             return false;
         } catch (TooManyAttemptsException e) {
-            ApiSupport.fireAccountLocked(realmId, email, e.getRetryAfterSeconds());
+            ApiSupport.fireAccountLocked(realmId,
+                    LoginAttempt.password(idUserForRescue(realmId, email).map(UserId::idUser).orElse(null), email),
+                    e.getRetryAfterSeconds());
             throw e;
         }
     }

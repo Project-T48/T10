@@ -197,6 +197,7 @@ public class SecurityContext implements Serializable {
 
     public void login(UserId user, HttpSession session) {
         requireSession(session);
+        closeAnotherAccount(user, session);
         synchronized (session) {
             this.user = user;
             this.status = AuthStatus.AUTHENTICATED;
@@ -224,6 +225,7 @@ public class SecurityContext implements Serializable {
 
     public void setAwaiting2Fa(UserId user, HttpSession session) {
         requireSession(session);
+        closeAnotherAccount(user, session);
         synchronized (session) {
             this.user = user;
             this.status = AuthStatus.AWAITING_2FA;
@@ -232,6 +234,16 @@ public class SecurityContext implements Serializable {
         // A password accepted is already a right gained (see login), and some servlets accept it
         // alone.
         CurrentHttpRequest.renewSessionId(session);
+    }
+
+    /**
+     * A sign-in over this realm's connection of another account closes that one first, as a logout
+     * would: out of Mon compte → Connexions, its identity no longer shared with the other realms.
+     */
+    private void closeAnotherAccount(UserId incoming, HttpSession session) {
+        if (this.status != AuthStatus.ANONYMOUS && this.user != null && !this.user.equals(incoming)) {
+            logout(session);
+        }
     }
 
     // ===== Keys & private utilities =====

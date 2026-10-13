@@ -40,6 +40,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -284,19 +285,59 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A blocked account's Basic call is told 403 account_blocked, whatever the password")
+    @DisplayName("A blocked account's Basic call is told 403 account_blocked with the right password, and nothing else")
     void blockedAccountBasicCallIsTold() throws Exception {
         String email = registerOnHost();
         String idUser = Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser();
         Admin.blockAccount(HOST_REALM, idUser, "filter-test", MINUTE);
         try {
-            FakeHttp.Response response = new FakeHttp.Response();
-
-            RecordingChain chain = run(basic(email, "not-the-right-password"), response);
+            FakeHttp.Response rightPassword = new FakeHttp.Response();
+            RecordingChain chain = run(basic(email, PASSWORD), rightPassword);
 
             assertFalse(chain.reached);
-            assertEquals(403, response.status());
-            assertTrue(response.body().contains("\"account_blocked\""), response.body());
+            assertEquals(403, rightPassword.status());
+            assertTrue(rightPassword.body().contains("\"account_blocked\""), rightPassword.body());
+
+            // After the right one, so the brute-force delay does not answer first.
+            FakeHttp.Response wrongPassword = new FakeHttp.Response();
+            RecordingChain refused = run(basic(email, "not-the-right-password"), wrongPassword);
+
+            // Code review 0.0.155: a wrong password must not learn that the account exists and is
+            // blocked.
+            assertFalse(refused.reached);
+            assertEquals(401, wrongPassword.status());
+            assertTrue(wrongPassword.body().contains("\"invalid_credentials\""), wrongPassword.body());
+        } finally {
+            Admin.unblockAccount(HOST_REALM, idUser);
+        }
+    }
+
+    @Test
+    @DisplayName("A refused Basic call leaves no session behind")
+    void refusedBasicCallCreatesNoSession() throws Exception {
+        FakeHttp.Request request = basic(registerOnHost(), "not-the-right-password");
+
+        run(request, new FakeHttp.Response());
+
+        // Code review 0.0.155: the session was created before the password was looked at.
+        assertNull(request.currentSession(), "A wrong password must not leave a session in the container");
+    }
+
+    @Test
+    @DisplayName("A blocked account's token is told 403 only with its right secret")
+    void blockedAccountTokenWithAWrongSecretIsInvalid() throws Exception {
+        String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
+        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
+        Admin.blockAccount(HOST_REALM, idUser, "filter-test", MINUTE);
+        try {
+            String forged = token.substring(0, token.lastIndexOf('_') + 1) + "x".repeat(32);
+            FakeHttp.Response response = new FakeHttp.Response();
+
+            run(new FakeHttp.Request().servlet("private", PrivateServlet.class)
+                    .header("Authorization", "Bearer " + forged), response);
+
+            assertEquals(401, response.status());
+            assertTrue(response.body().contains("\"invalid_credentials\""), response.body());
         } finally {
             Admin.unblockAccount(HOST_REALM, idUser);
         }

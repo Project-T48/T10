@@ -246,11 +246,21 @@ public final class Admin {
         return canBlockGlobally(idUser, VaadinSessionBridge.toHttpSession(session));
     }
 
+    /**
+     * Sets this account's roles on this realm, for an administrator of that realm — DEV granted or
+     * taken only by a DEV of the realm.
+     *
+     * @throws IllegalArgumentException the session is neither ADMIN nor DEV on this realm, or grants
+     * DEV without being DEV there
+     */
     public static void updateRoles(String realmId, String idUser, Set<Role> roles, HttpSession session) {
+        boolean actorIsDev = canGrantDevRole(realmId, session);
+        if (!actorIsDev) {
+            requireRealmAdmin(realmId, session, "Changing an account's roles");
+        }
         Set<Role> requested = (roles != null) ? new LinkedHashSet<>(roles) : new LinkedHashSet<>();
         Set<Role> current = Roles.getRoles(realmId, idUser);
 
-        boolean actorIsDev = canGrantDevRole(realmId, session);
         boolean targetIsDev = current.contains(Role.DEV);
 
         if (!actorIsDev) {

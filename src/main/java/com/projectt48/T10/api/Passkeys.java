@@ -6,11 +6,13 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountBlock;
+import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.WebAuthnCredentialInfo;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
 import com.projectt48.T10.security.KillSwitch;
+import com.projectt48.logFacility.LogAPI;
 import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
@@ -69,10 +71,17 @@ public final class Passkeys {
         }
         session.removeAttribute(ApiSupport.webAuthnChallengeKey(realmId, "auth"));
 
+        if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
+            // As for a password: a passkey is one more way in, not a way around the switch.
+            LogAPI.warn("Passkeys", "[T10] Passkey login refused on " + realmId
+                    + ": this realm does not allow login.");
+            return new AuthResult.LoginDisabled();
+        }
+
         Optional<String> idUser = AppContext.get().getWebAuthnService()
                 .finishAuthentication(realmId, origin, rpId, expectedChallenge, authenticationResponseJSON);
         if (idUser.isEmpty()) {
-            ApiSupport.fireLoginFailure(realmId, "passkey");
+            ApiSupport.fireLoginFailure(realmId, LoginAttempt.passkey());
             return new AuthResult.InvalidCredentials();
         }
 

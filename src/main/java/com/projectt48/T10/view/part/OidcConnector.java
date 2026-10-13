@@ -209,8 +209,8 @@ public class OidcConnector extends Composite<VerticalLayout> {
                 AdminAuditLogger.log(AdminAuditLogger.currentAdminIdUser(), realmId, "oidc.connect",
                         "providerId=" + providerIdField.getValue() + ", issuer=" + issuerUrlField.getValue()
                                 + ", prompt=" + promptSelect.getValue());
-                new SnackBar("Connected \"" + providerIdField.getValue() + "\" " + Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectedSuccess", session),
-                        SnackBar.Type.SUCCESS).show();
+                new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcConnectedSuccess", session)
+                        .replace("{0}", providerIdField.getValue()), SnackBar.Type.SUCCESS).show();
             } catch (Exception e) {
                 new SnackBar(Prefs.translate(this.realmId, I18nName.account.getValue(), "T10OidcDiscoveryFailed", session) + " " + e.getMessage(), SnackBar.Type.ERROR).show();
             }

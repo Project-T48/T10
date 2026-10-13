@@ -9,6 +9,7 @@ import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.interfaces.OidcVerificationException;
 import com.projectt48.T10.records.AccountBlock;
+import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.OidcProbeResult;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.UserId;
@@ -141,7 +142,14 @@ public final class Oidc {
                     "The returned state does not match the request that left from here."));
         }
 
-        OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
+        OidcProviderConfig config;
+        try {
+            config = ApiSupport.requireOidcProvider(realmId, providerId);
+        } catch (IllegalStateException gone) {
+            // Removed, or its secret lost, between the launch and the return.
+            return store(session, OidcProbeResult.failed(realmId, providerId,
+                    "The provider can no longer be used: " + gone.getMessage()));
+        }
         OidcService oidcService = AppContext.get().getOidcService();
         try {
             OidcService.TokenResponse tokens = oidcService.exchangeCodeForTokens(config, code,
@@ -235,9 +243,17 @@ public final class Oidc {
         }
         session.removeAttribute(ApiSupport.oidcStateKey(realmId, providerId));
 
+        if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
+            // As for a password: a provider is one more way in, not a way around the switch.
+            LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                    + ": this realm does not allow login.");
+            return new AuthResult.LoginDisabled();
+        }
+
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
         OidcService oidcService = AppContext.get().getOidcService();
 
+        String email = null;
         try {
             OidcService.TokenResponse tokens = oidcService.exchangeCodeForTokens(config, code, authRequest.redirectUri(), authRequest.codeVerifier());
             Map<String, Object> claims = oidcService.verifyIdToken(config, tokens.idToken(), authRequest.nonce());
@@ -251,7 +267,7 @@ public final class Oidc {
                 claims.putAll(userInfoClaims);
             }
 
-            String email = ApiSupport.emailOf(config, claims);
+            email = ApiSupport.emailOf(config, claims);
             if (email == null || email.isBlank() || !ApiSupport.emailTrustedEnough(config, claims)) {
                 // Names both sides: what T10 looked for, and what the provider actually sent.
                 LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
@@ -259,7 +275,7 @@ public final class Oidc {
                         + ", verification looked for under " + config.emailVerifiedClaims()
                         + " (requireEmailVerified=" + config.requireEmailVerified()
                         + ") — claims received: " + claims.keySet() + ".");
-                ApiSupport.fireLoginFailure(realmId, providerId);
+                ApiSupport.fireLoginFailure(realmId, LoginAttempt.oidc(providerId, null, email));
                 return new AuthResult.InvalidCredentials();
             }
 
@@ -268,7 +284,7 @@ public final class Oidc {
             if (arrival.isEmpty()) {
                 LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                         + ": unable to resolve/create the account for " + email + " (open registration disabled?)");
-                ApiSupport.fireLoginFailure(realmId, providerId);
+                ApiSupport.fireLoginFailure(realmId, LoginAttempt.oidc(providerId, null, email));
                 return new AuthResult.InvalidCredentials();
             }
             if (arrival.get().waiting()) {
@@ -309,7 +325,7 @@ public final class Oidc {
 
         } catch (OidcVerificationException | IllegalArgumentException e) {
             LogAPI.warn("Oidc", "[T10] OIDC login failed via " + providerId + ": " + e);
-            ApiSupport.fireLoginFailure(realmId, providerId);
+            ApiSupport.fireLoginFailure(realmId, LoginAttempt.oidc(providerId, null, email));
             return new AuthResult.InvalidCredentials();
         }
     }

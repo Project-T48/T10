@@ -1,8 +1,13 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.LoginPath;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.records.LoginAttempt;
+import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -86,6 +91,46 @@ class T10ApiLoginTest extends AppContextTestBase {
                 "The technical realm must refuse every login");
     }
 
+    @Test
+    @DisplayName("A realm where login is disabled refuses a passkey too")
+    void loginDisabledRealmRefusesAPasskey() {
+        session.setAttribute(ApiSupport.webAuthnChallengeKey(TECHNICAL_REALM, "auth"), new byte[32]);
+
+        // Code review 0.0.155: the switch only stopped passwords.
+        assertInstanceOf(AuthResult.LoginDisabled.class,
+                Passkeys.loginWithPasskey(TECHNICAL_REALM, "https://localhost", "localhost", "{}", session));
+        assertFalse(Auth.isAuthenticated(TECHNICAL_REALM, session));
+    }
+
+    @Test
+    @DisplayName("A realm where login is disabled refuses a provider's return too")
+    void loginDisabledRealmRefusesAProviderReturn() {
+        String state = "state-" + UUID.randomUUID();
+        session.setAttribute(ApiSupport.oidcStateKey(TECHNICAL_REALM, "provider"),
+                new com.projectt48.T10.service.OidcService.AuthorizationRequest("https://idp", state, "nonce",
+                        "verifier", "https://localhost/oidc-callback"));
+
+        assertInstanceOf(AuthResult.LoginDisabled.class,
+                Oidc.handleOidcCallback(TECHNICAL_REALM, "provider", "code", state, session));
+        assertFalse(Auth.isAuthenticated(TECHNICAL_REALM, session));
+    }
+
+    @Test
+    @DisplayName("A probe whose provider is gone by its return says so instead of failing the request")
+    void probeOfAProviderGoneMeanwhileFails() {
+        String state = "state-" + UUID.randomUUID();
+        session.setAttribute(ApiSupport.oidcStateKey(HOST_REALM, "gone"),
+                new com.projectt48.T10.service.OidcService.AuthorizationRequest("https://idp", state, "nonce",
+                        "verifier", "https://localhost/oidc-callback"));
+
+        // Code review 0.0.155: the container answered 500.
+        var result = Oidc.handleOidcProbe(HOST_REALM, "gone", "code", state, session);
+
+        assertFalse(result.succeeded());
+        assertEquals(result, Oidc.consumeProbeResult(session).orElseThrow(),
+                "The screen that launched the probe must find its answer");
+    }
+
     /** A login whose client sent the device-token header — blank, the way a client enrols. */
     private AuthResult loginEnrollingDevice() {
         return Auth.login(HOST_REALM, email, PASSWORD, null, "", session);
@@ -162,14 +207,48 @@ class T10ApiLoginTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A blocked account is told so whatever the password — the answer confirms none")
-    void blockIsToldBeforeThePassword() {
+    @DisplayName("A blocked account is told so only after its right password")
+    void blockIsToldOnlyAfterThePassword() {
         AppContext.get().getUserBlockService().setBlock(idUser, HOST_REALM, "admin-1", 3_600_000L);
 
-        // Told only after a right password, "blocked" confirmed that password to whoever was trying
-        // them.
-        assertInstanceOf(AuthResult.Blocked.class, login("MauvaisMotDePasse1!"));
+        // Code review 0.0.155, the owner's choice: told before the password, "blocked" said to
+        // anyone that the account exists and is blocked. The brute-force guard still applies.
+        assertInstanceOf(AuthResult.InvalidCredentials.class, login("MauvaisMotDePasse1!"));
         assertFalse(Auth.isAuthenticated(HOST_REALM, session));
+    }
+
+    @Test
+    @DisplayName("A failed password names the account to the failure listeners")
+    void loginFailureNamesTheAccount() throws InterruptedException {
+        java.util.concurrent.BlockingQueue<LoginAttempt> attempts = new java.util.concurrent.LinkedBlockingQueue<>();
+        Events.onLoginFailure((realmId, attempt) -> {
+            if (email.equals(attempt.identifier())) {
+                attempts.add(attempt);
+            }
+        });
+
+        login("MauvaisMotDePasse1!");
+
+        LoginAttempt attempt = attempts.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+        assertNotNull(attempt, "The listener must be told");
+        assertEquals(LoginPath.PASSWORD, attempt.path());
+        assertEquals(idUser, attempt.idUser(), "Every path names the account when it is known");
+    }
+
+    @Test
+    @DisplayName("Signing another account in over an open connection closes that one first")
+    void anotherAccountOverAnOpenConnectionClosesIt() {
+        assertInstanceOf(AuthResult.Success.class, login(PASSWORD));
+        String other = Accounts.registerAccount(HOST_REALM, "autre-" + UUID.randomUUID() + "@example.com",
+                "u-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
+
+        // Code review 0.0.155: the code wait of another account kept the first one listed and
+        // shared.
+        ApiSupport.securityContext(HOST_REALM, session).setAwaiting2Fa(new UserId(other), session);
+
+        assertTrue(ConnectionRegistry.of(idUser, HOST_REALM, null).isEmpty(),
+                "The first account's connection must be gone from its list");
+        assertEquals(null, SecurityContext.getSharedUserId(session));
     }
 
     @Test
