@@ -4,8 +4,14 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.PendingOrderDataBase;
 import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.PendingOrder;
+import com.projectt48.T10.records.PendingOrderBlob;
 import com.projectt48.logFacility.LogAPI;
+import com.projectt48.modelUnify.api.ModelUnify;
+import com.projectt48.modelUnify.enums.ExportFormat;
+import com.projectt48.modelUnify.models.ParameterExport;
+import com.projectt48.modelUnify.models.ParameterImport;
 
 import java.util.List;
 
@@ -14,8 +20,8 @@ public class PendingOrderService {
 
     private final PendingOrderDataBase repository;
 
-    public PendingOrderService(DbManager dbManager, DbManager vault) {
-        this.repository = new PendingOrderDataBase(dbManager, vault);
+    public PendingOrderService(DbManager dbManager) {
+        this.repository = new PendingOrderDataBase(dbManager);
     }
 
     /**
@@ -95,21 +101,46 @@ public class PendingOrderService {
 
     /**
      * The keys a waiting key order hands over, in clear, none of them valid yet: shown to be noted,
-     * then stored by {@link #commitKeys}. Until then the order keeps them, encrypted, and every
-     * connection shows the same ones — a copy or a download made before leaving stays right. Empty
-     * when no key order waits.
+     * then stored by {@link #commitKeys}. Until then the order keeps them in its sealed document,
+     * and every connection shows the same ones — a copy or a download made before leaving stays
+     * right. Empty when no key order waits.
      */
     public List<String> prepareKeys(String realmId, String idUser, PendingOrderType type) {
         if (realmId == null || idUser == null || !isKeyOrder(type) || !isWaiting(realmId, idUser, type)) {
             return List.of();
         }
-        List<String> shownBefore = repository.preparedKeys(realmId, idUser, type);
+        PendingOrderBlob kept = blobOf(realmId, idUser, type);
         List<String> keys = AppContext.get().getKeyService()
-                .prepareKeys(idUser, realmId, type == PendingOrderType.resetKey, shownBefore);
-        if (!keys.isEmpty() && !keys.equals(shownBefore)) {
-            repository.keepPreparedKeys(realmId, idUser, type, keys);
+                .prepareKeys(idUser, realmId, type == PendingOrderType.resetKey, kept.keysShown());
+        if (!keys.isEmpty() && !keys.equals(kept.keysShown())) {
+            repository.storeBlob(realmId, idUser, type, seal(kept.withKeysShown(keys)));
         }
         return keys;
+    }
+
+    /**
+     * What this order keeps between connections — empty when nothing yet, and when its document no
+     * longer reads (the master key changed): what it kept is then prepared anew.
+     */
+    PendingOrderBlob blobOf(String realmId, String idUser, PendingOrderType type) {
+        return repository.findBlob(realmId, idUser, type).map(sealed -> {
+            try {
+                PendingOrderBlob blob = ModelUnify.importData(
+                        ParameterImport.builder(SecretCipher.unseal(sealed), PendingOrderBlob.class).build());
+                return blob == null ? PendingOrderBlob.EMPTY : blob;
+            } catch (RuntimeException unreadable) {
+                LogAPI.warn("PendingOrderService", "[T10] Document of the order " + type + " unreadable on " + realmId
+                        + " for " + idUser + " (" + unreadable.getMessage() + "): kept as empty.");
+                return PendingOrderBlob.EMPTY;
+            }
+        }).orElse(PendingOrderBlob.EMPTY);
+    }
+
+    private static String seal(PendingOrderBlob blob) {
+        return SecretCipher.seal(ModelUnify.exportModel(ParameterExport.builder(blob)
+                .format(ExportFormat.JSON)
+                .includeXmlDeclaration(true)
+                .build()));
     }
 
     /**

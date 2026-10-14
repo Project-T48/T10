@@ -8,6 +8,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.exceptions.AccountAwaitingValidationException;
 import com.projectt48.T10.exceptions.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.service.AccountVerifiedService;
@@ -293,25 +294,30 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("The set shown is kept encrypted until noted, then leaves the vault with its order")
-    void keptKeysLeaveTheVaultOnceNoted() {
+    @DisplayName("The set shown is kept in the order's sealed document until noted, and goes with the order")
+    void keptKeysAreSealedInTheOrder() {
         logInOnHost();
-        int before = vaultKeys();
-        assertFalse(Orders.keysToNote(HOST_REALM, session).isEmpty());
-        assertEquals(before + 1, vaultKeys(), "The set shown is kept, its key in the vault");
+        assertTrue(orderBlobs().isEmpty(), "Nothing kept before anything is shown");
+        List<String> shown = Orders.keysToNote(HOST_REALM, session);
+        List<String> blobs = orderBlobs();
+        assertEquals(1, blobs.size(), "The set shown is kept with its order");
+        assertTrue(SecretCipher.isSealed(blobs.getFirst()), "Sealed, like a registration request's document");
+        assertFalse(blobs.getFirst().contains(shown.getFirst()), "No key in clear");
 
         HttpSession again = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
-        assertFalse(Orders.keysToNote(HOST_REALM, again).isEmpty());
-        assertEquals(before + 1, vaultKeys(), "Shown again: the same entry, not a second one");
+        assertEquals(shown, Orders.keysToNote(HOST_REALM, again));
+        assertEquals(blobs, orderBlobs(), "Shown again: the document is not rewritten");
 
         assertTrue(Orders.keysNoted(HOST_REALM, again));
-        assertEquals(before, vaultKeys(), "Noted: the order and its vault entry are gone");
+        assertTrue(orderBlobs().isEmpty(), "Noted: the order goes, and its document with it");
     }
 
-    private static int vaultKeys() {
-        return JdbcSupport.querySingle(AppContext.get().getDatabases().vault(),
-                "SELECT COUNT(*) FROM confEncryptKeyVault", rs -> rs.getInt(1)).orElse(0);
+    /** The documents this account's orders keep on the host realm. */
+    private List<String> orderBlobs() {
+        return JdbcSupport.queryList(AppContext.get().getDatabases().accounts(),
+                "SELECT blobOrder FROM userPendingOrder WHERE realmId = ? AND idUser = ? AND blobOrder IS NOT NULL",
+                rs -> rs.getString(1), HOST_REALM, idUser);
     }
 
     @Test

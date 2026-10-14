@@ -65,8 +65,6 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
                     VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
             new VaultReference(ACCOUNTS, "userDeviceToken", "tokenHash", VaultReference.Kind.HASH,
                     VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
-            new VaultReference(ACCOUNTS, "userPendingOrder", "preparedKeys", VaultReference.Kind.ENCRYPTED,
-                    VaultReference.OnLost.MARK, "realmId", "idUser"),
             new VaultReference(ACCOUNTS, "userApiToken", "secretHash", VaultReference.Kind.HASH,
                     VaultReference.OnLost.DELETE_ROW, "idRealm", "idUser"),
             new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED,

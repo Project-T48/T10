@@ -296,7 +296,7 @@ ordre dans `userPendingOrder`, jamais transitive : seul le realm qui l'a reçu l
 | `api.Orders` | `ask` / `withdraw` / `waiting` ; `isReady` = marqué à la connexion **et** encore en base |
 | `api.Auth` (`noteWaitingOrders`) | à chaque connexion, tous chemins confondus, relève les ordres prêts et marque l'arrivée due (`Arrival.noteAtLogin`) |
 | `api.Arrival` | marquée à la connexion quand des ordres sont prêts ou une étape due ; le filtre envoie alors toute page — publique comprise — sur la vue d'arrivée, la page demandée gardée |
-| `view.CompleteAccountView` | la vue d'arrivée : clés à noter (valables seulement au clic « J'ai noté mes clés », les anciennes valables jusque-là ; le même jeu remontré à chaque connexion d'ici là, gardé chiffré sur l'ordre), puis export et effacement proposés une fois, puis étapes d'inscription, puis la page demandée |
+| `view.CompleteAccountView` | la vue d'arrivée : clés à noter (valables seulement au clic « J'ai noté mes clés », les anciennes valables jusque-là ; le même jeu remontré à chaque connexion d'ici là, gardé dans le document scellé de l'ordre, blobOrder), puis export et effacement proposés une fois, puis étapes d'inscription, puis la page demandée |
 | `view.part.OrderActions` | l'export et la confirmation d'effacement, partagés par la vue d'arrivée et *Mon compte* |
 
 Toute création de compte commande ses premières clés (`UserService.firstKeysAtFirstConnection`) : aucun

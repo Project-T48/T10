@@ -77,7 +77,7 @@ public final class Orders {
      * The keys the key order this session may collect hands over, in clear — none valid yet: they
      * become the account's keys only once {@link #keysNoted} says so, and until then the old ones
      * still work. The same keys at every call, and at every connection until noted (the order keeps
-     * them, encrypted); empty when no key order is ready.
+     * them in its sealed document); empty when no key order is ready.
      */
     public static List<String> keysToNote(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
