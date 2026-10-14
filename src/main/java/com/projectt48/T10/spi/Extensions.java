@@ -9,13 +9,14 @@ import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 
 /**
- * The extensions installed next to T10 (T10-vaadin): looked up once, by ServiceLoader, through the
- * thread's class loader first — a web application's — then T10's own.
+ * The extensions installed next to T10 (T10-vaadin, T10-rest): looked up once, by ServiceLoader,
+ * through the thread's class loader first — a web application's — then T10's own.
  */
 public final class Extensions {
 
     private static volatile Optional<FrontEnd> frontEnd;
     private static volatile Optional<CaptchaComponent> captcha;
+    private static volatile Optional<RestFront> restFront;
 
     private Extensions() {
         // utility class
@@ -41,12 +42,27 @@ public final class Extensions {
         return found;
     }
 
+    /** The REST front (T10-rest), if one is installed: without it, no realm is reached by REST. */
+    public static Optional<RestFront> restFront() {
+        Optional<RestFront> found = restFront;
+        if (found == null) {
+            found = load(RestFront.class);
+            restFront = found;
+        }
+        return found;
+    }
+
     /**
      * Tests: stands in for what ServiceLoader would find — {@code Optional.empty()} for none
      * installed, null to look it up again.
      */
     public static void replaceFrontEnd(@Nullable Optional<FrontEnd> replacement) {
         frontEnd = replacement;
+    }
+
+    /** Tests: as {@link #replaceFrontEnd}, for the REST front. */
+    public static void replaceRestFront(@Nullable Optional<RestFront> replacement) {
+        restFront = replacement;
     }
 
     /** Tests: as {@link #replaceFrontEnd}, for the captcha component (read when an AppContext is built). */

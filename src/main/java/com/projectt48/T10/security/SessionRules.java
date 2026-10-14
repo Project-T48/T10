@@ -12,9 +12,10 @@ import java.util.Set;
 
 /**
  * The rules every request applies to its session before anything reads it — whatever the request is
- * addressed to: a Vaadin tab, a protected servlet, a static file.
+ * addressed to: a Vaadin tab, a protected servlet, a static file — and every REST call, on the
+ * session T10-rest holds for it.
  */
-final class SessionRules {
+public final class SessionRules {
 
     private SessionRules() {
         // utility class
@@ -25,7 +26,7 @@ final class SessionRules {
      *
      * @param now the request's time, epoch milliseconds
      */
-    static void enforce(HttpSession session, long now) {
+    public static void enforce(HttpSession session, long now) {
         if (session == null || !AppContext.isInitialized()) {
             return;
         }

@@ -33,23 +33,25 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.exceptions;
     exports com.projectt48.T10.enums;
     exports com.projectt48.T10.realm;
-    exports com.projectt48.T10.functions to com.google.gson, com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.functions to com.google.gson, com.projectt48.T10.vaadin, com.projectt48.T10.rest;
 
-    // The front end (T10-vaadin): T10's own pages are drawn there, on the same internals
-    exports com.projectt48.T10.spi to com.projectt48.T10.vaadin;
-    exports com.projectt48.T10.context to com.projectt48.T10.vaadin;
+    // The front end (T10-vaadin): T10's own pages are drawn there, on the same internals — and the
+    // REST front (T10-rest), whose sessions go through the same rules
+    exports com.projectt48.T10.spi to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
+    exports com.projectt48.T10.context to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.db to com.projectt48.T10.vaadin;
     exports com.projectt48.T10.policy to com.projectt48.T10.vaadin;
-    exports com.projectt48.T10.security to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.security to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.service to com.projectt48.T10.vaadin;
 
     opens com.projectt48.T10.records to com.google.gson;
     // The structure files (DbStructureStore)
     opens com.projectt48.T10.db to com.google.gson;
 
-    // Found through ServiceLoader (Extensions): without them, no page and no captcha
+    // Found through ServiceLoader (Extensions): without them, no page, no captcha and no REST
     uses com.projectt48.T10.spi.FrontEnd;
     uses com.projectt48.T10.spi.CaptchaComponent;
+    uses com.projectt48.T10.spi.RestFront;
 
     // Found by the container through META-INF/services on the classpath
     provides jakarta.servlet.ServletContainerInitializer

@@ -4,8 +4,8 @@ Fonctionnement interne de T10 — pour contribuer au code. Pour l'**utiliser**, 
 [Intégration](01-INTEGRATION.md) ; pour le **régler**, [Configuration](02-CONFIGURATION.md) ; pour
 le **déployer**, [Exploitation](04-EXPLOITATION.md).
 
-Bibliothèque d'authentification/compte multi-realm, en deux projets de même version : **T10**, le
-cœur (sans Vaadin), et **T10-vaadin**, ses pages Vaadin — voir [Cœur et front-end](#cœur-et-front-end). Trois bases —
+Bibliothèque d'authentification/compte multi-realm, en trois projets de même version : **T10**, le
+cœur (sans Vaadin), **T10-vaadin**, ses pages Vaadin, et **T10-rest**, ses appels hors navigateur — voir [Cœur et front-end](#cœur-et-front-end). Trois bases —
 comptes, coffre, configuration — partagées par tous les realms (pas d'isolation par tenant), chacune
 à sa place, avec son compte et son mot de passe — voir [Bases de données](#bases-de-données).
 
@@ -25,6 +25,31 @@ navigation (`AccountSecurityFilter`, `AccountSecurityInitializer`, `OpenTabs`, `
 rechargements d'onglets), le menu (`VaadinMenu`), le captcha, et le pont `VaadinSessionBridge` — l'API
 du cœur ne prend que des `HttpSession`. Le cœur lui ouvre ses paquets internes par des `exports … to
 com.projectt48.T10.vaadin` : aucun paquet n'est partagé entre les deux modules.
+
+### REST (T10-rest)
+
+Un troisième point d'extension, `RestFront`, fourni par `RestGateway` : le filtre lui remet les
+appels de `RestServlet` (`/t10/rest/v1/*`) **avant** de lire la session du conteneur, et lui
+demande la forme de ses propres refus (démarrage, panne de base) — `problem+json`.
+
+- **La session REST est une `HttpSession`** (`RestSession`, en mémoire, tenue par `RestSessions`),
+  désignée par un jeton Bearer (`t10s_…`, gardé en condensé SHA-256) ou, avant l'ouverture, par un
+  `pendingId`. Toute l'API du cœur s'y applique telle quelle : `Auth.login`, le second facteur,
+  `SessionRules.enforce` (inactivité, blocage, coupures — appliqué à chaque appel et par un balayage
+  chaque minute), `ConnectionRegistry` (attribut `ConnectionChannel` : « REST » et la description du
+  client à la place du navigateur). L'appel tourne avec une `RestRequest` dont `getSession()` rend
+  cette session (`CurrentHttpRequest.serveAs`) : ce que le cœur lit de « la session de la requête »
+  est celle du client, et aucune session de conteneur n'est créée.
+- **Les étapes de navigateur** passent par `HandOffRegistry` (cœur, RAM, 10 min, un code par
+  session — la même pour l'étape suivante) et `api.HandOff`, que la page appelle : l'étape est faite
+  pour la session du client. Captcha → `Captcha.markPassed` sur elle ; passkey et OIDC → la
+  connexion y est enregistrée ; arrivée (ordres, étapes) → le navigateur est **prêté** au compte
+  (`lend`), passe par `CompleteAccountView`, et `Arrival.done` le rend (`arrivalDone`) : déconnecté,
+  la session du client libérée. `HandOff.isOidcReturn` vérifie le `state` gardé dans la session du
+  client : un code resté dans le navigateur ne détourne pas une connexion à lui.
+- **L'ouverture par realm** : `RestSupport#restCapable` réglé une fois par `RestAccessService`
+  (`confRealmSetting`, « restOpen ») au moment où les réglages gardés s'appliquent
+  (`mergeRealmOverride`), puis l'écran ; effacé par `withDeleteOldConfig` et la remise à zéro.
 
 ## Démarrage
 

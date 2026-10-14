@@ -59,12 +59,16 @@ public final class UnguardedServlets {
         }
     }
 
-    /** Whether this servlet is exempt — a front end's own servlet (FrontEnd#serves) always is. */
+    /**
+     * Whether this servlet is exempt — a front end's own servlet (FrontEnd#serves, RestFront#serves)
+     * always is.
+     */
     public static boolean isExcluded(Class<?> servletClass) {
         if (servletClass == null) {
             return false;
         }
-        if (Extensions.frontEnd().map(frontEnd -> frontEnd.serves(servletClass)).orElse(false)) {
+        if (Extensions.frontEnd().map(frontEnd -> frontEnd.serves(servletClass)).orElse(false)
+                || Extensions.restFront().map(rest -> rest.serves(servletClass)).orElse(false)) {
             return true;
         }
         for (Class<?> current = servletClass; current != null; current = current.getSuperclass()) {

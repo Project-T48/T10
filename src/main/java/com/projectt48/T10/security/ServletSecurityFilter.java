@@ -20,6 +20,7 @@ import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.spi.Extensions;
 import com.projectt48.T10.spi.FrontEnd;
+import com.projectt48.T10.spi.RestFront;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -37,8 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * T10's HTTP security boundary: every request passes here before any servlet runs, Vaadin's
- * included.
+ * T10's HTTP security boundary: every request passes here before any servlet runs, Vaadin's and
+ * T10-rest's included.
  */
 public class ServletSecurityFilter implements Filter {
 
@@ -80,7 +81,12 @@ public class ServletSecurityFilter implements Filter {
             // What the screens say too (ViewErrorHandler): unavailable for now, not broken — a client
             // retries later rather than reporting a fault.
             resp.setHeader("Retry-After", String.valueOf(OUTAGE_RETRY_AFTER_SECONDS));
-            deny(resp, ServletDenial.UNAVAILABLE, null);
+            Optional<RestFront> rest = restFrontFor(ServletTarget.resolve(req));
+            if (rest.isPresent()) {
+                rest.get().deny(resp, ServletDenial.UNAVAILABLE);
+            } else {
+                deny(resp, ServletDenial.UNAVAILABLE, null);
+            }
         } finally {
             UserSessionContext.clearCurrentRealm();
             CurrentHttpRequest.set(previous);
@@ -90,6 +96,12 @@ public class ServletSecurityFilter implements Filter {
                 CurrentHttpRequest.completeResponse(req, resp);
             }
         }
+    }
+
+    /** The REST front, when this servlet is one of its own. */
+    private static Optional<RestFront> restFrontFor(Class<?> servletClass) {
+        return servletClass == null ? Optional.empty()
+                : Extensions.restFront().filter(rest -> rest.serves(servletClass));
     }
 
     /**
@@ -103,10 +115,19 @@ public class ServletSecurityFilter implements Filter {
     private void filterHttp(HttpServletRequest req, HttpServletResponse resp, FilterChain chain)
             throws IOException, ServletException {
 
+        Class<?> servletClass = ServletTarget.resolve(req);
+        // T10-rest's calls: its own sessions, its own callers, its own refusals — never the
+        // container's session, which a REST client has no business opening or reading.
+        Optional<RestFront> rest = restFrontFor(servletClass);
+
         // A start refused (StructureBoot) serves nothing: its databases do not go together, and the
         // log says why.
         if (AppLifecycleObserver.startRefused()) {
-            deny(resp, ServletDenial.SERVER_ERROR, null);
+            if (rest.isPresent()) {
+                rest.get().deny(resp, ServletDenial.SERVER_ERROR);
+            } else {
+                deny(resp, ServletDenial.SERVER_ERROR, null);
+            }
             return;
         }
 
@@ -116,12 +137,15 @@ public class ServletSecurityFilter implements Filter {
             AppContext.get().applyStoredSettings();
         }
 
+        long now = System.currentTimeMillis();
+        if (rest.isPresent()) {
+            rest.get().filter(req, resp, chain, now);
+            return;
+        }
+
         // Before anything reads the session, whatever the request is for.
         HttpSession session = req.getSession(false);
-        long now = System.currentTimeMillis();
         SessionRules.enforce(session, now);
-
-        Class<?> servletClass = ServletTarget.resolve(req);
 
         // The front end's own traffic (T10-vaadin): its tabs are its to check.
         Optional<FrontEnd> frontEnd = Extensions.frontEnd();

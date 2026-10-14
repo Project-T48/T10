@@ -6,6 +6,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.ConnectionChannel;
 import com.projectt48.T10.records.ConnectionInfo;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
@@ -30,10 +31,11 @@ public final class ConnectionRegistry {
     private static final String ATTR_STAMPS = "T10_CONNECTION_STAMPS";
 
     /** What a session keeps of one of its connections. */
-    record Stamp(String connectionId, String idUser, long openedAt, @Nullable String browser) implements Serializable {
+    record Stamp(String connectionId, String idUser, long openedAt, @Nullable String browser,
+                 @Nullable String channel) implements Serializable {
 
         Stamp reopenedAt(long at) {
-            return new Stamp(connectionId, idUser, at, browser);
+            return new Stamp(connectionId, idUser, at, browser, channel);
         }
     }
 
@@ -52,8 +54,11 @@ public final class ConnectionRegistry {
         if (session == null || realmId == null || idUser == null) {
             return;
         }
+        ConnectionChannel channel = channelOf(session);
+        // A channel's client describes itself: a browser step done for it (T10-rest) is not it.
         Stamp stamp = new Stamp(RandomText.generateSecureRescueKey(Length.idMedium), idUser,
-                System.currentTimeMillis(), BrowserContext.current());
+                System.currentTimeMillis(), channel != null ? channel.client() : BrowserContext.current(),
+                channel != null ? channel.name() : null);
         put(session, realmId, stamp);
     }
 
@@ -79,8 +84,11 @@ public final class ConnectionRegistry {
         }
     }
 
-    /** The container ended this session: its connections go with it. */
-    static void sessionEnded(HttpSession session) {
+    /**
+     * The container ended this session — or the front holding it (T10-rest): its connections go with
+     * it.
+     */
+    public static void sessionEnded(HttpSession session) {
         if (session == null) {
             return;
         }
@@ -103,7 +111,9 @@ public final class ConnectionRegistry {
     static void reattach(HttpSession session, String realmId, String idUser) {
         Stamp stamp = stamp(session, realmId);
         if (stamp == null || !stamp.idUser().equals(idUser)) {
-            put(session, realmId, new Stamp(RandomText.generateSecureRescueKey(Length.idMedium), idUser, 0L, null));
+            ConnectionChannel channel = channelOf(session);
+            put(session, realmId, new Stamp(RandomText.generateSecureRescueKey(Length.idMedium), idUser, 0L,
+                    channel != null ? channel.client() : null, channel != null ? channel.name() : null));
         } else if (!LIVE.containsKey(stamp.connectionId())) {
             LIVE.put(stamp.connectionId(), new Live(realmId, stamp, session));
         }
@@ -145,7 +155,7 @@ public final class ConnectionRegistry {
                 continue;
             }
             connections.add(new ConnectionInfo(live.stamp().connectionId(), live.stamp().openedAt(),
-                    lastActivity, live.stamp().browser(), live.session() == current));
+                    lastActivity, live.stamp().browser(), live.session() == current, live.stamp().channel()));
         }
         connections.sort(Comparator.comparing(ConnectionInfo::current).reversed()
                 .thenComparing(Comparator.comparingLong(ConnectionInfo::lastActivityAt).reversed()));
@@ -237,6 +247,15 @@ public final class ConnectionRegistry {
             LIVE.remove(replaced.connectionId());
         }
         LIVE.put(stamp.connectionId(), new Live(realmId, stamp, session));
+    }
+
+    private static @Nullable ConnectionChannel channelOf(HttpSession session) {
+        try {
+            return (session.getAttribute(ConnectionChannel.ATTRIBUTE) instanceof ConnectionChannel channel)
+                    ? channel : null;
+        } catch (IllegalStateException invalidated) {
+            return null;
+        }
     }
 
     private static @Nullable Stamp stamp(HttpSession session, String realmId) {

@@ -4,6 +4,7 @@ import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -40,6 +41,12 @@ public final class CurrentHttpRequest {
     public static @Nullable String header(String name) {
         HttpServletRequest request = CURRENT.get();
         return (request != null) ? request.getHeader(name) : null;
+    }
+
+    /** The address the request the current thread is serving comes from, or null outside one. */
+    public static @Nullable String remoteAddress() {
+        HttpServletRequest request = CURRENT.get();
+        return (request != null) ? request.getRemoteAddr() : null;
     }
 
     /** The session of the request the current thread is serving, or null outside one or without one. */
@@ -79,6 +86,26 @@ public final class CurrentHttpRequest {
             CURRENT.set(request);
         }
         return previous;
+    }
+
+    /** What {@link #serveAs} runs. */
+    @FunctionalInterface
+    public interface Action {
+        void run() throws IOException, ServletException;
+    }
+
+    /**
+     * Runs {@code action} with {@code request} as the thread's request, the one it replaces put back
+     * after — for a front that hands its servlets a request of its own: T10-rest, whose request holds
+     * its own session in place of the container's.
+     */
+    public static void serveAs(HttpServletRequest request, Action action) throws IOException, ServletException {
+        HttpServletRequest previous = set(request);
+        try {
+            action.run();
+        } finally {
+            set(previous);
+        }
     }
 
     /**

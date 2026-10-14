@@ -1,6 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.enums.CaptchaProvider;
+import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
@@ -8,10 +9,12 @@ import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.spi.Extensions;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** Refuses to let the application start on a realm configuration that cannot work. */
 public final class RealmConfigValidator {
@@ -99,6 +102,7 @@ public final class RealmConfigValidator {
 
         checkCaptcha(context, config, realmId, problems);
         checkPasswordPolicy(config, realmId, problems);
+        checkRest(config, realmId);
 
         // --- Warnings: real, but an administrator can produce them from the admin screens, and a
         // refusal would lock them out of the screen where they would undo it.
@@ -208,6 +212,30 @@ public final class RealmConfigValidator {
                     + ", below the absolute minimum of " + PasswordPolicySupport.ABSOLUTE_MIN_LENGTH
                     + " characters. Length is what carries entropy: below it, the rule no longer "
                     + "protects anything. See PasswordPolicySupport.");
+        }
+    }
+
+    /**
+     * A realm that declares REST (RestSupport): said, never refused — without T10-rest nobody reaches
+     * it, and a browser step without a page is refused to its clients, one line per step.
+     */
+    private static void checkRest(AppConfig config, String realmId) {
+        Class<? extends FullRealmDefinition> realmClass = config.getRealmClass();
+        if (realmClass == null || config.isTechnicalRealm() || !Definitions.of(realmClass).restCapable()) {
+            return;
+        }
+        if (Extensions.restFront().isEmpty()) {
+            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] declares REST (restCapable())"
+                    + " but T10-rest is not installed: no REST client reaches it.");
+            return;
+        }
+        Map<HandOffStep, String> pages = Definitions.of(realmClass).handOffPages();
+        for (HandOffStep step : HandOffStep.values()) {
+            String page = (pages == null) ? null : pages.get(step);
+            if (page == null || page.isBlank()) {
+                LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "]: no page for the browser step "
+                        + step + " (handOffPages()) — refused to its REST clients when it is needed.");
+            }
         }
     }
 

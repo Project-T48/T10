@@ -5,14 +5,15 @@ Comment brancher T10 dans une application hôte. Pour la liste exhaustive des r�
 
 ---
 
-## 0. Deux artefacts
+## 0. Trois artefacts
 
-T10 est livré en deux projets Maven, **toujours à la même version** :
+T10 est livré en trois projets Maven, **toujours à la même version** :
 
 | Artefact | Ce qu'il apporte |
 |---|---|
 | `com.projectt48:T10` | le cœur : comptes, sessions, sécurité HTTP, bases, API (`com.projectt48.T10.api`) — sans Vaadin |
 | `com.projectt48:T10-vaadin` | les pages de T10 en Vaadin (connexion, compte, panels), le menu des comptes, le captcha, la garde de navigation |
+| `com.projectt48:T10-rest` | facultatif : la connexion et les données du compte pour les clients **hors navigateur** (CLI, applis, serveurs), sous `/t10/rest/v1` — voir [7. REST](#7-rest--les-clients-hors-navigateur) |
 
 Une application Vaadin dépend de `T10-vaadin`, qui amène le `T10` de même version. Le cœur trouve
 T10-vaadin tout seul (ServiceLoader) : rien à déclarer. Sans lui, T10 sert son API et ses servlets,
@@ -23,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.157</version>
+    <version>0.0.158</version>
 </dependency>
 ```
 
@@ -588,6 +589,105 @@ config.withTranslationFiles(Map.of("idTraduction", "https://exemple/monApp_fr_FR
 **Ne codez jamais une chaîne visible en dur dans une vue.** Une clé absente d'un seul fichier de
 langue s'affiche en `[account: maCle]` à l'exécution, uniquement dans cette langue — un test du
 projet (`TranslationConsistencyTest`) refuse la dérive entre les cinq fichiers.
+
+---
+
+## 7. REST : les clients hors navigateur
+
+`T10-rest` est un client du cœur au même titre que T10-vaadin : une CLI, une appli, un serveur se
+connectent à un realm et lisent le compte, en HTTP + JSON. **Connexion et données du compte
+seulement** : l'inscription, Mon compte et l'administration restent dans le navigateur. Sans
+l'artefact, aucune adresse REST n'existe.
+
+```xml
+<dependency>
+    <groupId>com.projectt48</groupId>
+    <artifactId>T10-rest</artifactId>
+    <version>0.0.158</version>
+</dependency>
+```
+
+### Ouvrir un realm
+
+Fermé par défaut. Le realm le déclare sur sa classe (`RestSupport`, dans `FullRealmDefinition`) :
+
+```java
+public final class MonRealm implements FullRealmDefinition {
+
+    @Override
+    public boolean restCapable() {
+        return true;                      // amené une fois ; ensuite l'écran de T10 décide
+    }
+
+    @Override
+    public Map<HandOffStep, String> handOffPages() {
+        // La page où le navigateur fait chaque étape qu'un client ne peut pas faire : celle de
+        // T10-vaadin, ou une page à vous. Relu dans le code à chaque démarrage.
+        Map<HandOffStep, String> pages = new EnumMap<>(HandOffStep.class);
+        for (HandOffStep step : HandOffStep.values()) {
+            pages.put(step, VaadinPages.HAND_OFF);   // "/t10-code"
+        }
+        return pages;
+    }
+}
+```
+
+- `restCapable()` suit la règle des réglages : la valeur du code est **amenée une fois**, la valeur
+  gardée prévaut ensuite, seul le panel (« Joignable en REST ») la change ; `Realms.setRestOpen`.
+  Jamais pour le realm technique.
+- `handOffPages()` est un branchement, pas un réglage : une étape absente est **refusée** aux clients
+  de ce realm (`BROWSER_STEP_UNAVAILABLE`), et le démarrage le dit, une ligne par étape.
+- Un realm qui déclare REST alors que T10-rest n'est pas installé : dit au démarrage, sans effet.
+
+### Les appels
+
+Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel portant un en-tête
+`Origin` (une page web d'une autre origine) est refusé : pas de CORS, le navigateur a les pages de T10.
+
+| Appel | Corps | Réponse |
+|---|---|---|
+| `POST login` | `{email, password, rememberDevice?, deviceToken?, pendingId?}` | un **état** (ci-dessous) |
+| `POST login/otp` | `{pendingId, code, rememberDevice?, deviceToken?}` | un état |
+| `POST login/browser` | `{method: "PASSKEY" \| "OIDC"}` | `BROWSER` |
+| `POST handoff/poll` | `{pollId}` | `PENDING` / `SLOW_DOWN` (+`interval`) / `EXPIRED`, ou l'état atteint |
+| `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
+| `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` |
+| `POST logout` | — (Bearer) | 204 |
+
+Les états :
+
+| `state` | Ce que le client fait |
+|---|---|
+| `OPEN` | `token` (Bearer, donné une fois), `idleSeconds`, `deviceToken` s'il l'a demandé |
+| `OTP_REQUIRED` | envoie le code à `login/otp` avec `pendingId` |
+| `BROWSER` | affiche `verificationUri` et `code` (ou `verificationUriComplete`), puis interroge `handoff/poll` avec `pollId` tous les `interval` secondes |
+| `CONTINUE` | le captcha a été passé dans le navigateur : renvoie `login` avec le même `pendingId` |
+
+Un refus est en **RFC 9457** (`application/problem+json`) : `type` (`urn:t10:problem:…`), `code`
+stable (`INVALID_CREDENTIALS`, `TOO_MANY_ATTEMPTS` + `Retry-After`, `ACCOUNT_BLOCKED`,
+`SESSION_EXPIRED`, `CONNECTION_CLOSED`, `BROWSER_STEP_UNAVAILABLE`, `REALM_NOT_FOUND`…), `title` dans
+la langue d'`Accept-Language`. Les refus du filtre sur ces adresses (démarrage, panne de base) ont
+la même forme ; le `errorBody()` du realm ne s'y applique pas.
+
+### La session
+
+Un jeton vaut **un realm**, celui de l'adresse. La session est gardée en mémoire comme celles des
+navigateurs (perdue au redémarrage : le client se reconnecte), expire après l'inactivité du realm,
+et suit les mêmes règles : déconnexion, changement de mot de passe, verrouillage d'urgence, blocage,
+« tout déconnecter ». Elle apparaît dans **Mon compte → Connexions**, marquée « Application (REST) »
+et décrite par le `User-Agent` du client — et s'y coupe.
+
+### Ce qui se fait dans un navigateur
+
+Captcha, passkey, OIDC, étapes d'inscription dues, ordres en attente (dont les **clés de secours de
+la première connexion** : un compte neuf passe donc une fois par le navigateur). Le client reçoit
+un code de 15 caractères valable 10 minutes ; la personne l'ouvre dans n'importe quel navigateur
+(page de T10-vaadin `/t10-code`, ou la vôtre via `api.HandOff`), fait l'étape **pour la session du
+client**, et le navigateur finit déconnecté. Pour une page à vous : `HandOff.find`, `passCaptcha`,
+`startPasskeyLogin`/`loginWithPasskey`, `oidcAuthorizationUrl`/`oidcCallback`, `lend` (arrivée).
+
+Un client de test d'un seul fichier, sans aucun artefact T10 : `T10RestCli.java` (projet
+`T10-rest-cli`).
 
 ---
 

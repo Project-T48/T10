@@ -1,6 +1,8 @@
 package com.projectt48.T10.testing;
 
+import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.ServletRegistration;
 import jakarta.servlet.WriteListener;
@@ -9,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -44,6 +47,7 @@ public final class FakeHttp {
         private final Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         private final Map<String, Object> attributes = new HashMap<>();
         private int sessionIdChanges;
+        private byte[] body = new byte[0];
 
         public Request method(String method) {
             this.httpMethod = method;
@@ -83,6 +87,12 @@ public final class FakeHttp {
             return this;
         }
 
+        /** The body the request carries, as UTF-8. */
+        public Request body(String text) {
+            this.body = text.getBytes(StandardCharsets.UTF_8);
+            return this;
+        }
+
         /** How many times changeSessionId() was called on the built request. */
         public int sessionIdChanges() {
             return sessionIdChanges;
@@ -102,6 +112,12 @@ public final class FakeHttp {
                 case "getParameter" -> parameter(queryString, (String) args[0]);
                 case "getHeader" -> headers.get((String) args[0]);
                 case "getRemoteAddr" -> "127.0.0.1";
+                case "getScheme" -> "http";
+                case "getServerName" -> "localhost";
+                case "getServerPort" -> 8080;
+                case "getContentLengthLong" -> (long) body.length;
+                case "getContentLength" -> body.length;
+                case "getInputStream" -> inputStream();
                 case "getContextPath", "getServletPath" -> "";
                 case "getSession" -> session(args);
                 case "changeSessionId" -> {
@@ -121,6 +137,31 @@ public final class FakeHttp {
                 case "getServletContext" -> context();
                 default -> NOT_HANDLED;
             });
+        }
+
+        private ServletInputStream inputStream() {
+            ByteArrayInputStream in = new ByteArrayInputStream(body);
+            return new ServletInputStream() {
+                @Override
+                public boolean isFinished() {
+                    return in.available() == 0;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener listener) {
+                    // synchronous fake
+                }
+
+                @Override
+                public int read() {
+                    return in.read();
+                }
+            };
         }
 
         private HttpSession session(Object[] args) {

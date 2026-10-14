@@ -70,6 +70,7 @@ public class AppContext {
     private final Optional<CaptchaComponent.Rules> captchaRules;
     private final RealmConfigOverrideService realmConfigOverrideService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
+    private final RestAccessService restAccessService;
     /**
      * Whether the settings stored in the configuration database have been applied to the realms
      * (applyStoredSettings).
@@ -96,6 +97,7 @@ public class AppContext {
         DbManager configuration = databases.configuration();
         this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
+        this.restAccessService = new RestAccessService(configuration);
         this.userService = new UserService(accounts, vault);
         this.userSetting = new UserSettingService(accounts);
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
@@ -259,6 +261,7 @@ public class AppContext {
         // The password rule an administrator tightened is configuration too, and stored the same
         // way.
         passwordPolicyOverrideService.remove(realmId);
+        restAccessService.forget(realmId);
         LogAPI.info("AppContext", "[T10] Realm [" + realmId + "]: persisted configuration "
                 + "erased at registration (withDeleteOldConfig) — the values in code prevail.");
     }
@@ -272,6 +275,8 @@ public class AppContext {
         if (config == null) {
             return null;
         }
+        // Settled here, the one place both ways in pass at the moment the stored settings apply.
+        restAccessService.settle(config.getRealmId(), declaredRestCapable(config));
         Optional<RealmConfigOverride> existing = realmConfigOverrideService.getOverride(config.getRealmId());
         if (existing.isEmpty()) {
             realmConfigOverrideService.setOverride(toOverride(config, config.isDefaultRealm()));
@@ -557,6 +562,39 @@ public class AppContext {
         applyStoredSettings();
         realmConfigOverrideService.removeOverride(realmId);
         passwordPolicyOverrideService.remove(realmId);
+        // Its code decides again, now: the REST opening is read on every call, not at a restart.
+        restAccessService.forget(realmId);
+        restAccessService.settle(realmId, declaredRestCapable(getConfig(realmId)));
+    }
+
+    /** Whether REST clients may reach this realm (T10-rest): never a technical realm. */
+    public boolean isRestOpen(String realmId) {
+        applyStoredSettings();
+        AppConfig config = realmConfigs.get(realmId);
+        return config != null && !config.isTechnicalRealm() && restAccessService.isOpen(realmId);
+    }
+
+    /**
+     * T10's screen: opens or closes this realm to REST clients — kept over what its code declares,
+     * restarts included.
+     *
+     * @throws IllegalArgumentException for a technical realm, which no client logs into
+     */
+    public synchronized void setRestOpen(String realmId, boolean open) {
+        applyStoredSettings();
+        if (getConfig(realmId).isTechnicalRealm()) {
+            throw new IllegalArgumentException("[T10] The technical realm [" + realmId
+                    + "] cannot be opened to REST clients: login is impossible there.");
+        }
+        restAccessService.set(realmId, open);
+        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "] " + (open ? "opened to" : "closed to")
+                + " REST clients.");
+    }
+
+    /** What this realm's code says about REST — never for a technical realm. */
+    private static boolean declaredRestCapable(AppConfig config) {
+        return !config.isTechnicalRealm() && config.getRealmClass() != null
+                && Definitions.of(config.getRealmClass()).restCapable();
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.HandOffStep;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.LinkedHashSet;
@@ -50,8 +51,22 @@ public final class Arrival {
         return candidates.stream().filter(realmId -> realmId != null && isDue(realmId, session)).findFirst();
     }
 
+    /**
+     * The browser step this realm's arrival needs, for a session without a browser (T10-rest): the
+     * orders first, as the arrival view shows them; empty when nothing is owed.
+     */
+    public static Optional<HandOffStep> dueStep(String realmId, HttpSession session) {
+        if (!isDue(realmId, session)) {
+            return Optional.empty();
+        }
+        return Optional.of(ApiSupport.ordersReady(session, realmId).isEmpty()
+                ? HandOffStep.REGISTRATION_STEPS : HandOffStep.PENDING_ORDERS);
+    }
+
     /** Gone through: the application is free to be used. */
     public static void done(String realmId, HttpSession session) {
         ApiSupport.markArrivalDue(session, realmId, false);
+        // Gone through for a REST client (HandOff#lend): its session is free too.
+        HandOff.arrivalDone(realmId, session);
     }
 }

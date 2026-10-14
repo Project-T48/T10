@@ -3,13 +3,16 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
+import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.SessionTimeout;
+import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.T10.spi.Extensions;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 // =====================================================================
@@ -112,5 +115,37 @@ public final class Realms {
 
     public static void resetRealmConfigOverride(String realmId) {
         AppContext.get().resetRealmConfigOverride(realmId);
+    }
+
+    /** Whether T10-rest is installed: without it, no realm is reached by REST, open or not. */
+    public static boolean isRestInstalled() {
+        return Extensions.restFront().isPresent();
+    }
+
+    /** Whether REST clients may reach this realm — RestSupport#restCapable, then T10's screen. */
+    public static boolean isRestOpen(String realmId) {
+        return AppContext.get().isRestOpen(realmId);
+    }
+
+    /**
+     * Opens or closes this realm to REST clients; what is set here prevails over the realm's code,
+     * restarts included.
+     *
+     * @throws IllegalArgumentException for a technical realm
+     */
+    public static void setRestOpen(String realmId, boolean open) {
+        AppContext.get().setRestOpen(realmId, open);
+    }
+
+    /**
+     * The page taking each browser step of this realm's REST clients (RestSupport#handOffPages) —
+     * empty for a realm without a class.
+     */
+    public static Map<HandOffStep, String> handOffPages(String realmId) {
+        return getRealmConfig(realmId)
+                .map(AppConfig::getRealmClass)
+                .map(realmClass -> Definitions.of(realmClass).handOffPages())
+                .map(pages -> pages == null ? Map.<HandOffStep, String>of() : Map.copyOf(pages))
+                .orElse(Map.of());
     }
 }
