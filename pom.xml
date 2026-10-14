@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.156</version>
+    <version>0.0.157</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -19,8 +19,6 @@
         <release.url>https://maven.project-t48.com/repository/projectt48-release</release.url>
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
-        <vaadin.version>25.2.6</vaadin.version>
-        <projectt48.vaadinUi.version>3.3.0</projectt48.vaadinUi.version>
         <globalEncrypt-vector.version>1.8.0</globalEncrypt-vector.version>
         <modelUnify.version>3.0.0</modelUnify.version>
         <logFacility.version>1.2.2</logFacility.version>
@@ -117,27 +115,6 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-undertow</artifactId>
             <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>vaadin-quarkus-extension</artifactId>
-            <version>${vaadin.version}</version>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.vaadin</groupId>
-            <artifactId>vaadin</artifactId>
-            <version>${vaadin.version}</version>
-            <scope>provided</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>com.projectt48</groupId>
-            <artifactId>vaadinUi</artifactId>
-            <version>${projectt48.vaadinUi.version}</version>
-            <scope>provided</scope>
         </dependency>
 
         <dependency>
@@ -377,6 +354,27 @@
                 </executions>
             </plugin>
 
+            <!-- T10's test support (AppContextTestBase, FakeHttp*), used by T10-vaadin's tests -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <!-- T10's own test captcha: in T10-vaadin, the real one answers -->
+                            <excludes>
+                                <exclude>META-INF/services/com.projectt48.T10.spi.CaptchaComponent</exclude>
+                                <exclude>com/projectt48/T10/testing/TestCaptcha*</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-deploy-plugin</artifactId>
@@ -412,29 +410,6 @@
             <properties>
                 <test.excludedGroups></test.excludedGroups>
             </properties>
-        </profile>
-        <profile>
-            <id>production</id>
-            <properties>
-                <vaadin.productionMode>true</vaadin.productionMode>
-            </properties>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>com.vaadin</groupId>
-                        <artifactId>vaadin-maven-plugin</artifactId>
-                        <version>${vaadin.version}</version>
-                        <executions>
-                            <execution>
-                                <goals>
-                                    <goal>build-frontend</goal>
-                                </goals>
-                                <phase>compile</phase>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
         </profile>
     </profiles>
 

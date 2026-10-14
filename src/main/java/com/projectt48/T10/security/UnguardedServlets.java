@@ -1,6 +1,7 @@
 package com.projectt48.T10.security;
 
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.spi.Extensions;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.Collections;
@@ -14,14 +15,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
  */
 public final class UnguardedServlets {
 
-    /**
-     * Named, not referenced as a Class: this must not drag flow-server onto the classpath of a host
-     * that packages Vaadin differently, and matching happens by name anyway — which is also what
-     * makes it immune to the same class arriving from two classloaders under a dev-mode reload.
-     */
-    private static final String VAADIN_SERVLET = "com.vaadin.flow.server.VaadinServlet";
-
-    private static final Set<String> CLASSES = new CopyOnWriteArraySet<>(Set.of(VAADIN_SERVLET));
+    private static final Set<String> CLASSES = new CopyOnWriteArraySet<>();
     private static final Set<String> PACKAGES = new CopyOnWriteArraySet<>();
 
     private UnguardedServlets() {
@@ -65,10 +59,13 @@ public final class UnguardedServlets {
         }
     }
 
-    /** Whether this servlet is exempt. */
+    /** Whether this servlet is exempt — a front end's own servlet (FrontEnd#serves) always is. */
     public static boolean isExcluded(Class<?> servletClass) {
         if (servletClass == null) {
             return false;
+        }
+        if (Extensions.frontEnd().map(frontEnd -> frontEnd.serves(servletClass)).orElse(false)) {
+            return true;
         }
         for (Class<?> current = servletClass; current != null; current = current.getSuperclass()) {
             if (CLASSES.contains(current.getName())) {

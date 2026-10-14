@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.interfaces.DatabaseAccessException;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.records.UserSettings;
 import jakarta.annotation.Nonnull;
 

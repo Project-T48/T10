@@ -134,6 +134,15 @@ public final class RealmConfigValidator {
      * dead realm for a visitor.
      */
     private static void checkCaptcha(AppContext context, AppConfig config, String realmId, List<String> problems) {
+        if (!context.hasCaptchaComponent()) {
+            // Said, not refused: the realm still works, only without the captcha it asked for.
+            if (config.hasCaptcha()) {
+                LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] declares a captcha ("
+                        + config.getCaptchaProvider() + ") but no captcha component is installed (T10-vaadin):"
+                        + " the rule does not apply.");
+            }
+            return;
+        }
         boolean fromAdminOverride = context.getCaptchaConfigOverride(realmId).isPresent();
         AppConfig effective = context.resolveCaptchaConfig(config, false);
         CaptchaProvider provider = effective.getCaptchaProvider();

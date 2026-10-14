@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.policy.SecretCipher;
@@ -196,7 +197,7 @@ public final class StructureBoot {
         }
         try {
             return InstallationIdentity.establish(databases, applied, expected);
-        } catch (com.projectt48.T10.interfaces.DatabaseAccessException outage) {
+        } catch (DatabaseAccessException outage) {
             if (applied != null) {
                 throw outage;
             }

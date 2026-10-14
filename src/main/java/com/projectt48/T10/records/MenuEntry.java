@@ -5,7 +5,7 @@ import com.projectt48.T10.enums.MenuSection;
 /**
  * One row of the account menu.
  *
- * @param section where it is listed, which also decides what opening it does (T10Menu#open)
+ * @param section where it is listed, which also decides what opening it does (VaadinMenu#open, T10-vaadin)
  * @param realmId the realm it concerns — for a panel, the one the visitor reaches it through
  * @param label what to show: the application's name, or the panel's name
  * @param current whether it is the realm of the page the visitor is on; never true for a panel

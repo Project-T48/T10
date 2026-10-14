@@ -2,11 +2,9 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CaptchaProvider;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.T10.security.TargetUrlCache;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Optional;
@@ -69,25 +67,5 @@ public final class Captcha {
 
     public static void clearChallenge(HttpSession session) {
         TargetUrlCache.clearCaptchaChallenge(session);
-    }
-
-    public static void markPassed(String realmId, VaadinSession session) {
-        markPassed(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean isPassed(String realmId, VaadinSession session) {
-        return isPassed(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static String peekChallengeTargetRealm(VaadinSession session) {
-        return peekChallengeTargetRealm(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static String peekChallengeConfigRealm(VaadinSession session) {
-        return peekChallengeConfigRealm(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void clearChallenge(VaadinSession session) {
-        clearChallenge(VaadinSessionBridge.toHttpSession(session));
     }
 }

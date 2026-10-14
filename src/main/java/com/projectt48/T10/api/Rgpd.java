@@ -3,13 +3,11 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.RgpdRealmData;
 import com.projectt48.modelUnify.api.ModelUnify;
 import com.projectt48.modelUnify.enums.ExportFormat;
 import com.projectt48.modelUnify.enums.XmlKeyStyle;
 import com.projectt48.modelUnify.models.ParameterExport;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.LinkedHashSet;
@@ -45,11 +43,6 @@ public final class Rgpd {
         return Optional.of(content);
     }
 
-    public static Optional<String> export(ExportFormat format, String realmId, Set<RgpdCategory> categories,
-                                          VaadinSession session) {
-        return export(format, realmId, categories, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /** Erases this realm's account. */
     public static boolean eraseAccount(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Account deletion");
@@ -62,10 +55,6 @@ public final class Rgpd {
         // Takes the order row with it.
         RgpdService.deleteRealm(realmId, idUser);
         return true;
-    }
-
-    public static boolean eraseAccount(String realmId, VaadinSession session) {
-        return eraseAccount(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**
@@ -89,10 +78,6 @@ public final class Rgpd {
         }
         RgpdService.deleteRealmsAndUser(idUser, realms);
         return true;
-    }
-
-    public static boolean eraseIdentity(String realmId, VaadinSession session) {
-        return eraseIdentity(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** The realm asked from, plus every realm this session holds as the same identity. */

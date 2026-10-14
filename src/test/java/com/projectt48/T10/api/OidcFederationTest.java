@@ -3,7 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.OidcLinkResult;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.T10.records.OidcProviderConfig;

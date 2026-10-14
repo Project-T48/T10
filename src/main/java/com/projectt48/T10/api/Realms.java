@@ -4,11 +4,9 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.SessionTimeout;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.security.TabRealm;
 import com.projectt48.T10.security.TargetUrlCache;
-import com.vaadin.flow.server.VaadinSession;
+import com.projectt48.T10.spi.Extensions;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -55,7 +53,7 @@ public final class Realms {
                 .orElseThrow(() -> new IllegalArgumentException("[T10] Unknown realm: " + realmId));
         TargetUrlCache.saveRequestedRealmClass(session, config.getRealmClass());
         // Chosen on purpose: the tab doing it follows it, whatever it followed before
-        TabRealm.choose(session, config.getRealmId());
+        Extensions.frontEnd().ifPresent(frontEnd -> frontEnd.realmChosen(session, config.getRealmId()));
     }
 
     public static void setReturnLocation(String realmId, String path, HttpSession session) {
@@ -114,25 +112,5 @@ public final class Realms {
 
     public static void resetRealmConfigOverride(String realmId) {
         AppContext.get().resetRealmConfigOverride(realmId);
-    }
-
-    public static AppConfig getCurrentRealmConfig(VaadinSession session) {
-        return getCurrentRealmConfig(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static String getCurrentRealmId(VaadinSession session) {
-        return getCurrentRealmId(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void setRequestedRealm(String realmId, VaadinSession session) {
-        setRequestedRealm(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void setReturnLocation(String realmId, String path, VaadinSession session) {
-        setReturnLocation(realmId, path, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static String consumeReturnLocation(String realmId, VaadinSession session) {
-        return consumeReturnLocation(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 }

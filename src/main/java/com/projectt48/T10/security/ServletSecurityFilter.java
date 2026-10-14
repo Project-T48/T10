@@ -14,10 +14,12 @@ import com.projectt48.T10.enums.ServletDenial;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.DatabaseAccessException;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.spi.Extensions;
+import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -31,6 +33,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -120,8 +123,10 @@ public class ServletSecurityFilter implements Filter {
 
         Class<?> servletClass = ServletTarget.resolve(req);
 
-        if (VaadinProtocol.isVaadinServlet(servletClass)) {
-            filterVaadin(req, resp, chain, session, now);
+        // The front end's own traffic (T10-vaadin): its tabs are its to check.
+        Optional<FrontEnd> frontEnd = Extensions.frontEnd();
+        if (frontEnd.isPresent() && frontEnd.get().serves(servletClass)) {
+            frontEnd.get().filter(req, resp, chain, session, now);
             return;
         }
 
@@ -192,73 +197,6 @@ public class ServletSecurityFilter implements Filter {
         }
 
         chain.doFilter(req, resp);
-    }
-
-    /** Vaadin traffic. */
-    private void filterVaadin(HttpServletRequest req, HttpServletResponse resp, FilterChain chain,
-                              HttpSession session, long now) throws IOException, ServletException {
-        VaadinProtocol.RequestType type = VaadinProtocol.typeOf(req);
-
-        if (session != null && AppContext.isInitialized()) {
-            String servletName = req.getHttpServletMapping().getServletName();
-            for (int tabId : VaadinProtocol.tabIds(req)) {
-                if (!isTabAllowed(session, servletName, tabId, now)) {
-                    VaadinProtocol.refuseTab(resp, type);
-                    return;
-                }
-            }
-        }
-
-        boolean activity = session != null && VaadinProtocol.isVisitorActivity(type, req.getMethod());
-        if (activity) {
-            recordTabActivity(req, session, now);
-        }
-        try {
-            chain.doFilter(req, resp);
-        } finally {
-            // Once more when handled: an upload can outlast a short timeout, and its end is the
-            // visitor's.
-            if (activity) {
-                recordTabActivity(req, session, System.currentTimeMillis());
-            }
-        }
-    }
-
-    /**
-     * Activity for the realm of the page each tab of this request shows — and for that realm only
-     * (OpenTabs#activityRealmOf, RealmIdleExpiry).
-     */
-    private static void recordTabActivity(HttpServletRequest req, HttpSession session, long timestamp) {
-        if (!AppContext.isInitialized()) {
-            return;
-        }
-        try {
-            String servletName = req.getHttpServletMapping().getServletName();
-            for (int tabId : VaadinProtocol.tabIds(req)) {
-                String realmId = OpenTabs.activityRealmOf(session, servletName, tabId);
-                if (realmId != null) {
-                    RealmIdleExpiry.recordActivity(session, realmId, timestamp);
-                }
-            }
-        } catch (IllegalStateException invalidated) {
-            // Invalidated by the request itself (a logout): no realm is left to keep alive.
-        }
-    }
-
-    private static boolean isTabAllowed(HttpSession session, String servletName, int tabId, long now) {
-        try {
-            if (OpenTabs.requirementOf(session, servletName, tabId) == null) {
-                LogAPI.warn("ServletSecurityFilter", "[T10] Tab " + tabId + " of servlet [" + servletName
-                        + "] refused: no declaration. Either Vaadin has already closed this tab, or the"
-                        + " T10 navigation guard (AccountSecurityInitializer) is not loaded by the application.");
-                return false;
-            }
-            return OpenTabs.isAllowed(session, servletName, tabId, now);
-        } catch (IllegalStateException invalidated) {
-            // Invalidated meanwhile: no realm is left in it, and Vaadin answers the request as
-            // expired.
-            return true;
-        }
     }
 
     /** Who is making this request, and what they may use. */

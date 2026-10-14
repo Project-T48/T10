@@ -2,8 +2,6 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.EnumSet;
@@ -31,10 +29,6 @@ public final class Orders {
         return AppContext.get().getPendingOrderService().place(realmId, idUser, type);
     }
 
-    public static boolean ask(String realmId, PendingOrderType type, VaadinSession session) {
-        return ask(realmId, type, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Withdraws a waiting order, before or after the reconnection that would carry it out.
      *
@@ -44,10 +38,6 @@ public final class Orders {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Withdrawal of order " + type);
         ApiSupport.forgetOrderReady(session, realmId, type);
         return AppContext.get().getPendingOrderService().withdraw(realmId, idUser, type);
-    }
-
-    public static boolean withdraw(String realmId, PendingOrderType type, VaadinSession session) {
-        return withdraw(realmId, type, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** What waits for this account on this realm, whether or not this session may carry it out. */
@@ -61,20 +51,12 @@ public final class Orders {
         return waiting;
     }
 
-    public static Set<PendingOrderType> waiting(String realmId, VaadinSession session) {
-        return waiting(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Whether the orders ready at this connection are still to be shown: true once per connection
      * that found some, so the first page shows them and the next ones do not again.
      */
     public static boolean takeOffer(String realmId, HttpSession session) {
         return ApiSupport.takeOrdersToOffer(session, realmId);
-    }
-
-    public static boolean takeOffer(String realmId, VaadinSession session) {
-        return takeOffer(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** Whether this session may carry out an order of this type on this realm. */
@@ -86,21 +68,9 @@ public final class Orders {
                 && AppContext.get().getPendingOrderService().isWaiting(realmId, idUser, type);
     }
 
-    public static boolean isReady(String realmId, PendingOrderType type, VaadinSession session) {
-        return isReady(realmId, type, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean hasKeysWaiting(String realmId, VaadinSession session) {
-        return isReady(realmId, PendingOrderType.resetKey, session) || isReady(realmId, PendingOrderType.addKey, session);
-    }
-
     /** Whether the export or erasure this connection found ready is still to be offered once. */
     public static boolean hasOffer(String realmId, HttpSession session) {
         return ApiSupport.hasOrdersToOffer(session, realmId);
-    }
-
-    public static boolean hasOffer(String realmId, VaadinSession session) {
-        return hasOffer(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**
@@ -130,10 +100,6 @@ public final class Orders {
         return keys;
     }
 
-    public static List<String> keysToNote(String realmId, VaadinSession session) {
-        return keysToNote(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Its holder has noted the keys {@link #keysToNote} showed: they are stored, the order goes.
      *
@@ -152,15 +118,10 @@ public final class Orders {
         return AppContext.get().getPendingOrderService().commitKeys(realmId, idUser, order.get(), keys);
     }
 
-    public static boolean keysNoted(String realmId, VaadinSession session) {
-        return keysNoted(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /** The key order this session may collect — replacing the set before topping it up. */
     private static Optional<PendingOrderType> readyKeyOrder(String realmId, HttpSession session) {
         return Stream.of(PendingOrderType.resetKey, PendingOrderType.addKey)
                 .filter(type -> isReady(realmId, type, session))
                 .findFirst();
     }
-
 }

@@ -6,9 +6,8 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.OidcVerificationException;
+import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.enums.OidcLinkResult;
 import com.projectt48.T10.records.AccountBlock;
@@ -21,7 +20,6 @@ import com.projectt48.T10.records.OidcSignIn;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -128,12 +126,6 @@ public final class Oidc {
         return authRequest.url();
     }
 
-    public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri,
-                                                   VaadinSession session, boolean anotherAccount) {
-        return buildOidcAuthorizationUrl(realmId, providerId, redirectUri, VaadinSessionBridge.toHttpSession(session),
-                anotherAccount);
-    }
-
     /**
      * The same address, for an attempt that will not sign anybody in: the exchange runs for real,
      * and what the provider answered is handed to the screen instead of a session.
@@ -153,13 +145,6 @@ public final class Oidc {
         LogAPI.info("Oidc", "[T10] OIDC probe launched on " + realmId + "/" + providerId
                 + ": this return will open no session.");
         return authRequest.url();
-    }
-
-    /**
-     * VaadinSession overload of {@link #buildOidcProbeUrl(String, String, String, HttpSession)}.
-     */
-    public static String buildOidcProbeUrl(String realmId, String providerId, String redirectUri, VaadinSession session) {
-        return buildOidcProbeUrl(realmId, providerId, redirectUri, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** Whether the return being handled belongs to a probe rather than to a sign-in. */
@@ -235,11 +220,6 @@ public final class Oidc {
         Object result = session.getAttribute(ApiSupport.OIDC_PROBE_RESULT);
         session.removeAttribute(ApiSupport.OIDC_PROBE_RESULT);
         return (result instanceof OidcProbeResult probe) ? Optional.of(probe) : Optional.empty();
-    }
-
-    /** VaadinSession overload of {@link #consumeProbeResult(HttpSession)}. */
-    public static Optional<OidcProbeResult> consumeProbeResult(VaadinSession session) {
-        return consumeProbeResult(VaadinSessionBridge.toHttpSession(session));
     }
 
     private static OidcProbeResult store(HttpSession session, OidcProbeResult result) {
@@ -455,10 +435,6 @@ public final class Oidc {
         return (signIn instanceof OidcSignIn known) ? Optional.of(known) : Optional.empty();
     }
 
-    public static Optional<OidcSignIn> lastSignIn(String realmId, VaadinSession session) {
-        return lastSignIn(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Every realm of this session signed in to through a provider — read before the session is
      * closed, to end the provider's session and to offer to continue afterwards.
@@ -537,7 +513,7 @@ public final class Oidc {
      *
      * @return the address to send the browser to; empty when nobody is signed in to that realm or
      * the password is wrong
-     * @throws com.projectt48.T10.interfaces.TooManyAttemptsException too many wrong passwords
+     * @throws com.projectt48.T10.exceptions.TooManyAttemptsException too many wrong passwords
      */
     public static Optional<String> startLinking(String realmId, String providerId, String rawPassword,
                                                 String redirectUri, HttpSession session) {
@@ -558,11 +534,6 @@ public final class Oidc {
         session.removeAttribute(ApiSupport.oidcProbeKey(realmId, providerId));
         session.setAttribute(ApiSupport.oidcLinkingKey(realmId, providerId), idUser);
         return Optional.of(authRequest.url());
-    }
-
-    public static Optional<String> startLinking(String realmId, String providerId, String rawPassword,
-                                                String redirectUri, VaadinSession session) {
-        return startLinking(realmId, providerId, rawPassword, redirectUri, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** Whether the return being handled links a provider rather than signing somebody in. */
@@ -620,10 +591,6 @@ public final class Oidc {
         return (result instanceof OidcLinkResult known) ? Optional.of(known) : Optional.empty();
     }
 
-    public static Optional<OidcLinkResult> consumeLinkResult(String realmId, VaadinSession session) {
-        return consumeLinkResult(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /** The provider identities that sign in to the account signed in to that realm. */
     public static List<OidcLink> myLinks(String realmId, HttpSession session) {
         SecurityContext secContext = ApiSupport.securityContext(realmId, session);
@@ -633,17 +600,13 @@ public final class Oidc {
         return AppContext.get().getOidcLinkService().list(realmId, secContext.getUserId());
     }
 
-    public static List<OidcLink> myLinks(String realmId, VaadinSession session) {
-        return myLinks(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Unlinks one of them — one rescue key, as for removing a passkey: that identity no longer
      * opens the account, and the provider's next return is treated as a first arrival.
      *
      * @return whether the account signed in had that link
      * @throws IllegalArgumentException the session is not signed in to that realm
-     * @throws com.projectt48.T10.interfaces.IdentityProofRefusedException the rescue key is wrong or
+     * @throws com.projectt48.T10.exceptions.IdentityProofRefusedException the rescue key is wrong or
      * already used
      */
     public static boolean unlink(String realmId, String issuer, String subject, String rescueKey,
@@ -653,24 +616,7 @@ public final class Oidc {
         return AppContext.get().getOidcLinkService().unlink(realmId, idUser, issuer, subject);
     }
 
-    public static boolean unlink(String realmId, String issuer, String subject, String rescueKey,
-                                 VaadinSession session) {
-        return unlink(realmId, issuer, subject, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
     public static Optional<String> consumeCallbackFailure(HttpSession session) {
         return Optional.ofNullable(com.projectt48.T10.security.TargetUrlCache.consumeOidcCallbackFailure(session));
-    }
-
-    public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, VaadinSession session) {
-        return buildOidcAuthorizationUrl(realmId, providerId, redirectUri, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, VaadinSession session) {
-        return handleOidcCallback(realmId, providerId, code, state, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<String> consumeCallbackFailure(VaadinSession session) {
-        return consumeCallbackFailure(VaadinSessionBridge.toHttpSession(session));
     }
 }

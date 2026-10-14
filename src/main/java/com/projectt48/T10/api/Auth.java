@@ -2,11 +2,10 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.interfaces.AccountAwaitingValidationException;
-import com.projectt48.T10.interfaces.TooManyAttemptsException;
+import com.projectt48.T10.exceptions.AccountAwaitingValidationException;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.RealmLoginDisabledException;
+import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
@@ -20,7 +19,6 @@ import com.projectt48.T10.security.IpRateLimiter;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -173,10 +171,6 @@ public final class Auth {
         return true;
     }
 
-    static boolean openSessionAfterRegistration(String realmId, String idUser, VaadinSession session) {
-        return openSessionAfterRegistration(realmId, idUser, VaadinSessionBridge.toHttpSession(session));
-    }
-
     public static AuthResult verifyOtp(String realmId, String code, String clientIp, String deviceToken, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "verifyOtp");
@@ -327,47 +321,5 @@ public final class Auth {
      */
     public static int consumePendingAccountRequestsNotice(HttpSession session) {
         return TargetUrlCache.consumePendingAccountRequests(session);
-    }
-
-    public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, VaadinSession session) {
-        return login(realmId, email, rawPassword, clientIp, deviceToken, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static AuthResult verifyOtp(String realmId, String code, String clientIp, String deviceToken, VaadinSession session) {
-        return verifyOtp(realmId, code, clientIp, deviceToken, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void logout(String realmId, VaadinSession session) {
-        logout(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean isAuthenticated(String realmId, VaadinSession session) {
-        return isAuthenticated(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static List<String> getAuthenticatedRealms(VaadinSession session) {
-        return getAuthenticatedRealms(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void logoutAll(VaadinSession session) {
-        logoutAll(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean consumeSessionExpired(String realmId, VaadinSession session) {
-        return consumeSessionExpired(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean consumeAccountBlocked(String realmId, VaadinSession session) {
-        return consumeAccountBlocked(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #consumeConnectionClosed(String, HttpSession)}. */
-    public static java.util.Optional<String> consumeConnectionClosed(String realmId, VaadinSession session) {
-        return consumeConnectionClosed(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #consumePendingAccountRequestsNotice(HttpSession)}. */
-    public static int consumePendingAccountRequestsNotice(VaadinSession session) {
-        return consumePendingAccountRequestsNotice(VaadinSessionBridge.toHttpSession(session));
     }
 }

@@ -10,8 +10,7 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * Installs the servlet-side guard, fills in the Vaadin settings T10 relies on (VaadinDefaults), and
- * hands the ServletContext to the rest of T10.
+ * Installs the servlet-side guard and hands the ServletContext to the rest of T10.
  */
 public class T10ServletInitializer implements ServletContainerInitializer {
 
@@ -25,9 +24,6 @@ public class T10ServletInitializer implements ServletContainerInitializer {
             return;
         }
         servletContext = context;
-
-        // Before any servlet starts: Vaadin reads its settings when its servlet does.
-        VaadinDefaults.fillGaps(context);
 
         // Whatever the filter's fate below: a session the container ends takes its connections out
         // of Mon compte's list (ConnectionRegistry).

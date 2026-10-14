@@ -8,7 +8,6 @@ import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.RegistrationStep;
-import com.vaadin.flow.component.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -119,7 +118,7 @@ public class RegistrationStepService {
      *
      * @throws IllegalArgumentException if the realm does not declare that view: a step no one will ever ask is a mistake
      */
-    public void markDoneElsewhere(String realmId, String idUser, Class<? extends Component> view) {
+    public void markDoneElsewhere(String realmId, String idUser, Class<?> view) {
         String id = view == null ? null : view.getName();
         RegistrationStep step = declaredBy(realmId).stream()
                 .filter(declared -> declared.id().equals(id))

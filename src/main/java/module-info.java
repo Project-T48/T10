@@ -1,11 +1,7 @@
 module com.projectt48.T10 {
-    requires transitive com.projectt48.vaadinUi;
     requires transitive com.google.gson;
     requires com.google.zxing;
     requires com.google.zxing.javase;
-    requires flow.data;
-    requires flow.html.components;
-    requires transitive flow.server;
     // static: needed to compile (T10StartupListener observes StartupEvent), optional at run time
     requires static io.quarkus.core;
     requires transitive jakarta.annotation;
@@ -14,18 +10,9 @@ module com.projectt48.T10 {
     requires transitive java.logging;
     requires transitive java.sql;
     requires transitive org.apache.commons.codec;
-    requires transitive org.jspecify;
     requires logFacility;
     requires otp.java;
-    requires vaadin.button.flow;
-    requires vaadin.checkbox.flow;
-    requires vaadin.icons.flow;
-    requires vaadin.notification.flow;
-    requires vaadin.progress.bar.flow;
-    requires vaadin.ordered.layout.flow;
-    requires vaadin.text.field.flow;
     requires com.h2database;
-    requires vaadin.select.flow;
     requires java.datatransfer;
     requires transitive com.projectt48.globalEncryptCore;
     requires com.projectt48.globalEncryptVector;
@@ -37,24 +24,32 @@ module com.projectt48.T10 {
     requires java.net.http;
     requires org.postgresql.jdbc;
     requires flyway.core;
-    requires vaadin.slider.flow;
-    requires vaadin.confirm.dialog.flow;
-    requires vaadin.upload.flow;
-    requires vaadin.markdown.flow;
-    requires vaadin.charts.flow;
     requires jakarta.validation;
 
     exports com.projectt48.T10.api;
     exports com.projectt48.T10.models;
     exports com.projectt48.T10.records;
     exports com.projectt48.T10.interfaces;
+    exports com.projectt48.T10.exceptions;
     exports com.projectt48.T10.enums;
     exports com.projectt48.T10.realm;
-    exports com.projectt48.T10.functions to com.google.gson;
+    exports com.projectt48.T10.functions to com.google.gson, com.projectt48.T10.vaadin;
+
+    // The front end (T10-vaadin): T10's own pages are drawn there, on the same internals
+    exports com.projectt48.T10.spi to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.context to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.db to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.policy to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.security to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.service to com.projectt48.T10.vaadin;
 
     opens com.projectt48.T10.records to com.google.gson;
     // The structure files (DbStructureStore)
     opens com.projectt48.T10.db to com.google.gson;
+
+    // Found through ServiceLoader (Extensions): without them, no page and no captcha
+    uses com.projectt48.T10.spi.FrontEnd;
+    uses com.projectt48.T10.spi.CaptchaComponent;
 
     // Found by the container through META-INF/services on the classpath
     provides jakarta.servlet.ServletContainerInitializer

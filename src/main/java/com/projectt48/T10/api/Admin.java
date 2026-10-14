@@ -4,14 +4,12 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.*;
@@ -195,57 +193,6 @@ public final class Admin {
         }
     }
 
-    /** VaadinSession overload of {@link #listAccountRequests(String, HttpSession)}. */
-    public static List<AccountRequest> listAccountRequests(String realmId, VaadinSession session) {
-        return listAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /**
-     * VaadinSession overload of
-     * {@link #validateAccountRequest(String, String, String, HttpSession)}.
-     */
-    public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
-                                                          VaadinSession session) {
-        return validateAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /**
-     * VaadinSession overload of {@link #rejectAccountRequest(String, String, String, HttpSession)}.
-     */
-    public static void rejectAccountRequest(String realmId, String email, String idRequest, VaadinSession session) {
-        rejectAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #listRefusedAccountRequests(String, HttpSession)}. */
-    public static List<AccountRequest> listRefusedAccountRequests(String realmId, VaadinSession session) {
-        return listRefusedAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /**
-     * VaadinSession overload of {@link #reopenAccountRequest(String, String, String, HttpSession)}.
-     */
-    public static void reopenAccountRequest(String realmId, String email, String idRequest, VaadinSession session) {
-        reopenAccountRequest(realmId, email, idRequest, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /**
-     * VaadinSession overload of {@link #blockAccount(String, String, String, long, HttpSession)}.
-     */
-    public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis,
-                                    VaadinSession session) {
-        blockAccount(realmId, idUser, orderedBy, durationMillis, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #unblockAccount(String, String, HttpSession)}. */
-    public static void unblockAccount(String realmId, String idUser, VaadinSession session) {
-        unblockAccount(realmId, idUser, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #canBlockGlobally(String, HttpSession)}. */
-    public static boolean canBlockGlobally(String idUser, VaadinSession session) {
-        return canBlockGlobally(idUser, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Sets this account's roles on this realm, for an administrator of that realm — DEV granted or
      * taken only by a DEV of the realm.
@@ -279,15 +226,5 @@ public final class Admin {
 
     public static boolean canGrantDevRole(String realmId, HttpSession session) {
         return realmId != null && Roles.authenticatedRealmsWithRole(session, Role.DEV).contains(realmId);
-    }
-
-    /** VaadinSession overload of {@link #updateRoles(String, String, Set, HttpSession)}. */
-    public static void updateRoles(String realmId, String idUser, Set<Role> roles, VaadinSession session) {
-        updateRoles(realmId, idUser, roles, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    /** VaadinSession overload of {@link #canGrantDevRole(String, HttpSession)}. */
-    public static boolean canGrantDevRole(String realmId, VaadinSession session) {
-        return canGrantDevRole(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 }

@@ -5,7 +5,6 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.realm.T17;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.testing.AppContextTestBase;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +35,7 @@ class RegistrationOptionalStepTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
 
-    static class Unrelated extends VerticalLayout {
+    static class Unrelated {
     }
 
     private RegistrationStepService steps;

@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.enums.OidcPrompt;
-import com.projectt48.T10.interfaces.OidcVerificationException;
+import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
 import com.projectt48.globalEncryptVector.api.certificate.jsonWebKeySet;

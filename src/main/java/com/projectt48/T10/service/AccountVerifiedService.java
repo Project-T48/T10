@@ -11,7 +11,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
-import com.projectt48.T10.interfaces.SelfRegistrationDisabledException;
+import com.projectt48.T10.exceptions.SelfRegistrationDisabledException;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.policy.SecretCipher;

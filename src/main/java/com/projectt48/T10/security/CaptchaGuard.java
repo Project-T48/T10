@@ -7,6 +7,8 @@ import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Objects;
+
 /**
  * Whether an account operation a realm's captcha stands in front of may run for the current HTTP
  * request: a login (Auth.login), an account creation (Accounts.registerAccount), a rescue-key check
@@ -34,7 +36,7 @@ public final class CaptchaGuard {
         }
         HttpSession solvedIn = (session != null) ? session : request.getSession(false);
         try {
-            return solvedIn == null || !TargetUrlCache.isCaptchaPassed(solvedIn, realmId);
+            return !TargetUrlCache.isCaptchaPassed(solvedIn, realmId);
         } catch (IllegalStateException invalidated) {
             return true;
         }
@@ -45,7 +47,7 @@ public final class CaptchaGuard {
         if (!isRequired(realmId, null)) {
             return false;
         }
-        HttpSession session = CurrentHttpRequest.get().getSession(false);
+        HttpSession session = Objects.requireNonNull(CurrentHttpRequest.get()).getSession(false);
         try {
             return session == null || !SecurityContext.getHttp(session, AppContext.get().getConfig(realmId), realmId)
                     .isAuthenticated();

@@ -1,7 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.interfaces.AddressHasIdentityException;
+import com.projectt48.T10.exceptions.AddressHasIdentityException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.OidcIdentity;

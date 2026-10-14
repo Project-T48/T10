@@ -4,7 +4,6 @@ import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.RegistrationStepView;
 import com.projectt48.T10.records.NewAccount;
 import com.projectt48.T10.records.RegistrationStep;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 
 import java.util.List;
 import java.util.Locale;
@@ -16,13 +15,13 @@ import java.util.Locale;
  */
 public class T17 implements FullRealmDefinition {
 
-    public static class Profile extends VerticalLayout implements RegistrationStepView {
+    public static class Profile implements RegistrationStepView {
         @Override
         public void initialise(NewAccount account, Runnable onComplete) {
         }
     }
 
-    public static class Newsletter extends VerticalLayout implements RegistrationStepView {
+    public static class Newsletter implements RegistrationStepView {
         @Override
         public void initialise(NewAccount account, Runnable onComplete) {
         }

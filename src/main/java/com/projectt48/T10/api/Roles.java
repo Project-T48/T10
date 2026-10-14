@@ -2,8 +2,6 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
@@ -74,15 +72,5 @@ public final class Roles {
             }
         }
         return realms;
-    }
-
-    /** VaadinSession overload of {@link #hasRoleOnAnyAuthenticatedRealm(HttpSession, Role)}. */
-    public static boolean hasRoleOnAnyAuthenticatedRealm(VaadinSession session, Role role) {
-        return hasRoleOnAnyAuthenticatedRealm(VaadinSessionBridge.toHttpSession(session), role);
-    }
-
-    /** VaadinSession overload of {@link #authenticatedRealmsWithRole(HttpSession, Role)}. */
-    public static List<String> authenticatedRealmsWithRole(VaadinSession session, Role role) {
-        return authenticatedRealmsWithRole(VaadinSessionBridge.toHttpSession(session), role);
     }
 }

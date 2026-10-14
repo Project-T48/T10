@@ -2,10 +2,8 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.PreferenceByContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.records.UserSettings;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Locale;
@@ -45,17 +43,5 @@ public final class Prefs {
 
     public static Locale getLocale(HttpSession session) {
         return PreferenceByContext.getLocale(session);
-    }
-
-    public static String translate(String realmId, String fileKey, String key, VaadinSession session) {
-        return translate(realmId, fileKey, key, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean isDarkTheme(VaadinSession session) {
-        return isDarkTheme(VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Locale getLocale(VaadinSession session) {
-        return getLocale(VaadinSessionBridge.toHttpSession(session));
     }
 }

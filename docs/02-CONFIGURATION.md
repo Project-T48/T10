@@ -448,7 +448,7 @@ Certains leviers sont volontairement absents du panel et des propriétés systè
 | Compte admin de bootstrap | `Admin.setBootstrapAdminEnabled(false)` | son mot de passe est en clair dans le répertoire de données ; qui atteint le panel pourrait le réactiver |
 | Adresse de l'admin | `AppConfig.withAdminEmail(...)` | détermine quelle identité est reconnue comme administrateur |
 | Realm technique | `AppConfig.withTechnicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
-| Placement du menu des comptes | `T10Menu.setAutomaticPlacement(false)` | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
+| Placement du menu des comptes | `VaadinMenu.setAutomaticPlacement(false)` (T10-vaadin) | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
 | Durée du verrou d'urgence | `AppConfig.withEmergencyLock(...)` | c'est le temps pendant lequel un compte reste fermé sans administrateur ; un réglage d'écran pourrait le raccourcir pour qui a volé une session admin |
 
 ---

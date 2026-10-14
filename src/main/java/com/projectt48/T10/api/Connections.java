@@ -2,12 +2,10 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.BlockDuration;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.ConnectionInfo;
 import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -38,11 +36,6 @@ public final class Connections {
         return ConnectionRegistry.of(idUser, realmId, session);
     }
 
-    /** VaadinSession overload of {@link #list(String, HttpSession)}. */
-    public static List<ConnectionInfo> list(String realmId, VaadinSession session) {
-        return list(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Cuts one connection of the account this session holds — one rescue key, spent only when the
      * connection is still there to cut.
@@ -59,11 +52,6 @@ public final class Connections {
         }
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Closing a connection");
         return ConnectionRegistry.close(idUser, realmId, connectionId, CLOSED_BY_HOLDER);
-    }
-
-    /** VaadinSession overload of {@link #close(String, String, String, HttpSession)}. */
-    public static boolean close(String realmId, String connectionId, String rescueKey, VaadinSession session) {
-        return close(realmId, connectionId, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**
@@ -84,11 +72,6 @@ public final class Connections {
         int closed = AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_EMERGENCY_LOCK);
         LogAPI.warn("Connections", "[T10] Emergency lock set by " + idUser + " on " + realmId + " ("
                 + duration.name() + "): " + closed + " connection(s) closed on this server.");
-    }
-
-    /** VaadinSession overload of {@link #emergencyLock(String, String, HttpSession)}. */
-    public static void emergencyLock(String realmId, String rescueKey, VaadinSession session) {
-        emergencyLock(realmId, rescueKey, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** How long this realm's emergency lock blocks an account — AppConfig#withEmergencyLock. */

@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
@@ -83,7 +84,7 @@ public class DbManager {
     private volatile boolean closed;
 
     // The last opening that failed as an outage, and when (System.nanoTime)
-    private @Nullable com.projectt48.T10.interfaces.DatabaseAccessException lastOutage;
+    private @Nullable DatabaseAccessException lastOutage;
     private long lastOutageAt;
     private volatile long outageRestMillis = OUTAGE_REST_MILLIS;
 
@@ -203,7 +204,7 @@ public class DbManager {
     /**
      * Gets a connection — from T10's own pool, or from the application's.
      *
-     * @throws com.projectt48.T10.interfaces.DatabaseAccessException the database could not be
+     * @throws DatabaseAccessException the database could not be
      * opened
      */
     public Connection getConnection() throws SQLException {
@@ -244,7 +245,7 @@ public class DbManager {
                     } else {
                         buildDescribed(chosen.dbConfig());
                     }
-                } catch (com.projectt48.T10.interfaces.DatabaseAccessException outage) {
+                } catch (DatabaseAccessException outage) {
                     lastOutage = outage;
                     lastOutageAt = System.nanoTime();
                     throw outage;
@@ -262,9 +263,9 @@ public class DbManager {
 
     /** Tells the last outage again, as long as it is recent — under dataSourceLock. */
     private void restAfterOutage() {
-        com.projectt48.T10.interfaces.DatabaseAccessException last = lastOutage;
+        DatabaseAccessException last = lastOutage;
         if (last != null && System.nanoTime() - lastOutageAt < TimeUnit.MILLISECONDS.toNanos(outageRestMillis)) {
-            throw new com.projectt48.T10.interfaces.DatabaseAccessException(last.getMessage(), last.getCause());
+            throw new DatabaseAccessException(last.getMessage(), last.getCause());
         }
     }
 
@@ -364,11 +365,11 @@ public class DbManager {
      * The database could not be opened: said as an outage (DatabaseAccessException) — answered 500
      * by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
      */
-    private static com.projectt48.T10.interfaces.DatabaseAccessException unreachable(DbStore store, Throwable failure) {
+    private static DatabaseAccessException unreachable(DbStore store, Throwable failure) {
         String message = "[T10] Database '" + store.name() + "' unreachable (" + outageKind(failure) + "): "
                 + failure.getMessage() + " Retrying in a few seconds.";
         LogAPI.error("DbManager", message, failure);
-        return new com.projectt48.T10.interfaces.DatabaseAccessException(message, failure);
+        return new DatabaseAccessException(message, failure);
     }
 
     /**

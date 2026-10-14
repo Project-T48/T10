@@ -12,12 +12,11 @@ import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.DatabaseAccessException;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.service.UserService;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttp;
 import com.projectt48.T10.testing.FakeHttpSession;
-import com.vaadin.flow.server.VaadinServlet;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
@@ -45,15 +44,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The HTTP boundary end to end, on fake requests: the session rules, the Vaadin tab check and the
- * protected-servlet guard, in the order the filter runs them.
+ * The HTTP boundary end to end, on fake requests: the session rules and the protected-servlet guard,
+ * in the order the filter runs them (the Vaadin tab check: T10-vaadin's VaadinFrontEndFilterTest).
  */
 @Tag("access")
 @Tag("slow")
 class ServletSecurityFilterTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
-    private static final String VAADIN = "vaadinServlet";
     private static final long MINUTE = 60_000L;
 
     /** An application servlet reserved to visitors logged into the default realm. */
@@ -98,11 +96,6 @@ class ServletSecurityFilterTest extends AppContextTestBase {
                 Auth.login(HOST_REALM, registerOnHost(), PASSWORD, null, null, session));
     }
 
-    private static FakeHttp.Request vaadin(HttpSession session, String query) {
-        return new FakeHttp.Request().method("POST").query(query).session(session)
-                .servlet(VAADIN, VaadinServlet.class);
-    }
-
     private RecordingChain run(FakeHttp.Request request, FakeHttp.Response response) throws Exception {
         RecordingChain chain = new RecordingChain();
         filter.doFilter(request.build(), response.build(), chain);
@@ -119,122 +112,9 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         FilterChain chain = (request, resp) ->
                 CurrentHttpRequest.afterResponse(() -> committedWhenRun.add(response.committed()));
 
-        filter.doFilter(vaadin(null, "v-r=uidl&v-uiId=0").build(), response.build(), chain);
+        filter.doFilter(new FakeHttp.Request().servlet("public", PublicServlet.class).build(), response.build(), chain);
 
         assertEquals(List.of(true), committedWhenRun);
-    }
-
-    @Test
-    @DisplayName("A message from a tab nobody declared is refused before Vaadin")
-    void undeclaredTabIsRefused() throws Exception {
-        FakeHttp.Response response = new FakeHttp.Response();
-
-        RecordingChain chain = run(vaadin(new FakeHttpSession(), "v-r=uidl&v-uiId=0"), response);
-
-        assertFalse(chain.reached);
-        assertEquals(200, response.status());
-        assertEquals("{\"meta\":{\"sessionExpired\":true}}", response.body());
-    }
-
-    @Test
-    @DisplayName("A message from a declared tab reaches Vaadin, and moves the last activity of its page's realm")
-    void declaredTabGoesThrough() throws Exception {
-        HttpSession session = new FakeHttpSession();
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.publicPage(HOST_REALM));
-        long earlier = System.currentTimeMillis() - 2 * MINUTE;
-        session.setAttribute(RealmIdleExpiry.activityAttribute(HOST_REALM), earlier);
-
-        RecordingChain chain = run(vaadin(session, "v-r=uidl&v-uiId=0"), new FakeHttp.Response());
-
-        assertTrue(chain.reached);
-        assertTrue(RealmIdleExpiry.lastActivity(session, HOST_REALM) > earlier);
-    }
-
-    @Test
-    @DisplayName("A message from a tab moves its page's realm only")
-    void tabActivityCountsForItsRealmOnly() throws Exception {
-        HttpSession session = new FakeHttpSession();
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.publicPage(HOST_REALM));
-        long earlier = System.currentTimeMillis() - 2 * MINUTE;
-        session.setAttribute(RealmIdleExpiry.activityAttribute(TECHNICAL_REALM), earlier);
-
-        run(vaadin(session, "v-r=uidl&v-uiId=0"), new FakeHttp.Response());
-
-        assertEquals(earlier, RealmIdleExpiry.lastActivity(session, TECHNICAL_REALM),
-                "Working on a page of one realm must not keep another realm open");
-    }
-
-    @Test
-    @DisplayName("A heartbeat reaches Vaadin but does not move any realm's last activity")
-    void heartbeatIsNotActivity() throws Exception {
-        HttpSession session = new FakeHttpSession();
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.publicPage(HOST_REALM));
-        long earlier = System.currentTimeMillis() - 2 * MINUTE;
-        session.setAttribute(RealmIdleExpiry.activityAttribute(HOST_REALM), earlier);
-
-        RecordingChain chain = run(vaadin(session, "v-r=heartbeat&v-uiId=0"), new FakeHttp.Response());
-
-        assertTrue(chain.reached);
-        assertEquals(earlier, RealmIdleExpiry.lastActivity(session, HOST_REALM));
-    }
-
-    @Test
-    @DisplayName("A tab whose realm is logged out is refused; its heartbeat gets 403")
-    void loggedOutRealmTabIsRefused() throws Exception {
-        HttpSession session = new FakeHttpSession();
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.realm(HOST_REALM, Role.GUEST));
-        FakeHttp.Response response = new FakeHttp.Response();
-
-        RecordingChain chain = run(vaadin(session, "v-r=heartbeat&v-uiId=0"), response);
-
-        assertFalse(chain.reached);
-        assertEquals(403, response.status());
-    }
-
-    @Test
-    @DisplayName("A download for a tab whose realm is logged out is refused")
-    void downloadForClosedTabIsRefused() throws Exception {
-        HttpSession session = new FakeHttpSession();
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.realm(HOST_REALM, Role.GUEST));
-        FakeHttp.Response response = new FakeHttp.Response();
-
-        RecordingChain chain = run(new FakeHttp.Request().session(session).servlet(VAADIN, VaadinServlet.class)
-                .pathInfo("/VAADIN/dynamic/resource/0/key/report.pdf"), response);
-
-        assertFalse(chain.reached);
-        assertEquals(403, response.status());
-    }
-
-    @Test
-    @DisplayName("A page load and a new tab reach Vaadin: the navigation guard decides as it navigates")
-    void pageLoadAndNewTabGoThrough() throws Exception {
-        HttpSession session = new FakeHttpSession();
-
-        assertTrue(run(new FakeHttp.Request().session(session).servlet(VAADIN, VaadinServlet.class).uri("/admin"),
-                new FakeHttp.Response()).reached);
-        assertTrue(run(vaadin(session, "v-r=init&location=admin"), new FakeHttp.Response()).reached);
-    }
-
-    @Test
-    @DisplayName("Without a session, Vaadin answers for itself")
-    void noSessionGoesThrough() throws Exception {
-        assertTrue(run(vaadin(null, "v-r=uidl&v-uiId=0"), new FakeHttp.Response()).reached);
-    }
-
-    @Test
-    @DisplayName("The session rules run first: a realm idle past its timeout closes, and its tab is refused")
-    void idleRealmTabIsRefused() throws Exception {
-        Realms.setSessionTimeout(HOST_REALM, SessionTimeout.FIVE_MINUTES);
-        HttpSession session = new FakeHttpSession();
-        loginOnHost(session);
-        OpenTabs.declare(session, VAADIN, 0, OpenTabs.Requirement.realm(HOST_REALM, Role.GUEST));
-        session.setAttribute(RealmIdleExpiry.activityAttribute(HOST_REALM), System.currentTimeMillis() - 6 * MINUTE);
-
-        RecordingChain chain = run(vaadin(session, "v-r=uidl&v-uiId=0"), new FakeHttp.Response());
-
-        assertFalse(chain.reached);
-        assertFalse(Auth.isAuthenticated(HOST_REALM, session));
-        assertTrue(Auth.consumeSessionExpired(HOST_REALM, session));
     }
 
     @Test

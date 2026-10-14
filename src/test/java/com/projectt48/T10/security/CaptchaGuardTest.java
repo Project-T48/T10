@@ -10,7 +10,7 @@ import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.CaptchaRequiredException;
+import com.projectt48.T10.exceptions.CaptchaRequiredException;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttp;
 import com.projectt48.T10.testing.FakeHttpSession;

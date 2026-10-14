@@ -1,5 +1,7 @@
 package com.projectt48.T10.functions;
 
+import com.projectt48.T10.security.CurrentHttpRequest;
+
 import java.util.Locale;
 
 /**
@@ -23,7 +25,7 @@ public final class BrowserContext {
      * by code, a test) — a request filed without a browser has no browser to describe.
      */
     public static String current() {
-        return describe(RequestOrigin.currentHeader("User-Agent"), RequestOrigin.currentHeader("Accept-Language"));
+        return describe(CurrentHttpRequest.header("User-Agent"), CurrentHttpRequest.header("Accept-Language"));
     }
 
     /** Builds the line from the two headers — visible for the tests. */

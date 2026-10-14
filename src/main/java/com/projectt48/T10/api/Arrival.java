@@ -1,8 +1,6 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.LinkedHashSet;
@@ -42,10 +40,6 @@ public final class Arrival {
         return true;
     }
 
-    public static boolean isDue(String realmId, VaadinSession session) {
-        return isDue(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * The realm whose arrival this session owes — the first of {@code preferred} that owes one,
      * then any other it is logged into; empty when none.
@@ -59,9 +53,5 @@ public final class Arrival {
     /** Gone through: the application is free to be used. */
     public static void done(String realmId, HttpSession session) {
         ApiSupport.markArrivalDue(session, realmId, false);
-    }
-
-    public static void done(String realmId, VaadinSession session) {
-        done(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 }

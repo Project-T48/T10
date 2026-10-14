@@ -3,7 +3,7 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import jakarta.servlet.http.HttpSession;
-import org.jspecify.annotations.NonNull;
+import jakarta.annotation.Nonnull;
 
 import java.util.Locale;
 
@@ -11,7 +11,7 @@ import static com.projectt48.T10.context.SecurityContext.getSecContext;
 
 public class PreferenceByContext {
 
-    public static boolean isDarkTheme(@NonNull HttpSession session) {
+    public static boolean isDarkTheme(@Nonnull HttpSession session) {
 
         SecurityContext secContext = getSecContext(session);
         String idUser = secContext.getUserId();
@@ -26,7 +26,7 @@ public class PreferenceByContext {
                 .orElseGet(() -> AppContext.get().getConfig(secContext.getRealmId()).isDarkTheme());
     }
 
-    public static Locale getLocale(@NonNull HttpSession session) {
+    public static Locale getLocale(@Nonnull HttpSession session) {
         return I18n.getLocale(session);
     }
 

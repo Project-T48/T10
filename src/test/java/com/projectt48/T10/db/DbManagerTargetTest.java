@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.records.DbTarget;
 import com.zaxxer.hikari.HikariConfig;
@@ -185,14 +186,14 @@ class DbManagerTargetTest {
         assertFalse(manager.isSuppliedByApplication());
         assertTrue(manager.isPostgreSql());
 
-        com.projectt48.T10.interfaces.DatabaseAccessException outage = assertThrows(
-                com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        DatabaseAccessException outage = assertThrows(
+                DatabaseAccessException.class, manager::getConnection);
         assertTrue(outage.getMessage().contains("vault") && outage.getMessage().contains("unreachable"), outage.getMessage());
         assertFalse(outage.getMessage().contains("Create it"), "An absent server is not a missing right");
 
         // Tried again at the next call, on the same target: one saved meanwhile waits for the
         // restart.
-        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        assertThrows(DatabaseAccessException.class, manager::getConnection);
         assertEquals(1, asked.get());
     }
 
@@ -217,13 +218,13 @@ class DbManagerTargetTest {
         });
         DbManager manager = new DbManager(T10Databases.ACCOUNTS, switchable);
 
-        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        assertThrows(DatabaseAccessException.class, manager::getConnection);
         int afterTheFirst = tries.get();
 
         // Back up, but the rest is not over: the same outage, and nothing tried.
         down.set(false);
-        com.projectt48.T10.interfaces.DatabaseAccessException resting = assertThrows(
-                com.projectt48.T10.interfaces.DatabaseAccessException.class, manager::getConnection);
+        DatabaseAccessException resting = assertThrows(
+                DatabaseAccessException.class, manager::getConnection);
         assertTrue(resting.getMessage().contains("unreachable"), resting.getMessage());
         assertEquals(afterTheFirst, tries.get(), "During the rest, the database is not retried");
 
@@ -242,7 +243,7 @@ class DbManagerTargetTest {
             default -> unsupported(self, method.getName(), args);
         });
 
-        assertThrows(com.projectt48.T10.interfaces.DatabaseAccessException.class,
+        assertThrows(DatabaseAccessException.class,
                 () -> new DbManager(T10Databases.ACCOUNTS, down).getConnection());
     }
 

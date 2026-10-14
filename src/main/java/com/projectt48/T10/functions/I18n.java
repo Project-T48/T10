@@ -8,10 +8,9 @@ import com.projectt48.T10.interfaces.LocaleSupport;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserSettings;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.component.UI;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
-import org.jspecify.annotations.NonNull;
+import jakarta.annotation.Nonnull;
 
 import java.io.File;
 import java.net.MalformedURLException;
@@ -310,7 +309,7 @@ public class I18n {
         });
     }
 
-    public static Locale getLocale(@NonNull HttpSession session) {
+    public static Locale getLocale(@Nonnull HttpSession session) {
 
         SecurityContext secContext = SecurityContext.getSecContext(session);
         String idUser = secContext.getUserId();
@@ -358,28 +357,14 @@ public class I18n {
         return available.isEmpty() ? DEFAULT_LOCALE : available.get(0);
     }
 
-    /** Legacy shortcut: resolves the locale via UI.getCurrent() (implicit Vaadin context). */
-    public String get(String nameFile, String key) {
-        Locale currentLocale = DEFAULT_LOCALE;
-        if (UI.getCurrent() != null && UI.getCurrent().getLocale() != null) {
-            currentLocale = UI.getCurrent().getLocale();
-        }
-        return get(nameFile, key, currentLocale);
-    }
-
-    /**
-     * Explicit-locale variant, for callers without an implicit Vaadin context (e.g.
-     * Prefs.translate(), which resolves the locale via getLocale(HttpSession) rather than
-     * UI.getCurrent()).
-     */
+    /** The text of a key in this locale — the caller resolves it (getLocale(HttpSession), a page's own). */
     public String get(String nameFile, String key, Locale locale) {
         if (key == null || key.trim().isEmpty() || nameFile == null || nameFile.isBlank()) {
             return "";
         }
 
-        // Normalized here too, not only in getLocale: this method is also reached from the legacy
-        // UI.getCurrent() shortcut, where Vaadin hands over whatever the browser sent (de-AT,
-        // fr-CA…) rather than a locale T10 resolved.
+        // Normalized here too, not only in getLocale: a page may hand over whatever the browser sent
+        // (de-AT, fr-CA…) rather than a locale T10 resolved.
         Locale resolvedLocale = normalize(locale);
         if (resolvedLocale == null) {
             resolvedLocale = DEFAULT_LOCALE;

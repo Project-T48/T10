@@ -3,13 +3,11 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
-import com.projectt48.T10.interfaces.IdentityProofRefusedException;
-import com.projectt48.T10.interfaces.TooManyAttemptsException;
+import com.projectt48.T10.exceptions.IdentityProofRefusedException;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
-import com.projectt48.T10.interfaces.CaptchaRequiredException;
+import com.projectt48.T10.exceptions.CaptchaRequiredException;
 import com.projectt48.T10.security.CaptchaGuard;
 
 import java.util.List;

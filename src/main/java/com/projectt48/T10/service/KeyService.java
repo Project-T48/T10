@@ -6,7 +6,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.security.BruteForceGuard;
-import org.jspecify.annotations.NonNull;
+import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -160,7 +160,7 @@ public class KeyService {
         return keyDataBase.countKeysByUser(idUser, idRealm);
     }
 
-    public @NonNull Length getEnumLength() {
+    public @Nonnull Length getEnumLength() {
         return Length.idMedium;
     }
 

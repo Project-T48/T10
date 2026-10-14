@@ -38,7 +38,7 @@ public record AccountMenu(String title, String toggleLabel, List<Group> groups, 
         return groups.isEmpty();
     }
 
-    /** Whether T10Menu#logoutAll has anything to log out of: some realm is signed in. */
+    /** Whether VaadinMenu#logoutAll (T10-vaadin) has anything to log out of: some realm is signed in. */
     public boolean canLogoutAll() {
         return groups.stream().anyMatch(group -> group.section() == MenuSection.ACTIVE);
     }

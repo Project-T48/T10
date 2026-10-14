@@ -7,7 +7,7 @@ import com.projectt48.T10.api.Connections;
 import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.interfaces.IdentityProofRefusedException;
+import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;

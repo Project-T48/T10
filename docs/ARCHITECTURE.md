@@ -4,10 +4,27 @@ Fonctionnement interne de T10 — pour contribuer au code. Pour l'**utiliser**, 
 [Intégration](01-INTEGRATION.md) ; pour le **régler**, [Configuration](02-CONFIGURATION.md) ; pour
 le **déployer**, [Exploitation](04-EXPLOITATION.md).
 
-Bibliothèque d'authentification/compte multi-realm (Vaadin + Quarkus). Trois bases —
+Bibliothèque d'authentification/compte multi-realm, en deux projets de même version : **T10**, le
+cœur (sans Vaadin), et **T10-vaadin**, ses pages Vaadin — voir [Cœur et front-end](#cœur-et-front-end). Trois bases —
 comptes, coffre, configuration — partagées par tous les realms (pas d'isolation par tenant), chacune
 à sa place, avec son compte et son mot de passe — voir [Bases de données](#bases-de-données).
 
+
+## Cœur et front-end
+
+Le cœur (`com.projectt48.T10`) ne dépend d'aucun front-end. Ce qu'il doit demander aux pages passe par
+deux points d'extension (`com.projectt48.T10.spi`), trouvés par ServiceLoader (`Extensions`) :
+
+| Point d'extension | Fourni par T10-vaadin | Sans lui |
+|---|---|---|
+| `FrontEnd` | `VaadinFrontEnd` : le trafic du servlet Vaadin (contrôle onglet par onglet), le realm de chaque onglet, les routes et la page d'arrivée | le filtre ne voit que des servlets ; une destination enregistrée est suivie telle quelle ; arrivée : la racine |
+| `CaptchaComponent` | `VaadinCaptcha` : la règle de chaque realm (déclaration du code, sinon ce que l'écran a enregistré) | **aucun captcha ne s'applique** ; le démarrage le dit pour chaque realm qui en déclare un |
+
+T10-vaadin (`com.projectt48.T10.vaadin`) tient le reste : les vues et leurs parties, la garde de
+navigation (`AccountSecurityFilter`, `AccountSecurityInitializer`, `OpenTabs`, `TabRealm`, les
+rechargements d'onglets), le menu (`VaadinMenu`), le captcha, et le pont `VaadinSessionBridge` — l'API
+du cœur ne prend que des `HttpSession`. Le cœur lui ouvre ses paquets internes par des `exports … to
+com.projectt48.T10.vaadin` : aucun paquet n'est partagé entre les deux modules.
 
 ## Démarrage
 
@@ -265,8 +282,9 @@ chemin ne génère de clés hors d'un ordre.
 
 ## Captcha
 
-**Fichiers clés** (package `com.projectt48.T10.captcha`) :
-- `CaptchaProvider` (enum NONE/TURNSTILE/ALTCHA), `CaptchaVerifier` (interface scellée)
+**Fichiers clés** (T10-vaadin, package `com.projectt48.T10.vaadin.captcha` ; la règle n'existe que si ce composant est là — voir [Cœur et front-end](#cœur-et-front-end)) :
+- `CaptchaProvider` (enum du cœur, NONE/TURNSTILE/ALTCHA), `CaptchaVerifier` (interface scellée)
+- `VaadinCaptcha` / `CaptchaConfigService` — le `CaptchaComponent` du cœur : déclaration du code, sinon ce que l'écran a enregistré, ALTCHA de remplacement si le secret est perdu (`AltchaStandIn`)
 - `TurnstileVerifier` — relaie vers l'API `siteverify` de Cloudflare
 - `AltchaVerifier` — émet ET vérifie lui-même (protocole Altcha 3 : PBKDF2/SHA-256, paramètres signés en HMAC, échéance, usage unique), aucun service externe ; widget 3.2.2 figé avec empreinte d'intégrité (`CaptchaWidget`)
 - `CaptchaWidget` — composant Vaadin, rend le bon widget JS selon le provider

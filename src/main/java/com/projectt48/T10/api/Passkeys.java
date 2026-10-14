@@ -3,7 +3,6 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.service.WebAuthnService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.LoginAttempt;
@@ -13,7 +12,6 @@ import com.projectt48.T10.records.WebAuthnCredentialInfo;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Base64;
@@ -130,41 +128,11 @@ public final class Passkeys {
         return finishPasskeyRegistration(realmId, idUser, label, origin, rpId, registrationResponseJSON, session);
     }
 
-    /** VaadinSession overload of the passkey registration that asks for a key. */
-    public static boolean registerPasskey(String realmId, String label, String origin, String rpId,
-                                                    String registrationResponseJSON, String rescueKey,
-                                                    VaadinSession session) {
-        return registerPasskey(realmId, label, origin, rpId, registrationResponseJSON, rescueKey,
-                VaadinSessionBridge.toHttpSession(session));
-    }
-
     /** Revokes a passkey of the account this session holds — one rescue key. */
     public static void revokePasskey(String realmId, String credentialIdBase64, String rescueKey,
                                      HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Revoking a passkey");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Revoking a passkey");
         revokePasskey(realmId, idUser, credentialIdBase64);
-    }
-
-    /** VaadinSession overload of {@link #revokePasskey(String, String, String, HttpSession)}. */
-    public static void revokePasskey(String realmId, String credentialIdBase64, String rescueKey,
-                                     VaadinSession session) {
-        revokePasskey(realmId, credentialIdBase64, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static WebAuthnRegistrationChallenge startPasskeyRegistration(String realmId, String idUser, String username, String displayName, String rpId, String rpName, VaadinSession session) {
-        return startPasskeyRegistration(realmId, idUser, username, displayName, rpId, rpName, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static boolean finishPasskeyRegistration(String realmId, String idUser, String label, String origin, String rpId, String registrationResponseJSON, VaadinSession session) {
-        return finishPasskeyRegistration(realmId, idUser, label, origin, rpId, registrationResponseJSON, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static WebAuthnAuthenticationChallenge startPasskeyLogin(String realmId, String rpId, VaadinSession session) {
-        return startPasskeyLogin(realmId, rpId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static AuthResult loginWithPasskey(String realmId, String origin, String rpId, String authenticationResponseJSON, VaadinSession session) {
-        return loginWithPasskey(realmId, origin, rpId, authenticationResponseJSON, VaadinSessionBridge.toHttpSession(session));
     }
 }

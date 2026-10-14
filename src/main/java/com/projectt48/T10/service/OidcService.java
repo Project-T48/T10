@@ -3,10 +3,9 @@ package com.projectt48.T10.service;
 import com.projectt48.T10.enums.OidcPrompt;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.projectt48.T10.interfaces.OidcVerificationException;
+import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;

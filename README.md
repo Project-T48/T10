@@ -44,9 +44,11 @@ La même documentation est consultable depuis le panel d'administration, onglet
 ## Prérequis
 
 - **Java 21** (JPMS — T10 est un module nommé, `com.projectt48.T10`)
-- **Vaadin Flow 25**
-- **vaadinUi 3.0** (`com.projectt48:vaadinUi`), fourni par l'application hôte : T10 le déclare
-  `provided`. Une 2.x ne convient pas — onglets, panneaux d'étapes et lignes de formulaire n'y ont
+- **T10-vaadin** (`com.projectt48:T10-vaadin`, même version que T10) pour les pages en Vaadin :
+  le cœur `T10` ne dépend plus de Vaadin — voir [Intégration](docs/01-INTEGRATION.md#0-deux-artefacts)
+- **Vaadin Flow 25**, pour T10-vaadin
+- **vaadinUi 3.0** (`com.projectt48:vaadinUi`), fourni par l'application hôte : T10-vaadin le
+  déclare `provided`. Une 2.x ne convient pas — onglets, panneaux d'étapes et lignes de formulaire n'y ont
   pas la même API, et l'écart ne se voit qu'à l'exécution.
 - Une base **H2** (locale, chiffrée) ou **PostgreSQL**. Le schéma est créé par Flyway au premier
   démarrage : rien à installer à la main.

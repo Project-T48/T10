@@ -3,7 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
-import com.projectt48.T10.functions.VaadinSessionBridge;
+import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
@@ -21,8 +21,6 @@ import com.projectt48.T10.security.CaptchaGuard;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.component.Component;
-import com.vaadin.flow.server.VaadinSession;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -65,10 +63,6 @@ public final class Accounts {
         return isRegistrationComplete(realmId, ApiSupport.securityContext(realmId, session).getUserId());
     }
 
-    public static boolean isRegistrationComplete(String realmId, VaadinSession session) {
-        return isRegistrationComplete(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Whether this account may be used on its realm: every <em>required</em> step is answered. The
      * question the servlets and token endpoints put, and the one for a host whose callers never see
@@ -85,10 +79,6 @@ public final class Accounts {
     /** The same question about the account this session holds — false when nobody is signed in. */
     public static boolean isRegistrationUsable(String realmId, HttpSession session) {
         return isRegistrationUsable(realmId, ApiSupport.securityContext(realmId, session).getUserId());
-    }
-
-    public static boolean isRegistrationUsable(String realmId, VaadinSession session) {
-        return isRegistrationUsable(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /**
@@ -112,7 +102,7 @@ public final class Accounts {
      * @return false when the identity has no account on this realm, nothing being recorded
      * @throws IllegalArgumentException if the realm does not declare that view
      */
-    public static boolean completeRegistrationStep(String realmId, String idUser, Class<? extends Component> view) {
+    public static boolean completeRegistrationStep(String realmId, String idUser, Class<?> view) {
         if (!hasAccountOn(realmId, idUser)) {
             return false;
         }
@@ -151,10 +141,6 @@ public final class Accounts {
 
     public static String getPasswordRequirements(String realmId, HttpSession session) {
         return Password.requirementsMessage(realmId, session);
-    }
-
-    public static String getPasswordRequirements(String realmId, VaadinSession session) {
-        return Password.requirementsMessage(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     public static PasswordPolicySupport getPasswordPolicy(String realmId) {
@@ -257,11 +243,6 @@ public final class Accounts {
         return settled;
     }
 
-    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email,
-                                                              VaadinSession session) {
-        return commitRegistration(realmId, idRequest, email, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /**
      * Opens the session of the account this session has just committed, when the person asks to.
      *
@@ -271,10 +252,6 @@ public final class Accounts {
         return ApiSupport.takeJustRegistered(session, realmId)
                 .map(idUser -> Auth.openSessionAfterRegistration(realmId, idUser, session))
                 .orElse(false);
-    }
-
-    public static boolean signInAfterRegistration(String realmId, VaadinSession session) {
-        return signInAfterRegistration(realmId, VaadinSessionBridge.toHttpSession(session));
     }
 
     /** The same, and opens the session when an account came out of it. */
@@ -289,18 +266,6 @@ public final class Accounts {
 
     public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
                                                                          String rawPassword, HttpSession session) {
-        return registerAccountAndOpenSession(realmId, email, username, rawPassword, null, session);
-    }
-
-    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
-                                                                         String rawPassword, String verifiedTwoFactorSecret,
-                                                                         VaadinSession session) {
-        return registerAccountAndOpenSession(realmId, email, username, rawPassword, verifiedTwoFactorSecret,
-                VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<AccountRequest> registerAccountAndOpenSession(String realmId, String email, String username,
-                                                                         String rawPassword, VaadinSession session) {
         return registerAccountAndOpenSession(realmId, email, username, rawPassword, null, session);
     }
 
@@ -680,11 +645,6 @@ public final class Accounts {
         return updateUsername(realmId, idUser, newUsername);
     }
 
-    /** VaadinSession overload of {@link #updateUsername(String, String, String, HttpSession)}. */
-    public static boolean updateUsername(String realmId, String newUsername, String rescueKey, VaadinSession session) {
-        return updateUsername(realmId, newUsername, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
     private static StoredAccountRequest requireOwnRequest(String email, String idRequest) {
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
@@ -756,56 +716,5 @@ public final class Accounts {
 
     public static Optional<UserId> idUserForRescue(String realmId, String email) {
         return Optional.ofNullable(AppContext.get().getUserService().idUserForRescue(realmId, email));
-    }
-
-    public static Optional<PublicUserInfo> getCurrentUser(String realmId, VaadinSession session) {
-        return getCurrentUser(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static List<AccountRequest> myPendingAccountRequests(String realmId, VaadinSession session) {
-        return myPendingAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static List<AccountRequest> myAccountRequests(String realmId, VaadinSession session) {
-        return myAccountRequests(realmId, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static ConsumedRequest consumeAccountRequestDetails(String realmId, String idRequest, String rescueKey,
-                                                               VaadinSession session) {
-        return consumeAccountRequestDetails(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<String> approveConsumedAccountRequest(String realmId, ConsumedRequest consumed,
-                                                                  VaadinSession session) {
-        return approveConsumedAccountRequest(realmId, consumed, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<String> createAccountForConsumedRequest(ConsumedRequest consumed, String username,
-                                                                   String password, String realmId,
-                                                                   VaadinSession session) {
-        return createAccountForConsumedRequest(consumed, username, password, realmId,
-                VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<String> approveAccountRequest(String realmId, String idRequest, String rescueKey,
-                                                         VaadinSession session) {
-        return approveAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void reopenRefusedRequest(String realmId, String idRequest, String rescueKey,
-                                            VaadinSession session) {
-        reopenRefusedRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static void refuseAccountRequest(String realmId, String idRequest, String rescueKey,
-                                            VaadinSession session) {
-        refuseAccountRequest(realmId, idRequest, rescueKey, VaadinSessionBridge.toHttpSession(session));
-    }
-
-    public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
-                                                        String twoFactorSecret, String realmId, String rescueKey,
-                                                        VaadinSession session) {
-        return createAccountOnRealm(targetRealmId, username, password, twoFactorSecret, realmId, rescueKey,
-                VaadinSessionBridge.toHttpSession(session));
     }
 }

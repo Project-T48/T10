@@ -3,7 +3,6 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.interfaces.RegistrationStepView;
 import com.projectt48.T10.records.NewAccount;
 import com.projectt48.T10.records.RegistrationStep;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -16,25 +15,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** A step the completion screen could not show is refused when the realm registers, not met at runtime. */
 class RegistrationStepDeclarationsTest {
 
-    public static class Good extends VerticalLayout implements RegistrationStepView {
+    public static class Good implements RegistrationStepView {
         @Override
         public void initialise(NewAccount account, Runnable onComplete) {
         }
     }
 
-    public static class NotAStepView extends VerticalLayout {
+    public static class NotAStepView {
     }
 
-    public abstract static class Abstract extends VerticalLayout implements RegistrationStepView {
+    public abstract static class Abstract implements RegistrationStepView {
     }
 
-    static class NotPublic extends VerticalLayout implements RegistrationStepView {
+    static class NotPublic implements RegistrationStepView {
         @Override
         public void initialise(NewAccount account, Runnable onComplete) {
         }
     }
 
-    public static class NeedsArgument extends VerticalLayout implements RegistrationStepView {
+    public static class NeedsArgument implements RegistrationStepView {
         public NeedsArgument(String name) {
         }
 
@@ -43,7 +42,7 @@ class RegistrationStepDeclarationsTest {
         }
     }
 
-    public class InnerNeedsItsOuter extends VerticalLayout implements RegistrationStepView {
+    public class InnerNeedsItsOuter implements RegistrationStepView {
         @Override
         public void initialise(NewAccount account, Runnable onComplete) {
         }

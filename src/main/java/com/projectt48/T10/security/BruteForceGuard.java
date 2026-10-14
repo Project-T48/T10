@@ -1,7 +1,7 @@
 package com.projectt48.T10.security;
 
 import com.projectt48.T10.functions.PeriodicTask;
-import com.projectt48.T10.interfaces.TooManyAttemptsException;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
 
 import java.time.Duration;
 import java.time.Instant;

@@ -3,7 +3,7 @@ package com.projectt48.T10.service;
 import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.T10Databases;
-import com.projectt48.T10.interfaces.DatabaseAccessException;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.h2.jdbcx.JdbcDataSource;

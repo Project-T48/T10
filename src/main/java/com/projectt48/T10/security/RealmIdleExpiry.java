@@ -28,7 +28,7 @@ public final class RealmIdleExpiry {
     }
 
     /** The session attribute holding this realm's last activity. */
-    static String activityAttribute(String realmId) {
+    public static String activityAttribute(String realmId) {
         return ATTR_LAST_ACTIVITY_PREFIX + realmId;
     }
 
@@ -113,7 +113,7 @@ public final class RealmIdleExpiry {
     }
 
     /** This realm's last activity in the session, epoch milliseconds — 0 when none is recorded. */
-    static long lastActivity(HttpSession session, String realmId) {
+    public static long lastActivity(HttpSession session, String realmId) {
         return (session.getAttribute(activityAttribute(realmId)) instanceof Long timestamp) ? timestamp : 0L;
     }
 }

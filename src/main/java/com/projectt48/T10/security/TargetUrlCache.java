@@ -2,19 +2,13 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.UserSessionContext;
-import com.projectt48.T10.enums.RouteAccess;
-import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.spi.Extensions;
+import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.logFacility.LogAPI;
-import com.vaadin.flow.component.Component;
-import com.vaadin.flow.router.Location;
-import com.vaadin.flow.router.RouteConfiguration;
-import com.vaadin.flow.server.VaadinServletContext;
-import com.vaadin.flow.server.VaadinSession;
-import com.vaadin.flow.server.startup.ApplicationRouteRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
@@ -89,7 +83,7 @@ public final class TargetUrlCache {
      * A recorded destination as it may be shown: its path from the root, without query nor
      * fragment.
      */
-    static String pathOnly(String location) {
+    public static String pathOnly(String location) {
         int query = location.indexOf('?');
         int fragment = location.indexOf('#');
         int end = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
@@ -143,101 +137,40 @@ public final class TargetUrlCache {
         };
     }
 
-    /** What {@link #checkRoute} could establish about a path — including that it could not ask. */
-    private enum RouteCheck { EXISTS, MISSING, UNKNOWN }
-
     /**
      * Whether this path leads to a registered route — the question every redirect T10 performs on a
      * visitor's behalf should be able to answer before performing it.
      */
     public static boolean resolvesToRoute(String location) {
-        return checkRoute(location, null) == RouteCheck.EXISTS;
+        return checkRoute(location, null) == FrontEnd.RouteCheck.EXISTS;
     }
 
     /**
-     * The same question, answering {@link RouteCheck#UNKNOWN} when it cannot be asked instead of
-     * folding that into "no".
+     * The same question, answering {@link FrontEnd.RouteCheck#UNKNOWN} when it cannot be asked —
+     * no front end to ask — instead of folding that into "no".
      *
-     * @param session the session being served, whose servlet context still leads to the
-     * application's route registry when no Vaadin request is in progress
+     * @param session the session being served, for a caller outside the front end's own requests
      */
-    private static RouteCheck checkRoute(String location, @Nullable HttpSession session) {
+    private static FrontEnd.RouteCheck checkRoute(String location, @Nullable HttpSession session) {
         if (location == null) {
-            return RouteCheck.MISSING;
+            return FrontEnd.RouteCheck.MISSING;
         }
-        String path;
-        try {
-            // Vaadin's own parsing rather than a cut at '?': the leading "/" and a fragment are
-            // then read exactly as the navigation that follows will read them.
-            path = new Location(location).getPath();
-        } catch (RuntimeException invalidLocation) {
-            return RouteCheck.MISSING;
-        }
-        Optional<RouteConfiguration> routes = routeConfiguration(session);
-        if (routes.isEmpty()) {
-            return RouteCheck.UNKNOWN;
-        }
-        try {
-            return routes.get().getRoute(path).isPresent() ? RouteCheck.EXISTS : RouteCheck.MISSING;
-        } catch (RuntimeException registryUnusable) {
-            return RouteCheck.UNKNOWN;
-        }
+        return Extensions.frontEnd()
+                .map(frontEnd -> frontEnd.checkRoute(location, session))
+                .orElse(FrontEnd.RouteCheck.UNKNOWN);
     }
 
-    /**
-     * Where to ask about routes: the session registry during a Vaadin request, and otherwise the
-     * application registry reached through the servlet context the session belongs to — which is
-     * how a servlet (the OIDC return) can ask at all.
-     */
-    private static Optional<RouteConfiguration> routeConfiguration(@Nullable HttpSession session) {
-        try {
-            if (VaadinSession.getCurrent() != null) {
-                return Optional.of(RouteConfiguration.forSessionScope());
-            }
-            if (session == null || session.getServletContext() == null) {
-                return Optional.empty();
-            }
-            return Optional.of(RouteConfiguration.forRegistry(ApplicationRouteRegistry.getInstance(
-                    new VaadinServletContext(session.getServletContext()))));
-        } catch (RuntimeException noRegistry) {
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * Default landing route: the host's own root route ("") if it declared one AND that route is
-     * reachable without further authentication, otherwise "homeAccount".
-     */
+    /** Where to send a visitor nothing else is waiting for. */
     public static String defaultLandingPath() {
         return defaultLandingPath(null);
     }
 
     /**
-     * The same, for a caller that is not inside a Vaadin request but knows whose session it is
-     * serving — the OIDC return.
+     * The same, for a caller that is not inside the front end's own requests but knows whose session
+     * it is serving — the OIDC return. The application's root when no front end is installed.
      */
     public static String defaultLandingPath(@Nullable HttpSession session) {
-        Optional<RouteConfiguration> routes = routeConfiguration(session);
-        if (routes.isEmpty()) {
-            // Nowhere to ask at all: T10's own always reachable view is the only answer that cannot
-            // be wrong.
-            return "homeAccount";
-        }
-        Optional<Class<? extends Component>> indexTarget;
-        try {
-            indexTarget = routes.get().getRoute("");
-        } catch (RuntimeException registryUnusable) {
-            return "homeAccount";
-        }
-        if (indexTarget.isEmpty() || isPrivateRoute(indexTarget.get())) {
-            return "homeAccount";
-        }
-        return "";
-    }
-
-    private static boolean isPrivateRoute(Class<? extends Component> target) {
-        AccountRealm annotation = target.getAnnotation(AccountRealm.class);
-        return annotation == null || annotation.access() == RouteAccess.PRIVATE;
+        return Extensions.frontEnd().map(frontEnd -> frontEnd.defaultLandingPath(session)).orElse("");
     }
 
     public static boolean consumeSessionExpiredFlag(HttpSession session, String realmId) {
@@ -472,7 +405,7 @@ public final class TargetUrlCache {
      * session's.
      */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
-        Optional<String> tabRealm = TabRealm.current(session);
+        Optional<String> tabRealm = Extensions.frontEnd().flatMap(frontEnd -> frontEnd.currentTabRealm(session));
         if (tabRealm.isPresent()) {
             AppConfig config = AppContext.get().getConfig(tabRealm.get());
             if (config != null && config.getRealmClass() != T10.class) {
@@ -486,7 +419,7 @@ public final class TargetUrlCache {
      * The session's realm, whatever tab asks: the last realm a page was granted in, or chosen on
      * purpose — what a tab seen for the first time starts from.
      */
-    static AppConfig sessionRealmConfig(HttpSession session) {
+    public static AppConfig sessionRealmConfig(HttpSession session) {
         AppContext context = AppContext.get();
 
         // 1. try the class registered in session

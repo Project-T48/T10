@@ -1,6 +1,6 @@
 package com.projectt48.T10.security;
 
-import com.projectt48.T10.interfaces.TooManyAttemptsException;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;

@@ -1,10 +1,11 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
-import com.projectt48.T10.captcha.AltchaStandIn;
-import com.projectt48.T10.captcha.CaptchaConfigService;
+import com.projectt48.T10.spi.CaptchaComponent;
+import com.projectt48.T10.spi.Extensions;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DatabaseTransferService;
 import com.projectt48.T10.db.DbStore;
@@ -65,7 +66,8 @@ public class AppContext {
     private final UserBlockService userBlockService;
     private final ConnectionCutService connectionCutService;
     private final ApiTokenService apiTokenService;
-    private final CaptchaConfigService captchaConfigService;
+    // Empty without a captcha component: no realm's captcha applies then (CaptchaComponent)
+    private final Optional<CaptchaComponent.Rules> captchaRules;
     private final RealmConfigOverrideService realmConfigOverrideService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     /**
@@ -112,7 +114,7 @@ public class AppContext {
         this.userBlockService = new UserBlockService(accounts);
         this.connectionCutService = new ConnectionCutService(accounts);
         this.apiTokenService = new ApiTokenService(accounts, vault, this.roleService);
-        this.captchaConfigService = new CaptchaConfigService(configuration, vault);
+        this.captchaRules = Extensions.captcha().map(component -> component.open(configuration, vault));
 
         // Registered as any other realm, once every service exists: this constructor is a second
         // way in, and a realm arriving through it must go through the same funnel.
@@ -454,31 +456,34 @@ public class AppContext {
     }
 
     /**
-     * Merges a persisted admin override (see CaptchaConfigService) onto config's static captcha
-     * fields, if one exists for this realm — the override wins when present; config is returned
-     * unchanged (same instance) otherwise, so a realm nobody has ever edited via the admin system
-     * behaves exactly as before this table existed.
+     * The captcha in front of this realm, as the captcha component settles it (CaptchaComponent):
+     * none at all when no component is installed — a captcha nobody can be shown would only lock
+     * the forms it stands in front of.
      */
     private AppConfig effectiveCaptchaConfig(AppConfig config) {
         if (config == null) {
             return null;
         }
-        return captchaConfigService.getConfig(config.getRealmId())
-                .map(override -> override.secretLost()
-                        // A secret lost from the vault: ALTCHA with a key of T10's own, never a
-                        // captcha nobody can pass — it guards the screen it is repaired from.
-                        ? config.withCaptcha(CaptchaProvider.ALTCHA, null, AltchaStandIn.keyFor(config.getRealmId()))
-                        : config.withCaptcha(override.provider(), override.siteKey(), override.secretKey()))
-                .orElse(config);
+        return captchaRules.map(rules -> rules.effective(config))
+                .orElseGet(() -> config.hasCaptcha() ? config.withCaptcha(CaptchaProvider.NONE, null, null) : config);
+    }
+
+    /** Whether a captcha component is installed: without it, no realm's captcha applies. */
+    public boolean hasCaptchaComponent() {
+        return captchaRules.isPresent();
     }
 
     /**
      * Admin-facing: sets (upserts) realmId's persisted captcha override — takes effect immediately
      * on the next resolveCaptchaConfig() call, no restart required.
+     *
+     * @throws IllegalStateException when no captcha component is installed
      */
     public void setCaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
         requireAltchaKeyUnderRule(realmId, provider, secretKey);
-        captchaConfigService.setConfig(realmId, provider, siteKey, secretKey);
+        captchaRules.orElseThrow(() -> new IllegalStateException("[T10] No captcha component installed (T10-vaadin):"
+                        + " a captcha recorded for realm " + realmId + " would never apply."))
+                .store(realmId, provider, siteKey, secretKey);
     }
 
     /**
@@ -500,11 +505,11 @@ public class AppContext {
      * AppConfig#withCaptcha() value.
      */
     public void resetCaptchaConfig(String realmId) {
-        captchaConfigService.removeConfig(realmId);
+        captchaRules.ifPresent(rules -> rules.reset(realmId));
     }
 
     public Optional<CaptchaConfig> getCaptchaConfigOverride(String realmId) {
-        return captchaConfigService.getConfig(realmId);
+        return captchaRules.flatMap(rules -> rules.stored(realmId));
     }
 
     /**
@@ -681,7 +686,7 @@ public class AppContext {
      * issuerUrl's /.well-known/openid-configuration (see OidcService#discoverProvider) instead of
      * requiring them typed by hand, then registers the result exactly like registerOidcProvider().
      *
-     * @throws com.projectt48.T10.interfaces.OidcVerificationException if discovery fails (see
+     * @throws OidcVerificationException if discovery fails (see
      * OidcService#discoverProvider)
      */
     public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,

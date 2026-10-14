@@ -3,6 +3,7 @@ package com.projectt48.T10.functions;
 import com.google.gson.Gson;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.security.CurrentHttpRequest;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +48,7 @@ public final class AdminAuditLogger {
      */
     public static String currentAdminIdUser() {
         try {
-            return SecurityContext.getSecContext(VaadinSessionBridge.currentHttpSession()).getUserId();
+            return SecurityContext.getSecContext(CurrentHttpRequest.session()).getUserId();
         } catch (RuntimeException e) {
             return null;
         }

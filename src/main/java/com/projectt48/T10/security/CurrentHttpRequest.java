@@ -36,6 +36,22 @@ public final class CurrentHttpRequest {
         return CURRENT.get();
     }
 
+    /** A header of the request the current thread is serving, or null outside one or when absent. */
+    public static @Nullable String header(String name) {
+        HttpServletRequest request = CURRENT.get();
+        return (request != null) ? request.getHeader(name) : null;
+    }
+
+    /** The session of the request the current thread is serving, or null outside one or without one. */
+    public static @Nullable HttpSession session() {
+        HttpServletRequest request = CURRENT.get();
+        try {
+            return (request != null) ? request.getSession(false) : null;
+        } catch (IllegalStateException responseCommitted) {
+            return null;
+        }
+    }
+
     /**
      * Records that the request is addressed to a servlet declaring
      * {@code @AccountRealm(captchaExempt = true)}.

@@ -4,7 +4,6 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.records.RegistrationStep;
 import com.projectt48.T10.testing.AppContextTestBase;
-import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,10 +24,10 @@ class RegistrationStepServiceTest extends AppContextTestBase {
     private static final String PASSWORD = "MotDePasse2024!";
 
     /** Two steps that exist only to be named — their class name is their whole identity. */
-    static class ProfileStep extends VerticalLayout {
+    static class ProfileStep {
     }
 
-    static class NewsletterStep extends VerticalLayout {
+    static class NewsletterStep {
     }
 
     private RegistrationStepService steps;

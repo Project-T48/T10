@@ -1,19 +1,17 @@
 package com.projectt48.T10.records;
 
-import com.vaadin.flow.component.Component;
-
 /**
  * One step a realm asks of an account beyond the account itself — a view, whether the account is
  * unusable without it, and optionally the name it carries in the breadcrumb.
  *
- * @param view the component to show
+ * @param view the page to show — a class of the front end (a Vaadin view in T10-vaadin)
  * @param required whether the account is unusable until this step is done; an optional step is
  *                 offered once, and may be skipped
  * @param bundle the translation file of the host holding {@code titleKey} — a key of
  *               {@code AppConfig#withTranslationFiles}, as {@code Prefs.translate} takes it; null with no title
  * @param titleKey the key of the breadcrumb's label in that file; null for the view's class name
  */
-public record RegistrationStep(Class<? extends Component> view, boolean required, String bundle, String titleKey) {
+public record RegistrationStep(Class<?> view, boolean required, String bundle, String titleKey) {
 
     public RegistrationStep {
         if (view == null) {
@@ -29,17 +27,17 @@ public record RegistrationStep(Class<? extends Component> view, boolean required
     }
 
     /** Untitled: the breadcrumb shows the view's class name. */
-    public RegistrationStep(Class<? extends Component> view, boolean required) {
+    public RegistrationStep(Class<?> view, boolean required) {
         this(view, required, null, null);
     }
 
     /** A required step, which is what declaring one usually means. */
-    public static RegistrationStep required(Class<? extends Component> view) {
+    public static RegistrationStep required(Class<?> view) {
         return new RegistrationStep(view, true);
     }
 
     /** A step offered once, that costs nothing to skip. */
-    public static RegistrationStep optional(Class<? extends Component> view) {
+    public static RegistrationStep optional(Class<?> view) {
         return new RegistrationStep(view, false);
     }
 

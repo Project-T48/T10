@@ -5,6 +5,30 @@ Comment brancher T10 dans une application hôte. Pour la liste exhaustive des r�
 
 ---
 
+## 0. Deux artefacts
+
+T10 est livré en deux projets Maven, **toujours à la même version** :
+
+| Artefact | Ce qu'il apporte |
+|---|---|
+| `com.projectt48:T10` | le cœur : comptes, sessions, sécurité HTTP, bases, API (`com.projectt48.T10.api`) — sans Vaadin |
+| `com.projectt48:T10-vaadin` | les pages de T10 en Vaadin (connexion, compte, panels), le menu des comptes, le captcha, la garde de navigation |
+
+Une application Vaadin dépend de `T10-vaadin`, qui amène le `T10` de même version. Le cœur trouve
+T10-vaadin tout seul (ServiceLoader) : rien à déclarer. Sans lui, T10 sert son API et ses servlets,
+mais **aucun captcha ne s'applique** — un captcha que personne ne peut afficher bloquerait les
+formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déclare un.
+
+```xml
+<dependency>
+    <groupId>com.projectt48</groupId>
+    <artifactId>T10-vaadin</artifactId>
+    <version>0.0.157</version>
+</dependency>
+```
+
+---
+
 ## 1. Déclarer un realm
 
 Un **realm** est un domaine d'authentification. Il est identifié par une classe qui implémente
@@ -29,10 +53,13 @@ un realm ne déclare donc que ce qu'il veut changer :
 |---|---|
 | `RealmDefinition` | son identité |
 | `LocaleSupport` | ses langues et sa langue par défaut |
-| `ViewHeaderFooterSupport` | un en-tête / pied de page autour des vues T10 |
 | `RegistrationStepsSupport` | les étapes qu'une inscription doit franchir — voir plus bas |
 | `ServletGuardSupport` | les servlets dispensés de `@AccountRealm`, et le JSON d'erreur |
 | `PasswordPolicySupport` | la règle de mot de passe et son hachage — voir [Sécurité](03-SECURITE.md#mots-de-passe) |
+
+Un en-tête et un pied de page autour des pages de T10 relèvent du front-end : la classe du realm
+implémente en plus `ViewHeaderFooterSupport` de T10-vaadin (`com.projectt48.T10.vaadin.interfaces`),
+`createHeader()` / `createFooter()` rendant chacun un composant Vaadin ou `null`.
 
 ---
 
@@ -234,9 +261,16 @@ chaque vue annotée — voir [Architecture](ARCHITECTURE.md#filtre-http-et-garde
 L'API publique est faite d'**une classe par domaine**, dans `com.projectt48.T10.api`.
 L'opération se lit dans l'appel : `Auth.login(...)`, `Roles.addRole(...)`.
 
-Les méthodes qui prennent une session existent en **deux surcharges**, `HttpSession` et
-`VaadinSession`. Depuis une vue Vaadin, passez la `VaadinSession` directement — aucune conversion
-à écrire, aucune seconde classe à connaître.
+Les méthodes qui prennent une session prennent une `HttpSession`, et elle seule : l'API ne connaît
+aucun front-end. Depuis une vue Vaadin, le pont de T10-vaadin la donne :
+
+```java
+HttpSession session = VaadinSessionBridge.currentHttpSession();   // com.projectt48.T10.vaadin.api
+Auth.isAuthenticated(realmId, session);
+```
+
+`VaadinSessionBridge.toHttpSession(vaadinSession)` convertit une `VaadinSession` déjà en main ;
+`currentHttpSessionOrNull()` rend `null` hors d'une requête Vaadin au lieu de lever une exception.
 
 ```java
 AuthResult result = Auth.login(realmId, email, motDePasse, clientIp, deviceToken, session);
@@ -427,7 +461,7 @@ switch (result) {
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
 | `Events` | les sept écouteurs — voir la section suivante |
-| `T10Menu` | `setAutomaticPlacement` · `isAutomaticPlacement` · `create` · `accountMenu` · `open` · `logout` · `logoutAll` — voir ci-dessous |
+| `T10Menu` | `accountMenu` — le menu des comptes en données, pour tout front-end ; le dessiner et agir : `VaadinMenu` de T10-vaadin, voir ci-dessous |
 
 > **Une cérémonie reste entière.** `loginWithPasskey` et `handleOidcCallback` renvoient un
 > `AuthResult` mais vivent dans `Passkeys` et `Oidc`, pas dans `Auth` : séparer `startPasskeyLogin`
@@ -440,8 +474,8 @@ Par défaut, T10 ajoute lui-même le menu des comptes à chaque page, en superpo
 Une application qui a sa propre navigation peut le placer elle-même :
 
 ```java
-T10Menu.setAutomaticPlacement(false);   // à côté de register()
-enTete.add(T10Menu.create());           // là où le menu doit vivre
+VaadinMenu.setAutomaticPlacement(false);   // à côté de register()
+enTete.add(VaadinMenu.create());           // là où le menu doit vivre
 ```
 
 - **Il se tient à jour tout seul** : reconstruit à l'attachement et après chaque navigation. Un
@@ -462,19 +496,19 @@ le dessine à sa manière. T10 fournit les lignes et ce que chaque choix fait ; 
 le dessin :
 
 ```java
-T10Menu.setAutomaticPlacement(false);   // à côté de register() : le menu de T10 reste à l'écart
+VaadinMenu.setAutomaticPlacement(false);   // à côté de register() : le menu de T10 reste à l'écart
 
-AccountMenu menu = T10Menu.accountMenu(VaadinSession.getCurrent());
+AccountMenu menu = T10Menu.accountMenu(VaadinSessionBridge.currentHttpSession());
 for (AccountMenu.Group group : menu.groups()) {
     titre(group.label());
     for (MenuEntry entry : group.entries()) {
         ligne(entry.label(), entry.current(),
-                () -> T10Menu.open(entry),                              // ouvre, reprend ou va se connecter
-                entry.canLogout() ? () -> T10Menu.logout(entry) : null);
+                () -> VaadinMenu.open(entry),                            // ouvre, reprend ou va se connecter
+                entry.canLogout() ? () -> VaadinMenu.logout(entry) : null);
     }
 }
 if (menu.canLogoutAll()) {
-    bouton(menu.logoutAllLabel(), T10Menu::logoutAll);
+    bouton(menu.logoutAllLabel(), VaadinMenu::logoutAll);
 }
 ```
 
@@ -591,7 +625,9 @@ public final class MonRealm implements FullRealmDefinition {
 }
 ```
 
-Chaque vue est un composant Vaadin qui implémente `RegistrationStepView` :
+Le cœur ne nomme une étape que par sa classe (`RegistrationStep(Class<?> view, …)`) ; T10-vaadin
+l'affiche, elle doit donc y être un composant Vaadin qui implémente `RegistrationStepView` — sinon
+l'étape s'affiche en panne et le journal le dit :
 
 ```java
 public class ProfilView extends VerticalLayout implements RegistrationStepView {
