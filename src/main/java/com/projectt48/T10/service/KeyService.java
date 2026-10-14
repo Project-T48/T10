@@ -72,9 +72,25 @@ public class KeyService {
      * noted before anything changes (see {@link #storeKeys}). Empty when the set is already full.
      */
     public List<String> prepareKeys(String idUser, String idRealm, boolean removeAllKey) {
+        return prepareKeys(idUser, idRealm, removeAllKey, List.of());
+    }
+
+    /**
+     * The same, starting from keys shown before and not noted yet: they are shown again — topped up
+     * when keys were used since — unless they no longer fit (keys added since): then a new set.
+     */
+    public List<String> prepareKeys(String idUser, String idRealm, boolean removeAllKey, List<String> shownBefore) {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty()) return List.of();
         int missing = getEnumLength().getValue() - (removeAllKey ? 0 : getCountKey(idUser, idRealm));
-        return missing > 0 ? freshValues(missing) : List.of();
+        if (missing <= 0) {
+            return List.of();
+        }
+        if (shownBefore.isEmpty() || shownBefore.size() > missing) {
+            return freshValues(missing);
+        }
+        List<String> keys = new ArrayList<>(shownBefore);
+        keys.addAll(freshValues(missing - shownBefore.size()));
+        return List.copyOf(keys);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.db.JdbcSupport;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
@@ -257,19 +258,21 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("Rescue keys are stored only once noted: until then the old ones work, and a lost page loses nothing")
+    @DisplayName("Rescue keys are valid only once noted: until then the old ones work, and leaving shows the same set again")
     void keysAreStoredOnlyOnceNoted() {
         logInOnHost();
         List<String> first = Orders.keysToNote(HOST_REALM, session);
         assertFalse(first.isEmpty());
         assertEquals(first, Orders.keysToNote(HOST_REALM, session), "The same keys on every page of this connection");
-        assertEquals(0, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser), "Nothing stored before they are noted");
+        assertEquals(0, RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser), "None valid before they are noted");
 
-        // The page is lost — a closed tab, an expired session: the order is still there.
+        // Gone without noting them — logged out, a closed tab, an expired session: the order is
+        // still there, and so is the set it showed.
+        Auth.logout(HOST_REALM, session);
         HttpSession again = new FakeHttpSession();
         assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
         List<String> second = Orders.keysToNote(HOST_REALM, again);
-        assertFalse(second.isEmpty(), "The next connection offers a new set");
+        assertEquals(first, second, "The next connection shows the same set: a copy made before leaving stays right");
         assertTrue(Orders.keysNoted(HOST_REALM, again));
         assertEquals(second.size(), RescueKeys.countRemainingRescueKeys(HOST_REALM, idUser));
         assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false));
@@ -287,6 +290,28 @@ class AccountRequestTest extends AppContextTestBase {
         assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, replacing.getFirst(), false));
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false),
                 "Noted: the replaced set is gone");
+    }
+
+    @Test
+    @DisplayName("The set shown is kept encrypted until noted, then leaves the vault with its order")
+    void keptKeysLeaveTheVaultOnceNoted() {
+        logInOnHost();
+        int before = vaultKeys();
+        assertFalse(Orders.keysToNote(HOST_REALM, session).isEmpty());
+        assertEquals(before + 1, vaultKeys(), "The set shown is kept, its key in the vault");
+
+        HttpSession again = new FakeHttpSession();
+        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
+        assertFalse(Orders.keysToNote(HOST_REALM, again).isEmpty());
+        assertEquals(before + 1, vaultKeys(), "Shown again: the same entry, not a second one");
+
+        assertTrue(Orders.keysNoted(HOST_REALM, again));
+        assertEquals(before, vaultKeys(), "Noted: the order and its vault entry are gone");
+    }
+
+    private static int vaultKeys() {
+        return JdbcSupport.querySingle(AppContext.get().getDatabases().vault(),
+                "SELECT COUNT(*) FROM confEncryptKeyVault", rs -> rs.getInt(1)).orElse(0);
     }
 
     @Test

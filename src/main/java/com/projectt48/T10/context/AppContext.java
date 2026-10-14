@@ -102,7 +102,7 @@ public class AppContext {
         this.userSetting = new UserSettingService(accounts);
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
         this.registrationSteps = new com.projectt48.T10.service.RegistrationStepService(accounts);
-        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(accounts);
+        this.pendingOrders = new com.projectt48.T10.service.PendingOrderService(accounts, vault);
         this.oidcLinks = new OidcLinkService(accounts);
         this.roleService = new RoleService(accounts);
         this.webAuthnService = new WebAuthnService(accounts);

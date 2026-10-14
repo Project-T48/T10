@@ -146,4 +146,24 @@ class RescueKeyGenerationTest extends DatabaseTestBase {
         // Last: after a wrong key the brute-force guard delays the next try.
         assertFalse(keyService.verifyRescueKey(idUser, REALM, landed.getFirst(), false), "The replaced set is gone");
     }
+
+    @Test
+    @DisplayName("A set shown before is shown again, topped up when keys were used, new when it no longer fits")
+    void shownKeysAreShownAgain() {
+        String idUser = freshUser();
+        int full = keyService.getEnumLength().getValue();
+        List<String> shown = keyService.prepareKeys(idUser, REALM, false);
+
+        assertEquals(shown, keyService.prepareKeys(idUser, REALM, false, shown), "Nothing changed: the same set");
+
+        List<String> partial = shown.subList(0, full - 2);
+        List<String> toppedUp = keyService.prepareKeys(idUser, REALM, false, partial);
+        assertEquals(full, toppedUp.size());
+        assertEquals(partial, toppedUp.subList(0, full - 2), "The keys shown first stay, new ones fill the set");
+
+        keyService.setKeys(idUser, REALM, false);
+        assertTrue(keyService.prepareKeys(idUser, REALM, false, shown).isEmpty(), "A full set leaves nothing to show");
+        List<String> replacing = keyService.prepareKeys(idUser, REALM, true, shown);
+        assertEquals(shown, replacing, "A replacement takes the full set shown before");
+    }
 }

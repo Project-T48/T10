@@ -14,8 +14,8 @@ public class PendingOrderService {
 
     private final PendingOrderDataBase repository;
 
-    public PendingOrderService(DbManager dbManager) {
-        this.repository = new PendingOrderDataBase(dbManager);
+    public PendingOrderService(DbManager dbManager, DbManager vault) {
+        this.repository = new PendingOrderDataBase(dbManager, vault);
     }
 
     /**
@@ -94,14 +94,22 @@ public class PendingOrderService {
     }
 
     /**
-     * The keys a waiting key order would hand over, in clear, nothing written yet: shown to be
-     * noted, then stored by {@link #commitKeys}. Empty when no key order waits.
+     * The keys a waiting key order hands over, in clear, none of them valid yet: shown to be noted,
+     * then stored by {@link #commitKeys}. Until then the order keeps them, encrypted, and every
+     * connection shows the same ones — a copy or a download made before leaving stays right. Empty
+     * when no key order waits.
      */
     public List<String> prepareKeys(String realmId, String idUser, PendingOrderType type) {
         if (realmId == null || idUser == null || !isKeyOrder(type) || !isWaiting(realmId, idUser, type)) {
             return List.of();
         }
-        return AppContext.get().getKeyService().prepareKeys(idUser, realmId, type == PendingOrderType.resetKey);
+        List<String> shownBefore = repository.preparedKeys(realmId, idUser, type);
+        List<String> keys = AppContext.get().getKeyService()
+                .prepareKeys(idUser, realmId, type == PendingOrderType.resetKey, shownBefore);
+        if (!keys.isEmpty() && !keys.equals(shownBefore)) {
+            repository.keepPreparedKeys(realmId, idUser, type, keys);
+        }
+        return keys;
     }
 
     /**

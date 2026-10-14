@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.158</version>
+    <version>0.0.159</version>
 </dependency>
 ```
 
@@ -370,7 +370,7 @@ switch (result) {
 > donné cet accord, et l'adresse peut déposer de nouveau avec un autre identifiant.
 >
 > **Des clés se redemandent par reconnexion** : `Orders.ask(realm, PendingOrderType.addKey, session)`
-> (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante sur la vue d'arrivée (`Orders.keysToNote`, enregistrées seulement par `Orders.keysNoted`).
+> (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante sur la vue d'arrivée (`Orders.keysToNote`, valables seulement une fois `Orders.keysNoted` appelé ; d'ici là l'ordre les garde chiffrées et chaque connexion remontre les mêmes).
 > `RescueKeys.regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée à votre code
 > agissant de sa propre autorité — jamais à un écran.
 >
@@ -603,7 +603,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.158</version>
+    <version>0.0.159</version>
 </dependency>
 ```
 
