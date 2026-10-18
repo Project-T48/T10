@@ -4,13 +4,14 @@ import com.google.gson.Gson;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.security.CurrentHttpRequest;
+import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Append-only local audit trail for admin-panel actions (captcha config, realm config override,
- * default-realm change, DB target change, OIDC provider add/remove — see AdminCenter's forms).
+ * Append-only local audit trail of administration actions — written by T10's API itself
+ * ({@link #record}), never by a front-end: an action is recorded once, whoever asked for it.
  */
 public final class AdminAuditLogger {
 
@@ -40,6 +41,34 @@ public final class AdminAuditLogger {
         );
         LocalFiles.appendLine(CommonDir.adminAuditLog, LOG_NAME, GSON.toJson(entry));
     }
+
+    /**
+     * Records an action done through T10's API — the one place it is recorded, whatever front-end
+     * asked (a Vaadin screen, a REST call, the application's code). The actor is the account of the
+     * request's session, {@link #CODE} outside any request.
+     */
+    public static void record(String realmId, String action, String details) {
+        String actor = currentAdminIdUser();
+        log(actor != null ? actor : CODE, realmId, action, details);
+    }
+
+    /** The same, the actor read from this session — the one the API call was given. */
+    public static void record(HttpSession session, String realmId, String action, String details) {
+        String actor = null;
+        try {
+            actor = session != null ? SecurityContext.getSecContext(session).getUserId() : null;
+        } catch (RuntimeException e) {
+            // Unusable session: the request's, if any.
+        }
+        if (actor == null) {
+            record(realmId, action, details);
+            return;
+        }
+        log(actor, realmId, action, details);
+    }
+
+    /** The actor of an action asked outside any request: the application's own code. */
+    public static final String CODE = "code";
 
     /**
      * The current session's authenticated idUser, resolved for logging purposes — null if the

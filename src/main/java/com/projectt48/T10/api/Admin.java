@@ -4,9 +4,11 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
+import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.logFacility.LogAPI;
@@ -80,10 +82,21 @@ public final class Admin {
 
     public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis) {
         AppContext.get().getUserBlockService().setBlock(idUser, realmId, orderedBy, durationMillis);
+        auditBlock(realmId, idUser, "user.block", ", duration=" + java.time.Duration.ofMillis(durationMillis));
     }
 
     public static void unblockAccount(String realmId, String idUser) {
         AppContext.get().getUserBlockService().clearBlock(idUser, realmId);
+        auditBlock(realmId, idUser, "user.unblock", "");
+    }
+
+    /** On the realm blocked — on each realm of the account for a global block (null realm). */
+    private static void auditBlock(String realmId, String idUser, String action, String more) {
+        List<String> realms = (realmId != null) ? List.of(realmId) : AppContext.get().getUserService().realmIds(idUser);
+        for (String one : realms) {
+            AdminAuditLogger.record(one, action, "idUser=" + idUser + ", scope="
+                    + (realmId == null ? "global" : realmId) + more);
+        }
     }
 
     public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis,
@@ -139,7 +152,20 @@ public final class Admin {
                                                           HttpSession session) {
         requireRealmAdmin(realmId, session, "Validating an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
-        return Accounts.validateAccountRequest(realmId, email, idRequest);
+        Optional<String> created = Accounts.validateAccountRequest(realmId, email, idRequest);
+        // Nothing was done when the kill switch kept the account from being created.
+        if (created.isPresent() || !KillSwitch.isEngaged()) {
+            auditRequest(session, realmId, "account.request.validate", idRequest);
+        }
+        return created;
+    }
+
+    /**
+     * The request by its id, not its address: the audit log is read by every administrator of the
+     * realm.
+     */
+    private static void auditRequest(HttpSession session, String realmId, String action, String idRequest) {
+        AdminAuditLogger.record(session, realmId, action, "idRequest=" + idRequest);
     }
 
     /**
@@ -149,6 +175,7 @@ public final class Admin {
         requireRealmAdmin(realmId, session, "Refusing an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.rejectAccountRequest(idRequest, email);
+        auditRequest(session, realmId, "account.request.refuse", idRequest);
     }
 
     /**
@@ -170,6 +197,7 @@ public final class Admin {
         requireRealmAdmin(realmId, session, "Lifting the refusal of an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.reopenAccountRequest(idRequest, email);
+        auditRequest(session, realmId, "account.request.reopen", idRequest);
     }
 
     /**
@@ -222,6 +250,22 @@ public final class Admin {
         }
 
         Roles.setRoles(realmId, idUser, requested);
+        AdminAuditLogger.record(session, realmId, "user.roleChange",
+                "idUser=" + idUser + ", roles=" + Roles.getRoles(realmId, idUser));
+    }
+
+    /**
+     * Lifts a lockout the brute-force guard holds (the security monitor), for an administrator or a
+     * developer of this realm.
+     *
+     * @throws IllegalArgumentException the session is neither ADMIN nor DEV on this realm
+     */
+    public static void unlockLockout(String realmId, String key, HttpSession session) {
+        if (!canGrantDevRole(realmId, session)) {
+            requireRealmAdmin(realmId, session, "Lifting a lockout");
+        }
+        BruteForceGuard.recordSuccess(key);
+        AdminAuditLogger.record(session, realmId, "security.unlock", "key=" + key);
     }
 
     public static boolean canGrantDevRole(String realmId, HttpSession session) {

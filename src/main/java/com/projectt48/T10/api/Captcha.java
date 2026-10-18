@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
@@ -43,10 +44,12 @@ public final class Captcha {
      */
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
         AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey);
+        AdminAuditLogger.record(realmId, "captcha.save", "provider=" + provider);
     }
 
     public static void resetConfig(String realmId) {
         AppContext.get().resetCaptchaConfig(realmId);
+        AdminAuditLogger.record(realmId, "captcha.reset", "reverted to host default");
     }
 
     public static void markPassed(String realmId, HttpSession session) {

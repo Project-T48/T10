@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.EnumSet;
@@ -80,6 +81,16 @@ public final class Orders {
      * them in its sealed document); empty when no key order is ready.
      */
     public static List<String> keysToNote(String realmId, HttpSession session) {
+        try {
+            return keysToNoteNow(realmId, session);
+        } catch (RuntimeException failure) {
+            // The order stays: the next login offers them again. Said here, once.
+            LogAPI.warn("Orders", "[T10] Rescue keys not prepared on " + realmId + ": " + failure.getMessage());
+            throw failure;
+        }
+    }
+
+    private static List<String> keysToNoteNow(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
         List<String> kept = ApiSupport.keysToNote(session, realmId);
         if (!kept.isEmpty()) {

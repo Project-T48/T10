@@ -444,7 +444,7 @@ ne l'appelle pas si l'écran est global (`dbSystem`, `dbStructure`).
 **Pattern commun** (respecté par tous les formulaires) :
 - Toute action qui persiste un secret externe (DB, Captcha Turnstile, OIDC) est gardée par un bouton **Test** — Save reste désactivé tant que le test n'a pas réussi pour les valeurs actuelles.
 - Toute action **irréversible en un clic** (realm par défaut, suppression d'un provider OIDC) passe par un `ConfirmDialog`.
-- Chaque action réussie est journalisée via **`AdminAuditLogger.log(idUser, realmId, action, détails)`** — fichier local append-only (`AdminAuditLogger.readAll()` pour relire).
+- Chaque action réussie est journalisée **par l'API**, jamais par la vue : `AdminAuditLogger.record(realmId, action, détails)` est appelé dans `api.*` et `db.InstallationActions` après l'action, l'auteur lu dans la session de la requête (`code` hors requête) — fichier local append-only (`AdminAuditLogger.readAll()` pour relire). Une action refusée n'inscrit rien.
 
 ---
 
@@ -459,6 +459,12 @@ ne l'appelle pas si l'écran est global (`dbSystem`, `dbStructure`).
 `LogAPI` (bibliothèque **logFacility**) — file d'attente asynchrone, lignes typées en JSON,
 rotation et purge des fichiers. Tout passe par `LogAPI.info/warn/error(canal, message)`, où le
 canal est le nom de la classe émettrice. `LogAPI.setIdApp("T10")` est posé une fois, au démarrage.
+
+**Un événement, une ligne, écrite où il se produit** : les connexions, refus, échecs d'une action
+(export, déplacement de base, retour OIDC, déconnexion chez le fournisseur…) sont journalisés dans
+l'API ou le cœur, quel que soit le front qui l'a demandé — une vue ou une servlet ne les répète
+pas. Les fronts (T10-vaadin, T10-rest) ne journalisent que ce qui n'existe que chez eux : garde des
+onglets, servlets captcha, enregistrement d'une servlet, erreur d'écran non gérée.
 
 Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `LocalFiles.appendLine`),
 volontairement hors base et hors logFacility : il doit rester lisible même si l'action journalisée

@@ -58,8 +58,9 @@ Trois règles tenues par tous les formulaires :
    désactivé tant que le test n'a pas réussi pour les valeurs affichées.
 2. **Toute action irréversible en un clic** (realm par défaut, suppression d'un provider OIDC,
    dépôt d'une archive, base démarrée vide) passe par une boîte de confirmation.
-3. **Toute action réussie est journalisée** via `AdminAuditLogger` — visible dans *Journal
-   d'audit*.
+3. **Toute action réussie est journalisée** — par l'API de T10 elle-même, pas par l'écran :
+   une action est inscrite une fois, qu'elle vienne du panel, d'un appel REST ou du code de
+   l'application (auteur `code`). Visible dans *Journal d'audit*.
 
 ---
 

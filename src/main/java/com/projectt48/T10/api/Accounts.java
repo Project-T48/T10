@@ -1,6 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.exceptions.*;
@@ -169,10 +170,14 @@ public final class Accounts {
         AppContext.get().getPasswordPolicyOverrideService().save(new PasswordPolicyOverride(realmId, minLength,
                 requireUppercase, requireLowercase, requireDigit,
                 hashLevel != null ? hashLevel.name() : null));
+        AdminAuditLogger.record(realmId, "password.policy.save", "minLength=" + minLength
+                + ", uppercase=" + requireUppercase + ", lowercase=" + requireLowercase
+                + ", digit=" + requireDigit + ", hashLevel=" + hashLevel);
     }
 
     public static void resetPasswordPolicyOverride(String realmId) {
         AppContext.get().getPasswordPolicyOverrideService().remove(realmId);
+        AdminAuditLogger.record(realmId, "password.policy.reset", "reset to the rule defined in code");
     }
 
     public static Optional<PasswordPolicyOverride> getPasswordPolicyOverride(String realmId) {
@@ -228,7 +233,13 @@ public final class Accounts {
      * Throws away a document nobody committed — what going back in a multi-step registration means.
      */
     public static void discardRegistration(String idRequest, String email) {
-        AppContext.get().getAccountVerifiedService().delete(idRequest, email);
+        try {
+            AppContext.get().getAccountVerifiedService().delete(idRequest, email);
+        } catch (RuntimeException failure) {
+            // Already gone, or settled meanwhile: said here, once.
+            LogAPI.config("Accounts", "[T10] Registration document already removed: " + failure.getMessage());
+            throw failure;
+        }
     }
 
     /**

@@ -2,16 +2,21 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
+import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
 import java.io.OutputStream;
+import java.nio.file.Path;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * What acts on the databases of the whole installation, asked from a realm's screen: allowed only
  * from the default realm (AppContext#ownsGlobalSettings) — every call names the realm it comes from
  * and is refused otherwise (GlobalSettingRefusedException). The screens go through here; the
- * functions behind stay T10's own.
+ * functions behind stay T10's own. Each action is recorded here, in the audit trail and the log —
+ * never by the screen that asked.
  */
 public final class InstallationActions {
 
@@ -24,7 +29,7 @@ public final class InstallationActions {
     }
 
     /**
-     * The export of the three databases (T10Archive#write).
+     * The export of the three databases (T10Archive#write) — recorded, a failure included.
      *
      * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
      */
@@ -32,7 +37,24 @@ public final class InstallationActions {
                                               Function<DbStore, DatabaseTransferService> transfers,
                                               char[] passphrase, OutputStream out) {
         require(fromRealmId, "Exporting the databases");
-        return T10Archive.write(format, transfers, passphrase, out);
+        ExportHeader.SetMark mark;
+        try {
+            mark = T10Archive.write(format, transfers, passphrase, out);
+        } catch (RuntimeException e) {
+            exportFailed(fromRealmId, e);
+            throw e;
+        }
+        AdminAuditLogger.record(fromRealmId, "db.export.set", "set=" + mark.setId() + ", format=" + format);
+        return mark;
+    }
+
+    /**
+     * An export that failed after T10Archive wrote it — the download could not be sent: recorded.
+     */
+    public static void exportFailed(String fromRealmId, Exception e) {
+        String failure = reasonOf(e);
+        LogAPI.error("InstallationActions", "[T10] Export of a set failed: " + failure, e);
+        AdminAuditLogger.record(fromRealmId, "db.export.failed", failure);
     }
 
     /**
@@ -47,13 +69,19 @@ public final class InstallationActions {
     }
 
     /**
-     * Clears the move refused at a start, and the deposit set aside with it (StructureMoves#clearRefusal).
+     * Gives one file of the set (ImportSet#add) — recorded once read.
      *
      * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
      */
-    public static void clearMoveRefusal(String fromRealmId) {
-        require(fromRealmId, "Clearing a refused move");
-        StructureMoves.clearRefusal();
+    public static ImportSet.Entry addImportFile(String fromRealmId, ImportSet set, DbStore store, Path uploaded,
+                                                String fileName, @Nullable char[] passphrase,
+                                                DatabaseTransferService transfer) {
+        require(fromRealmId, "Importing databases");
+        ImportSet.Entry entry = set.add(store, uploaded, fileName, passphrase, transfer);
+        AdminAuditLogger.record(fromRealmId, "db.structure.import.file", "store=" + store.name() + ", file="
+                + fileName + ", set=" + entry.header().setId() + ", instance=" + entry.header().installationId()
+                + ", rows=" + entry.rows());
+        return entry;
     }
 
     /**
@@ -69,39 +97,78 @@ public final class InstallationActions {
         return StructureMoves.prepare(transfers, move, set, format, passphrase, out);
     }
 
-    /** Arms a prepared move for the next start (StructureMoves#arm). */
-    public static void armMove(String fromRealmId, DbMove move) {
+    /** Arms a prepared move for the next start (StructureMoves#arm) — recorded with its backup. */
+    public static void armMove(String fromRealmId, DbMove move, ArchiveFormat format, ExportHeader.SetMark backup) {
         require(fromRealmId, "Moving the databases");
         StructureMoves.arm(move);
+        AdminAuditLogger.record(fromRealmId, "db.structure.move", describe(move) + ", format=" + format
+                + ", backupSet=" + backup.setId());
     }
 
-    /** Abandons a move before it was armed (StructureMoves#abandon). */
-    public static void abandonMove(String fromRealmId) {
+    /** Abandons a move before it was armed (StructureMoves#abandon) — recorded with why. */
+    public static void abandonMove(String fromRealmId, Exception why) {
         require(fromRealmId, "Moving the databases");
         StructureMoves.abandon();
+        String failure = reasonOf(why);
+        LogAPI.error("InstallationActions", "[T10] Move abandoned: " + failure, why);
+        AdminAuditLogger.record(fromRealmId, "db.structure.abandon", failure);
     }
 
     /** Withdraws the move waiting for the next start (StructureMoves#cancelPending). */
     public static void cancelPendingMove(String fromRealmId) {
         require(fromRealmId, "Moving the databases");
         StructureMoves.cancelPending();
+        AdminAuditLogger.record(fromRealmId, "db.structure.cancel", "");
+    }
+
+    /**
+     * Clears the move refused at a start, and the deposit set aside with it (StructureMoves#clearRefusal).
+     *
+     * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
+     */
+    public static void clearMoveRefusal(String fromRealmId) {
+        require(fromRealmId, "Clearing a refused move");
+        String reason = DbStructureStore.lastMoveRefusal().orElse("");
+        StructureMoves.clearRefusal();
+        AdminAuditLogger.record(fromRealmId, "db.structure.refusal.clear", reason);
     }
 
     /** Deletes the databases left behind by a move (LeftDatabases#deleteAll). */
     public static LeftDatabases.Outcome deleteLeftDatabases(String fromRealmId, DbStructure current) {
         require(fromRealmId, "Deleting the databases left behind");
-        return LeftDatabases.deleteAll(current);
+        LeftDatabases.Outcome outcome = LeftDatabases.deleteAll(current);
+        AdminAuditLogger.record(fromRealmId, outcome.refused() ? "db.left.refused" : "db.left.delete",
+                "deleted=" + outcome.deleted().size() + ", failed=" + outcome.failed().size()
+                        + ", forgotten=" + outcome.forgotten().size() + ", blocking=" + outcome.blocking().size());
+        return outcome;
     }
 
     /** Forgets a database left behind without deleting it (LeftDatabases#forget). */
     public static void forgetLeftDatabase(String fromRealmId, String id) {
         require(fromRealmId, "Forgetting a database left behind");
+        String what = LeftDatabases.listed().stream().filter(left -> left.id().equals(id))
+                .map(left -> left.storeName() + " — " + left.place()).findFirst().orElse(id);
         LeftDatabases.forget(id);
+        AdminAuditLogger.record(fromRealmId, "db.left.forget", what);
     }
 
     /** Turns the repair of lost secrets on or off (LostSecretRepair#set). */
     public static void setLostSecretRepair(String fromRealmId, boolean enabled) {
         require(fromRealmId, "Changing the lost secret repair");
         LostSecretRepair.set(enabled);
+        AdminAuditLogger.record(fromRealmId, "vault.lost.repair", enabled ? "on" : "off");
+    }
+
+    private static String describe(DbMove move) {
+        return move.moved().stream()
+                .map(store -> store.name() + "=" + move.get(store).content() + "@" + move.get(store).place())
+                .collect(Collectors.joining(", ", "moved=[", "]"))
+                + ", instance=" + move.installationId() + ", validatedOn=" + move.validatedOn()
+                + (move.importSet() != null ? ", set=" + move.importSet() : "")
+                + (move.takesOther() ? ", takesOther" : "");
+    }
+
+    private static String reasonOf(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 }

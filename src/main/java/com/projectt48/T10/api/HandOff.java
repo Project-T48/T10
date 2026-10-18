@@ -135,9 +135,20 @@ public final class HandOff {
                 .orElse(false);
     }
 
-    /** The provider's return, for the client this browser signed in for. */
+    /** The provider's return, for the client this browser signed in for — a refusal said here. */
     public static AuthResult oidcCallback(HttpSession browser, String providerId, String authorizationCode,
                                           String state) {
+        try {
+            return clientOidcCallback(browser, providerId, authorizationCode, state);
+        } catch (RuntimeException e) {
+            LogAPI.warn("HandOff", "[T10] OIDC return for a REST client refused for provider " + providerId
+                    + ": " + e.getMessage());
+            throw e;
+        }
+    }
+
+    private static AuthResult clientOidcCallback(HttpSession browser, String providerId, String authorizationCode,
+                                                 String state) {
         Optional<String> code = oidcCodeIn(browser);
         browser.removeAttribute(ATTR_OIDC_CODE);
         Optional<HandOffRegistry.HandOff> handOff = code.flatMap(typed -> waiting(typed, HandOffStep.OIDC));

@@ -1,5 +1,6 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.records.ConnectionChannel;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.ConnectionRegistry;
@@ -213,6 +214,11 @@ public class SecurityContext implements Serializable {
         if (user != null) {
             // Listed in Mon compte → Connexions, where its holder may cut it.
             ConnectionRegistry.opened(session, realmId, user.idUser());
+            // Said here, once, whichever front-end the login came through.
+            LogAPI.info("SecurityContext", "[T10] Login on " + realmId + " for identity " + user.idUser()
+                    + (session.getAttribute(ConnectionChannel.ATTRIBUTE) instanceof ConnectionChannel channel
+                    ? " (" + channel.name() + (channel.client() != null ? " — " + channel.client() : "") + ")"
+                    : "") + ".");
         }
         try {
             realmOpenedListener.accept(session, realmId);

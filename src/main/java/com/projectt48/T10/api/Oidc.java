@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.service.OidcLinkService;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.Role;
@@ -77,6 +78,7 @@ public final class Oidc {
                                                         List<String> scopes, boolean requireEmailVerified) {
         AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
                 clientId, clientSecret, scopes, requireEmailVerified);
+        auditConnect(realmId, providerId, issuerUrl, null, false);
     }
 
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
@@ -85,6 +87,7 @@ public final class Oidc {
                                                         OidcPrompt prompt) {
         AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
                 clientId, clientSecret, scopes, requireEmailVerified, prompt);
+        auditConnect(realmId, providerId, issuerUrl, prompt, false);
     }
 
     /**
@@ -97,10 +100,18 @@ public final class Oidc {
                                                         OidcPrompt prompt, boolean logoutAtProvider) {
         AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
                 clientId, clientSecret, scopes, requireEmailVerified, prompt, logoutAtProvider);
+        auditConnect(realmId, providerId, issuerUrl, prompt, logoutAtProvider);
+    }
+
+    private static void auditConnect(String realmId, String providerId, String issuerUrl, OidcPrompt prompt,
+                                     boolean logoutAtProvider) {
+        AdminAuditLogger.record(realmId, "oidc.connect", "providerId=" + providerId + ", issuer=" + issuerUrl
+                + ", prompt=" + prompt + ", logoutAtProvider=" + logoutAtProvider);
     }
 
     public static void unregisterOidcProvider(String realmId, String providerId) {
         AppContext.get().unregisterOidcProvider(realmId, providerId);
+        AdminAuditLogger.record(realmId, "oidc.delete", "providerId=" + providerId);
     }
 
     public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
@@ -249,6 +260,16 @@ public final class Oidc {
     }
 
     public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, HttpSession session) {
+        try {
+            return oidcCallback(realmId, providerId, code, state, session);
+        } catch (RuntimeException e) {
+            // A realm or provider in the address that does not exist here: said here, once.
+            LogAPI.warn("Oidc", "[T10] OIDC return refused for " + realmId + "/" + providerId + ": " + e.getMessage());
+            throw e;
+        }
+    }
+
+    private static AuthResult oidcCallback(String realmId, String providerId, String code, String state, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "handleOidcCallback");
         }
@@ -461,6 +482,16 @@ public final class Oidc {
      * back to after sign-out
      */
     public static Optional<EndSession> endSessions(List<OidcSignIn> signIns, String postLogoutRedirectUri) {
+        try {
+            return endSession(signIns, postLogoutRedirectUri);
+        } catch (RuntimeException unavailable) {
+            // T10's own sign-out never depends on the provider's: skipped, said here once.
+            LogAPI.warn("Oidc", "[T10] Sign-out at the provider skipped: " + unavailable.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<EndSession> endSession(List<OidcSignIn> signIns, String postLogoutRedirectUri) {
         OidcService oidcService = AppContext.get().getOidcService();
         for (OidcSignIn signIn : signIns) {
             Optional<OidcProviderDataBase.Stored> stored = AppContext.get().findOidcProvider(signIn.realmId(),

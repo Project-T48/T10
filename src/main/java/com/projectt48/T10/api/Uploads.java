@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.TransferLimit;
+import com.projectt48.T10.functions.AdminAuditLogger;
 
 // =====================================================================
 /**
@@ -48,5 +49,6 @@ public final class Uploads {
             throw new IllegalArgumentException("[T10] Unknown realm [" + realmId + "]: no upload bound to set.");
         }
         TransferLimit.set(realmId, bytes);
+        AdminAuditLogger.record(realmId, "realm.uploadMax", "bytes=" + bytes);
     }
 }
