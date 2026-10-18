@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.records.DbConfig;
 import org.junit.jupiter.api.AfterEach;
@@ -11,9 +12,11 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.projectt48.T10.functions.I18n.getPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -139,6 +142,48 @@ class DbStructureStoreTest {
 
         DbStructureStore.cancelMove();
         assertTrue(DbStructureStore.pendingMove().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A refused move blocks the next one until cleared, its deposit set aside going with it")
+    void refusalBlocksUntilCleared() throws IOException {
+        Path deposits = Path.of(getPath(CommonDir.dbRestorePending, null));
+        Files.createDirectories(deposits);
+        Files.writeString(deposits.resolve("accounts.sql"), "-- dépôt", StandardCharsets.UTF_8);
+        try {
+            DbStructureStore.saveMove(moveOfAccounts());
+            DbStructureStore.setMoveAside("raison du refus");
+            PendingRestore.setAside("raison du refus");
+            assertTrue(Files.isRegularFile(deposits.resolve("refused").resolve("accounts.sql")));
+
+            IllegalStateException blocked = assertThrows(IllegalStateException.class, StructureMoves::requireNoRefusal);
+            assertTrue(blocked.getMessage().contains("clear"), blocked.getMessage());
+            assertThrows(IllegalStateException.class,
+                    () -> StructureMoves.prepare(null, moveOfAccounts(), null, null, null, null),
+                    "Nothing is archived nor deposited while a refusal stands");
+
+            StructureMoves.clearRefusal();
+            assertTrue(DbStructureStore.lastMoveRefusal().isEmpty());
+            assertFalse(Files.exists(deposits.resolve("refused")), "The deposit set aside goes with the refusal");
+            StructureMoves.requireNoRefusal();
+        } finally {
+            PendingRestore.cancel();
+        }
+    }
+
+    @Test
+    @DisplayName("The sweep forgets a refused move once the delay has passed, not before")
+    void sweepForgetsAnOldRefusal() {
+        DbStructureStore.setMoveAside("raison du refus");
+        long refusedAt = DbStructureStore.refusedAt().orElseThrow().toEpochMilli();
+        long hour = 3_600_000L;
+
+        assertFalse(StructureMoves.forgetExpiredRefusal(hour, refusedAt + hour - 1));
+        assertTrue(DbStructureStore.lastMoveRefusal().isPresent(), "Still there before the delay");
+
+        assertTrue(StructureMoves.forgetExpiredRefusal(hour, refusedAt + hour + 1));
+        assertTrue(DbStructureStore.lastMoveRefusal().isEmpty());
+        assertFalse(StructureMoves.forgetExpiredRefusal(hour, refusedAt + 2 * hour), "Nothing left to forget");
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.db.StructureMoves;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.LinkedHashSet;
@@ -67,6 +68,19 @@ public final class AccountRequestPurge {
             AppContext.get().getPendingOrderService().deleteExpired();
         } catch (RuntimeException failure) {
             LogAPI.warn("AccountRequestPurge", "[T10] Deletion of expired orders postponed: "
+                    + failure.getMessage());
+        }
+        // A move refused at a start, the same way: it blocks the next move until read and cleared,
+        // and waits no longer than the default realm lets a half-made registration wait.
+        try {
+            String defaultRealmId = AppContext.get().getDefaultRealmId();
+            if (defaultRealmId != null) {
+                StructureMoves.forgetExpiredRefusal(
+                        AppContext.get().getConfig(defaultRealmId).getAccountRequestMaxKeep().getMillis(),
+                        System.currentTimeMillis());
+            }
+        } catch (RuntimeException failure) {
+            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of the refused move postponed: "
                     + failure.getMessage());
         }
         return deleted;

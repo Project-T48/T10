@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -153,7 +154,7 @@ public final class DbStructureStore {
 
     /** Why the last move was refused, at the start that tried it — empty when none was. */
     public static synchronized Optional<String> lastMoveRefusal() {
-        Path reason = moveDir().resolve(REFUSED_DIR).resolve(REFUSED_REASON);
+        Path reason = refusalReason();
         try {
             return Files.isRegularFile(reason)
                     ? Optional.of(Files.readString(reason, StandardCharsets.UTF_8))
@@ -161,6 +162,29 @@ public final class DbStructureStore {
         } catch (IOException e) {
             return Optional.of(e.getMessage());
         }
+    }
+
+    /** When the last move was refused — empty when none was. */
+    public static synchronized Optional<Instant> refusedAt() {
+        Path reason = refusalReason();
+        if (!Files.isRegularFile(reason)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Files.getLastModifiedTime(reason).toInstant());
+        } catch (IOException e) {
+            return Optional.of(Instant.now());
+        }
+    }
+
+    /** Forgets the refused move and the deposit set aside with it: a new move may be prepared. */
+    public static synchronized void forgetRefusal() {
+        deleteTree(moveDir().resolve(REFUSED_DIR));
+        PendingRestore.forgetRefused();
+    }
+
+    private static Path refusalReason() {
+        return moveDir().resolve(REFUSED_DIR).resolve(REFUSED_REASON);
     }
 
     /** The databases moves left behind, their passwords in clear — empty when none. */

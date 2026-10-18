@@ -263,7 +263,9 @@ public final class StructureBoot {
                 LogAPI.error("StructureBoot", "[T10] " + reason + " T10 starts on the structure in force.", null);
             }
         } else if (!PendingRestore.deposited().isEmpty()) {
-            PendingRestore.setAside("A restore without the move it belonged to.");
+            String reason = "A restore without the move it belonged to.";
+            DbStructureStore.setMoveAside(reason);
+            PendingRestore.setAside(reason);
         }
         requirePrefixedNames(current);
         requireSuppliedPools(current);

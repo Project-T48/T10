@@ -3,10 +3,12 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
 import java.io.OutputStream;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -218,6 +220,7 @@ public final class StructureMoves {
     public static ExportHeader.SetMark prepare(Function<DbStore, DatabaseTransferService> transfers, DbMove move,
                                                @Nullable ImportSet set, ArchiveFormat format, char[] passphrase,
                                                OutputStream out) {
+        requireNoRefusal();
         ExportHeader.SetMark given = set == null ? null : set.mark();
         String expected = move.importSet();
         if (expected != null && (given == null || !set.complete() || !expected.equals(given.setId()))) {
@@ -241,6 +244,41 @@ public final class StructureMoves {
     /** The move is abandoned before it was armed: what was deposited for it goes. */
     public static void abandon() {
         PendingRestore.cancel();
+    }
+
+    /**
+     * Refuses to prepare a move while the last one stands refused: its reason is read, then cleared
+     * (clearRefusal) or forgotten by the sweep (forgetExpiredRefusal), before another is tried.
+     *
+     * @throws IllegalStateException when a refused move is still there
+     */
+    static void requireNoRefusal() {
+        if (DbStructureStore.lastMoveRefusal().isPresent()) {
+            throw new IllegalStateException("[T10] Move refused: the last move was refused at a start — clear "
+                    + "that refusal first, its reason read.");
+        }
+    }
+
+    /** The last move refused at a start, its deposit set aside with it: forgotten. */
+    public static void clearRefusal() {
+        DbStructureStore.forgetRefusal();
+    }
+
+    /**
+     * The sweep (AccountRequestPurge): a refused move kept longer than {@code keepMillis} is
+     * forgotten — the delay a half-done thing may wait, as for a registration or an order.
+     *
+     * @return whether one was forgotten
+     */
+    public static boolean forgetExpiredRefusal(long keepMillis, long now) {
+        Optional<Instant> refusedAt = DbStructureStore.refusedAt();
+        if (refusedAt.isEmpty() || refusedAt.get().toEpochMilli() + keepMillis > now) {
+            return false;
+        }
+        DbStructureStore.forgetRefusal();
+        LogAPI.info("StructureMoves", "[T10] Refused move forgotten after the delay of the default realm, "
+                + "with the deposit set aside beside it.");
+        return true;
     }
 
     /** Withdraws the move waiting for the next start, and what it deposited. */

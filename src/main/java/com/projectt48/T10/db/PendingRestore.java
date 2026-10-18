@@ -181,6 +181,11 @@ public final class PendingRestore {
         }
     }
 
+    /** Forgets the deposit set aside by a refused restore (DbStructureStore#forgetRefusal). */
+    static synchronized void forgetRefused() {
+        deleteTree(dir().resolve(REFUSED_DIR));
+    }
+
     /** Withdraws what waits, and forgets a refused restore. */
     public static synchronized void cancel() {
         deleteTree(dir());

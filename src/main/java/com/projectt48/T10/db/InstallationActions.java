@@ -42,7 +42,18 @@ public final class InstallationActions {
      */
     public static ImportSet openImport(String fromRealmId) {
         require(fromRealmId, "Importing databases");
+        StructureMoves.requireNoRefusal();
         return ImportSet.create();
+    }
+
+    /**
+     * Clears the move refused at a start, and the deposit set aside with it (StructureMoves#clearRefusal).
+     *
+     * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
+     */
+    public static void clearMoveRefusal(String fromRealmId) {
+        require(fromRealmId, "Clearing a refused move");
+        StructureMoves.clearRefusal();
     }
 
     /**
