@@ -1,6 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.service.RgpdService;
+import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,11 +92,10 @@ class AppContextRealmTest extends AppContextTestBase {
     @DisplayName("The technical realm cannot be made the default")
     void technicalRealmCannotBecomeDefault() {
         // As default it would become the fallback target for every unknown realmId
-        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                () -> AppContext.get().setDefaultRealm("T10"));
-
-        assertTrue(refused.getMessage().contains("technical"),
-                "The refusal must explain that it is the technical realm: " + refused.getMessage());
+        assertEquals(Optional.of(DefaultRealmRefusal.NOT_ELIGIBLE), AppContext.get().refusalAsDefault("T10"));
+        assertThrows(IllegalStateException.class,
+                () -> AppContext.get().chooseDefaultRealmAtNextStart(HOST_REALM, "T10"));
+        assertTrue(AppContext.get().pendingDefaultRealm().isEmpty(), "Nothing chosen for the next start");
         assertEquals(HOST_REALM, AppContext.get().getDefaultRealmId(),
                 "The default realm must not have moved");
     }

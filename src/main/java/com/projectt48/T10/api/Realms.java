@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
+import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.Definitions;
@@ -89,8 +90,63 @@ public final class Realms {
         return AppContext.get().getDefaultRealmId();
     }
 
-    public static void setDefaultRealm(String realmId) {
-        AppContext.get().setDefaultRealm(realmId);
+    /**
+     * The rule for what belongs to the whole installation rather than to a realm — the databases,
+     * the default realm, the limits the default realm sets for them: changed only from the default
+     * realm. Screens of another realm show these read-only; the calls refuse
+     * (GlobalSettingRefusedException).
+     */
+    public static boolean ownsGlobalSettings(String realmId) {
+        return AppContext.get().ownsGlobalSettings(realmId);
+    }
+
+    /**
+     * Whether this realm is declared withDeleteOldConfig(): what administrators store for it is
+     * erased at every start — a change made on its screens lasts until the next start only.
+     */
+    public static boolean isResetAtStart(String realmId) {
+        return AppContext.get().isResetAtStart(realmId);
+    }
+
+    /**
+     * Why the default realm cannot be changed from this realm, empty when it can (only from the
+     * default realm, never while the declared default realm is withDeleteOldConfig()).
+     */
+    public static Optional<DefaultRealmRefusal> defaultRealmRefusal(String fromRealmId) {
+        return AppContext.get().defaultRealmRefusal(fromRealmId);
+    }
+
+    /** Why this realm cannot become the default realm, empty when it can. */
+    public static Optional<DefaultRealmRefusal> refusalAsDefault(String targetRealmId) {
+        return AppContext.get().refusalAsDefault(targetRealmId);
+    }
+
+    /** The realms that could be the default realm from the next start, the current one included. */
+    public static List<String> defaultRealmCandidates() {
+        return AppContext.get().defaultRealmCandidates();
+    }
+
+    /** The realm chosen to be the default realm from the next start, if one is. */
+    public static Optional<String> pendingDefaultRealm() {
+        return AppContext.get().pendingDefaultRealm();
+    }
+
+    /**
+     * Chooses the default realm for the next start of T10 — never now. Choosing the current one
+     * cancels a pending choice.
+     *
+     * @throws com.projectt48.T10.exceptions.GlobalSettingRefusedException when fromRealmId is not
+     *         the default realm
+     * @throws IllegalStateException when the declared default realm is withDeleteOldConfig(), or the
+     *         target cannot be the default realm
+     */
+    public static void chooseDefaultRealmAtNextStart(String fromRealmId, String targetRealmId) {
+        AppContext.get().chooseDefaultRealmAtNextStart(fromRealmId, targetRealmId);
+    }
+
+    /** Cancels the default realm chosen for the next start (from the default realm only). */
+    public static void cancelPendingDefaultRealm(String fromRealmId) {
+        AppContext.get().cancelPendingDefaultRealm(fromRealmId);
     }
 
     public static void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,

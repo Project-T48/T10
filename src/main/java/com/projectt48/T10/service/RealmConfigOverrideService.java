@@ -8,7 +8,7 @@ import java.util.Optional;
 
 /**
  * Persistent, admin-editable override registry for the non-captcha AppConfig values, kept in the
- * configuration database — see AppContext#setRealmConfigOverride/setDefaultRealm, the actual
+ * configuration database — see AppContext#setRealmConfigOverride, the actual
  * admin-facing entry points (they also refresh the live registered AppConfig, not just the stored
  * value).
  */

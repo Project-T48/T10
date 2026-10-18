@@ -120,17 +120,33 @@ Le realm interne de T10 est de cette forme, mais elle ne lui est pas réservée.
 
 ### `withDefaultRealm(id)` — le cas particulier
 
-Le drapeau ne peut être porté que par un realm à la fois. Depuis le panel,
-`AppContext.setDefaultRealm(realmId)` le déplace **atomiquement** : il le retire du porteur actuel
-avant de le poser. Un realm technique est refusé — il a la connexion désactivée et ne possède
-aucun compte, en faire la cible de repli enfermerait l'application.
+Le code déclare **un** realm par défaut (deux : démarrage refusé). Le realm par défaut est le seul
+qui modifie ce qui appartient à **toute l'installation** — les bases (*Système actuel des bases*,
+*Structure des bases*), le choix du realm par défaut, la taille maximale des imports et exports :
+depuis un autre realm, ces écrans sont en lecture seule et l'API refuse
+(`GlobalSettingRefusedException`, règle `Realms.ownsGlobalSettings(realmId)`).
+
+Depuis le panel du realm par défaut, un administrateur peut en choisir un autre
+(`Realms.chooseDefaultRealmAtNextStart(depuis, cible)`) : le choix est **en attente** et ne
+s'applique qu'au **prochain démarrage** de T10, jamais pendant qu'il tourne ; il s'annule
+(`cancelPendingDefaultRealm`) et se garde ensuite démarrage après démarrage (base de configuration).
+Sont refusés (`Realms.defaultRealmRefusal` / `refusalAsDefault`, enum `DefaultRealmRefusal`) :
+
+- toute demande venant d'un autre realm que le realm par défaut ;
+- **tout changement** quand le realm par défaut déclaré est `withDeleteOldConfig()` — son code
+  décide à chaque démarrage ; un choix fait auparavant est oublié à ce démarrage ;
+- comme cible, un realm `withDeleteOldConfig()` (son choix ne tiendrait pas) et le realm technique
+  (connexion désactivée, aucun compte : en faire la cible de repli enfermerait l'application).
+
+Un choix qui ne tient plus au démarrage (cible devenue `withDeleteOldConfig()` ou absente) laisse la
+place au realm déclaré : jamais aucun, jamais deux.
 
 Les pages dont `@AccountRealm` ne nomme aucun realm lui appartiennent (`DefaultRealm`, résolu à
-chaque requête) : déplacer le drapeau déplace aussi ces pages.
+chaque requête) : changer de realm par défaut déplace aussi ces pages.
 
 L'identifiant qu'il porte nomme l'**instance** de T10 (voir [Intégration](01-INTEGRATION.md#linstance--lidentifiant-du-realm-par-défaut)) :
 minuscules et chiffres, une lettre d'abord, 16 caractères au plus — nul, vide ou invalide est
-refusé à l'appel. Déplacer le drapeau depuis le panel ne déplace pas l'instance.
+refusé à l'appel. Changer de realm par défaut depuis le panel ne déplace pas l'instance.
 
 ### `withAdminEmail()` — et le multi-realm
 

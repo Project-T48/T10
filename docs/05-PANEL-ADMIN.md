@@ -147,8 +147,10 @@ Deux actions :
   la phrase de passe du coffre (deux champs, règle d'un mot de passe du realm) et le format (ZIP ou
   TAR.GZ). Les trois bases, écrites au même instant, arrivent dans `t10-export-<date>` ; ses trois
   fichiers se donnent à la vue « Import » de *Structure des bases*.
-- **Taille maximale des imports et exports** : de 1 à 16 384 Mo (64 par défaut), pour tous les
-  fichiers de bases ; elle s'applique aux prochains imports et exports.
+
+La taille maximale des imports et exports est celle des fichiers envoyés du realm par défaut
+(*Configuration du realm*). Depuis un autre realm, l'écran est en lecture seule (« modifiable
+seulement depuis le realm par défaut ») et n'offre pas l'export.
 
 Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases) pour les règles.
 

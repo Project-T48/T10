@@ -58,8 +58,6 @@ class AppConfigTest {
                 new Case("withLoginDisabled", AppConfig::withLoginDisabled, "login"),
                 new Case("withLoginEnabled", AppConfig::withLoginEnabled, "login"),
                 new Case("withDefaultRealm", c -> c.withDefaultRealm(T10TestInstance.ID), "defaultRealm"),
-                new Case("withDefaultRealmMarked", AppConfig::withDefaultRealmMarked, "defaultRealm"),
-                new Case("withDefaultRealmCleared", AppConfig::withDefaultRealmCleared, "defaultRealm"),
                 new Case("withAppName", c -> c.withAppName("Other Name"), "appName"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
                 new Case("withCaptcha", c -> c.withCaptcha(CaptchaProvider.ALTCHA, "s2", "k2"), "captcha"),
@@ -219,7 +217,6 @@ class AppConfigTest {
         assertTrue(base.withLoginDisabled().withLoginEnabled().isLoginAllowed());
 
         assertTrue(base.withDefaultRealm(T10TestInstance.ID).isDefaultRealm());
-        assertFalse(base.withDefaultRealm(T10TestInstance.ID).withDefaultRealmCleared().isDefaultRealm());
     }
 
     @Test
@@ -228,10 +225,7 @@ class AppConfigTest {
         AppConfig base = new AppConfig(T11.class).withAppName("App");
 
         assertEquals("shop2", base.withDefaultRealm("shop2").getInstance());
-        assertEquals("shop2", base.withDefaultRealm("shop2").withDefaultRealmCleared().getInstance(),
-                "A setting that moves the default realm does not move the instance");
         assertNull(base.getInstance());
-        assertNull(base.withDefaultRealmMarked().getInstance(), "T10's own marking gives no instance");
         for (String refused : new String[]{null, "", "  ", "Shop", "2shop", "shop-2", "abcdefghijklmnopq", "db"}) {
             assertThrows(IllegalArgumentException.class, () -> base.withDefaultRealm(refused), String.valueOf(refused));
         }

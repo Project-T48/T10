@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.160</version>
+    <version>0.0.161</version>
 </dependency>
 ```
 
@@ -149,9 +149,26 @@ obligatoire.
 `withDeleteOldConfig()` efface la configuration persistée de ce realm **à chaque enregistrement**,
 avant la fusion : tant qu'il est dans le code, chaque démarrage écrase ce qu'un administrateur a
 changé (nom, thème, création de compte, validation des inscriptions et conservation des demandes,
-connexion désactivée, realm par défaut, durée de session).
+connexion désactivée, durée de session, règle de mot de passe, ouverture REST, taille maximale des
+fichiers envoyés). Les écrans concernés le disent par un bandeau, et le message « enregistré » le
+rappelle : une modification s'applique, mais ne survit pas au redémarrage (`Realms.isResetAtStart`).
+Sur le realm par défaut, il désactive aussi le changement de realm par défaut ; sur un autre realm,
+il l'empêche d'être choisi comme realm par défaut (voir [Configuration](02-CONFIGURATION.md)).
 C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour passée. Les clés captcha
 (saisies par un administrateur, stockage distinct) et les données de comptes ne sont pas touchées.
+
+### Taille maximale des fichiers envoyés
+
+Chaque realm a la sienne (*Configuration du realm*, de 1 à 16 384 Mo, 64 par défaut) :
+**T10 refuse tout envoi plus grand** depuis une page du realm — le filtre la lit pour le realm de
+l'onglet, quel que soit le composant (413 quand la taille est annoncée, lecture coupée sinon). Une
+page la donne à son composant pour prévenir avant l'envoi :
+
+```java
+upload.setMaxFileSize(Uploads.maxBytesAsInt(realmId));   // api.Uploads : maxBytes, setMaxBytes
+```
+
+Celle du realm par défaut borne aussi les imports et exports des bases.
 
 ### Bases de données
 
@@ -454,7 +471,8 @@ switch (result) {
 | `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
 | `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
-| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `setDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
+| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `isResetAtStart` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
+| `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
@@ -603,7 +621,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.160</version>
+    <version>0.0.161</version>
 </dependency>
 ```
 

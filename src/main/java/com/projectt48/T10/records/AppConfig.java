@@ -195,29 +195,6 @@ public final class AppConfig {
                 T10Instance.requireValid(instance));
     }
 
-    /**
-     * Returns a NEW instance marked as the default realm, its instance unchanged — T10's own: an
-     * administrator's choice of default realm (AppContext#setDefaultRealm). An application declares
-     * its default realm with {@link #withDefaultRealm(String)}.
-     */
-    @Contract(pure = true)
-    public AppConfig withDefaultRealmMarked() {
-        return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, true,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
-    }
-
-    /**
-     * Returns a NEW instance with the default-realm flag cleared, its instance unchanged — reverse
-     * of withDefaultRealmMarked(), needed so AppContext#setDefaultRealm can atomically move the flag
-     * off the previous default realm before setting it on the new one (see
-     * RealmConfigOverrideService).
-     */
-    @Contract(pure = true)
-    public AppConfig withDefaultRealmCleared() {
-        return new AppConfig(this.realmClass, this.appName, this.darkTheme, this.translationFiles, this.allowSelfRegistration, this.loginDisabled, false,
-                this.captchaProvider, this.captchaSiteKey, this.captchaSecretKey, this.technicalRealm, this.adminEmail, this.sessionTimeout, this.deleteOldConfig, this.verifyNewAccount, this.accountRequestMaxKeep, this.emergencyLock, this.instance);
-    }
-
     /** Returns a NEW instance with a new display name — other fields unchanged. */
     @Contract(pure = true)
     public AppConfig withAppName(String appName) {

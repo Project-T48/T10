@@ -1,6 +1,8 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.exceptions.OidcVerificationException;
+import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
@@ -11,6 +13,7 @@ import com.projectt48.T10.db.DatabaseTransferService;
 import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.db.T10Databases;
+import com.projectt48.T10.db.TransferLimit;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.RegistrationStepDeclarations;
@@ -71,6 +74,7 @@ public class AppContext {
     private final RealmConfigOverrideService realmConfigOverrideService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     private final RestAccessService restAccessService;
+    private final DefaultRealmService defaultRealmService;
     /**
      * Whether the settings stored in the configuration database have been applied to the realms
      * (applyStoredSettings).
@@ -78,6 +82,16 @@ public class AppContext {
     private volatile boolean storedSettingsApplied;
     /** Realms registered withDeleteOldConfig() before the stored settings could be read. */
     private final Set<String> storedSettingsToForget = new LinkedHashSet<>();
+    /**
+     * Realms declared withDeleteOldConfig(): their stored settings are erased at every start — kept
+     * after the directive itself is spent, so that the screens can say a change will not last.
+     */
+    private final Set<String> resetAtStart = ConcurrentHashMap.newKeySet();
+    /**
+     * The default realm an administrator chose, in force since this start (DefaultRealmService) —
+     * null when the code's declaration holds.
+     */
+    private volatile String chosenDefaultRealm;
     private final String defaultRealmIdOverride;
     private  volatile String defaultRealmIdCache;
 
@@ -98,6 +112,7 @@ public class AppContext {
         this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
         this.restAccessService = new RestAccessService(configuration);
+        this.defaultRealmService = new DefaultRealmService(configuration);
         this.userService = new UserService(accounts, vault);
         this.userSetting = new UserSettingService(accounts);
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
@@ -177,6 +192,9 @@ public class AppContext {
                 RegistrationStepDeclarations.check(config.getRealmId(),
                         Definitions.of(config.getRealmClass()).registrationSteps());
             }
+            if (config.isDeleteOldConfig()) {
+                resetAtStart.add(config.getRealmId());
+            }
             AppConfig merged;
             if (storedSettingsApplied) {
                 // Declared "my code is the source of truth": drop the stored settings BEFORE the
@@ -234,6 +252,7 @@ public class AppContext {
         storedSettingsApplied = true;
         storedSettingsToForget.forEach(this::forgetStoredSettings);
         storedSettingsToForget.clear();
+        settleChosenDefaultRealm();
         for (AppConfig declared : List.copyOf(realmConfigs.values())) {
             AppConfig merged = mergeRealmOverride(declared);
             this.realmConfigs.put(merged.getRealmId(), merged);
@@ -262,13 +281,14 @@ public class AppContext {
         // way.
         passwordPolicyOverrideService.remove(realmId);
         restAccessService.forget(realmId);
+        TransferLimit.forget(realmId);
         LogAPI.info("AppContext", "[T10] Realm [" + realmId + "]: persisted configuration "
                 + "erased at registration (withDeleteOldConfig) — the values in code prevail.");
     }
 
     /**
      * Merges a persisted admin override (see RealmConfigOverrideService) onto config's
-     * appName/darkTheme/allowSelfRegistration/loginDisabled/defaultRealm fields, if one exists for
+     * appName/darkTheme/allowSelfRegistration/loginDisabled fields, if one exists for
      * this realm — the override wins when present; config is returned unchanged otherwise.
      */
     private AppConfig mergeRealmOverride(AppConfig config) {
@@ -287,7 +307,9 @@ public class AppContext {
         AppConfig merged = config.withAppName(override.appName()).withDarkTheme(override.darkTheme());
         merged = override.allowSelfRegistration() ? merged.withSelfRegistrationEnabled() : merged.withSelfRegistrationDisabled();
         merged = override.loginDisabled() ? merged.withLoginDisabled() : merged.withLoginEnabled();
-        merged = override.defaultRealm() ? merged.withDefaultRealmMarked() : merged.withDefaultRealmCleared();
+        // Not the default realm: the code declares it, and an administrator's choice applies at a
+        // start, for the whole installation (resolveDefaultRealm) — never a flag of each realm's
+        // override, which two realms could hold at once, or none.
         // Only when an administrator actually chose one.
         if (override.hasSessionTimeout()) {
             merged = merged.withSessionTimeout(override.sessionTimeout());
@@ -306,11 +328,13 @@ public class AppContext {
     }
 
     /**
-     * Resolves the default realm by iterating registered configs for the one marked
-     * {@link AppConfig#withDefaultRealm(String)}.
+     * The default realm: the one an administrator chose for this start, while it is registered and
+     * may be (refusalAsDefault) — otherwise the one the code declares with
+     * {@link AppConfig#withDefaultRealm(String)}. One rule, so there is never none while the code
+     * declares one, and never two.
      *
-     * @return the config marked as default, empty if none is
-     * @throws IllegalStateException if two distinct configs claim this role
+     * @return the default realm, empty if the code declares none
+     * @throws IllegalStateException if two distinct configs claim this role in code
      */
     public synchronized Optional<AppConfig> resolveDefaultRealm() {
         String cached = this.defaultRealmIdCache;
@@ -320,7 +344,26 @@ public class AppContext {
                 return Optional.of(cachedConfig);
             }
         }
+        Optional<AppConfig> declared = declaredDefaultRealm();
+        String chosen = this.chosenDefaultRealm;
+        AppConfig found = declared.orElse(null);
+        if (chosen != null && declared.isPresent() && !resetAtStart.contains(declared.get().getRealmId())
+                && refusalAsDefault(chosen).isEmpty()) {
+            found = realmConfigs.get(chosen);
+        }
+        if (found == null) {
+            return Optional.empty();
+        }
+        this.defaultRealmIdCache = found.getRealmId();
+        return Optional.of(found);
+    }
 
+    /**
+     * The realm the code declares as the default ({@link AppConfig#withDefaultRealm(String)}).
+     *
+     * @throws IllegalStateException if two distinct configs claim this role
+     */
+    private synchronized Optional<AppConfig> declaredDefaultRealm() {
         AppConfig found = (defaultRealmIdOverride != null) ? realmConfigs.get(defaultRealmIdOverride) : null;
 
         for (AppConfig config : realmConfigs.values()) {
@@ -336,11 +379,7 @@ public class AppContext {
             found = config;
         }
 
-        if (found == null) {
-            return Optional.empty();
-        }
-        this.defaultRealmIdCache = found.getRealmId();
-        return Optional.of(found);
+        return Optional.ofNullable(found);
     }
 
     /**
@@ -565,6 +604,7 @@ public class AppContext {
         // Its code decides again, now: the REST opening is read on every call, not at a restart.
         restAccessService.forget(realmId);
         restAccessService.settle(realmId, declaredRestCapable(getConfig(realmId)));
+        TransferLimit.forget(realmId);
     }
 
     /** Whether REST clients may reach this realm (T10-rest): never a technical realm. */
@@ -598,38 +638,145 @@ public class AppContext {
     }
 
     /**
-     * Admin-facing: atomically moves the default-realm flag to realmId, clearing it from whichever
-     * realm currently holds it (if any and different) first — see AppConfig's defaultRealm field
-     * javadoc for why only one realm may hold it at a time (resolveDefaultRealm() throws
-     * otherwise).
+     * At the start, when the stored settings apply: the default realm an administrator chose for
+     * this start becomes the one in force. Dropped when the declared default realm is
+     * withDeleteOldConfig(): its code is redone at every start, the default realm with it.
      */
-    public synchronized void setDefaultRealm(String realmId) {
-        applyStoredSettings();
-        AppConfig target = getConfig(realmId);
-        if (target.isTechnicalRealm()) {
-            // A technical realm (see AppConfig#isTechnicalRealm) has login disabled and owns no
-            // accounts
-            throw new IllegalArgumentException("[T10] The internal technical realm [" + realmId
-                    + "] cannot be set as the default realm: login is impossible there.");
+    private void settleChosenDefaultRealm() {
+        String chosen = defaultRealmService.takePending().orElse(null);
+        Optional<AppConfig> declared = declaredDefaultRealm();
+        if (chosen != null && declared.isPresent() && resetAtStart.contains(declared.get().getRealmId())) {
+            defaultRealmService.forget();
+            LogAPI.info("AppContext", "[T10] Default realm chosen by an administrator [" + chosen
+                    + "] dropped: the declared default realm [" + declared.get().getRealmId()
+                    + "] is withDeleteOldConfig() — its code decides at every start.");
+            chosen = null;
         }
-
-        Optional<AppConfig> currentDefault = resolveDefaultRealm();
-        if (currentDefault.isPresent() && !currentDefault.get().getRealmId().equals(realmId)) {
-            AppConfig previous = currentDefault.get();
-            realmConfigOverrideService.setOverride(toOverride(previous, false));
-            registerAppConfig(previous);
-        }
-
-        AppConfig newDefault = getConfig(realmId);
-        realmConfigOverrideService.setOverride(toOverride(newDefault, true));
-        registerAppConfig(newDefault);
+        this.chosenDefaultRealm = chosen;
+        this.defaultRealmIdCache = null;
     }
 
     /**
-     * Snapshots config's current effective non-captcha values into a RealmConfigOverride with
-     * defaultRealm forced to the given value — used by setDefaultRealm to flip only that one bit
-     * without disturbing whatever appName/darkTheme/etc. the realm already has (whether from a
-     * prior admin edit or the host's own static AppConfig).
+     * Whether this realm is declared withDeleteOldConfig(): what administrators store for it is
+     * erased at every start — a change made on its screens lasts until the next start only.
+     */
+    public boolean isResetAtStart(String realmId) {
+        return realmId != null && resetAtStart.contains(realmId);
+    }
+
+    /**
+     * The rule for what belongs to the whole installation rather than to a realm (the databases,
+     * the default realm, the limits the default realm sets for them): changed only from the default
+     * realm.
+     */
+    public boolean ownsGlobalSettings(String realmId) {
+        return realmId != null && realmId.equals(getDefaultRealmId());
+    }
+
+    /**
+     * Refuses a change to what belongs to the whole installation asked from another realm than the
+     * default realm.
+     *
+     * @param what what is refused, for the message
+     * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
+     */
+    public void requireGlobalSettingsOwner(String fromRealmId, String what) {
+        if (!ownsGlobalSettings(fromRealmId)) {
+            throw new GlobalSettingRefusedException(what, fromRealmId, getDefaultRealmId());
+        }
+    }
+
+    /**
+     * Why the default realm cannot be changed from this realm, empty when it can: only from the
+     * default realm, and never while the declared default realm is withDeleteOldConfig().
+     */
+    public synchronized Optional<DefaultRealmRefusal> defaultRealmRefusal(String fromRealmId) {
+        applyStoredSettings();
+        if (!ownsGlobalSettings(fromRealmId)) {
+            return Optional.of(DefaultRealmRefusal.NOT_FROM_DEFAULT_REALM);
+        }
+        if (declaredDefaultRealm().map(c -> resetAtStart.contains(c.getRealmId())).orElse(false)) {
+            return Optional.of(DefaultRealmRefusal.DEFAULT_RESETS_AT_START);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Why this realm cannot become the default realm, empty when it can: a registered realm people
+     * log into, not withDeleteOldConfig().
+     */
+    public synchronized Optional<DefaultRealmRefusal> refusalAsDefault(String targetRealmId) {
+        AppConfig target = targetRealmId == null ? null : realmConfigs.get(targetRealmId);
+        if (target == null || target.isTechnicalRealm()) {
+            return Optional.of(DefaultRealmRefusal.NOT_ELIGIBLE);
+        }
+        if (resetAtStart.contains(targetRealmId)) {
+            return Optional.of(DefaultRealmRefusal.TARGET_RESETS_AT_START);
+        }
+        return Optional.empty();
+    }
+
+    /** The realms that could be the default realm from the next start, the current one included. */
+    public synchronized List<String> defaultRealmCandidates() {
+        return realmConfigs.keySet().stream()
+                .filter(realmId -> refusalAsDefault(realmId).isEmpty())
+                .sorted()
+                .toList();
+    }
+
+    /** The realm chosen to be the default realm from the next start, if one is. */
+    public Optional<String> pendingDefaultRealm() {
+        applyStoredSettings();
+        return defaultRealmService.pending();
+    }
+
+    /**
+     * Chooses the default realm for the next start — never now: what the default realm owns (the
+     * databases, the installation's settings) does not change hands while T10 runs. Choosing the
+     * current default realm cancels a pending choice.
+     *
+     * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
+     * @throws IllegalStateException when the declared default realm is withDeleteOldConfig(), or the
+     *         target cannot be the default realm (refusalAsDefault)
+     */
+    public synchronized void chooseDefaultRealmAtNextStart(String fromRealmId, String targetRealmId) {
+        Optional<DefaultRealmRefusal> refusal = defaultRealmRefusal(fromRealmId);
+        if (refusal.isPresent()) {
+            if (refusal.get() == DefaultRealmRefusal.NOT_FROM_DEFAULT_REALM) {
+                throw new GlobalSettingRefusedException("Changing the default realm", fromRealmId,
+                        getDefaultRealmId());
+            }
+            throw new IllegalStateException("[T10] The default realm cannot be changed: the declared "
+                    + "default realm is withDeleteOldConfig(), its code decides at every start.");
+        }
+        Optional<DefaultRealmRefusal> asDefault = refusalAsDefault(targetRealmId);
+        if (asDefault.isPresent()) {
+            throw new IllegalStateException("[T10] Realm [" + targetRealmId
+                    + "] cannot become the default realm: " + asDefault.get() + ".");
+        }
+        if (targetRealmId.equals(getDefaultRealmId())) {
+            defaultRealmService.cancel();
+            return;
+        }
+        defaultRealmService.choose(targetRealmId);
+        LogAPI.info("AppContext", "[T10] Realm [" + targetRealmId
+                + "] chosen as the default realm from the next start (asked from [" + fromRealmId + "]).");
+    }
+
+    /**
+     * Cancels the default realm chosen for the next start.
+     *
+     * @throws GlobalSettingRefusedException when fromRealmId is not the default realm
+     */
+    public synchronized void cancelPendingDefaultRealm(String fromRealmId) {
+        applyStoredSettings();
+        requireGlobalSettingsOwner(fromRealmId, "Changing the default realm");
+        defaultRealmService.cancel();
+    }
+
+    /**
+     * Snapshots config's current effective non-captcha values into a RealmConfigOverride (its
+     * defaultRealm bit is only a record: the default realm is DefaultRealmService's, never merged).
      */
     private static RealmConfigOverride toOverride(AppConfig config, boolean defaultRealm) {
         return new RealmConfigOverride(config.getRealmId(), config.getAppName(), config.isDarkTheme(),

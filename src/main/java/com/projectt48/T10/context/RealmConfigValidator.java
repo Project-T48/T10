@@ -115,7 +115,7 @@ public final class RealmConfigValidator {
                     + "realm selector.");
         }
 
-        if (config.isDefaultRealm() && !config.isLoginAllowed()) {
+        if (isDefaultRealm(context, config) && !config.isLoginAllowed()) {
             LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "]: default realm with login "
                     + "disabled — any fallback (unknown realmId, session without context) leads to a realm where "
                     + "authentication is refused.");
@@ -129,6 +129,18 @@ public final class RealmConfigValidator {
         }
 
         return problems;
+    }
+
+    /**
+     * Whether this realm is the default realm in force — an administrator's choice at a start
+     * included — or, while two realms claim it in code (reported apart), the one it declares.
+     */
+    private static boolean isDefaultRealm(AppContext context, AppConfig config) {
+        try {
+            return config.getRealmId().equals(context.getDefaultRealmId());
+        } catch (IllegalStateException e) {
+            return config.isDefaultRealm();
+        }
     }
 
     /**
