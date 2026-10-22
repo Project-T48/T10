@@ -34,7 +34,7 @@ public final class Admin {
 
     /**
      * Whether this session's account is the realm's auto-created administrator still holding the
-     * derived address (admin-…@t10.local) — which it may replace, once, with
+     * derived address (admin@&lt;instance&gt;.t10.local) — which it may replace, once, with
      * {@link #changeInitialAdminEmail}. Never on a realm whose code gives the address.
      */
     public static boolean canChangeInitialAdminEmail(String realmId, HttpSession session) {

@@ -151,10 +151,11 @@ refusé à l'appel. Changer de realm par défaut depuis le panel ne déplace pas
 ### `withAdminEmail()` — et le multi-realm
 
 Sans cette valeur, l'adresse du compte administrateur initial est celle **de l'installation** :
-`admin-<realm par défaut>@t10.local`, dérivée une fois du realm par défaut puis gardée dans la base
-« configuration » — choisir plus tard un autre realm par défaut ne la change pas. Tous les realms
+`admin@<instance>.t10.local` (`admin@shop.t10.local` pour `withDefaultRealm("shop")`), stable
+comme l'instance, et gardée dans la base « configuration » au premier démarrage. Tous les realms
 sans `withAdminEmail()` partagent donc **une seule identité** administrateur, rattachée à chacun
-comme ci-dessous.
+comme ci-dessous. Une installation d'avant la 0.0.164, dont le realm par défaut a déjà son
+administrateur à l'ancienne adresse `admin-<realm>@t10.local`, garde celle-là.
 
 Cette adresse est provisoire : personne ne la reçoit. À la connexion, T10 propose à cet
 administrateur deux étapes à lui, par le système d'étapes supplémentaires des realms

@@ -140,11 +140,11 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An unconfigured realm takes the installation's address, derived from the default realm")
+    @DisplayName("An unconfigured realm takes the installation's address, derived from the instance")
     void unconfiguredRealmUsesDerivedAddress() {
-        // No AppConfig#withAdminEmail on the test realms: the default realm (T11) derives it for all.
-        assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM));
-        assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("UNKNOWN"));
+        // No AppConfig#withAdminEmail on the test realms: the instance ("test") derives it for all.
+        assertEquals("admin@test.t10.local", AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM));
+        assertEquals("admin@test.t10.local", AdminAccountBootstrap.bootstrapAdminEmail("UNKNOWN"));
     }
 
     @Test

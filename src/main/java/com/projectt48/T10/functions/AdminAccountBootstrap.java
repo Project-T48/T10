@@ -25,8 +25,8 @@ public final class AdminAccountBootstrap {
 
     private static final String ADMIN_USERNAME = "admin";
 
-    /** The domain of a derived address: a placeholder no mail ever reaches. */
-    public static final String PLACEHOLDER_DOMAIN = "@t10.local";
+    /** The domain a derived address ends with (admin@&lt;instance&gt;.t10.local): no mail ever reaches it. */
+    public static final String PLACEHOLDER_DOMAIN = ".t10.local";
 
     // Programmatic switch, deliberately NOT exposed in the admin panel and NOT readable from a
     // system property: a host that provisions its own administrators turns the bootstrap account
@@ -61,30 +61,28 @@ public final class AdminAccountBootstrap {
             if (config != null && config.getAdminEmail() != null) {
                 return config.getAdminEmail();
             }
-            return installationEmail().orElseGet(() -> derivedAdminEmail(realmId));
+            return AppContext.get().getBootstrapAdminService().email().orElseGet(() -> derivedAdminEmail(realmId));
         }
         return derivedAdminEmail(realmId);
     }
 
     /**
-     * The installation's address: the one kept (BootstrapAdminService), or until then the one the
-     * default realm derives.
+     * The installation's derived address, admin@&lt;instance&gt;.t10.local — stable as the instance
+     * is; before the instance is given, the per-realm form older installations used.
      */
-    private static Optional<String> installationEmail() {
-        Optional<String> kept = AppContext.get().getBootstrapAdminService().email();
-        if (kept.isPresent()) {
-            return kept;
-        }
-        return Optional.ofNullable(AppContext.get().getDefaultRealmId()).map(AdminAccountBootstrap::derivedAdminEmail);
+    private static String derivedAdminEmail(String realmId) {
+        return T10Instance.isGiven() ? "admin@" + T10Instance.id() + PLACEHOLDER_DOMAIN : legacyAdminEmail(realmId);
     }
 
-    private static String derivedAdminEmail(String realmId) {
-        return "admin-" + realmId.toLowerCase(Locale.ROOT) + PLACEHOLDER_DOMAIN;
+    /** What the bootstrap admin of a realm was given before 0.0.164: admin-&lt;realm&gt;@t10.local. */
+    private static String legacyAdminEmail(String realmId) {
+        return "admin-" + realmId.toLowerCase(Locale.ROOT) + "@" + PLACEHOLDER_DOMAIN.substring(1);
     }
 
     /**
-     * Keeps the installation's address the first time the administrators are seen to: from then on,
-     * another default realm does not change it, and the identity stays the one created.
+     * Keeps the installation's address the first time the administrators are seen to, and from then
+     * on: the derived one — or, on an installation whose default realm already has its administrator
+     * at the former per-realm address, that one, so it stays the installation's administrator.
      */
     private static void keepInstallationEmail() {
         BootstrapAdminService service = AppContext.get().getBootstrapAdminService();
@@ -95,15 +93,23 @@ public final class AdminAccountBootstrap {
         if (defaultRealmId == null) {
             return;
         }
-        String email = derivedAdminEmail(defaultRealmId);
+        String legacy = legacyAdminEmail(defaultRealmId);
+        boolean existing = Accounts.idUserForRescue(defaultRealmId, legacy)
+                .filter(user -> Roles.hasRole(defaultRealmId, user.idUser(), Role.ADMIN))
+                .isPresent();
+        String email = existing ? legacy : derivedAdminEmail(defaultRealmId);
         service.keep(email);
-        LogAPI.info("AdminAccountBootstrap", "[T10] Address of the installation's administrator kept: "
-                + email + " (derived from the default realm " + defaultRealmId + ").");
+        LogAPI.info("AdminAccountBootstrap", "[T10] Address of the installation's administrator kept: " + email
+                + (existing ? " (the administrator the default realm " + defaultRealmId + " already has)." : "."));
     }
 
-    /** Whether this address is a derived one, which no mail ever reaches. */
+    /** Whether this address is a derived one — at t10.local or one of its subdomains, which no mail reaches. */
     public static boolean isPlaceholder(String email) {
-        return email != null && email.toLowerCase(Locale.ROOT).endsWith(PLACEHOLDER_DOMAIN);
+        if (email == null) {
+            return false;
+        }
+        String domain = email.substring(email.lastIndexOf('@') + 1).toLowerCase(Locale.ROOT);
+        return domain.equals(PLACEHOLDER_DOMAIN.substring(1)) || domain.endsWith(PLACEHOLDER_DOMAIN);
     }
 
     /**

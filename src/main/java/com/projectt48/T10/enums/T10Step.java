@@ -5,7 +5,7 @@ package com.projectt48.T10.enums;
  * same way, offered once, optional — for the installation's administrator only.
  */
 public enum T10Step {
-    /** Replacing the derived address (admin-…@t10.local) with a real one — Admin#changeInitialAdminEmail. */
+    /** Replacing the derived address (admin@&lt;instance&gt;.t10.local) with a real one — Admin#changeInitialAdminEmail. */
     ADMIN_EMAIL("T10StepAdminEmailTitle"),
     /** Setting up the second factor (Otp). */
     ADMIN_OTP("T10StepAdminOtpTitle");

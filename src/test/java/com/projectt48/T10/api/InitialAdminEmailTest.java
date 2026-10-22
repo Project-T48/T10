@@ -74,9 +74,9 @@ class InitialAdminEmailTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("One derived address for every realm whose code gives none: the default realm's")
+    @DisplayName("One derived address for every realm whose code gives none: the instance's")
     void oneAddressForTheInstallation() {
-        assertEquals("admin-t11@t10.local", derived, "T11 is the tests' default realm");
+        assertEquals("admin@test.t10.local", derived, "The tests' instance is \"test\"");
         assertEquals(derived, AdminAccountBootstrap.bootstrapAdminEmail(SECOND_HOST_REALM));
         assertFalse(AdminAccountBootstrap.isBootstrapAdmin(TECHNICAL_REALM, idUser),
                 "The technical realm never has one");
@@ -117,6 +117,7 @@ class InitialAdminEmailTest extends AppContextTestBase {
         assertEquals(AdminEmailChange.INVALID_ADDRESS, Admin.changeInitialAdminEmail(HOST_REALM, "pas-une-adresse", PASSWORD, session));
         assertEquals(AdminEmailChange.INVALID_ADDRESS, Admin.changeInitialAdminEmail(HOST_REALM, "a@b@example.com", PASSWORD, session));
         assertEquals(AdminEmailChange.INVALID_ADDRESS, Admin.changeInitialAdminEmail(HOST_REALM, "moi@t10.local", PASSWORD, session));
+        assertEquals(AdminEmailChange.INVALID_ADDRESS, Admin.changeInitialAdminEmail(HOST_REALM, "moi@shop.t10.local", PASSWORD, session));
         assertEquals(AdminEmailChange.ADDRESS_TAKEN, Admin.changeInitialAdminEmail(HOST_REALM, taken, PASSWORD, session));
         assertEquals(AdminEmailChange.NOT_ALLOWED,
                 Admin.changeInitialAdminEmail(HOST_REALM, "x-" + UUID.randomUUID() + "@example.com", PASSWORD, new FakeHttpSession()),
