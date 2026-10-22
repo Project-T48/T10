@@ -44,6 +44,13 @@ public class UserDataBase {
                 idUser, normalizeEmail(email));
     }
 
+    /** Gives idUser's global identity another address — free, as the unique constraint makes sure. */
+    public void updateGlobalEmail(String idUser, String email) {
+        String sql = "UPDATE confUser SET email = ? WHERE idUser = ?";
+        executeUpdate(dbManager, sql, "Error changing the address of the global identity: " + idUser,
+                normalizeEmail(email), idUser);
+    }
+
     /** Deletes idUser's global identity. */
     public void deleteGlobalUser(String idUser) {
         String sql = "DELETE FROM confUser WHERE idUser = ?";

@@ -128,8 +128,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     void isBootstrapAdminIsRealmScoped() {
         assertTrue(AdminAccountBootstrap.isBootstrapAdmin(HOST_REALM, adminIdUser));
 
-        // Same account, different realm: the derived address differs, so it is not that realm's
-        // bootstrap admin
+        // Same account, the technical realm: never given an administrator
         assertFalse(AdminAccountBootstrap.isBootstrapAdmin(TECHNICAL_REALM, adminIdUser));
     }
 
@@ -141,11 +140,11 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An unconfigured realm falls back to the derived per-realm address")
+    @DisplayName("An unconfigured realm takes the installation's address, derived from the default realm")
     void unconfiguredRealmUsesDerivedAddress() {
-        // No AppConfig#withAdminEmail on the test realms, so the derived form applies.
+        // No AppConfig#withAdminEmail on the test realms: the default realm (T11) derives it for all.
         assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail(HOST_REALM));
-        assertEquals("admin-unknown@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("UNKNOWN"));
+        assertEquals("admin-t11@t10.local", AdminAccountBootstrap.bootstrapAdminEmail("UNKNOWN"));
     }
 
     @Test

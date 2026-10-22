@@ -3,6 +3,11 @@ package com.projectt48.T10.service;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.RegistrationStepDataBase;
+import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.enums.T10Step;
+import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.spi.Extensions;
+import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
@@ -10,7 +15,9 @@ import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.RegistrationStep;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Whether an account has finished what its realm asks of it — the third stage of a registration
@@ -53,11 +60,55 @@ public class RegistrationStepService {
     }
 
     /**
+     * What this account is asked on this realm, in order: T10's own steps first (T10Step) — to the
+     * installation's administrator, while they apply: a real address for the derived one, a second
+     * factor — then what the realm declares. T10's are optional: they never make an account unusable.
+     */
+    public List<RegistrationStep> stepsFor(String realmId, String idUser) {
+        List<RegistrationStep> t10Steps = t10StepsFor(realmId, idUser);
+        if (t10Steps.isEmpty()) {
+            return declaredBy(realmId);
+        }
+        List<RegistrationStep> steps = new ArrayList<>(t10Steps);
+        steps.addAll(declaredBy(realmId));
+        return List.copyOf(steps);
+    }
+
+    /** Whether this step is one of T10's own (T10Step), not one a realm declares. */
+    public static boolean isT10Step(RegistrationStep step) {
+        return Extensions.frontEnd()
+                .filter(frontEnd -> Arrays.stream(T10Step.values())
+                        .anyMatch(t10Step -> frontEnd.stepView(t10Step).filter(step.view()::equals).isPresent()))
+                .isPresent();
+    }
+
+    private static List<RegistrationStep> t10StepsFor(String realmId, String idUser) {
+        // What is in memory first: this is asked on every navigation.
+        Optional<FrontEnd> frontEnd = Extensions.frontEnd();
+        if (frontEnd.isEmpty() || !AdminAccountBootstrap.isEnabled()
+                || !AdminAccountBootstrap.isBootstrapAdmin(realmId, idUser)) {
+            return List.of();
+        }
+        List<RegistrationStep> steps = new ArrayList<>();
+        for (T10Step step : T10Step.values()) {
+            boolean applies = switch (step) {
+                case ADMIN_EMAIL -> AdminAccountBootstrap.mayReplaceEmail(realmId, idUser);
+                case ADMIN_OTP -> !AppContext.get().getUserService().isUseOtp(realmId, idUser);
+            };
+            if (applies) {
+                frontEnd.get().stepView(step).ifPresent(view -> steps.add(
+                        RegistrationStep.optional(view).titled(I18nName.account.getValue(), step.titleKey())));
+            }
+        }
+        return steps;
+    }
+
+    /**
      * The next step this account owes on this realm, or empty when it owes none — what a filter
      * asks before letting a request through, and what the completion view shows.
      */
     public java.util.Optional<RegistrationStep> nextStepOwedBy(String realmId, String idUser) {
-        List<RegistrationStep> declared = declaredBy(realmId);
+        List<RegistrationStep> declared = stepsFor(realmId, idUser);
         if (declared.isEmpty()) {
             return java.util.Optional.empty();
         }

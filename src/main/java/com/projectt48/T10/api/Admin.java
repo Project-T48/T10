@@ -1,12 +1,15 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
+import com.projectt48.T10.enums.AdminEmailChange;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.KillSwitch;
@@ -27,6 +30,60 @@ public final class Admin {
 
     public static boolean isBootstrapAdminEnabled() {
         return AdminAccountBootstrap.isEnabled();
+    }
+
+    /**
+     * Whether this session's account is the realm's auto-created administrator still holding the
+     * derived address (admin-…@t10.local) — which it may replace, once, with
+     * {@link #changeInitialAdminEmail}. Never on a realm whose code gives the address.
+     */
+    public static boolean canChangeInitialAdminEmail(String realmId, HttpSession session) {
+        SecurityContext secContext = ApiSupport.securityContext(realmId, session);
+        return secContext.isAuthenticated() && AdminAccountBootstrap.mayReplaceEmail(realmId, secContext.getUserId());
+    }
+
+    /**
+     * Replaces the derived address of the installation's administrator with a real one, confirmed by
+     * the password of this realm's account. T10 sends no mail: the address is taken as typed. The
+     * identity is the same on every realm, so the address changes on all of them, and it stays the
+     * installation's administrator — the new address is kept as the installation's.
+     *
+     * @throws com.projectt48.T10.exceptions.TooManyAttemptsException too many wrong passwords
+     */
+    public static AdminEmailChange changeInitialAdminEmail(String realmId, String newEmail, String currentPassword,
+                                                           HttpSession session) {
+        if (!canChangeInitialAdminEmail(realmId, session)) {
+            return AdminEmailChange.NOT_ALLOWED;
+        }
+        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
+        String current = AppContext.get().getUserService().email(idUser);
+        String email = newEmail == null ? "" : newEmail.trim().toLowerCase(Locale.ROOT);
+        if (!isRealAddress(email)) {
+            return AdminEmailChange.INVALID_ADDRESS;
+        }
+        if (!Accounts.verifyPassword(realmId, current, currentPassword)) {
+            return AdminEmailChange.WRONG_PASSWORD;
+        }
+        AccountVerifiedService requests = AppContext.get().getAccountVerifiedService();
+        if (AppContext.get().getUserService().idUserByEmail(email).isPresent()
+                || requests.getAllRecordsNoBlobForEmail(email).stream().anyMatch(StoredAccountRequest::isPending)) {
+            return AdminEmailChange.ADDRESS_TAKEN;
+        }
+        if (requests.getAllRecordsNoBlobForEmail(current).stream().anyMatch(StoredAccountRequest::isPending)) {
+            return AdminEmailChange.REQUEST_WAITING;
+        }
+        AdminAccountBootstrap.replaceEmail(idUser, email);
+        AdminAuditLogger.record(realmId, "admin.email", "from=" + current + " to=" + email);
+        return AdminEmailChange.CHANGED;
+    }
+
+    /** One @, something on each side, a dotted domain, no space — and not a derived address again. */
+    private static boolean isRealAddress(String email) {
+        int at = email.indexOf('@');
+        return email.length() <= 255 && at > 0 && at == email.lastIndexOf('@')
+                && email.indexOf('.', at) > at + 1 && !email.endsWith(".")
+                && email.chars().noneMatch(Character::isWhitespace)
+                && !AdminAccountBootstrap.isPlaceholder(email);
     }
 
     /**

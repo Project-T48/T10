@@ -75,6 +75,7 @@ public class AppContext {
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     private final RestAccessService restAccessService;
     private final DefaultRealmService defaultRealmService;
+    private final BootstrapAdminService bootstrapAdminService;
     /**
      * Whether the settings stored in the configuration database have been applied to the realms
      * (applyStoredSettings).
@@ -113,6 +114,7 @@ public class AppContext {
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
         this.restAccessService = new RestAccessService(configuration);
         this.defaultRealmService = new DefaultRealmService(configuration);
+        this.bootstrapAdminService = new BootstrapAdminService(configuration);
         this.userService = new UserService(accounts, vault);
         this.userSetting = new UserSettingService(accounts);
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
@@ -838,6 +840,15 @@ public class AppContext {
     public PasswordPolicyOverrideService getPasswordPolicyOverrideService() {
         applyStoredSettings();
         return passwordPolicyOverrideService;
+    }
+
+    /**
+     * The address of the installation's auto-created administrator — read once the default realm is
+     * settled, which the first address is derived from.
+     */
+    public BootstrapAdminService getBootstrapAdminService() {
+        applyStoredSettings();
+        return bootstrapAdminService;
     }
 
     /** The realm settings administrators stored — same condition as the password rules. */

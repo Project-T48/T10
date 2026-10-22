@@ -150,16 +150,32 @@ refusé à l'appel. Changer de realm par défaut depuis le panel ne déplace pas
 
 ### `withAdminEmail()` — et le multi-realm
 
-Sans cette valeur, l'adresse du compte administrateur initial est **dérivée du realm** :
-`admin-<realmid>@t10.local`. Chaque realm obtient donc une identité globale distincte.
+Sans cette valeur, l'adresse du compte administrateur initial est celle **de l'installation** :
+`admin-<realm par défaut>@t10.local`, dérivée une fois du realm par défaut puis gardée dans la base
+« configuration » — choisir plus tard un autre realm par défaut ne la change pas. Tous les realms
+sans `withAdminEmail()` partagent donc **une seule identité** administrateur, rattachée à chacun
+comme ci-dessous.
 
-Pour qu'**une même personne** administre plusieurs realms, configurez la **même adresse** sur
-chacun : T10 réutilise alors l'identité globale existante et la rattache au nouveau realm. Ce
+Cette adresse est provisoire : personne ne la reçoit. À la connexion, T10 propose à cet
+administrateur deux étapes à lui, par le système d'étapes supplémentaires des realms
+(`RegistrationStepService#stepsFor`), facultatives et proposées une fois par realm : donner sa
+vraie adresse (`Admin.changeInitialAdminEmail`, mot de passe du compte demandé — T10 n'envoie pas
+de message pour la vérifier) et mettre en place sa double authentification. La vraie adresse
+remplace la provisoire sur tous les realms, devient celle de l'installation (le compte reste
+reconnu comme l'administrateur initial), s'inscrit dans `configAccountAdmin` et dans l'audit
+(`admin.email`) ; elle ne se change qu'**une fois**. Le changement est refusé tant qu'une demande de
+compte attend sur l'adresse provisoire. Une adresse donnée par `withAdminEmail()` n'est jamais
+concernée.
+
+Pour qu'**une même personne** administre plusieurs realms avec une adresse que vous choisissez,
+configurez la **même adresse** sur chacun : T10 réutilise alors l'identité globale existante et la
+rattache au nouveau realm. Ce
 rattachement passe par une demande, avec tous ses contrôles, validée **silencieusement et seulement
 au démarrage** — tant qu'aucune requête HTTP n'a atteint T10 (`StartupWindow`). Personne n'est là
 pour l'approuver, et aucun visiteur ne peut l'avoir provoqué ; la demande validée reste comme trace.
 Après le démarrage, le même appel à `Admin.registerAdminAccount` laisse la demande attendre son
-titulaire.
+titulaire, avec le délai du realm (`accountRequestMaxKeep`) ; expirée, elle est purgée, le realm
+reste sans compte, et le démarrage suivant la refait — validée silencieusement cette fois.
 
 > Attention : identité partagée ne veut pas dire identifiants partagés. Le mot de passe est stocké
 > par realm ; chaque realm génère le sien au bootstrap. Une seule personne, une seule adresse, mais

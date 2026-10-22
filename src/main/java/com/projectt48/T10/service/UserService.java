@@ -276,6 +276,11 @@ public class UserService {
      * The identity this address belongs to, on any realm — empty for an address nobody has
      * registered with.
      */
+    /** Gives the identity another address, for all its realms at once: the address is the identity's. */
+    public void changeEmail(String idUser, String email) {
+        userRepository.updateGlobalEmail(idUser, email);
+    }
+
     public Optional<String> idUserByEmail(String email) {
         if (email == null || email.isBlank()) return Optional.empty();
         return userRepository.findIdUserByEmail(email.trim().toLowerCase());

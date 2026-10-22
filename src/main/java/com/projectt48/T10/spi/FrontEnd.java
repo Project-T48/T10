@@ -1,5 +1,6 @@
 package com.projectt48.T10.spi;
 
+import com.projectt48.T10.enums.T10Step;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -50,4 +51,12 @@ public interface FrontEnd {
 
     /** Where to send a visitor nothing else is waiting for. */
     String defaultLandingPath(@Nullable HttpSession session);
+
+    /**
+     * The page that takes one of T10's own steps (T10Step) — a RegistrationStepView, as a realm's
+     * steps are. Without one, T10 does not ask that step.
+     */
+    default Optional<Class<?>> stepView(T10Step step) {
+        return Optional.empty();
+    }
 }
