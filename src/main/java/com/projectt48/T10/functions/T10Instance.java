@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 /**
  * Which T10 this is (docs/PLAN-STRUCTURE-BASES.md, decisions 41 to 46): its instance, named by the
- * realm the application declares as its default (AppConfig#withDefaultRealm(String)). Its folder is
+ * realm the application declares as its default (RealmSettingsSupport#instance()). Its folder is
  * {@code <T10 root>/<instance>/}, its three databases carry it, and their names on a server begin
  * with it.
  *
@@ -40,7 +40,7 @@ public final class T10Instance {
     public static String requireValid(@Nullable String id) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("[T10] No instance given. The default realm names T10's instance: "
-                    + "new AppConfig(YourRealm.class).withDefaultRealm(\"shop\") — lowercase letters and digits, a "
+                    + "its class returns it from instance(), \"shop\" for example — lowercase letters and digits, a "
                     + "letter first, 16 characters at most.");
         }
         if (!isInstanceId(id)) {
@@ -99,7 +99,7 @@ public final class T10Instance {
         String id = given;
         if (id == null) {
             throw new IllegalStateException("[T10] No instance yet: T10 starts when its default realm registers, "
-                    + "declared with new AppConfig(YourRealm.class).withDefaultRealm(\"<instance>\").");
+                    + "the one whose class returns it from instance().");
         }
         return id;
     }

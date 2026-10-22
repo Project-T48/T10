@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Sizes the HTTP session's idle lifetime from the realms' configured timeouts (see
- * {@link SessionTimeout} and AppConfig#withSessionTimeout).
+ * {@link SessionTimeout} and RealmSettingsSupport#sessionTimeout).
  */
 public final class SessionPolicy {
 

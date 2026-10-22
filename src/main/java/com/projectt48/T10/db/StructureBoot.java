@@ -409,7 +409,7 @@ public final class StructureBoot {
                 return "the targets hold the databases of instance " + found + ", and this T10 is instance "
                         + T10Instance.id() + ": different instances never share T10's databases. Give this "
                         + "application its own databases, or the instance " + found + " in "
-                        + "AppConfig#withDefaultRealm(String) if it is that one";
+                        + "the default realm's instance() if it is that one";
             }
         }
         return null;

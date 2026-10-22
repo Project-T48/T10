@@ -4,7 +4,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The longest an account request may be kept in confAccountBlobVerif — the delay the host sets per
- * realm (AppConfig#withAccountRequestMaxKeep).
+ * realm (RealmSettingsSupport#accountRequestMaxKeep).
  */
 public enum AutomaticDeleteVerifiedAccount {
     FIFTEEN_MINUTES(15, TimeUnit.MINUTES, "T10AutoDeleteFifteenMinutes"),

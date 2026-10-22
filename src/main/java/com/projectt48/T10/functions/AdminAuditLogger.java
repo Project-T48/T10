@@ -54,6 +54,11 @@ public final class AdminAuditLogger {
 
     /** The same, the actor read from this session — the one the API call was given. */
     public static void record(HttpSession session, String realmId, String action, String details) {
+        log(actorOf(session), realmId, action, details);
+    }
+
+    /** Who acts through this session: its account, else the request's, else {@link #CODE}. */
+    public static String actorOf(HttpSession session) {
         String actor = null;
         try {
             actor = session != null ? SecurityContext.getSecContext(session).getUserId() : null;
@@ -61,10 +66,9 @@ public final class AdminAuditLogger {
             // Unusable session: the request's, if any.
         }
         if (actor == null) {
-            record(realmId, action, details);
-            return;
+            actor = currentAdminIdUser();
         }
-        log(actor, realmId, action, details);
+        return actor != null ? actor : CODE;
     }
 
     /** The actor of an action asked outside any request: the application's own code. */

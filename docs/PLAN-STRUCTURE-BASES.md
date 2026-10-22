@@ -13,13 +13,13 @@ Confirmé par test (5 octobre 2026) : si la base des comptes que T10 ouvre n'est
 1. Les trois bases forment **un bloc** : trois places, chacune avec sa cible (H2 local, H2 distant, PostgreSQL, ou la base fournie par l'application) et sa migration Flyway.
 2. **Le but est le mélange** : chaque place peut changer seule (par exemple PostgreSQL pour les comptes, H2 distant pour la configuration, le coffre conservé). **Une place non renseignée garde la base actuelle** (`null`).
 3. **L'export et l'archive portent toujours les trois structures**, même quand une seule place change.
-4. **L'hôte n'a la priorité qu'une fois, quand rien n'existe.** Ce que son code d'initialisation donne à `RealmRegister.databases(...)` est une **graine** : elle sert au premier démarrage, puis T10 garde la structure et le code de l'hôte ne la modifie plus. C'est la règle déjà appliquée à `appPref(new AppConfig())` : les valeurs du code amorcent, ce qui est enregistré prévaut ensuite.
+4. **L'hôte n'a la priorité qu'une fois, quand rien n'existe.** Ce que son code d'initialisation donne à `RealmRegister.databases(...)` est une **graine** : elle sert au premier démarrage, puis T10 garde la structure et le code de l'hôte ne la modifie plus. C'est la règle déjà appliquée à la classe d'un realm (`RealmSettingsSupport`) : les valeurs du code amorcent, ce qui est enregistré prévaut ensuite.
 5. Après l'initialisation, **seul l'écran** change la structure.
 6. L'import entre dans l'écran de choix de la configuration de la base.
 7. L'archive est un **zip** par défaut, son format se choisit par une **enum**, pour tous les systèmes. Seul le coffre y est chiffré (clé de secours + phrase de passe, comme le `.gevf` actuel).
 8. Ancien coffre injoignable : **refus explicite et notification d'abandon**.
 9. La 0.0.143 est un build intermédiaire : on n'en garde ni le bloc « fichier H2 interne », ni l'écran de transfert séparé.
-10. **Pas d'équivalent de `withDeleteOldConfig()`** pour les bases : le code de l'hôte ne reprend jamais la main sur la structure enregistrée.
+10. **Pas d'équivalent de `configId()`** pour les bases : le code de l'hôte ne reprend jamais la main sur la structure enregistrée.
 11. **L'écran peut reprendre une base fournie par l'application** (`DataSource`) et la déplacer vers une cible gérée par T10. Ensuite, la connexion que l'application continue de donner est ignorée.
 12. **La structure dit « fournie par l'application » et l'application ne la donne plus** : démarrage refusé, avec un message explicite. Jamais de repli sur H2 local.
 13. **Le code de l'hôte diffère de la structure enregistrée** : avertissement dans le journal et `Callout` dans « Système actuel », sans effet.

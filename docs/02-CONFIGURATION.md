@@ -10,84 +10,82 @@ d'administration, et ce qui ne se règle qu'au lancement de la JVM.
 Trois sources peuvent définir la même valeur. L'ordre est **toujours** le même :
 
 ```
-override admin persistant  >  code hôte (AppConfig)  >  défaut T10
+valeur enregistrée (écrans, API)  >  classe du realm (RealmSettingsSupport)  >  défaut T10
 ```
 
-L'override admin l'emporte délibérément : un administrateur qui change le nom de l'application
+La valeur enregistrée l'emporte délibérément : un administrateur qui change le nom de l'application
 depuis le panel ne doit pas voir sa modification écrasée au prochain redémarrage par une constante
-oubliée dans le code de démarrage.
+oubliée dans le code.
 
 La fusion a lieu **à l'enregistrement du realm** (`AppContext.mergeRealmOverride`), pas à chaque
 lecture. Tous les getters d'`AppConfig` voient donc directement la valeur effective.
 
-Si aucun override n'existe encore pour un realm, il est **créé automatiquement** au premier
-enregistrement, pré-rempli avec les valeurs du code hôte. Le fichier existe donc dès le départ,
-sans attendre une première modification par un administrateur.
+Si rien n'est encore enregistré pour un realm, ses valeurs sont **enregistrées à son premier
+démarrage**, à partir de sa classe, et ce premier démarrage est la première ligne de son
+historique de configuration (voir [Intégration](01-INTEGRATION.md#lhistorique-de-configuration)).
 
-> **Conséquence à connaître.** Une fois qu'un realm a été enregistré une fois, changer une valeur
-> dans le code hôte n'a plus d'effet sur les champs couverts par l'override : c'est le fichier qui
-> décide pour le drapeau « par défaut ». L'instance, elle, est toujours celle que nomme
-> `withDefaultRealm(id)` dans le code.
+> **Conséquence à connaître.** Une fois qu'un realm a démarré une fois, changer ce que renvoie une
+> méthode de sa classe n'a plus d'effet sur les valeurs enregistrées. L'instance, elle, est
+> toujours celle que donne `instance()`.
 
-### Reprendre la main : `withDeleteOldConfig()`
+### Reprendre la main : `configId()`
 
 ```java
-.appPref(new AppConfig(MonRealm.class)
-        .withAppName("Nouveau nom")
-        .withDeleteOldConfig())
+@Override public String configId() { return "2026-10-renommage"; }
 ```
 
-Efface l'override de ce realm **avant** la fusion, à chaque enregistrement : les valeurs du code
-s'appliquent et un override neuf est réamorcé à partir d'elles. C'est la réponse déclarative au
-piège ci-dessus, pour un développeur qui met son realm à jour.
+Un identifiant **jamais appliqué** à ce realm dans cette instance remplace, au démarrage, ce qui
+est enregistré par les valeurs de la classe — **une fois**, inscrit dans l'historique avec les
+champs qu'il a changés (avant → après) et le nom de l'application (`RealmRegister.application`). Un
+identifiant déjà appliqué, un ancien compris, ne l'est jamais une seconde fois : le laisser dans le
+code est sans risque, et les écrans gardent la main ensuite.
 
-Deux choses à savoir avant de le laisser en place :
+Sa portée : les réglages du realm (nom, thème, inscription, connexion, durée de session, validation
+des inscriptions et conservation des demandes), la règle de mot de passe durcie depuis le panel,
+l'ouverture REST et la taille maximale des envois. Les clés captcha (stockage distinct, secrets
+saisis par un administrateur — `Captcha.resetConfig`), les fournisseurs OIDC, les comptes, les
+rôles et les jetons ne sont pas touchés. `null` (le défaut) : rien n'est imposé ; un identifiant
+vide est refusé.
 
-- il agit **à chaque démarrage**, pas une fois. Tant qu'il est dans le code, chaque boot écrase ce
-  qu'un administrateur a réglé depuis le panel sur les champs couverts par l'override. C'est
-  cohérent (le code est la source de vérité pour ce realm), et c'est la raison de le retirer une
-  fois la mise à jour passée ;
-- sa portée : l'override de configuration du realm **et** la politique de mot de passe durcie
-  depuis le panel (les deux sont la configuration de ce realm). Les clés captcha
-  (stockage distinct, secrets saisis par un administrateur — `Captcha.resetConfig`), les comptes,
-  les rôles et les jetons ne sont pas touchés.
-
-L'équivalent ponctuel, sans passer par le code de démarrage, reste
-`Realms.resetRealmConfigOverride(realmId)`, avec la même portée : la politique de mot de passe revient
-à celle du code tout de suite, le reste de la configuration au prochain démarrage.
+L'équivalent ponctuel, sans passer par le code, reste `Realms.resetRealmConfigOverride(realmId)`,
+avec la même portée, tout de suite.
 
 ---
 
-## AppConfig — réglages par realm
+## La classe du realm — réglages par realm
 
-`AppConfig` est **immuable** : chaque `withX()` renvoie une nouvelle instance. Le constructeur ne
-prend que la classe du realm ; tout le reste s'ajoute explicitement.
+Ce avec quoi un realm démarre se déclare sur sa classe (`RealmSettingsSupport`, partie de
+`FullRealmDefinition`) ; on ne redéfinit que ce qui diffère du défaut. Ce qui est secret ou dépend
+du déploiement (clés captcha, instance) se lit à l'exécution, jamais en dur.
 
 ```java
-new AppConfig(MonRealm.class)
-        .withAppName("Mon Application")
-        .withDarkTheme(true)
-        .withDefaultRealm("shop")
-        .withAdminEmail("admin@mon-entreprise.fr")
-        .withSessionTimeout(SessionTimeout.FIFTEEN_MINUTES);
+public class MonRealm implements FullRealmDefinition {
+    @Override public List<Locale> getAvailableLocales() { return List.of(Locale.FRANCE); }
+    @Override public String instance() { return System.getenv("T10_INSTANCE"); }
+    @Override public String appName() { return "Mon Application"; }
+    @Override public boolean darkTheme() { return true; }
+    @Override public String adminEmail() { return "admin@mon-entreprise.fr"; }
+    @Override public SessionTimeout sessionTimeout() { return SessionTimeout.FIFTEEN_MINUTES; }
+}
 ```
 
-| Wither | Défaut | Effet | Éditable dans le panel |
+| Méthode | Défaut | Effet | Éditable dans le panel |
 |---|---|---|---|
-| `withAppName(String)` | `"T10"` | nom affiché ; vide ou `null` retombe sur `"T10"` | oui |
-| `withDarkTheme(boolean)` | `false` | thème par défaut du realm | oui |
-| `withDefaultRealm(String id)` | — (obligatoire sur un realm) | realm de repli quand aucun n'est résolu, **et** identifiant de l'instance (son dossier, ses bases) ; **un seul realm le porte** | le drapeau oui, l'instance **non** |
-| `withSelfRegistrationEnabled()` / `Disabled()` | activée | inscription publique | oui |
-| `withLoginEnabled()` / `withLoginDisabled()` | activée | connexion sur ce realm | oui |
-| `withSessionTimeout(SessionTimeout)` | 30 min | expiration par inactivité | oui |
-| `withEmergencyLock(BlockDuration)` | `ONE_DAY` | durée du verrou d'urgence que le titulaire pose depuis *Mon compte* → *Connexions* ; `UNBLOCK` refusé au démarrage | **non** |
-| `withCaptcha(provider, siteKey, secretKey)` | `NONE` | captcha des formulaires anonymes | oui (écran dédié) |
-| `withAdminEmail(String)` | dérivée | adresse du compte admin de bootstrap | **non** |
-| `withTechnicalRealm()` | `false` | realm sans comptes : ni compte admin créé, ni présence dans les sélecteurs | **non** |
-| `withTranslationFiles(Map)` | vide | fichiers de traduction supplémentaires | **non** |
-| `withDeleteOldConfig()` | `false` | efface la configuration persistée du realm à l'enregistrement | **non** |
+| `appName()` | `"T10"` | nom affiché ; vide ou `null` retombe sur `"T10"` | oui |
+| `darkTheme()` | `false` | thème par défaut du realm | oui |
+| `instance()` | `null` | non nul sur **un seul** realm : le realm par défaut, **et** l'identifiant de l'instance (son dossier, ses bases) | le realm par défaut oui (au démarrage suivant), l'instance **non** |
+| `selfRegistrationAllowed()` | `true` | inscription publique | oui |
+| `loginAllowed()` | `true` | connexion sur ce realm | oui |
+| `sessionTimeout()` | 30 min | expiration par inactivité | oui |
+| `accountVerificationRequired()` / `accountRequestMaxKeep()` | non / un jour | validation des inscriptions, conservation d'une demande | oui (DevCenter) |
+| `emergencyLock()` | `ONE_DAY` | durée du verrou d'urgence que le titulaire pose depuis *Mon compte* → *Connexions* ; `UNBLOCK` refusé au démarrage | **non** |
+| `captcha()` | aucun | captcha des formulaires anonymes (`CaptchaSettings`) | oui (écran dédié) |
+| `adminEmail()` | dérivée | adresse du compte admin de bootstrap | **non** |
+| `technicalRealm()` | `false` | realm sans comptes : ni compte admin créé, ni présence dans les sélecteurs | **non** |
+| `translationFiles()` | vide | fichiers de traduction supplémentaires | **non** |
+| `configId()` | `null` | identifiant des valeurs de la classe, appliqué une fois (ci-dessus) | **non** |
 
-### `withTechnicalRealm()` — un realm sans comptes
+### `technicalRealm()` — un realm sans comptes
 
 Pour une application ou un module qui **ne doit pas posséder son propre système de comptes** :
 il déclare un realm, ses vues y sont rattachées, il porte ses traductions — et il n'héberge aucun
@@ -95,21 +93,23 @@ utilisateur. Les administrateurs se connectent sur un realm applicatif et atteig
 via `@AccountRealm(anyRealm = true)`.
 
 ```java
-new AppConfig(MaConsoleRealm.class)
-        .withAppName("Console")
-        .withTechnicalRealm()
+public class MaConsoleRealm implements FullRealmDefinition {
+    @Override public List<Locale> getAvailableLocales() { return List.of(Locale.FRANCE); }
+    @Override public String appName() { return "Console"; }
+    @Override public boolean technicalRealm() { return true; }
+}
 ```
 
 **Le marqueur porte ses propres conséquences** — il n'y a rien à enchaîner derrière. Sur ce realm :
 
 - **aucune création de compte** possible ;
 - **aucune connexion** possible (`authenticate()` refuse toujours) ;
-- **jamais le realm par défaut** : `withDefaultRealm(id)` y est sans effet, et le panel refuse de l'y
-  poser.
+- **jamais le realm par défaut** : une `instance()` y est sans effet sur ce rôle, et le panel refuse
+  de l'y poser.
 
-C'est appliqué à la construction de l'`AppConfig` : ni l'ordre des `withX()`, ni un override
-administrateur persisté ne peuvent en rouvrir un. Garder `withSelfRegistrationDisabled()` et
-`withLoginDisabled()` à côté reste possible — c'est redondant, pas faux.
+C'est appliqué à la construction de la configuration du realm : ni ce que la classe déclare par
+ailleurs, ni une valeur enregistrée depuis le panel ne peuvent en rouvrir un. Renvoyer aussi
+`false` de `selfRegistrationAllowed()` et `loginAllowed()` reste possible — c'est redondant, pas faux.
 
 Deux effets de plus, qui sont l'intérêt du marqueur et non des effets de bord : **aucun compte
 administrateur n'est créé** pour ce realm (le bootstrap le saute), et il **n'apparaît dans aucun
@@ -118,7 +118,7 @@ porte des comptes — il enfermerait ses utilisateurs dehors et perdrait son adm
 
 Le realm interne de T10 est de cette forme, mais elle ne lui est pas réservée.
 
-### `withDefaultRealm(id)` — le cas particulier
+### `instance()` — le realm par défaut
 
 Le code déclare **un** realm par défaut (deux : démarrage refusé). Le realm par défaut est le seul
 qui modifie ce qui appartient à **toute l'installation** — les bases (*Système actuel des bases*,
@@ -133,12 +133,10 @@ s'applique qu'au **prochain démarrage** de T10, jamais pendant qu'il tourne ; i
 Sont refusés (`Realms.defaultRealmRefusal` / `refusalAsDefault`, enum `DefaultRealmRefusal`) :
 
 - toute demande venant d'un autre realm que le realm par défaut ;
-- **tout changement** quand le realm par défaut déclaré est `withDeleteOldConfig()` — son code
-  décide à chaque démarrage ; un choix fait auparavant est oublié à ce démarrage ;
-- comme cible, un realm `withDeleteOldConfig()` (son choix ne tiendrait pas) et le realm technique
+- comme cible, le realm technique
   (connexion désactivée, aucun compte : en faire la cible de repli enfermerait l'application).
 
-Un choix qui ne tient plus au démarrage (cible devenue `withDeleteOldConfig()` ou absente) laisse la
+Un choix qui ne tient plus au démarrage (cible absente ou devenue technique) laisse la
 place au realm déclaré : jamais aucun, jamais deux.
 
 Les pages dont `@AccountRealm` ne nomme aucun realm lui appartiennent (`DefaultRealm`, résolu à
@@ -148,12 +146,12 @@ L'identifiant qu'il porte nomme l'**instance** de T10 (voir [Intégration](01-IN
 minuscules et chiffres, une lettre d'abord, 16 caractères au plus — nul, vide ou invalide est
 refusé à l'appel. Changer de realm par défaut depuis le panel ne déplace pas l'instance.
 
-### `withAdminEmail()` — et le multi-realm
+### `adminEmail()` — et le multi-realm
 
 Sans cette valeur, l'adresse du compte administrateur initial est celle **de l'installation** :
-`admin@<instance>.t10.local` (`admin@shop.t10.local` pour `withDefaultRealm("shop")`), stable
+`admin@<instance>.t10.local` (`admin@shop.t10.local` pour l'instance `shop`), stable
 comme l'instance, et gardée dans la base « configuration » au premier démarrage. Tous les realms
-sans `withAdminEmail()` partagent donc **une seule identité** administrateur, rattachée à chacun
+sans `adminEmail()` partagent donc **une seule identité** administrateur, rattachée à chacun
 comme ci-dessous. Une installation d'avant la 0.0.164, dont le realm par défaut a déjà son
 administrateur à l'ancienne adresse `admin-<realm>@t10.local`, garde celle-là.
 
@@ -165,7 +163,7 @@ de message pour la vérifier) et mettre en place sa double authentification. La 
 remplace la provisoire sur tous les realms, devient celle de l'installation (le compte reste
 reconnu comme l'administrateur initial), s'inscrit dans `configAccountAdmin` et dans l'audit
 (`admin.email`) ; elle ne se change qu'**une fois**. Le changement est refusé tant qu'une demande de
-compte attend sur l'adresse provisoire. Une adresse donnée par `withAdminEmail()` n'est jamais
+compte attend sur l'adresse provisoire. Une adresse donnée par `adminEmail()` n'est jamais
 concernée.
 
 Pour qu'**une même personne** administre plusieurs realms avec une adresse que vous choisissez,
@@ -192,8 +190,8 @@ l'adresse — et aussi celui du realm s'il valide ses inscriptions — voir
 ### Validation des inscriptions
 
 ```java
-new AppConfig(MonRealm.class)
-        .withAccountVerification(AutomaticDeleteVerifiedAccount.ONE_HOUR)
+@Override public boolean accountVerificationRequired() { return true; }
+@Override public AutomaticDeleteVerifiedAccount accountRequestMaxKeep() { return AutomaticDeleteVerifiedAccount.ONE_HOUR; }
 ```
 
 Avec ce réglage, une inscription sur ce realm **dépose une demande** au lieu de créer un compte :
@@ -212,13 +210,13 @@ déposées.
 Un compte `DEV` peut changer ce réglage et ce délai depuis le DevCenter (*Configuration realm* :
 « Inscriptions validées par un administrateur », « Conservation d'une demande en attente »). Comme
 les autres réglages du realm, ce qu'il enregistre l'emporte ensuite sur le code, jusqu'à
-`withDeleteOldConfig()`. Une configuration enregistrée avant que ces réglages existent les laisse au
+un `configId()` nouveau. Une configuration enregistrée avant que ces réglages existent les laisse au
 code.
 
 L'argument est la **durée maximale de conservation d'une demande en attente**. Passé ce délai, la
 ligne est supprimée avec ses entrées de coffre et ne peut plus devenir un compte. Valeurs possibles :
 `FIFTEEN_MINUTES`, `THIRTY_MINUTES`, `ONE_HOUR`, `FIVE_HOURS`, `TWELVE_HOURS`, `ONE_DAY` (défaut),
-`SEVEN_DAYS`. `withAccountRequestMaxKeep(...)` change ce seul délai sans exiger de validation ; il
+`SEVEN_DAYS`. `accountRequestMaxKeep()` seul change ce délai sans exiger de validation ; il
 s'applique de toute façon, puisqu'une inscription sur une adresse déjà connue attend son titulaire
 sur n'importe quel realm.
 
@@ -404,7 +402,7 @@ new RealmRegister()
                 DbTarget.of(libertyDbApi.dataSource("T10-accounts")),
                 DbTarget.of(libertyDbApi.dataSource("T10-vault")),
                 DbTarget.of(libertyDbApi.dataSource("T10-configuration"))))
-        .appPref(config)
+        .realm(MonRealm.class)
         .register();
 ```
 
@@ -438,8 +436,8 @@ séparation et ce que les cibles contiennent (rien, ou les trois bases d'une mê
 Ensuite, la **structure enregistrée** prévaut (`DB/structure.json`, mots de passe scellés), et seul
 l'écran *Structure des bases* la change, au redémarrage suivant. Une valeur modifiée dans le code de
 l'application ne déplace plus aucune base : T10 le dit (journal, et *Système actuel des bases*) et
-garde la structure. Comme pour `appPref(...)`, les valeurs du code amorcent ; à la différence
-d'`appPref`, **il n'y a pas d'équivalent de `withDeleteOldConfig()`** : le code ne reprend jamais la
+garde la structure. Comme pour la classe d'un realm, les valeurs du code amorcent ; à la différence
+d'un realm, **il n'y a pas d'équivalent de `configId()`** : le code ne reprend jamais la
 main sur les bases. Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases).
 
 La structure est décidée **à la première utilisation d'une base**, pas à l'initialisation de T10 :
@@ -479,10 +477,10 @@ Certains leviers sont volontairement absents du panel et des propriétés systè
 | Levier | Appel | Pourquoi hors du panel |
 |---|---|---|
 | Compte admin de bootstrap | `Admin.setBootstrapAdminEnabled(false)` | son mot de passe est en clair dans le répertoire de données ; qui atteint le panel pourrait le réactiver |
-| Adresse de l'admin | `AppConfig.withAdminEmail(...)` | détermine quelle identité est reconnue comme administrateur |
-| Realm technique | `AppConfig.withTechnicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
+| Adresse de l'admin | `adminEmail()` | détermine quelle identité est reconnue comme administrateur |
+| Realm technique | `technicalRealm()` | marquer un realm hôte ainsi lui ferait perdre son compte admin et le sortirait du panel |
 | Placement du menu des comptes | `VaadinMenu.setAutomaticPlacement(false)` (T10-vaadin) | décision de mise en page : le panel ne peut pas placer un composant dans les layouts de l'application |
-| Durée du verrou d'urgence | `AppConfig.withEmergencyLock(...)` | c'est le temps pendant lequel un compte reste fermé sans administrateur ; un réglage d'écran pourrait le raccourcir pour qui a volé une session admin |
+| Durée du verrou d'urgence | `emergencyLock()` | c'est le temps pendant lequel un compte reste fermé sans administrateur ; un réglage d'écran pourrait le raccourcir pour qui a volé une session admin |
 
 ---
 

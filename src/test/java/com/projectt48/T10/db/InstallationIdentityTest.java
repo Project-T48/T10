@@ -115,7 +115,7 @@ class InstallationIdentityTest {
             IllegalStateException refused = assertThrows(IllegalStateException.class,
                     () -> InstallationIdentity.establish(set.databases, null, expected));
             assertTrue(refused.getMessage().contains("instance zother"), refused.getMessage());
-            assertTrue(refused.getMessage().contains("withDefaultRealm"), "It says where the instance is given");
+            assertTrue(refused.getMessage().contains("instance()"), "It says where the instance is given");
         }
         assertEquals("zother", installationOf(set.databases, T10Databases.VAULT), "Nothing written");
         assertFalse(InstallationIdentity.consistent(set.databases), "Never swept as this instance's");

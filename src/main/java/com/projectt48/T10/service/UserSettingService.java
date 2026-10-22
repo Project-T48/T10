@@ -23,7 +23,7 @@ public class UserSettingService {
 
     /**
      * The theme this user chose, empty when they never chose one — in which case the realm's own
-     * {@code AppConfig.withDarkTheme()} decides (see PreferenceByContext#isDarkTheme).
+     * darkTheme() (RealmSettingsSupport) decides (see PreferenceByContext#isDarkTheme).
      */
     public Optional<Boolean> getThemePreference(String idUser) {
         if (idUser == null || idUser.isBlank()) {

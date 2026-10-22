@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The default realm changes only at a start, only from the default realm, never through a realm
- * whose code is redone at every start — and what belongs to the whole installation follows it.
+ * The default realm changes only at a start, only from the default realm — and what belongs to the
+ * whole installation follows it.
  * Each fresh AppContext below is one start of T10 on the same databases.
  */
 @Tag("platform")
@@ -47,12 +47,17 @@ class DefaultRealmRuleTest extends AppContextTestBase {
     }
 
     /** One start: the declared default realm, then the other one, as a host registers them. */
-    private static AppContext start(boolean declaredResets, boolean otherResets) {
-        AppConfig declared = new AppConfig(T12.class).withAppName("Declared").withDefaultRealm(T10TestInstance.ID);
-        AppConfig other = new AppConfig(T13.class).withAppName("Other");
+    private static AppContext start() {
+        return start(true);
+    }
+
+    /** The same, the other realm registered or not. */
+    private static AppContext start(boolean withOther) {
         Map<String, AppConfig> configs = new LinkedHashMap<>();
-        configs.put(DECLARED, declaredResets ? declared.withDeleteOldConfig() : declared);
-        configs.put(OTHER, otherResets ? other.withDeleteOldConfig() : other);
+        configs.put(DECLARED, new AppConfig(T12.class).withAppName("Declared").withDefaultRealm(T10TestInstance.ID));
+        if (withOther) {
+            configs.put(OTHER, new AppConfig(T13.class).withAppName("Other"));
+        }
         AppContext context = new AppContext(configs, databases, AppContext.get().getKeyService());
         context.applyStoredSettings();
         return context;
@@ -61,30 +66,30 @@ class DefaultRealmRuleTest extends AppContextTestBase {
     @Test
     @DisplayName("A chosen default realm waits for the next start, then holds start after start")
     void choiceAppliesAtTheNextStart() {
-        AppContext running = start(false, false);
+        AppContext running = start();
         running.chooseDefaultRealmAtNextStart(DECLARED, OTHER);
 
         assertEquals(DECLARED, running.getDefaultRealmId(), "Never while T10 runs");
         assertEquals(Optional.of(OTHER), running.pendingDefaultRealm());
         assertTrue(running.ownsGlobalSettings(DECLARED));
 
-        AppContext restarted = start(false, false);
+        AppContext restarted = start();
         assertEquals(OTHER, restarted.getDefaultRealmId());
         assertTrue(restarted.pendingDefaultRealm().isEmpty(), "Applied, no longer waiting");
         assertTrue(restarted.ownsGlobalSettings(OTHER));
         assertFalse(restarted.ownsGlobalSettings(DECLARED), "The installation follows the default realm");
 
-        assertEquals(OTHER, start(false, false).getDefaultRealmId(), "Kept at the following starts");
+        assertEquals(OTHER, start().getDefaultRealmId(), "Kept at the following starts");
 
         // Back to the declared one, the same way.
         restarted.chooseDefaultRealmAtNextStart(OTHER, DECLARED);
-        assertEquals(DECLARED, start(false, false).getDefaultRealmId());
+        assertEquals(DECLARED, start().getDefaultRealmId());
     }
 
     @Test
     @DisplayName("A pending choice is cancelled, and choosing the current default realm cancels it too")
     void pendingChoiceIsCancelled() {
-        AppContext running = start(false, false);
+        AppContext running = start();
         running.chooseDefaultRealmAtNextStart(DECLARED, OTHER);
         running.cancelPendingDefaultRealm(DECLARED);
         assertTrue(running.pendingDefaultRealm().isEmpty());
@@ -92,13 +97,13 @@ class DefaultRealmRuleTest extends AppContextTestBase {
         running.chooseDefaultRealmAtNextStart(DECLARED, OTHER);
         running.chooseDefaultRealmAtNextStart(DECLARED, DECLARED);
         assertTrue(running.pendingDefaultRealm().isEmpty());
-        assertEquals(DECLARED, start(false, false).getDefaultRealmId());
+        assertEquals(DECLARED, start().getDefaultRealmId());
     }
 
     @Test
     @DisplayName("Only the default realm changes the default realm")
     void onlyFromTheDefaultRealm() {
-        AppContext running = start(false, false);
+        AppContext running = start();
 
         assertEquals(Optional.of(DefaultRealmRefusal.NOT_FROM_DEFAULT_REALM), running.defaultRealmRefusal(OTHER));
         GlobalSettingRefusedException refused = assertThrows(GlobalSettingRefusedException.class,
@@ -110,29 +115,12 @@ class DefaultRealmRuleTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A declared default realm redone at every start turns the change off, and drops an earlier choice")
-    void declaredDefaultResettingTurnsTheChangeOff() {
-        new DefaultRealmService(databases.configuration()).choose(OTHER);
+    @DisplayName("Only a registered realm people log into can become the default realm")
+    void onlyARealmPeopleLogIntoIsEligible() {
+        AppContext running = start();
 
-        AppContext running = start(true, false);
-
-        assertEquals(DECLARED, running.getDefaultRealmId(), "Its code decides at every start");
-        assertEquals(Optional.of(DefaultRealmRefusal.DEFAULT_RESETS_AT_START), running.defaultRealmRefusal(DECLARED));
-        assertThrows(IllegalStateException.class, () -> running.chooseDefaultRealmAtNextStart(DECLARED, OTHER));
-        assertTrue(new DefaultRealmService(databases.configuration()).takePending().isEmpty(),
-                "The earlier choice is forgotten, not left to surprise a later start");
-    }
-
-    @Test
-    @DisplayName("A realm redone at every start cannot become the default realm — nor the technical realm")
-    void resettingTargetIsRefused() {
-        AppContext running = start(false, true);
-
-        assertTrue(running.isResetAtStart(OTHER));
-        assertFalse(running.isResetAtStart(DECLARED));
-        assertEquals(Optional.of(DefaultRealmRefusal.TARGET_RESETS_AT_START), running.refusalAsDefault(OTHER));
-        assertEquals(List.of(DECLARED), running.defaultRealmCandidates());
-        assertThrows(IllegalStateException.class, () -> running.chooseDefaultRealmAtNextStart(DECLARED, OTHER));
+        assertEquals(List.of(DECLARED, OTHER), running.defaultRealmCandidates());
+        assertThrows(IllegalStateException.class, () -> running.chooseDefaultRealmAtNextStart(DECLARED, "unknown"));
 
         assertEquals(Optional.of(DefaultRealmRefusal.NOT_ELIGIBLE), running.refusalAsDefault("unknown"));
     }
@@ -140,10 +128,10 @@ class DefaultRealmRuleTest extends AppContextTestBase {
     @Test
     @DisplayName("Never no default realm: a choice that no longer holds gives way to the declared one")
     void staleChoiceFallsBackToTheDeclaredRealm() {
-        start(false, false).chooseDefaultRealmAtNextStart(DECLARED, OTHER);
+        start().chooseDefaultRealmAtNextStart(DECLARED, OTHER);
 
-        // At the next start, the chosen realm is now redone at every start.
-        assertEquals(DECLARED, start(false, true).getDefaultRealmId());
+        // At the next start, the chosen realm is no longer registered.
+        assertEquals(DECLARED, start(false).getDefaultRealmId());
     }
 
     @Test

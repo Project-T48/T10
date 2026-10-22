@@ -16,7 +16,7 @@ import static com.projectt48.T10.db.JdbcSupport.*;
 
 /**
  * Persistent, admin-editable CAPTCHA override, one row per realmId — lets an admin change a realm's
- * captcha provider/keys at runtime without redeploying the host's static AppConfig#withCaptcha()
+ * captcha provider/keys at runtime without redeploying the host's static RealmSettingsSupport#captcha()
  * value (see AppContext#resolveCaptchaConfig, which merges this on top when present).
  */
 public class CaptchaConfigDataBase {

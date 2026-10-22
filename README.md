@@ -8,11 +8,13 @@ secours, passkeys, fédération OIDC — plus un panel d'administration complet,
 l'application hôte en une ligne. L'hôte garde son serveur, ses routes et son thème.
 
 ```java
-new RealmRegister()
-        .appPref(new AppConfig(MonRealm.class)
-                .withAppName("Mon Application")
-                .withDefaultRealm("shop"))   // l'instance de T10 : son dossier, ses bases
-        .register();
+public class MonRealm implements FullRealmDefinition {
+    @Override public List<Locale> getAvailableLocales() { return List.of(Locale.FRANCE); }
+    @Override public String instance() { return "shop"; }   // l'instance de T10 : son dossier, ses bases
+    @Override public String appName() { return "Mon Application"; }
+}
+
+new RealmRegister().realm(MonRealm.class).register();
 ```
 
 ## Ce que ça couvre

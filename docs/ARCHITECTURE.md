@@ -49,7 +49,7 @@ demande la forme de ses propres refus (démarrage, panne de base) — `problem+j
   client : un code resté dans le navigateur ne détourne pas une connexion à lui.
 - **L'ouverture par realm** : `RestSupport#restCapable` réglé une fois par `RestAccessService`
   (`confRealmSetting`, « restOpen ») au moment où les réglages gardés s'appliquent
-  (`mergeRealmOverride`), puis l'écran ; effacé par `withDeleteOldConfig` et la remise à zéro.
+  (`mergeRealmOverride`), puis l'écran ; effacé par un `configId()` appliqué et la remise à zéro.
 
 ## Démarrage
 
@@ -60,7 +60,7 @@ sequenceDiagram
     participant ALO as AppLifecycleObserver
     participant AC as AppContext
 
-    Host->>RR: appPref(config).register()
+    Host->>RR: realm(MonRealm.class).register()
     RR->>RR: T10Instance.give(id) — realm par défaut<br/>(avant lui, les realms attendent en PENDING)
     RR->>ALO: initialize() (1er appel avec l'instance)
     ALO->>ALO: T10Databases.decidedAtFirstUse(effectiveDbTarget)<br/>(trois bases, cibles décidées à leur 1re utilisation)
@@ -69,7 +69,7 @@ sequenceDiagram
     RR->>ALO: databasesKnown()<br/>réglages stockés, purge, ramassage du coffre
 ```
 
-- **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`). Le realm déclaré par défaut (`withDefaultRealm(id)`) donne l'instance ; un realm enregistré avant lui attend, et T10 ne touche à rien avant.
+- **`RealmRegister`** — point d'entrée public. `register()` est le seul chemin : l'hôte gère son propre serveur ; sous Quarkus, T10 démarre par son observateur CDI (`T10StartupListener`). Le realm dont la classe donne une `instance()` est le realm par défaut et nomme l'instance ; un realm enregistré avant lui attend, et T10 ne touche à rien avant.
 - **`T10Instance`** — l'instance : l'identifiant (`[a-z][a-z0-9]{0,15}`), son dossier `<racine>/<id>/` sous lequel `I18n.getPath` résout tout, le préfixe `<id>_` obligatoire des noms sur un serveur (schéma PostgreSQL, base d'un serveur H2 ; `DbManager#withInstanceNames` l'ajoute, `prefixProblem` refuse ce qui ne l'a pas), le refus des dossiers communs d'avant la 0.0.145. Jamais stocké : redonné à chaque démarrage (sous Quarkus dev, relu des configurations gardées au rechargement).
 - **`AppLifecycleObserver`** — construit les trois `DbManager` (`T10Databases`) + `AppContext` une seule fois (démarrage Quarkus ou 1er `register()`). La cible de chaque base n'est résolue qu'à sa première utilisation (`effectiveDbTarget` : `DataSource` fournie > cible du panel > `DbConfig` de l'hôte > H2 local), après le `databases(...)` de l'hôte.
 - **`AppContext`** — singleton applicatif. Détient les trois bases (`T10Databases`), tous les `AppConfig` par realm, et tous les Services (`OidcService`, `CaptchaConfigService`, etc.). `AppContext.get()` partout ailleurs.
@@ -123,15 +123,15 @@ flowchart TD
 
 ## Realms & AppConfig
 
-`AppConfig` est **immuable** (record-like, withers). Deux sources se combinent à l'enregistrement :
+`AppConfig` est **immuable** (record-like, withers internes à T10, `new AppConfig(classe)` lit `RealmSettingsSupport`). Deux sources se combinent à l'enregistrement — un `configId()` jamais appliqué efface la seconde une fois (`AppContext.applyDeclaredConfiguration`, table `confConfigHistory`) :
 
-1. Valeur statique fournie par le code hôte (`new AppConfig(...).withCaptcha(...)`, etc.)
+1. Valeur de départ déclarée par la classe du realm (`RealmSettingsSupport` : `appName()`, `captcha()`, etc. — `new AppConfig(classe)` la lit)
 2. Override admin persistant (`RealmConfigOverride`, table `confRealmSetting` de la base de configuration) — **prioritaire**, fusionné dans `AppContext.mergeRealmOverride()`. Il ne s'applique qu'une fois la cible de cette base connue (`AppContext.applyStoredSettings()` : fin du `register()` de l'hôte, dernier observateur de démarrage sous Quarkus, première requête, première modification admin) ; avant, un realm garde les valeurs de son code. Lue plus tôt, cette base serait ouverte sur la cible par défaut, avant que l'hôte ait donné la sienne.
 
 Si aucun override n'existe encore pour un realm, il est **créé automatiquement** au premier enregistrement (pré-rempli avec les valeurs statiques) — pas besoin d'une première modif admin pour que le réglage existe.
 
 Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`, `loginDisabled`, `defaultRealm` (le drapeau seul : l'instance reste celle du code).
-`defaultRealm` n'est plus fusionné (le bit reste dans l'override, sans effet) : le realm par défaut est celui déclaré par le code, sauf choix d'un administrateur **appliqué au démarrage** (`DefaultRealmService`, ligne `_installation` de `confRealmSetting` : `defaultRealm.pending` promu en `defaultRealm.chosen` par `applyStoredSettings`). `resolveDefaultRealm()` retient le choix seulement si le realm est enregistré, non technique, non `withDeleteOldConfig` et si le realm déclaré n'est pas `withDeleteOldConfig` — sinon le déclaré : jamais aucun, jamais deux. `ownsGlobalSettings(realmId)` / `requireGlobalSettingsOwner` : ce qui appartient à toute l'installation (bases, realm par défaut) ne change que depuis le realm par défaut — `db.InstallationActions` garde les actions des écrans des bases.
+`defaultRealm` n'est plus fusionné (le bit reste dans l'override, sans effet) : le realm par défaut est celui déclaré par le code, sauf choix d'un administrateur **appliqué au démarrage** (`DefaultRealmService`, ligne `_installation` de `confRealmSetting` : `defaultRealm.pending` promu en `defaultRealm.chosen` par `applyStoredSettings`). `resolveDefaultRealm()` retient le choix seulement si le realm est enregistré, et non technique — sinon le déclaré : jamais aucun, jamais deux. `ownsGlobalSettings(realmId)` / `requireGlobalSettingsOwner` : ce qui appartient à toute l'installation (bases, realm par défaut) ne change que depuis le realm par défaut — `db.InstallationActions` garde les actions des écrans des bases.
 
 ---
 

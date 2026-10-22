@@ -43,6 +43,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "confCaptchaConfig",
             "confOidcProvider",
             "confRealmSetting",
+            "confConfigHistory",
             "confInstallation"));
 
     /** T10's databases, in the order they are shown. */

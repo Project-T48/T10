@@ -3,6 +3,8 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigChanges;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
@@ -155,8 +157,9 @@ public final class InstallationActions {
     /** Turns the repair of lost secrets on or off (LostSecretRepair#set). */
     public static void setLostSecretRepair(String fromRealmId, boolean enabled) {
         require(fromRealmId, "Changing the lost secret repair");
+        boolean before = LostSecretRepair.enabled();
         LostSecretRepair.set(enabled);
-        AdminAuditLogger.record(fromRealmId, "vault.lost.repair", enabled ? "on" : "off");
+        ConfigHistory.recordInstallation(ConfigChanges.of().field("lostSecretRepair", before, LostSecretRepair.enabled()));
     }
 
     private static String describe(DbMove move) {

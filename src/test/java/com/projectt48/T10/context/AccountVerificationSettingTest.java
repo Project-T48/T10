@@ -33,9 +33,10 @@ class AccountVerificationSettingTest extends AppContextTestBase {
     static void ownRealm() {
         synchronized (AppContextTestBase.class) {
             if (!AppContext.get().isRealmRegistered(REALM)) {
-                // withDeleteOldConfig: every run starts from the code's declaration, whatever a
+                // A configId never applied: every run starts from the code's declaration, whatever a
                 // previous run saved.
-                AppContext.registerRealm(new AppConfig(T16.class).withAppName("Realm set on screen").withDeleteOldConfig(),
+                AppContext.registerRealm(new AppConfig(T16.class).withAppName("Realm set on screen")
+                                .withConfigId("run-" + UUID.randomUUID()),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }

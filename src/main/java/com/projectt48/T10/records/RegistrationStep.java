@@ -8,7 +8,7 @@ package com.projectt48.T10.records;
  * @param required whether the account is unusable until this step is done; an optional step is
  *                 offered once, and may be skipped
  * @param bundle the translation file of the host holding {@code titleKey} — a key of
- *               {@code AppConfig#withTranslationFiles}, as {@code Prefs.translate} takes it; null with no title
+ *               {@code RealmSettingsSupport#translationFiles}, as {@code Prefs.translate} takes it; null with no title
  * @param titleKey the key of the breadcrumb's label in that file; null for the view's class name
  */
 public record RegistrationStep(Class<?> view, boolean required, String bundle, String titleKey) {

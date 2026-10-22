@@ -6,5 +6,5 @@ package com.projectt48.T10.interfaces;
  * alongside.
  */
 public interface FullRealmDefinition extends LocaleSupport, RealmDefinition,
-        RegistrationStepsSupport, ServletGuardSupport, PasswordPolicySupport, RestSupport {
+        RegistrationStepsSupport, ServletGuardSupport, PasswordPolicySupport, RestSupport, RealmSettingsSupport {
 }

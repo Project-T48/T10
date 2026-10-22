@@ -126,7 +126,7 @@ Décision assumée, pas un raccourci.
 
 **Cohérence avec le modèle d'identité.** Toute l'identité T10 est délibérément globale : un
 `confUser`, un email, un `idUser` partagés entre realms — c'est le sens même de
-`AppConfig.withAdminEmail()`. Une personne a une langue, pas une langue par zone applicative.
+`adminEmail()` de la classe du realm. Une personne a une langue, pas une langue par zone applicative.
 Fragmenter la langue en ferait la seule chose éclatée dans un modèle construit pour ne pas l'être.
 
 **Meilleur défaut.** Un nouveau realm sert immédiatement la langue que la personne a déjà déclarée.
@@ -174,7 +174,10 @@ Déclarer une langue que rien ne traduit est sans danger : elle est filtrée hor
 ### Fournir ses propres traductions
 
 ```java
-config.withTranslationFiles(Map.of("monApp", "/opt/monapp/i18n/monApp_fr.properties"))
+// sur la classe du realm
+@Override public Map<String, String> translationFiles() {
+    return Map.of("monApp", "/opt/monapp/i18n/monApp_fr.properties");
+}
 ```
 
 La valeur est un chemin ou une URL vers **un** fichier ; les autres langues sont cherchées à côté,

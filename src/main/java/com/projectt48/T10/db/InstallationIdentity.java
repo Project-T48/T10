@@ -183,7 +183,7 @@ public final class InstallationIdentity {
             throw new IllegalStateException("[T10] The databases belong to instance " + found + ", and this T10 is "
                     + "instance " + instance + ": different instances never share T10's databases. Give this "
                     + "application its own databases, or the instance " + found + " in "
-                    + "AppConfig#withDefaultRealm(String) if it is that one.");
+                    + "the default realm's instance() if it is that one.");
         }
         for (DbStore store : T10Databases.STORES) {
             Optional<Row> row = rows.get(store);

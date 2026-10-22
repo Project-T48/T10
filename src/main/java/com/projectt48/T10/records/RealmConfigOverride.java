@@ -12,7 +12,7 @@ import java.io.Serializable;
  * accountRequestMaxKeepMinutes.
  *
  * @param accountVerification whether a registration waits for an administrator of the realm
- * (AppConfig#withAccountVerification): {@link #ACCOUNT_VERIFICATION_REQUIRED},
+ * (RealmSettingsSupport#accountVerificationRequired): {@link #ACCOUNT_VERIFICATION_REQUIRED},
  * {@link #ACCOUNT_VERIFICATION_NOT_REQUIRED}, or {@link #ACCOUNT_VERIFICATION_UNSET}
  * @param accountRequestMaxKeepMinutes the longest a waiting request is kept, as an
  * AutomaticDeleteVerifiedAccount minute count, or {@link #ACCOUNT_REQUEST_MAX_KEEP_UNSET}

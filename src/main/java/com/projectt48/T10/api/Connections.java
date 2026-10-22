@@ -74,7 +74,7 @@ public final class Connections {
                 + duration.name() + "): " + closed + " connection(s) closed on this server.");
     }
 
-    /** How long this realm's emergency lock blocks an account — AppConfig#withEmergencyLock. */
+    /** How long this realm's emergency lock blocks an account — RealmSettingsSupport#emergencyLock. */
     public static BlockDuration emergencyLockDuration(String realmId) {
         return AppContext.get().getConfig(realmId).getEmergencyLock();
     }

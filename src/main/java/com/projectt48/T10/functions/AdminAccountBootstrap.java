@@ -51,7 +51,7 @@ public final class AdminAccountBootstrap {
 
     /**
      * The address this realm's bootstrap admin uses: the host-configured one
-     * (AppConfig#withAdminEmail) when present, otherwise the installation's — one identity for every
+     * (RealmSettingsSupport#adminEmail) when present, otherwise the installation's — one identity for every
      * realm whose code gives none, joining each one as a shared host-configured address does
      * (Admin#registerAdminAccount).
      */

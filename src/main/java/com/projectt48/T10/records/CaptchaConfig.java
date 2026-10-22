@@ -6,7 +6,7 @@ import java.io.Serializable;
 
 /**
  * Persisted, admin-editable CAPTCHA override for one realm (see CaptchaConfigService) — takes
- * precedence over the realm's static AppConfig#withCaptcha() value when present (see
+ * precedence over the realm's static RealmSettingsSupport#captcha() value when present (see
  * AppContext#resolveCaptchaConfig).
  *
  * @param secretLost the vault lost its secret key ({@code secretKey} is then null): the realm is

@@ -4,6 +4,7 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.RealmSettingDataBase;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -35,6 +36,11 @@ public class RestAccessService {
         });
         open.put(realmId, value);
         return value;
+    }
+
+    /** The stored value, read without settling anything — empty when none is stored. */
+    public Optional<Boolean> stored(String realmId) {
+        return settings.load(realmId, SETTING, Boolean.class);
     }
 
     /** Whether REST clients may reach this realm — false for a realm never settled. */

@@ -43,8 +43,8 @@ public final class RealmConfigValidator {
         if (!T10Instance.isGiven()) {
             // Not thrown: a host may still register its realms after the platform's startup.
             LogAPI.error("RealmConfigValidator", "[T10] Startup finished and T10 has not started: no default realm "
-                    + "registered. Declare it with new AppConfig(YourRealm.class).withDefaultRealm(\"<instance>\"), "
-                    + "passed to RealmRegister.appPref(...) before .register().", null);
+                    + "registered. Declare it: a realm class whose instance() returns it, "
+                    + "registered with new RealmRegister().realm(YourRealm.class).register().", null);
             return;
         }
         validateRealms();

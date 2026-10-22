@@ -6,7 +6,8 @@ import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.SessionTimeout;
-import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigChanges;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.security.TargetUrlCache;
@@ -79,9 +80,9 @@ public final class Realms {
 
     public static void setSessionTimeout(String realmId, SessionTimeout sessionTimeout) {
         AppConfig current = AppContext.get().getConfig(realmId);
-        AppContext.get().setRealmConfigOverride(realmId, current.getAppName(), current.isDarkTheme(),
-                current.isSelfRegistrationAllowed(), !current.isLoginAllowed(), sessionTimeout);
-        auditRealmSave(realmId);
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmConfigOverride(realmId,
+                current.getAppName(), current.isDarkTheme(), current.isSelfRegistrationAllowed(),
+                !current.isLoginAllowed(), sessionTimeout));
     }
 
     public static SessionTimeout getSessionTimeout(String realmId) {
@@ -103,16 +104,8 @@ public final class Realms {
     }
 
     /**
-     * Whether this realm is declared withDeleteOldConfig(): what administrators store for it is
-     * erased at every start — a change made on its screens lasts until the next start only.
-     */
-    public static boolean isResetAtStart(String realmId) {
-        return AppContext.get().isResetAtStart(realmId);
-    }
-
-    /**
      * Why the default realm cannot be changed from this realm, empty when it can (only from the
-     * default realm, never while the declared default realm is withDeleteOldConfig()).
+     * default realm).
      */
     public static Optional<DefaultRealmRefusal> defaultRealmRefusal(String fromRealmId) {
         return AppContext.get().defaultRealmRefusal(fromRealmId);
@@ -139,58 +132,48 @@ public final class Realms {
      *
      * @throws com.projectt48.T10.exceptions.GlobalSettingRefusedException when fromRealmId is not
      *         the default realm
-     * @throws IllegalStateException when the declared default realm is withDeleteOldConfig(), or the
-     *         target cannot be the default realm
+     * @throws IllegalStateException when the target cannot be the default realm
      */
     public static void chooseDefaultRealmAtNextStart(String fromRealmId, String targetRealmId) {
-        AppContext.get().chooseDefaultRealmAtNextStart(fromRealmId, targetRealmId);
-        AdminAuditLogger.record(fromRealmId, "realm.defaultRealm.choose", "nextStart=" + targetRealmId);
+        changeNextDefaultRealm(() -> AppContext.get().chooseDefaultRealmAtNextStart(fromRealmId, targetRealmId));
     }
 
     /** Cancels the default realm chosen for the next start (from the default realm only). */
     public static void cancelPendingDefaultRealm(String fromRealmId) {
-        Optional<String> pending = AppContext.get().pendingDefaultRealm();
-        AppContext.get().cancelPendingDefaultRealm(fromRealmId);
-        AdminAuditLogger.record(fromRealmId, "realm.defaultRealm.cancel", "pending=" + pending.orElse("-"));
+        changeNextDefaultRealm(() -> AppContext.get().cancelPendingDefaultRealm(fromRealmId));
+    }
+
+    /** The default realm of the next start, changed — in the installation's configuration history. */
+    private static void changeNextDefaultRealm(Runnable change) {
+        String before = AppContext.get().pendingDefaultRealm().orElse(null);
+        change.run();
+        ConfigHistory.recordInstallation(ConfigChanges.of()
+                .field("defaultRealm.nextStart", before, AppContext.get().pendingDefaultRealm().orElse(null)));
     }
 
     public static void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                               boolean allowSelfRegistration, boolean loginDisabled,
                                               SessionTimeout sessionTimeout) {
-        AppContext.get().setRealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration,
-                loginDisabled, sessionTimeout);
-        auditRealmSave(realmId);
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmConfigOverride(realmId, appName,
+                darkTheme, allowSelfRegistration, loginDisabled, sessionTimeout));
     }
 
     /**
      * The same, with registration validation: whether a registration waits for an administrator of
-     * the realm, and the longest a waiting request is kept — what AppConfig#withAccountVerification
+     * the realm, and the longest a waiting request is kept — what RealmSettingsSupport#accountVerificationRequired
      * declares in code.
      */
     public static void setRealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                               boolean allowSelfRegistration, boolean loginDisabled,
                                               SessionTimeout sessionTimeout, boolean accountVerification,
                                               AutomaticDeleteVerifiedAccount accountRequestMaxKeep) {
-        AppContext.get().setRealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration,
-                loginDisabled, sessionTimeout, accountVerification, accountRequestMaxKeep);
-        auditRealmSave(realmId);
-    }
-
-    /** The realm's settings as saved, in the audit trail. */
-    private static void auditRealmSave(String realmId) {
-        AppConfig saved = AppContext.get().getConfig(realmId);
-        AdminAuditLogger.record(realmId, "realm.save", "appName=" + saved.getAppName()
-                + ", darkTheme=" + saved.isDarkTheme()
-                + ", selfRegistration=" + saved.isSelfRegistrationAllowed()
-                + ", loginEnabled=" + saved.isLoginAllowed()
-                + ", sessionTimeout=" + saved.getSessionTimeout().getMinutes() + "min"
-                + ", accountVerification=" + saved.isAccountVerificationRequired()
-                + ", accountRequestMaxKeep=" + saved.getAccountRequestMaxKeep().getMinutes() + "min");
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmConfigOverride(realmId, appName,
+                darkTheme, allowSelfRegistration, loginDisabled, sessionTimeout, accountVerification,
+                accountRequestMaxKeep));
     }
 
     public static void resetRealmConfigOverride(String realmId) {
-        AppContext.get().resetRealmConfigOverride(realmId);
-        AdminAuditLogger.record(realmId, "realm.reset", "reverted to the values in code");
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().resetRealmConfigOverride(realmId));
     }
 
     /** Whether T10-rest is installed: without it, no realm is reached by REST, open or not. */
@@ -210,8 +193,7 @@ public final class Realms {
      * @throws IllegalArgumentException for a technical realm
      */
     public static void setRestOpen(String realmId, boolean open) {
-        AppContext.get().setRestOpen(realmId, open);
-        AdminAuditLogger.record(realmId, "realm.rest", "restOpen=" + open);
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRestOpen(realmId, open));
     }
 
     /**

@@ -152,7 +152,7 @@ public class AppLifecycleObserver {
         if (!T10Instance.isGiven() && !restoreInstance()) {
             // Requests wait meanwhile (StartupGate): T10 has no folder and no databases yet.
             LogAPI.info("AppLifecycleObserver", "[T10] T10 waits for its default realm: it starts when the realm "
-                    + "declared with AppConfig#withDefaultRealm(\"<instance>\") registers.");
+                    + "whose class gives an instance() registers.");
             return;
         }
         try {
@@ -262,7 +262,7 @@ public class AppLifecycleObserver {
     }
 
     /**
-     * Requires a config marked AppConfig.withDefaultRealm(String) (resolved via
+     * Requires a default realm, its class giving an instance() (resolved via
      * AppContext.resolveDefaultRealm — the AppConfig itself is the source of truth, so registration
      * order doesn't matter).
      */
@@ -271,8 +271,8 @@ public class AppLifecycleObserver {
             throw new IllegalStateException(
                     "[T10] No default realm declared. The internal T10 realm (locked) cannot "
                             + "serve as a fallback. Declare your application realm as the default: "
-                            + "new AppConfig(YourRealm.class).withDefaultRealm(\"<instance>\"), passed to "
-                            + "RealmRegister.appPref(...) before .register().");
+                            + "a realm class whose instance() returns it, declared with "
+                            + "new RealmRegister().realm(YourRealm.class).register().");
         }
     }
 

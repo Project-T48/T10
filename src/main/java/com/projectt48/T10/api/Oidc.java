@@ -3,7 +3,8 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.service.OidcLinkService;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigChanges;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.Role;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 // =====================================================================
 public final class Oidc {
@@ -76,18 +78,16 @@ public final class Oidc {
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified) {
-        AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
-                clientId, clientSecret, scopes, requireEmailVerified);
-        auditConnect(realmId, providerId, issuerUrl, null, false);
+        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
+                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified));
     }
 
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified,
                                                         OidcPrompt prompt) {
-        AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
-                clientId, clientSecret, scopes, requireEmailVerified, prompt);
-        auditConnect(realmId, providerId, issuerUrl, prompt, false);
+        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
+                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified, prompt));
     }
 
     /**
@@ -98,20 +98,37 @@ public final class Oidc {
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified,
                                                         OidcPrompt prompt, boolean logoutAtProvider) {
-        AppContext.get().registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl,
-                clientId, clientSecret, scopes, requireEmailVerified, prompt, logoutAtProvider);
-        auditConnect(realmId, providerId, issuerUrl, prompt, logoutAtProvider);
-    }
-
-    private static void auditConnect(String realmId, String providerId, String issuerUrl, OidcPrompt prompt,
-                                     boolean logoutAtProvider) {
-        AdminAuditLogger.record(realmId, "oidc.connect", "providerId=" + providerId + ", issuer=" + issuerUrl
-                + ", prompt=" + prompt + ", logoutAtProvider=" + logoutAtProvider);
+        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
+                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified, prompt,
+                logoutAtProvider));
     }
 
     public static void unregisterOidcProvider(String realmId, String providerId) {
-        AppContext.get().unregisterOidcProvider(realmId, providerId);
-        AdminAuditLogger.record(realmId, "oidc.delete", "providerId=" + providerId);
+        changeProvider(realmId, providerId, () -> AppContext.get().unregisterOidcProvider(realmId, providerId));
+    }
+
+    /** A provider of this realm, changed — in its configuration history, the client secret without its value. */
+    private static void changeProvider(String realmId, String providerId, Runnable change) {
+        OidcProviderConfig before = getOidcProvider(realmId, providerId).orElse(null);
+        change.run();
+        OidcProviderConfig after = getOidcProvider(realmId, providerId).orElse(null);
+        String field = "oidc." + providerId + ".";
+        ConfigChanges changes = ConfigChanges.of();
+        changes.field(field + "displayName", value(before, OidcProviderConfig::displayName), value(after, OidcProviderConfig::displayName))
+                .field(field + "issuer", value(before, OidcProviderConfig::issuer), value(after, OidcProviderConfig::issuer))
+                .field(field + "clientId", value(before, OidcProviderConfig::clientId), value(after, OidcProviderConfig::clientId))
+                .secret(field + "clientSecret", value(before, OidcProviderConfig::clientSecret), value(after, OidcProviderConfig::clientSecret))
+                .field(field + "scopes", value(before, OidcProviderConfig::scopes), value(after, OidcProviderConfig::scopes))
+                .field(field + "requireEmailVerified", value(before, OidcProviderConfig::requireEmailVerified),
+                        value(after, OidcProviderConfig::requireEmailVerified))
+                .field(field + "prompt", value(before, OidcProviderConfig::prompt), value(after, OidcProviderConfig::prompt))
+                .field(field + "logoutAtProvider", value(before, OidcProviderConfig::logoutAtProvider),
+                        value(after, OidcProviderConfig::logoutAtProvider));
+        ConfigHistory.record(realmId, changes);
+    }
+
+    private static Object value(OidcProviderConfig provider, Function<OidcProviderConfig, Object> field) {
+        return provider == null ? null : field.apply(provider);
     }
 
     public static String buildOidcAuthorizationUrl(String realmId, String providerId, String redirectUri, HttpSession session) {

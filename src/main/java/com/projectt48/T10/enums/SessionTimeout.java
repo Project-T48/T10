@@ -2,7 +2,7 @@ package com.projectt48.T10.enums;
 
 /**
  * How long a session may stay idle before the container drops it, as a closed set of choices rather
- * than a free-form number (see AppConfig#withSessionTimeout and the realm configuration screen,
+ * than a free-form number (see RealmSettingsSupport#sessionTimeout and the realm configuration screen,
  * view/part/RealmConfig).
  */
 public enum SessionTimeout {

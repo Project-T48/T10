@@ -85,7 +85,7 @@ public final class TransferLimit {
         set(defaultRealmId(), bytes);
     }
 
-    /** Forgets this realm's bound (withDeleteOldConfig()): the default applies again. */
+    /** Forgets this realm's bound (a configId applied, or the realm reset): the default applies again. */
     public static synchronized void forget(@Nullable String realmId) {
         Map<String, Long> limits = read();
         boolean legacy = isDefaultRealm(realmId) && Files.isRegularFile(folder().resolve(LEGACY_FILE));

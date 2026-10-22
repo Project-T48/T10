@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.165</version>
+    <version>0.0.166</version>
 </dependency>
 ```
 
@@ -66,21 +66,36 @@ implémente en plus `ViewHeaderFooterSupport` de T10-vaadin (`com.projectt48.T10
 
 ## 2. Enregistrer
 
+Ce avec quoi un realm démarre se déclare **sur sa classe**, avec tout le reste
+(`RealmSettingsSupport`, dans `FullRealmDefinition`) — on ne redéfinit que ce qui diffère du défaut :
+
 ```java
+public class MonRealm implements FullRealmDefinition {
+    @Override public List<Locale> getAvailableLocales() { return List.of(Locale.FRANCE); }
+    @Override public String instance() { return System.getenv("T10_INSTANCE"); }  // ex. "shop" : realm par défaut
+    @Override public String appName() { return "Mon Application"; }
+}
+
 new RealmRegister()
-        .appPref(new AppConfig(MonRealm.class)
-                .withAppName("Mon Application")
-                .withDefaultRealm("shop"))   // l'instance de T10 : son dossier, ses bases
+        .application("boutique")     // facultatif : le nom de l'application, dans l'historique
+        .realm(MonRealm.class)
         .register();
 ```
 
 `register()` est **le seul chemin** : T10 s'initialise, l'hôte garde la main sur son propre
 serveur — Quarkus, Tomcat ou tout autre conteneur servant Vaadin. T10 ne démarre jamais de serveur
-lui-même.
+lui-même. Les anciens `appPref(new AppConfig(...).with…())` n'existent plus (0.0.166).
+
+Ce que déclare la classe : `instance()`, `configId()`, `appName()`, `darkTheme()`,
+`translationFiles()`, `selfRegistrationAllowed()`, `loginAllowed()`, `adminEmail()`,
+`sessionTimeout()`, `accountVerificationRequired()`, `accountRequestMaxKeep()`, `emergencyLock()`,
+`captcha()`. **Ce sont des valeurs de départ** (voir plus bas). Ce qui est secret ou dépend du
+déploiement — les clés captcha, l'instance — se **lit à l'exécution** (variable d'environnement,
+configuration de l'application) : jamais écrit en dur dans la classe.
 
 ### L'instance : l'identifiant du realm par défaut
 
-`withDefaultRealm("shop")` désigne le realm par défaut **et** nomme l'**instance** de T10 :
+`instance()` — `"shop"` par exemple — désigne le realm par défaut **et** nomme l'**instance** de T10 :
 minuscules et chiffres, une lettre d'abord, 16 caractères au plus. Il est obligatoire — sans lui,
 T10 ne démarre pas — et un seul realm le porte ; les autres n'en donnent aucun.
 
@@ -115,7 +130,7 @@ Rien à appeler : une configuration que T10 sait cassée ne laisse pas démarrer
 | Quand | Ce qui est vérifié |
 |---|---|
 | dans `register()` | ce qui est conclusif dès l'enregistrement d'un realm : realm par défaut technique et sans connexion possible, captcha déclaré sans clé, deux realms prétendant être le realm par défaut |
-| fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm porte `withDefaultRealm(id)` — question qui n'a de réponse qu'une fois tous les `register()` passés |
+| fin du démarrage (`StartupEvent`, `PLATFORM_AFTER`) | qu'un et un seul realm donne une `instance()` — question qui n'a de réponse qu'une fois tous les `register()` passés |
 | première navigation | filet pour un conteneur sans `StartupEvent` |
 
 `Realms.validateConfiguration()` reste disponible pour obtenir le verdict au moment de votre choix
@@ -128,34 +143,55 @@ dehors la personne qui doit la corriger.
 
 ### Plusieurs realms
 
-Appelez `.appPref(...)` autant de fois que nécessaire avant `register()`, ou appelez `register()`
-plusieurs fois. **Un seul** realm peut porter `withDefaultRealm(id)` — deux prétendants sont refusés à
-l'enregistrement.
+Appelez `.realm(...)` (ou `.realms(A.class, B.class)`) autant de fois que nécessaire avant
+`register()`, ou appelez `register()` plusieurs fois. **Un seul** realm peut donner une
+`instance()` — deux prétendants sont refusés à l'enregistrement.
 
-### Modifier un realm déjà enregistré
+### Modifier un realm déjà enregistré : `configId()`
 
-La configuration d'un realm est **persistée à son premier enregistrement**, et cette copie gagne
-ensuite sur le code (c'est ce qui rend les écrans d'administration durables). Conséquence : le
-drapeau « realm par défaut » persisté gagne sur le code, et un administrateur peut le déplacer. Pas
-l'instance : elle est toujours celle que nomme `withDefaultRealm(id)` dans le code, qui reste
-obligatoire.
+La configuration d'un realm est **persistée à son premier démarrage**, et cette copie gagne
+ensuite sur le code (c'est ce qui rend les écrans d'administration durables) : changer ce que
+renvoie une méthode de la classe ne change rien à lui seul. Pour que le code reprenne la main,
+**une fois**, la classe donne un identifiant de configuration :
 
 ```java
-.appPref(new AppConfig(MonRealm.class)
-        .withAppName("Nouveau nom")
-        .withDeleteOldConfig())      // le code redevient la source de vérité
+@Override public String configId() { return "2026-10-renommage"; }   // texte libre, jamais vide
 ```
 
-`withDeleteOldConfig()` efface la configuration persistée de ce realm **à chaque enregistrement**,
-avant la fusion : tant qu'il est dans le code, chaque démarrage écrase ce qu'un administrateur a
-changé (nom, thème, création de compte, validation des inscriptions et conservation des demandes,
-connexion désactivée, durée de session, règle de mot de passe, ouverture REST, taille maximale des
-fichiers envoyés). Les écrans concernés le disent par un bandeau, et le message « enregistré » le
-rappelle : une modification s'applique, mais ne survit pas au redémarrage (`Realms.isResetAtStart`).
-Sur le realm par défaut, il désactive aussi le changement de realm par défaut ; sur un autre realm,
-il l'empêche d'être choisi comme realm par défaut (voir [Configuration](02-CONFIGURATION.md)).
-C'est l'intérêt, et c'est la raison de le retirer une fois la mise à jour passée. Les clés captcha
-(saisies par un administrateur, stockage distinct) et les données de comptes ne sont pas touchées.
+- **`null` (défaut)** : les valeurs de la classe amorcent le realm à son premier démarrage, la
+  valeur enregistrée prévaut ensuite.
+- **Un identifiant jamais appliqué** à ce realm dans cette instance : au démarrage, ce qui est
+  enregistré (nom, thème, création de compte, validation des inscriptions et conservation des
+  demandes, connexion, durée de session, règle de mot de passe, ouverture REST, taille maximale des
+  fichiers envoyés) est **remplacé par les valeurs de la classe, une fois**. Les écrans gardent
+  ensuite la main, redémarrages compris.
+- **Un identifiant déjà appliqué**, un ancien compris, ne l'est **jamais** une seconde fois : le
+  laisser dans le code est sans risque.
+
+La clé est le realm **et** l'instance : deux applications partageant une instance appliquent chacune
+un identifiant une seule fois pour le realm, et l'historique dit laquelle (`application(...)`).
+Les clés captcha (saisies par un administrateur, stockage distinct) et les données de comptes ne
+sont pas touchées. Le realm par défaut n'est plus concerné : il se change depuis les écrans, au
+démarrage suivant (voir [Configuration](02-CONFIGURATION.md)).
+
+### L'historique de configuration
+
+Chaque changement de configuration est écrit **une fois, par l'API**, dans la base de
+configuration (`confConfigHistory`), quelle que soit son origine : les valeurs du premier démarrage
+(sans identifiant), un `configId` appliqué (avec le nom de l'application), un changement fait
+depuis un écran, le REST ou le code de l'application (l'auteur est le compte de la session, `code`
+hors requête). Chaque ligne dit **les champs modifiés, avant → après** ; une valeur secrète (clé
+captcha, secret client OIDC) est notée « modifiée », jamais conservée.
+
+Sont concernés : les réglages du realm, la règle de mot de passe, l'ouverture REST, la taille
+d'envoi, le captcha, les fournisseurs OIDC, et pour l'installation le realm par défaut du prochain
+démarrage et la réparation des secrets perdus. Ces changements **ne vont plus au journal d'audit**,
+qui garde les actions (exports, déplacements et imports des bases, bases délaissées, comptes,
+sécurité).
+
+Lecture : `Admin.configHistory(realmId, session)` pour un ADMIN du realm (celui du realm par défaut
+voit aussi l'installation), `Admin.allConfigHistory(session)` pour un DEV. T10-vaadin les montre
+sous le journal d'audit.
 
 ### Taille maximale des fichiers envoyés
 
@@ -186,7 +222,7 @@ new RealmRegister()
                         "pg-vault.interne", 5432, "t10_vault", vaultPassword, 2, 10, 30_000L)),
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-config.interne", 5432, "t10_configuration", configurationPassword, 2, 10, 30_000L))))
-        .appPref(config)
+        .realm(MonRealm.class)
         .register();
 ```
 
@@ -596,12 +632,16 @@ fichiers — un chemin local ou une URL :
 
 exemple pour T10 :
 ```java
-config.withTranslationFiles(Map.of(I18nName.account.getValue(), "https://exemple/monApp_fr_FR.properties"))
+@Override public Map<String, String> translationFiles() {   // sur la classe du realm
+    return Map.of(I18nName.account.getValue(), "https://exemple/monApp_fr_FR.properties");
+}
 ```
 
 exemple pour pour vos traductions :
 ```java
-config.withTranslationFiles(Map.of("idTraduction", "https://exemple/monApp_fr_FR.properties"))
+@Override public Map<String, String> translationFiles() {
+    return Map.of("idTraduction", "https://exemple/monApp_fr_FR.properties");
+}
 ```
 
 **Ne codez jamais une chaîne visible en dur dans une vue.** Une clé absente d'un seul fichier de
@@ -621,7 +661,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.165</version>
+    <version>0.0.166</version>
 </dependency>
 ```
 
@@ -769,7 +809,7 @@ fois `required` et une fois `optional`, elle est refusée — T10 ne devine pas 
 **Le nom de l'étape dans le fil d'Ariane.** Sans titre, c'est le nom simple de la classe, dans
 aucune langue. `titled(fichier, clé)` donne le texte de **votre** fichier de traductions, dans la
 langue de la personne : `fichier` est la clé que vous déclarez avec
-`AppConfig.withTranslationFiles(Map.of("monAppli", "chemin/monAppli"))` (sans déclaration, la clé
+`translationFiles()` de la classe du realm (`Map.of("monAppli", "chemin/monAppli")`) (sans déclaration, la clé
 est lue comme le chemin du fichier). Le fichier et la clé vont ensemble : l'un sans l'autre est
 refusé.
 

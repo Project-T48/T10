@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * The address of the installation's auto-created administrator, for the realms whose code gives
- * none (AppConfig#withAdminEmail), kept in the configuration database: derived once from the
+ * none (RealmSettingsSupport#adminEmail), kept in the configuration database: derived once from the
  * default realm, then kept — a later default realm does not change it — until its holder replaces
  * it with a real one, once (AdminAccountBootstrap).
  */

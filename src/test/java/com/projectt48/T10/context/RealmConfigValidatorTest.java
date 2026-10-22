@@ -137,8 +137,8 @@ class RealmConfigValidatorTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("withDeleteOldConfig() drops the stored configuration instead of inheriting it")
-    void deleteOldConfigLetsTheCodeWinAgain() {
+    @DisplayName("A configId never applied drops the stored configuration instead of inheriting it")
+    void newConfigIdLetsTheCodeWinAgain() {
         // The trap it answers: an override is seeded at a realm's first registration and wins over
         // the code from then on, so a realm that gave up withDefaultRealm(String) stayed default and a
         // rename never took.
@@ -147,7 +147,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
 
         AppContext.registerRealm(new AppConfig(T12.class)
                         .withAppName("New name")
-                        .withDeleteOldConfig(),
+                        .withConfigId("rename-" + java.util.UUID.randomUUID()),
                 databases, AppContext.get().getKeyService());
 
         AppConfig registered = AppContext.get().getConfig(UNREGISTERED_REALM);
@@ -159,9 +159,5 @@ class RealmConfigValidatorTest extends AppContextTestBase {
                 .orElseThrow(() -> new AssertionError("A fresh override must be re-seeded"));
         assertEquals("New name", reseeded.appName(), "The setting must be rewritten from the code");
         assertFalse(reseeded.defaultRealm());
-
-        assertFalse(registered.isDeleteOldConfig(),
-                "The directive must be consumed: otherwise every registration would erase "
-                        + "the admin registration that has just taken place");
     }
 }

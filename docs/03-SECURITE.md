@@ -186,7 +186,7 @@ appareil déclaré (« Firefox · Windows · fr-FR »), ouverture, dernière act
   et ne peut donc pas éjecter le titulaire, alors que le titulaire peut l'éjecter, lui.
 - **Le verrou d'urgence** coupe toutes les connexions du compte à ce realm, celle qui le pose
   comprise, puis le bloque pour la durée choisie par le développeur
-  (`AppConfig#withEmergencyLock`, un jour par défaut). Une clé de secours, après confirmation. Le
+  (`emergencyLock()` de la classe du realm, un jour par défaut). Une clé de secours, après confirmation. Le
   titulaire **ne peut pas le lever** : un administrateur du realm le peut (*Gestion des
   utilisateurs* → *Débloquer*, où il apparaît comme « Verrou d'urgence »), sinon la durée y met
   fin. Pendant ce temps, le compte est refusé partout : mot de passe, second facteur, OIDC,

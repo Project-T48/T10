@@ -43,8 +43,8 @@ public final class StartupGate {
             if (!ready) {
                 LogAPI.warn("StartupGate", "[T10] Request received while T10 is still not initialized after "
                         + MAX_WAIT.toSeconds() + "s — startup page displayed."
-                        + (T10Instance.isGiven() ? "" : " T10 waits for its default realm: no realm declared with "
-                        + "AppConfig#withDefaultRealm(\"<instance>\") has registered."));
+                        + (T10Instance.isGiven() ? "" : " T10 waits for its default realm: no realm whose class "
+                        + "gives an instance() has registered."));
             }
             return ready;
         } catch (InterruptedException e) {

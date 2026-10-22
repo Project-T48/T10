@@ -7,13 +7,16 @@ import com.projectt48.T10.enums.AdminEmailChange;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
+import com.projectt48.T10.records.ConfigHistoryEntry;
 import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.T10.service.AccountVerifiedService;
+import com.projectt48.T10.service.ConfigHistoryService;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
@@ -269,6 +272,42 @@ public final class Admin {
                     + " was filed on " + request.realmId() + ".");
             throw new IllegalArgumentException("[T10] This request was not filed on this realm.");
         }
+    }
+
+    /**
+     * This realm's configuration history in this instance, newest first — every change of its
+     * settings, whoever made it: the values of its first start, what its class imposed (configId),
+     * what its administrators changed. From the default realm, the installation's changes too
+     * (ConfigHistory#INSTALLATION).
+     *
+     * @throws IllegalArgumentException the session is neither ADMIN of this realm nor DEV
+     */
+    public static List<ConfigHistoryEntry> configHistory(String realmId, HttpSession session) {
+        if (!Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)) {
+            requireRealmAdmin(realmId, session, "Reading the configuration history");
+        }
+        ConfigHistoryService history = AppContext.get().getConfigHistoryService();
+        if (!AppContext.get().ownsGlobalSettings(realmId)) {
+            return history.history(realmId);
+        }
+        List<ConfigHistoryEntry> entries = new ArrayList<>(history.history(realmId));
+        entries.addAll(history.history(ConfigHistory.INSTALLATION));
+        entries.sort(Comparator.comparingLong(ConfigHistoryEntry::changedAt).reversed());
+        return entries;
+    }
+
+    /**
+     * Every realm's configuration history in this instance, and the installation's, newest first —
+     * for a DEV.
+     *
+     * @throws IllegalArgumentException the session is DEV on no realm
+     */
+    public static List<ConfigHistoryEntry> allConfigHistory(HttpSession session) {
+        if (!Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)) {
+            LogAPI.warn("Admin", "[T10] Reading every configuration history refused: DEV role missing.");
+            throw new IllegalArgumentException("[T10] Reading every configuration history requires the DEV role.");
+        }
+        return AppContext.get().getConfigHistoryService().historyAll();
     }
 
     private static void requireRealmAdmin(String realmId, HttpSession session, String action) {

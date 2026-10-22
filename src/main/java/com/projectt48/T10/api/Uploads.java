@@ -2,7 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.TransferLimit;
-import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigHistory;
 
 // =====================================================================
 /**
@@ -37,8 +37,8 @@ public final class Uploads {
     }
 
     /**
-     * Chooses the largest file this realm accepts — at once. Erased at the next start when the
-     * realm is withDeleteOldConfig() (Realms#isResetAtStart).
+     * Chooses the largest file this realm accepts — at once, until it is changed again or a configId
+     * of the realm's class is applied (RealmSettingsSupport#configId).
      *
      * @throws IllegalArgumentException if it is outside [{@link #MIN_BYTES}, {@link #MAX_BYTES}], or
      *         the realm is not registered
@@ -48,7 +48,6 @@ public final class Uploads {
         if (AppContext.get().findConfig(realmId).isEmpty()) {
             throw new IllegalArgumentException("[T10] Unknown realm [" + realmId + "]: no upload bound to set.");
         }
-        TransferLimit.set(realmId, bytes);
-        AdminAuditLogger.record(realmId, "realm.uploadMax", "bytes=" + bytes);
+        ConfigHistory.changeRealm(realmId, () -> TransferLimit.set(realmId, bytes));
     }
 }

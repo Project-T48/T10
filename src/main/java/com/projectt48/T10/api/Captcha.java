@@ -1,7 +1,8 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigChanges;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
@@ -43,13 +44,25 @@ public final class Captcha {
      * @throws IllegalArgumentException if an ALTCHA key falls short of that rule
      */
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
-        AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey);
-        AdminAuditLogger.record(realmId, "captcha.save", "provider=" + provider);
+        changeConfig(realmId, () -> AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey));
     }
 
     public static void resetConfig(String realmId) {
-        AppContext.get().resetCaptchaConfig(realmId);
-        AdminAuditLogger.record(realmId, "captcha.reset", "reverted to host default");
+        changeConfig(realmId, () -> AppContext.get().resetCaptchaConfig(realmId));
+    }
+
+    /** The captcha in front of this realm, changed — in its configuration history, the key without its value. */
+    private static void changeConfig(String realmId, Runnable change) {
+        Optional<AppConfig> before = resolveConfig(realmId);
+        change.run();
+        Optional<AppConfig> after = resolveConfig(realmId);
+        ConfigHistory.record(realmId, ConfigChanges.of()
+                .field("captcha.provider", before.map(AppConfig::getCaptchaProvider).orElse(null),
+                        after.map(AppConfig::getCaptchaProvider).orElse(null))
+                .field("captcha.siteKey", before.map(AppConfig::getCaptchaSiteKey).orElse(null),
+                        after.map(AppConfig::getCaptchaSiteKey).orElse(null))
+                .secret("captcha.secretKey", before.map(AppConfig::getCaptchaSecretKey).orElse(null),
+                        after.map(AppConfig::getCaptchaSecretKey).orElse(null)));
     }
 
     public static void markPassed(String realmId, HttpSession session) {

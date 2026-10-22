@@ -1,7 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.functions.AdminAuditLogger;
+import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.exceptions.*;
@@ -167,17 +167,13 @@ public final class Accounts {
                     + declared.passwordHashLevel() + ".");
         }
 
-        AppContext.get().getPasswordPolicyOverrideService().save(new PasswordPolicyOverride(realmId, minLength,
-                requireUppercase, requireLowercase, requireDigit,
-                hashLevel != null ? hashLevel.name() : null));
-        AdminAuditLogger.record(realmId, "password.policy.save", "minLength=" + minLength
-                + ", uppercase=" + requireUppercase + ", lowercase=" + requireLowercase
-                + ", digit=" + requireDigit + ", hashLevel=" + hashLevel);
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().getPasswordPolicyOverrideService()
+                .save(new PasswordPolicyOverride(realmId, minLength, requireUppercase, requireLowercase,
+                        requireDigit, hashLevel != null ? hashLevel.name() : null)));
     }
 
     public static void resetPasswordPolicyOverride(String realmId) {
-        AppContext.get().getPasswordPolicyOverrideService().remove(realmId);
-        AdminAuditLogger.record(realmId, "password.policy.reset", "reset to the rule defined in code");
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().getPasswordPolicyOverrideService().remove(realmId));
     }
 
     public static Optional<PasswordPolicyOverride> getPasswordPolicyOverride(String realmId) {

@@ -40,7 +40,7 @@ class AppConfigTest {
                 // below impossible to observe.
                 .withAdminEmail("admin@mon-entreprise.example")
                 .withSessionTimeout(SessionTimeout.FIVE_MINUTES)
-                .withDeleteOldConfig();
+                .withConfigId("v1");
     }
 
     @Test
@@ -66,8 +66,7 @@ class AppConfigTest {
 
                 new Case("withAdminEmail", c -> c.withAdminEmail("autre@example.com"), "adminEmail"),
                 new Case("withSessionTimeout", c -> c.withSessionTimeout(SessionTimeout.SIXTY_MINUTES), "sessionTimeout"),
-                new Case("withDeleteOldConfig", AppConfig::withDeleteOldConfig, "deleteOldConfig"),
-                new Case("withDeleteOldConfigCleared", AppConfig::withDeleteOldConfigCleared, "deleteOldConfig"));
+                new Case("withConfigId", c -> c.withConfigId("v2"), "configId"));
 
         for (Case testCase : cases) {
             AppConfig result = testCase.wither().apply(base);
@@ -113,10 +112,9 @@ class AppConfigTest {
                 // Losing it would silently hand a realm the default thirty minutes
                 assertEquals(base.getSessionTimeout(), result.getSessionTimeout(), where + "sessionTimeout");
             }
-            if (!testCase.mutates().equals("deleteOldConfig")) {
-                // Losing it hands the realm straight back to its stored configuration, which is the
-                // exact complaint this directive answers: the wither appears to do nothing.
-                assertEquals(base.isDeleteOldConfig(), result.isDeleteOldConfig(), where + "deleteOldConfig");
+            if (!testCase.mutates().equals("configId")) {
+                // Losing it would apply the class's values again, or never.
+                assertEquals(base.getConfigId(), result.getConfigId(), where + "configId");
             }
         }
     }
