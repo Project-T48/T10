@@ -79,7 +79,7 @@ délibéré et ce qu'elle attend.
 
 ## Configuration realm
 
-Nom de l'application, thème sombre, **création de compte autorisée** (l'inscription publique),
+Nom de l'application, **icône du realm**, thème sombre, **création de compte autorisée** (l'inscription publique),
 **inscriptions validées par un administrateur** et **conservation d'une demande en attente**,
 connexion activée, **expiration de session**, et le drapeau realm par défaut.
 
@@ -91,6 +91,12 @@ déposées ensuite : une demande déjà en attente garde les accords avec lesque
 La conservation est la durée au-delà de laquelle une demande que personne n'a acceptée est
 supprimée ; elle vaut aussi pour une inscription qui attend le titulaire de l'adresse.
 
+L'icône est un nom Font Awesome ou l'adresse d'une image (un chemin, ou `https`), ou une image
+envoyée : PNG, JPEG ou WebP, 256 Ko au plus, son type lu sur son contenu. Elle remplace ce que la
+classe du realm déclare (`icon()`). Une image envoyée reste en base de configuration ; elle se
+retire par son bouton, un champ laissé vide ne l'efface pas. Elle apparaît sur la page de connexion,
+dans le menu des comptes, les sélecteurs de realm et, pour une image, dans l'onglet du navigateur.
+
 Le drapeau realm par défaut est en lecture seule sur le realm qui le porte déjà, et demande une
 confirmation explicite pour être déplacé : il ne peut appartenir qu'à un realm à la fois, et le
 poser ici le retire de son porteur actuel.
@@ -101,7 +107,7 @@ les garde. Le changement prend effet à la requête suivante, sans déconnexion 
 ### Politique de mot de passe
 
 Sous la configuration du realm : longueur minimale, classes de caractères exigées, niveau de
-hachage.
+hachage, **rotation obligatoire**.
 
 **On ne peut que durcir.** Chaque valeur est fusionnée avec celle que le realm déclare dans son
 code (`PasswordPolicySupport`) en gardant **la plus stricte** — rien d'enregistré ici ne peut
@@ -290,6 +296,14 @@ Un compte bloqué l'apprend à sa tentative de connexion, **quel que soit le mot
 
 Un blocage ne vaut pas seulement à la prochaine connexion : la session en cours est fermée à sa
 requête suivante, dans la minute, avec un message dédié.
+
+**Demander un nouveau mot de passe.** Sur chaque ligne : le titulaire devra en choisir un à sa
+prochaine connexion par mot de passe, avec une clé de secours, et ses connexions à ce realm se
+ferment aussitôt. Voir [Sécurité](03-SECURITE.md#mots-de-passe).
+
+**Rotation d'urgence de tous les mots de passe.** Le même geste pour tous les comptes du realm,
+ceux de date inconnue compris, y compris l'administrateur qui la déclenche : il est déconnecté. Elle
+est écrite au journal d'audit et ne s'annule pas.
 
 **Verrou d'urgence.** Un titulaire peut bloquer lui-même son compte depuis *Mon compte* →
 *Connexions*, pour la durée choisie par le développeur. La liste le distingue d'un blocage

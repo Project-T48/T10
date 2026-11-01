@@ -27,6 +27,9 @@ public enum ServletDenial {
     /** Authenticated, but the account still owes this realm a step of its registration. */
     REGISTRATION_INCOMPLETE(403, "registration_incomplete", "Registration not completed on this realm"),
 
+    /** A right password that has to go on this realm: its holder replaces it in a browser. */
+    PASSWORD_EXPIRED(403, "password_expired", "Password expired: log in from a browser to choose another"),
+
     /** Authenticated, but lacking the role the servlet requires. */
     FORBIDDEN(403, "forbidden", "Insufficient permissions"),
 

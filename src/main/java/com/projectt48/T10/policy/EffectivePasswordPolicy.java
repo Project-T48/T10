@@ -1,5 +1,6 @@
 package com.projectt48.T10.policy;
 
+import com.projectt48.T10.enums.PasswordRotation;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.records.PasswordPolicyOverride;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
@@ -38,6 +39,13 @@ public record EffectivePasswordPolicy(PasswordPolicySupport declared, PasswordPo
     @Override
     public String passwordSpecialCharacters() {
         return declared.passwordSpecialCharacters();
+    }
+
+    /** The shorter of the two. */
+    @Override
+    public PasswordRotation passwordRotation() {
+        PasswordRotation declaredRotation = declared.passwordRotation();
+        return override.rotation().atLeastAsStrictAs(declaredRotation) ? override.rotation() : declaredRotation;
     }
 
     /** The higher of the two. */

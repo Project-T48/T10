@@ -34,7 +34,8 @@ public final class HandOff {
     private static final String ATTR_FINISHED = "T10_HAND_OFF_FINISHED";
 
     /** The steps done in the browser on the client's account rather than for its session. */
-    private static final Set<HandOffStep> ARRIVAL = Set.of(HandOffStep.REGISTRATION_STEPS, HandOffStep.PENDING_ORDERS);
+    private static final Set<HandOffStep> ARRIVAL = Set.of(HandOffStep.PASSWORD_ROTATION,
+            HandOffStep.REGISTRATION_STEPS, HandOffStep.PENDING_ORDERS);
 
     /** What a browser going through an arrival for a client holds. */
     private record Lent(String code, boolean signedInHere) implements Serializable {
@@ -196,6 +197,7 @@ public final class HandOff {
         }
         // What the client's login found waiting, found again for this browser: the arrival view
         // reads it from the session it runs in.
+        ApiSupport.markPasswordExpired(browser, realmId, ApiSupport.isPasswordExpired(handOff.get().target(), realmId));
         Auth.notePendingAccountRequests(realmId, account.idUser(), browser);
         browser.setAttribute(ATTR_LENT + realmId, new Lent(handOff.get().code(), signedInHere));
         LogAPI.info("HandOff", "[T10] Arrival of a REST client of " + realmId + " gone through in a browser.");
@@ -225,6 +227,7 @@ public final class HandOff {
         }
         HandOffRegistry.byCode(lent.code()).ifPresent(handOff -> {
             ApiSupport.markArrivalDue(handOff.target(), realmId, false);
+            ApiSupport.markPasswordExpired(handOff.target(), realmId, false);
             HandOffRegistry.done(handOff);
         });
         browser.setAttribute(ATTR_FINISHED, Boolean.TRUE);

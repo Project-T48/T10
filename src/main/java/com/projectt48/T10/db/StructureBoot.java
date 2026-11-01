@@ -303,7 +303,7 @@ public final class StructureBoot {
                 reasons = reasons.substring(0, reasons.length() - 1);
             }
             throw new IllegalStateException("[T10] First start refused, nothing recorded: " + reasons
-                    + ". Fix what the application gives RealmRegister#databases(...), then start again.");
+                    + ". Fix what the default realm gives in databases(), then start again.");
         }
         DbStructureStore.record(seed);
         LogAPI.info("StructureBoot", "[T10] Structure recorded at the first start: " + seed.places()
@@ -541,7 +541,7 @@ public final class StructureBoot {
             if (given == null || given.dataSource() == null) {
                 throw new IllegalStateException("[T10] Start refused: database '" + store.name() + "' is supplied by "
                         + "the application since the first start, and it did not give it at this one. Call "
-                        + "RealmRegister#databases(...) with its DbTarget.of(dataSource) before register(). T10 never "
+                        + "the default realm's databases() with its DbTarget.of(dataSource). T10 never "
                         + "falls back on a local file: an empty database beside the others would lose their data.");
             }
         }

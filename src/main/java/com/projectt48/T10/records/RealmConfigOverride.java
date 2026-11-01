@@ -16,11 +16,13 @@ import java.io.Serializable;
  * {@link #ACCOUNT_VERIFICATION_NOT_REQUIRED}, or {@link #ACCOUNT_VERIFICATION_UNSET}
  * @param accountRequestMaxKeepMinutes the longest a waiting request is kept, as an
  * AutomaticDeleteVerifiedAccount minute count, or {@link #ACCOUNT_REQUEST_MAX_KEEP_UNSET}
+ * @param icon what stands for the realm (RealmIcon): null when never set — the realm keeps what its
+ * code declares — and {@link #NO_ICON} when an administrator removed it
  */
 public record RealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                    boolean allowSelfRegistration, boolean loginDisabled, boolean defaultRealm,
                                    int sessionTimeoutMinutes, int accountVerification,
-                                   int accountRequestMaxKeepMinutes)
+                                   int accountRequestMaxKeepMinutes, String icon)
         implements Serializable {
 
     /** {@code sessionTimeoutMinutes} value meaning "the administrator never set this". */
@@ -35,6 +37,9 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
 
     /** {@code accountRequestMaxKeepMinutes} value meaning "never set". */
     public static final int ACCOUNT_REQUEST_MAX_KEEP_UNSET = 0;
+
+    /** {@code icon}: an administrator removed it, whatever the code declares. */
+    public static final String NO_ICON = "";
 
     public RealmConfigOverride {
         if (realmId == null || realmId.isBlank()) {
@@ -56,6 +61,9 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
                 != accountRequestMaxKeepMinutes) {
             accountRequestMaxKeepMinutes = (int) AutomaticDeleteVerifiedAccount.DEFAULT.getMinutes();
         }
+        if (icon != null && !icon.isBlank() && !RealmIcon.isStorable(icon)) {
+            icon = null;
+        }
     }
 
     /** The settings before registration validation could be set here: both left unset. */
@@ -63,6 +71,25 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
                                boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes) {
         this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
                 ACCOUNT_VERIFICATION_UNSET, ACCOUNT_REQUEST_MAX_KEEP_UNSET);
+    }
+
+    /** The settings before an icon could be set here: left unset. */
+    public RealmConfigOverride(String realmId, String appName, boolean darkTheme, boolean allowSelfRegistration,
+                               boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes,
+                               int accountVerification, int accountRequestMaxKeepMinutes) {
+        this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
+                accountVerification, accountRequestMaxKeepMinutes, null);
+    }
+
+    /** Returns a NEW instance with this icon — other fields unchanged. */
+    public RealmConfigOverride withIcon(String newIcon) {
+        return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon);
+    }
+
+    /** Whether the icon was set here rather than left to the code. */
+    public boolean hasIcon() {
+        return icon != null;
     }
 
     /** Whether an administrator actually chose a session timeout for this realm. */

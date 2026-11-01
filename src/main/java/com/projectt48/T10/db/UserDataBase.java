@@ -3,6 +3,8 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
+import com.projectt48.T10.policy.SecretCipher;
+import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.UserCredentials;
 import com.projectt48.T10.records.UserSearchResult;
@@ -10,6 +12,11 @@ import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.globalEncryptCore.model.hashOutput;
+import com.projectt48.logFacility.LogAPI;
+import com.projectt48.modelUnify.api.ModelUnify;
+import com.projectt48.modelUnify.enums.ExportFormat;
+import com.projectt48.modelUnify.models.ParameterExport;
+import com.projectt48.modelUnify.models.ParameterImport;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
@@ -174,12 +181,13 @@ public class UserDataBase {
     public void linkUserToRealm(String realmId, UserCredentials user,
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
                                  enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
-        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo, blobAccount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         String passwordIdHash = PasswordHasher.hash(vault, user.password(), passwordLevel, passwordTypeHash);
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, user.twoFactorSecret(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + user.idUser(),
                 realmId, user.idUser(), user.username(), passwordIdHash,
-                encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null);
+                encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
+                seal(AccountBlob.EMPTY.withPasswordChangedAt(System.currentTimeMillis())));
     }
 
     /**
@@ -191,19 +199,20 @@ public class UserDataBase {
     public void linkUserToRealmPrepared(String realmId, String idUser, String username, String passwordIdHash,
                                         @Nullable String encryptedSecret, @Nullable String secretLevel,
                                         @Nullable String secretAlgo) {
-        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo) VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo, blobAccount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + idUser,
                 realmId, idUser, username, passwordIdHash,
-                encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null);
+                encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null,
+                seal(AccountBlob.EMPTY.withPasswordChangedAt(System.currentTimeMillis())));
     }
 
     /** password is stored as an idHash — see PasswordHasher/HashVaultDataBase. */
     public void updatePasswordUser(String realmId, String idUser, String password, enumLevel level, enumTypeHash typeHash) {
         Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
         String newIdHash = PasswordHasher.hash(vault, password, level, typeHash);
-        String sql = "UPDATE confUserRealm SET password = ? WHERE realmId = ? AND idUser = ?";
-        int updated = executeUpdate(dbManager, sql, "Error updating the password",
-                newIdHash, realmId, idUser);
+        String sql = "UPDATE confUserRealm SET password = ?, blobAccount = ? WHERE realmId = ? AND idUser = ?";
+        int updated = executeUpdate(dbManager, sql, "Error updating the password", newIdHash,
+                seal(findAccountBlob(realmId, idUser).withPasswordChangedAt(System.currentTimeMillis())), realmId, idUser);
 
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         if (updated == 0) {
@@ -212,6 +221,42 @@ public class UserDataBase {
         } else {
             previousIdHash.ifPresent(hashVault::delete);
         }
+    }
+
+    /**
+     * What is remembered about this account beyond its columns — empty when nothing yet, and when
+     * its document no longer reads (the master key changed).
+     */
+    public AccountBlob findAccountBlob(String realmId, String idUser) {
+        String sql = "SELECT blobAccount FROM confUserRealm WHERE realmId = ? AND idUser = ?";
+        return querySingle(dbManager, sql, rs -> rs.getString("blobAccount"), realmId, idUser)
+                .map(sealed -> readBlob(realmId, idUser, sealed))
+                .orElse(AccountBlob.EMPTY);
+    }
+
+    /** Replaces what is remembered about this account. */
+    public void storeAccountBlob(String realmId, String idUser, AccountBlob blob) {
+        String sql = "UPDATE confUserRealm SET blobAccount = ? WHERE realmId = ? AND idUser = ?";
+        executeUpdate(dbManager, sql, "Error saving the account document", seal(blob), realmId, idUser);
+    }
+
+    private static AccountBlob readBlob(String realmId, String idUser, String sealed) {
+        try {
+            AccountBlob blob = ModelUnify.importData(
+                    ParameterImport.builder(SecretCipher.unseal(sealed), AccountBlob.class).build());
+            return blob == null ? AccountBlob.EMPTY : blob;
+        } catch (RuntimeException unreadable) {
+            LogAPI.warn("UserDataBase", "[T10] Document of the account " + idUser + " unreadable on " + realmId
+                    + " (" + unreadable.getMessage() + "): kept as empty.");
+            return AccountBlob.EMPTY;
+        }
+    }
+
+    private static String seal(AccountBlob blob) {
+        return SecretCipher.seal(ModelUnify.exportModel(ParameterExport.builder(blob)
+                .format(ExportFormat.JSON)
+                .includeXmlDeclaration(true)
+                .build()));
     }
 
     public void updateUsername(String realmId, String idUser, String username) {
@@ -285,6 +330,12 @@ public class UserDataBase {
         return queryList(dbManager, sql.toString(),
                 rs -> new UserSearchResult(rs.getString("idUser"), rs.getString("email"), rs.getString("username")),
                 params.toArray());
+    }
+
+    /** Every identity holding an account on this realm. */
+    public List<String> findIdUsersOfRealm(String realmId) {
+        String sql = "SELECT idUser FROM confUserRealm WHERE realmId = ?";
+        return queryList(dbManager, sql, rs -> rs.getString("idUser"), realmId);
     }
 
     /** Total user count for this realm — for the admin dashboard. */

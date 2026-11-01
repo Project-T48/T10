@@ -310,6 +310,36 @@ public final class Admin {
         return AppContext.get().getConfigHistoryService().historyAll();
     }
 
+    /**
+     * Demands a new password of this account: its connections on this realm close now, and its next
+     * login by password goes through the choice of another, with a rescue key.
+     *
+     * @return false when the identity has no account on this realm
+     * @throws IllegalArgumentException the session is not an administrator of this realm
+     */
+    public static boolean demandPasswordRotation(String realmId, String idUser, HttpSession session) {
+        requireRealmAdmin(realmId, session, "Password rotation demand");
+        boolean demanded = AppContext.get().getUserService().demandPasswordChange(realmId, idUser);
+        if (demanded) {
+            AdminAuditLogger.record(session, realmId, "user.passwordRotation", "idUser=" + idUser);
+        }
+        return demanded;
+    }
+
+    /**
+     * The emergency rotation of this realm: every password written until now has to go, and every
+     * connection to the realm closes — the caller's included.
+     *
+     * @return how many accounts it reached
+     * @throws IllegalArgumentException the session is not an administrator of this realm
+     */
+    public static int emergencyPasswordRotation(String realmId, HttpSession session) {
+        requireRealmAdmin(realmId, session, "Emergency password rotation");
+        // First: the caller loses the session that names them.
+        AdminAuditLogger.record(session, realmId, "security.passwordEmergency", "accounts=" + countUsers(realmId));
+        return AppContext.get().getUserService().demandPasswordChangeOfRealm(realmId);
+    }
+
     private static void requireRealmAdmin(String realmId, HttpSession session, String action) {
         if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
             LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): ADMIN role missing.");

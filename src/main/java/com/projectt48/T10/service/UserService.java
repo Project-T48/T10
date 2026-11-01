@@ -7,6 +7,8 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import com.projectt48.T10.enums.PasswordRotation;
+import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.UserDataBase;
@@ -34,6 +36,7 @@ import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import jakarta.servlet.http.HttpSession;
 import org.apache.commons.codec.binary.Base32;
 
 import java.io.ByteArrayOutputStream;
@@ -51,6 +54,9 @@ public class UserService {
 
     /** What the login page of a connection cut by a password change says. */
     public static final String CLOSED_BY_PASSWORD_CHANGE = "T10ConnectionClosedPasswordChanged";
+
+    /** What the login page of a connection cut by an administrator's demand for a new password says. */
+    public static final String CLOSED_BY_PASSWORD_DEMAND = "T10ConnectionClosedPasswordDemanded";
 
     private static final Base32 BASE32 = new Base32();
     private static final int TOTP_CODE_LENGTH = 6;
@@ -449,6 +455,13 @@ public class UserService {
     }
 
     public boolean updateConnectAccount(String realmId, @Nonnull UserUpdateAccount updateAccount) {
+        return updateConnectAccount(realmId, updateAccount,
+                ConnectionRegistry.currentSessionOf(updateAccount.getIdUser(), getConfig(realmId).getRealmId()));
+    }
+
+    /** The same, the connection that stays named by the caller who holds it. */
+    public boolean updateConnectAccount(String realmId, @Nonnull UserUpdateAccount updateAccount,
+                                        @Nullable HttpSession keep) {
         AppConfig config = getConfig(realmId);
 
         String idUser = updateAccount.getIdUser();
@@ -465,11 +478,73 @@ public class UserService {
             userRepository.updatePasswordUser(config.getRealmId(), idUser, newPassword,
                     policy.passwordHashLevel(), policy.passwordHashType());
             // Always: whoever held a connection with the old password loses it.
-            AppContext.get().getConnectionCutService().cutAll(idUser, config.getRealmId(),
-                    ConnectionRegistry.currentSessionOf(idUser, config.getRealmId()), CLOSED_BY_PASSWORD_CHANGE);
+            AppContext.get().getConnectionCutService().cutAll(idUser, config.getRealmId(), keep,
+                    CLOSED_BY_PASSWORD_CHANGE);
             return true;
         }
         return false;
+    }
+
+    /**
+     * Whether this account's password has to go: an administrator demanded a new one since it was
+     * written — for this account, or for the realm — or it has had its time
+     * (PasswordPolicySupport#passwordRotation). Asked when a password is used to log in. The clock of
+     * an account older than the date this asks for starts here, once a rotation is in force.
+     */
+    public boolean isPasswordExpired(String realmId, String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return false;
+        }
+        AccountBlob blob = userRepository.findAccountBlob(realmId, idUser);
+        long emergency = AppContext.get().getPasswordPolicyOverrideService().emergencyAt(realmId);
+        if (blob.passwordChangedAt() < Math.max(blob.passwordChangeDemandedAt(), emergency)) {
+            return true;
+        }
+        PasswordRotation rotation = Password.policyOf(realmId).passwordRotation();
+        if (rotation == PasswordRotation.NONE) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (!blob.knowsPasswordAge()) {
+            userRepository.storeAccountBlob(realmId, idUser, blob.withPasswordChangedAt(now));
+            return false;
+        }
+        return rotation.hasExpired(blob.passwordChangedAt(), now);
+    }
+
+    /** Whether this is the password the account has now. */
+    public boolean isCurrentPassword(String realmId, String idUser, String rawPassword) {
+        return userRepository.findByIdUserRealmAndPassword(realmId, idUser, rawPassword).isPresent();
+    }
+
+    /**
+     * An administrator demands a new password of this account: at its next login by password, and
+     * every connection it holds on this realm closes now, so that this login comes.
+     *
+     * @return false when the identity has no account on this realm
+     */
+    public boolean demandPasswordChange(String realmId, String idUser) {
+        if (idUser == null || !userRepository.isRegisteredOnRealm(realmId, idUser)) {
+            return false;
+        }
+        userRepository.storeAccountBlob(realmId, idUser,
+                userRepository.findAccountBlob(realmId, idUser).withPasswordChangeDemandedAt(System.currentTimeMillis()));
+        AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_PASSWORD_DEMAND);
+        return true;
+    }
+
+    /**
+     * The emergency rotation of a realm: every password written until now has to go, and every
+     * connection to the realm closes — the one asking for it included.
+     *
+     * @return how many accounts it reached
+     */
+    public int demandPasswordChangeOfRealm(String realmId) {
+        AppContext.get().getPasswordPolicyOverrideService().declareEmergency(realmId, System.currentTimeMillis());
+        List<String> accounts = userRepository.findIdUsersOfRealm(realmId);
+        accounts.forEach(idUser ->
+                AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_PASSWORD_DEMAND));
+        return accounts.size();
     }
 
     /**

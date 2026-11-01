@@ -74,6 +74,9 @@ public class MonRealm implements FullRealmDefinition {
 | `appName()` | `"T10"` | nom affiché ; vide ou `null` retombe sur `"T10"` | oui |
 | `darkTheme()` | `false` | thème par défaut du realm | oui |
 | `instance()` | `null` | non nul sur **un seul** realm : le realm par défaut, **et** l'identifiant de l'instance (son dossier, ses bases) | le realm par défaut oui (au démarrage suivant), l'instance **non** |
+| `application()` | `null` | **realm par défaut seul** : le nom de l'application dans l'historique de configuration | **non** |
+| `databases()` | `null` | **realm par défaut seul** : les trois bases au premier démarrage ([ci-dessous](#bases-de-données)) | *Structure des bases* |
+| `icon()` | `null` | ce qui représente le realm : un nom Font Awesome ou l'adresse d'une image (chemin ou `https`) | oui, ou une image envoyée (PNG, JPEG, WebP, 256 Ko) |
 | `selfRegistrationAllowed()` | `true` | inscription publique | oui |
 | `loginAllowed()` | `true` | connexion sur ce realm | oui |
 | `sessionTimeout()` | 30 min | expiration par inactivité | oui |
@@ -397,13 +400,14 @@ Les paramètres sont transmis tels quels au pilote, pour `H2_REMOTE` et `POSTGRE
 ### Fournir sa propre `DataSource`
 
 ```java
-new RealmRegister()
-        .databases(new T10DbTargets(
+public class MonRealm implements FullRealmDefinition {
+    @Override public T10DbTargets databases() {
+        return new T10DbTargets(
                 DbTarget.of(libertyDbApi.dataSource("T10-accounts")),
                 DbTarget.of(libertyDbApi.dataSource("T10-vault")),
-                DbTarget.of(libertyDbApi.dataSource("T10-configuration"))))
-        .realm(MonRealm.class)
-        .register();
+                DbTarget.of(libertyDbApi.dataSource("T10-configuration")));
+    }
+}
 ```
 
 T10 utilise alors les pools de l'application au lieu de construire les siens — un par base, chacun
@@ -427,7 +431,7 @@ avec son compte : libertyDbConnect, la
 
 ### Une graine, au premier démarrage seulement
 
-Ce que l'application donne à `databases(...)` est une **graine** : il décide où sont les bases au
+Ce que le realm par défaut donne dans `databases()` est une **graine** : il décide où sont les bases au
 **premier démarrage**, quand rien n'est enregistré — pour chaque base, la `DataSource` fournie, sinon
 l'`DbConfig` décrite, sinon le H2 local chiffré. T10 teste d'abord les trois connexions, leur
 séparation et ce que les cibles contiennent (rien, ou les trois bases d'une même installation) ; un
@@ -441,9 +445,9 @@ d'un realm, **il n'y a pas d'équivalent de `configId()`** : le code ne reprend 
 main sur les bases. Voir [Exploitation](04-EXPLOITATION.md#structure-des-bases).
 
 La structure est décidée **à la première utilisation d'une base**, pas à l'initialisation de T10 :
-sous Quarkus, T10 s'initialise avant l'observateur de démarrage de l'application. Appelez
-`databases(...)` avant le premier `register()`. Un appel plus tardif, une fois la base ouverte, reste
-sans effet — et le journal le signale.
+sous Quarkus, T10 s'initialise avant l'observateur de démarrage de l'application. `databases()` est
+lu quand le realm par défaut s'enregistre, avant que rien de T10 ne s'ouvre : tant qu'il n'est pas
+enregistré, T10 ne démarre pas.
 
 ---
 

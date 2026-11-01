@@ -1,6 +1,6 @@
 package com.projectt48.T10.context;
 
-import com.projectt48.T10.api.RealmRegister;
+import com.projectt48.T10.api.RealmRegisterTesting;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.enums.ConfigOrigin;
 import com.projectt48.T10.enums.SessionTimeout;
@@ -38,7 +38,7 @@ class ConfigIdTest extends AppContextTestBase {
     @AfterEach
     void forgetWhatTheseTestsWrote() {
         AppContext.get().getRealmConfigOverrideService().removeOverride(REALM);
-        new RealmRegister().application(null);
+        RealmRegisterTesting.application(null);
     }
 
     /** One start of T10 with the realm T20, under this configId. */
@@ -100,7 +100,7 @@ class ConfigIdTest extends AppContextTestBase {
         renameOnScreen(start(null), "Renamed on screen");
         assertEquals("Renamed on screen", start(null).getConfig(REALM).getAppName(), "Without configId, stored prevails");
 
-        new RealmRegister().application("essai");
+        RealmRegisterTesting.application("essai");
         assertEquals("Vingt", start(configId).getConfig(REALM).getAppName(), "The class's value, imposed");
 
         ConfigHistoryEntry applied = history().getFirst();

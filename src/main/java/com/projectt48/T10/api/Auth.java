@@ -7,6 +7,7 @@ import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
@@ -105,20 +106,27 @@ public final class Auth {
                 return blocked.get();
             }
 
+            // Here and nowhere else: only a login by password asks about the password.
+            boolean passwordExpired = AppContext.get().getUserService().isPasswordExpired(realmId, connect.idUser());
+
             if (AppContext.get().getUserService().isUseOtp(realmId, connect.idUser())) {
                 if (interactive) {
                     HttpSession awaiting = session.get();
                     ApiSupport.securityContext(realmId, awaiting).setAwaiting2Fa(idUser, awaiting);
+                    ApiSupport.markPasswordExpired(awaiting, realmId, passwordExpired);
                 }
                 return new AuthResult.AwaitingOtp(connect.idUser());
             }
 
-            HttpSession opened = session.get();
+            // A single request has nowhere to choose another password: no session comes of it, and
+            // the caller is refused (ServletSecurityFilter).
+            HttpSession opened = interactive || !passwordExpired ? session.get() : null;
             if (opened == null) {
                 // One request authenticated, no session opened: nothing to announce as a login.
                 return new AuthResult.Success(connect.idUser(), null);
             }
             ApiSupport.securityContext(realmId, opened).login(idUser, opened);
+            ApiSupport.markPasswordExpired(opened, realmId, passwordExpired);
             String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken,
                     account.isPresent() && account.get().idUser().equals(connect.idUser()) ? device : Optional.empty());
             AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
@@ -287,6 +295,23 @@ public final class Auth {
 
     public static boolean isAuthenticated(String realmId, HttpSession session) {
         return ApiSupport.securityContext(realmId, session).isAuthenticated();
+    }
+
+    /**
+     * Whether this session holds a finished connection to this realm, with this role there — what a
+     * part of a page of another realm asks before showing anything: signed in, a second factor
+     * awaited does not count, with nothing still owed to the realm.
+     *
+     * @param role null or GUEST for any account
+     */
+    public static boolean holdsConnection(String realmId, Role role, HttpSession session) {
+        if (session == null || !Realms.isRealmRegistered(realmId) || !isAuthenticated(realmId, session)
+                || Arrival.isDue(realmId, session)) {
+            return false;
+        }
+        String idUser = ApiSupport.securityContext(realmId, session).getUserId();
+        return idUser != null && Accounts.isRegistrationUsable(realmId, idUser)
+                && (role == null || role == Role.GUEST || Roles.hasRole(realmId, idUser, role));
     }
 
     public static List<String> getAuthenticatedRealms(HttpSession session) {

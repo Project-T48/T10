@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * What a login leaves to hand over or to ask before the application is used: rescue keys to note,
- * an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
+ * a password to replace, an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
  * view, CompleteAccountView — rather than on whatever page the login leads to, which may be the
  * host's and cannot be relied on to show it. Marked at the login, it holds every navigation of the
  * session until it is done.
@@ -23,7 +23,8 @@ public final class Arrival {
 
     /** Called by the login that opened this realm, once its waiting orders are marked. */
     static void noteAtLogin(String realmId, String idUser, HttpSession session) {
-        boolean due = !ApiSupport.ordersReady(session, realmId).isEmpty()
+        boolean due = ApiSupport.isPasswordExpired(session, realmId)
+                || !ApiSupport.ordersReady(session, realmId).isEmpty()
                 || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
         ApiSupport.markArrivalDue(session, realmId, due);
     }
@@ -36,6 +37,7 @@ public final class Arrival {
         if (!Auth.isAuthenticated(realmId, session)) {
             // Logged out meanwhile ("Se déconnecter et partir"): nothing is owed any more.
             ApiSupport.markArrivalDue(session, realmId, false);
+            ApiSupport.markPasswordExpired(session, realmId, false);
             return false;
         }
         return true;
@@ -53,11 +55,14 @@ public final class Arrival {
 
     /**
      * The browser step this realm's arrival needs, for a session without a browser (T10-rest): the
-     * orders first, as the arrival view shows them; empty when nothing is owed.
+     * password first, then the orders; empty when nothing is owed.
      */
     public static Optional<HandOffStep> dueStep(String realmId, HttpSession session) {
         if (!isDue(realmId, session)) {
             return Optional.empty();
+        }
+        if (ApiSupport.isPasswordExpired(session, realmId)) {
+            return Optional.of(HandOffStep.PASSWORD_ROTATION);
         }
         return Optional.of(ApiSupport.ordersReady(session, realmId).isEmpty()
                 ? HandOffStep.REGISTRATION_STEPS : HandOffStep.PENDING_ORDERS);

@@ -4,6 +4,7 @@ import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.records.CaptchaSettings;
+import com.projectt48.T10.records.T10DbTargets;
 
 import java.util.Map;
 
@@ -32,6 +33,28 @@ public interface RealmSettingsSupport {
     }
 
     /**
+     * The name of the application this JVM runs, recorded with what its realm classes impose
+     * (configId) in the configuration history — to tell two applications sharing an instance apart.
+     * Declared by the default realm alone, the one giving {@link #instance()}: T10 refuses it on any
+     * other. Null (the default): the history says nothing of who applied.
+     */
+    default String application() {
+        return null;
+    }
+
+    /**
+     * Where T10's three databases are at the first start. Declared by the default realm alone, the
+     * one giving {@link #instance()}: T10 refuses it on any other. Read when that realm registers,
+     * before anything of T10's opens. A seed: once the first start has recorded the structure, it
+     * prevails, and only the DevCenter's structure screen moves a database. The one exception is a
+     * pool of the application (DbTarget#of), handed over at every start. Null (the default): each
+     * database is T10's choice.
+     */
+    default T10DbTargets databases() {
+        return null;
+    }
+
+    /**
      * The identifier of this class's values. Null (the default): the values seed the realm at its
      * first start, and the stored ones prevail afterwards. Any other text, never blank: the first
      * start that meets an identifier never applied to this realm in this instance replaces what is
@@ -45,6 +68,15 @@ public interface RealmSettingsSupport {
 
     /** The name shown for the realm; null for "T10". */
     default String appName() {
+        return null;
+    }
+
+    /**
+     * What stands for the realm next to its name: the name of a Font Awesome icon (« house »), or the
+     * address of an image — a path of the application, or https (RealmIcon). Null (the default) for
+     * none.
+     */
+    default String icon() {
         return null;
     }
 

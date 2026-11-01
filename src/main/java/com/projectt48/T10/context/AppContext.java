@@ -33,8 +33,11 @@ import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
+import com.projectt48.T10.records.RealmIcon;
+import com.projectt48.T10.records.RealmIconFile;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -76,6 +79,7 @@ public class AppContext {
     // Empty without a captcha component: no realm's captcha applies then (CaptchaComponent)
     private final Optional<CaptchaComponent.Rules> captchaRules;
     private final RealmConfigOverrideService realmConfigOverrideService;
+    private final RealmIconFileService realmIconFileService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     private final RestAccessService restAccessService;
     private final DefaultRealmService defaultRealmService;
@@ -114,6 +118,7 @@ public class AppContext {
         DbManager vault = databases.vault();
         DbManager configuration = databases.configuration();
         this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
+        this.realmIconFileService = new RealmIconFileService(configuration);
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
         this.restAccessService = new RestAccessService(configuration);
         this.defaultRealmService = new DefaultRealmService(configuration);
@@ -301,6 +306,7 @@ public class AppContext {
                                                   long uploadMaxBytes) {
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("appName", realm.getAppName());
+        settings.put("icon", realm.getIcon());
         settings.put("darkTheme", realm.isDarkTheme());
         settings.put("selfRegistration", realm.isSelfRegistrationAllowed());
         settings.put("login", realm.isLoginAllowed());
@@ -312,6 +318,7 @@ public class AppContext {
         settings.put("password.lowercase", password.passwordRequiresLowercase());
         settings.put("password.digit", password.passwordRequiresDigit());
         settings.put("password.hashLevel", password.passwordHashLevel());
+        settings.put("password.rotation", password.passwordRotation());
         settings.put("rest", rest);
         settings.put("uploadMaxBytes", uploadMaxBytes);
         return settings;
@@ -353,6 +360,7 @@ public class AppContext {
      */
     public synchronized void reloadStoredSettings() {
         passwordPolicyOverrideService.forgetCache();
+        realmIconFileService.forgetCache();
         storedSettingsApplied = false;
         applyStoredSettingsOnce();
     }
@@ -360,6 +368,7 @@ public class AppContext {
     /** Drops what administrators stored for this realm, for a configId applied: its code decides again. */
     private void forgetStoredSettings(String realmId) {
         realmConfigOverrideService.removeOverride(realmId);
+        realmIconFileService.remove(realmId);
         // The password rule an administrator tightened is configuration too, and stored the same
         // way.
         passwordPolicyOverrideService.remove(realmId);
@@ -389,6 +398,10 @@ public class AppContext {
     /** config with what an administrator stored over it — nothing read or written. */
     private static AppConfig withOverride(AppConfig config, RealmConfigOverride override) {
         AppConfig merged = config.withAppName(override.appName()).withDarkTheme(override.darkTheme());
+        // A row written before the icon could be set here leaves the code's declaration in place.
+        if (override.hasIcon()) {
+            merged = merged.withIcon(override.icon());
+        }
         merged = override.allowSelfRegistration() ? merged.withSelfRegistrationEnabled() : merged.withSelfRegistrationDisabled();
         merged = override.loginDisabled() ? merged.withLoginDisabled() : merged.withLoginEnabled();
         // Not the default realm: the code declares it, and an administrator's choice applies at a
@@ -668,8 +681,46 @@ public class AppContext {
         realmConfigOverrideService.setOverride(new RealmConfigOverride(
                 realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, current.isDefaultRealm(),
                 effective.getMinutes(), RealmConfigOverride.accountVerificationOf(accountVerification),
-                (int) maxKeep.getMinutes()));
+                (int) maxKeep.getMinutes(),
+                realmConfigOverrideService.getOverride(realmId).map(RealmConfigOverride::icon).orElse(null)));
         // Live on the registered AppConfig immediately.
+        refresh(realmId);
+    }
+
+    /**
+     * Admin-facing: what stands for this realm next to its name, none for no text — stored over what
+     * its class declares, and live at once.
+     *
+     * @throws IllegalArgumentException for anything RealmIcon#parse refuses
+     */
+    public synchronized void setRealmIcon(String realmId, @Nullable String icon) {
+        applyStoredSettings();
+        String value = (icon == null || icon.isBlank()) ? RealmConfigOverride.NO_ICON : icon.trim();
+        if (!value.equals(RealmConfigOverride.NO_ICON) && RealmIcon.parse(value).isEmpty()) {
+            throw new IllegalArgumentException("[T10] Icon refused on realm " + realmId
+                    + ": the name of a Font Awesome icon, or the address of an image (a path, or https).");
+        }
+        storeIcon(realmId, value);
+        realmIconFileService.remove(realmId);
+    }
+
+    /**
+     * Admin-facing: the image sent for this realm stands for it from now on, in place of whatever
+     * did — live at once.
+     */
+    public synchronized void setRealmIconFile(String realmId, RealmIconFile file) {
+        applyStoredSettings();
+        getConfig(realmId);
+        realmIconFileService.save(realmId, file);
+        storeIcon(realmId, file.marker());
+    }
+
+    /** What this realm's stored settings call its icon. */
+    private void storeIcon(String realmId, String value) {
+        AppConfig current = getConfig(realmId);
+        RealmConfigOverride stored = realmConfigOverrideService.getOverride(realmId)
+                .orElseGet(() -> toOverride(current, current.isDefaultRealm()));
+        realmConfigOverrideService.setOverride(stored.withIcon(value));
         refresh(realmId);
     }
 
@@ -832,7 +883,7 @@ public class AppContext {
                 config.isSelfRegistrationAllowed(), !config.isLoginAllowed(), defaultRealm,
                 config.getSessionTimeout().getMinutes(),
                 RealmConfigOverride.accountVerificationOf(config.isAccountVerificationRequired()),
-                (int) config.getAccountRequestMaxKeep().getMinutes());
+                (int) config.getAccountRequestMaxKeep().getMinutes(), config.getIcon());
     }
 
     /** T10's three databases: accounts, vault, configuration. */
@@ -901,6 +952,12 @@ public class AppContext {
     /** The configuration history: every change of a realm's or the installation's configuration. */
     public ConfigHistoryService getConfigHistoryService() {
         return configHistoryService;
+    }
+
+    /** The images sent for the realms — same condition as the password rules. */
+    public RealmIconFileService getRealmIconFileService() {
+        applyStoredSettings();
+        return realmIconFileService;
     }
 
     /** The realm settings administrators stored — same condition as the password rules. */

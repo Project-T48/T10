@@ -1,5 +1,6 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Tokens;
@@ -258,6 +259,16 @@ public class ServletSecurityFilter implements Filter {
         }
     }
 
+    /**
+     * A caller whose password was right, unless it has to go. A token is never asked: it is a
+     * possession factor of its own, whatever becomes of the password.
+     */
+    private static Authentication passwordCaller(String realmId, String idUser) {
+        return Accounts.isPasswordExpired(realmId, idUser)
+                ? Authentication.refused(ServletDenial.PASSWORD_EXPIRED, false)
+                : Authentication.of(new Caller(idUser, null));
+    }
+
     /** Refuses a caller nobody could authenticate, with the reason authenticate() settled on. */
     private void refuseAuthentication(HttpServletResponse resp, Authentication refusal, AppConfig config)
             throws IOException {
@@ -291,6 +302,9 @@ public class ServletSecurityFilter implements Filter {
             if (status == SecurityContext.AuthStatus.AUTHENTICATED
                     || (allowPending && status == SecurityContext.AuthStatus.AWAITING_2FA)) {
                 RealmIdleExpiry.recordActivity(session, realmId, System.currentTimeMillis());
+                if (Accounts.isPasswordChangeDue(realmId, session)) {
+                    return Authentication.refused(ServletDenial.PASSWORD_EXPIRED, false);
+                }
                 return Authentication.of(new Caller(secContext.getUserId(), null));
             }
         }
@@ -329,10 +343,10 @@ public class ServletSecurityFilter implements Filter {
         // No renewal here: the login itself renews the session id, as on every other path
         // (SecurityContext, through CurrentHttpRequest).
         return switch (result) {
-            case AuthResult.Success success -> Authentication.of(new Caller(success.idUser(), null));
+            case AuthResult.Success success -> passwordCaller(realmId, success.idUser());
             // Nothing recorded (Auth#authenticateRequest): the request cannot carry the code.
             case AuthResult.AwaitingOtp awaiting -> allowPending
-                    ? Authentication.of(new Caller(awaiting.idUser(), null))
+                    ? passwordCaller(realmId, awaiting.idUser())
                     : Authentication.refused(ServletDenial.SECOND_FACTOR_REQUIRED, false);
             // Both settled before the password is looked at (Auth#login), so naming them tells
             // nothing about the credentials.

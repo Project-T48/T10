@@ -7,6 +7,7 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.records.AccountMenu;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.MenuEntry;
+import com.projectt48.T10.records.RealmIcon;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * What the account menu holds for a session: read from the session in {@link #of}, decided in
@@ -58,7 +60,8 @@ final class MenuModel {
                 firstOf(configs, Roles.authenticatedRealmsWithRole(session, Role.ADMIN)),
                 firstOf(configs, Roles.authenticatedRealmsWithRole(session, Role.DEV)),
                 current,
-                (realmId, key) -> Prefs.translate(realmId, I18nName.account.getValue(), key, session));
+                (realmId, key) -> Prefs.translate(realmId, I18nName.account.getValue(), key, session),
+                realmId -> Realms.getRealmIcon(realmId).orElse(null));
     }
 
     /** The first realm of {@code configs}, in their order, that {@code candidates} names. */
@@ -71,15 +74,23 @@ final class MenuModel {
         return null;
     }
 
+    /** The same, without icons. */
+    static AccountMenu build(List<AppConfig> configs, Set<String> signedIn, @Nullable String adminRealm,
+                             @Nullable String devRealm, String currentRealmId, Labels labels) {
+        return build(configs, signedIn, adminRealm, devRealm, currentRealmId, labels, realmId -> null);
+    }
+
     /**
      * @param configs every realm, in registration order
      * @param signedIn the realms the session is authenticated on
      * @param adminRealm the realm the administration panel is offered through, if any
      * @param devRealm the realm the developer panel is offered through, if any
      * @param currentRealmId the realm of the page the visitor is on
+     * @param icons what stands for each realm, null for nothing
      */
     static AccountMenu build(List<AppConfig> configs, Set<String> signedIn, @Nullable String adminRealm,
-                             @Nullable String devRealm, String currentRealmId, Labels labels) {
+                             @Nullable String devRealm, String currentRealmId, Labels labels,
+                             Function<String, RealmIcon> icons) {
         Map<MenuSection, List<MenuEntry>> bySection = new EnumMap<>(MenuSection.class);
         if (adminRealm != null) {
             bySection.computeIfAbsent(MenuSection.ADMIN, s -> new ArrayList<>()).add(new MenuEntry(
@@ -105,7 +116,8 @@ final class MenuModel {
             }
             MenuSection section = isSignedIn ? MenuSection.ACTIVE : MenuSection.AVAILABLE;
             bySection.computeIfAbsent(section, s -> new ArrayList<>())
-                    .add(new MenuEntry(section, realmId, config.getAppName(), realmId.equals(currentRealmId)));
+                    .add(new MenuEntry(section, realmId, config.getAppName(), realmId.equals(currentRealmId),
+                            icons.apply(realmId)));
         }
 
         List<AccountMenu.Group> groups = new ArrayList<>();

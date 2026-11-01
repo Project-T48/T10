@@ -13,6 +13,8 @@ public enum HandOffStep {
     PASSKEY,
     /** A login through an OIDC provider: its pages are a browser's. */
     OIDC,
+    /** A password that has to go, replaced at the login (PasswordPolicySupport#passwordRotation). */
+    PASSWORD_ROTATION,
     /** A step of the realm's registration the account still owes (RegistrationStepsSupport). */
     REGISTRATION_STEPS,
     /** An order waiting for its holder at the login: rescue keys, an export, an erasure. */

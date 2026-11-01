@@ -73,11 +73,11 @@ Ce avec quoi un realm démarre se déclare **sur sa classe**, avec tout le reste
 public class MonRealm implements FullRealmDefinition {
     @Override public List<Locale> getAvailableLocales() { return List.of(Locale.FRANCE); }
     @Override public String instance() { return System.getenv("T10_INSTANCE"); }  // ex. "shop" : realm par défaut
+    @Override public String application() { return "boutique"; }  // facultatif, realm par défaut seul : son nom dans l'historique
     @Override public String appName() { return "Mon Application"; }
 }
 
 new RealmRegister()
-        .application("boutique")     // facultatif : le nom de l'application, dans l'historique
         .realm(MonRealm.class)
         .register();
 ```
@@ -169,7 +169,7 @@ renvoie une méthode de la classe ne change rien à lui seul. Pour que le code r
   laisser dans le code est sans risque.
 
 La clé est le realm **et** l'instance : deux applications partageant une instance appliquent chacune
-un identifiant une seule fois pour le realm, et l'historique dit laquelle (`application(...)`).
+un identifiant une seule fois pour le realm, et l'historique dit laquelle (`application()`).
 Les clés captcha (saisies par un administrateur, stockage distinct) et les données de comptes ne
 sont pas touchées. Le realm par défaut n'est plus concerné : il se change depuis les écrans, au
 démarrage suivant (voir [Configuration](02-CONFIGURATION.md)).
@@ -211,19 +211,21 @@ Celle du realm par défaut borne aussi les imports et exports des bases.
 T10 tient **trois bases** : les **comptes**, le **coffre** (empreintes et clés de chiffrement, à
 part des données qu'elles protègent) et la **configuration** (réglages des realms, captcha, OIDC).
 Par défaut : trois fichiers H2 locaux chiffrés, dans le répertoire de données. Pour autre chose,
-une cible par base :
+une cible par base, déclarée sur la classe du **realm par défaut** (celui qui donne `instance()`) ;
+un autre realm qui déclare `databases()` ou `application()` est refusé à l'enregistrement :
 
 ```java
-new RealmRegister()
-        .databases(new T10DbTargets(
+public class MonRealm implements FullRealmDefinition {
+    @Override public T10DbTargets databases() {
+        return new T10DbTargets(
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-accounts.interne", 5432, "t10_accounts", accountsPassword, 2, 10, 30_000L)),
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-vault.interne", 5432, "t10_vault", vaultPassword, 2, 10, 30_000L)),
                 new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
-                        "pg-config.interne", 5432, "t10_configuration", configurationPassword, 2, 10, 30_000L))))
-        .realm(MonRealm.class)
-        .register();
+                        "pg-config.interne", 5432, "t10_configuration", configurationPassword, 2, 10, 30_000L)));
+    }
+}
 ```
 
 Une cible laissée à `null` garde le H2 local de sa base.
@@ -307,6 +309,25 @@ servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (
 demandée) et déclare ce que l'onglet exige ; le filtre refuse ensuite toute requête de cet onglet
 dès que l'exigence ne tient plus. Rien à écrire de votre côté : la déclaration est faite pour
 chaque vue annotée — voir [Architecture](ARCHITECTURE.md#filtre-http-et-garde-de-navigation).
+
+### Une portion de page qui dépend d'un autre realm
+
+`RealmPortion` (T10-vaadin) pose dans une page une partie qui appartient à un autre realm que cette
+page, avec ou sans rôle exigé sur ce realm :
+
+```java
+add(new RealmPortion(Billing.class, () -> new InvoicesCard()));
+add(new RealmPortion(Billing.class, Role.ADMIN, () -> new RefundsCard()));
+```
+
+- **Sans connexion terminée à ce realm, rien** : le contenu n'est pas construit, rien n'en part vers
+  le navigateur. Une connexion qui doit encore passer son arrivée ne compte pas
+  (`Auth.holdsConnection`).
+- **Une fois montrée, elle lie l'onglet à cette connexion.** Si la connexion se ferme, change de
+  compte ou perd le rôle, T10 recharge l'onglet — aussitôt avec le push, à la requête suivante de
+  l'onglet sinon — et la page revient sans elle. Ses boutons ne survivent pas à la connexion.
+- **Tant qu'elle est montrée, l'activité de l'onglet compte aussi pour son realm** : son titulaire
+  est devant l'écran.
 
 ---
 
@@ -557,7 +578,7 @@ AccountMenu menu = T10Menu.accountMenu(VaadinSessionBridge.currentHttpSession())
 for (AccountMenu.Group group : menu.groups()) {
     titre(group.label());
     for (MenuEntry entry : group.entries()) {
-        ligne(entry.label(), entry.current(),
+        ligne(entry.icon(), entry.label(), entry.current(),   // l'icône du realm, null pour un panel ou sans icône
                 () -> VaadinMenu.open(entry),                            // ouvre, reprend ou va se connecter
                 entry.canLogout() ? () -> VaadinMenu.logout(entry) : null);
     }
@@ -581,6 +602,8 @@ if (menu.canLogoutAll()) {
   realm où travaille le visiteur, chaque panel dans celle du realm par lequel on l'atteint.
   `MenuEntry.current()` marque le realm de la page affichée (pour `aria-current`, pas pour la
   couleur seule).
+- **L'icône** se dessine avec `RealmIconView.of(entry.icon())` : un nom Font Awesome ou une image,
+  à la même taille.
 - **Les trois gestes** s'exécutent dans la requête Vaadin du visiteur qui a cliqué :
   `open(entry)` ouvre le panel, reprend le compte ouvert ou va à la connexion (et revient à la page
   courante ensuite) ; `logout(entry)` déconnecte d'un realm (`IllegalArgumentException` si

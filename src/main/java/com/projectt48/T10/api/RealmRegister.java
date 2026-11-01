@@ -10,6 +10,7 @@ import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.T10DbTargets;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.security.ServletRealmScanner;
 import com.projectt48.logFacility.LogAPI;
@@ -70,29 +71,6 @@ public class RealmRegister {
     }
 
     /**
-     * Where T10's three databases are at the first start (T10DbTargets) — before the first register().
-     * A seed: once the first start has recorded the structure, it prevails, and only the DevCenter's
-     * structure screen moves a database. The one exception is a pool of the application
-     * (DbTarget#of), handed over at every start.
-     */
-    public RealmRegister databases(T10DbTargets targets) {
-        T10DbTargets previous;
-        // Locks on the class, not the instance, to stay consistent with getDbTargets() which guards
-        // the same static field
-        synchronized (RealmRegister.class) {
-            previous = RealmRegister.dbTargets;
-            RealmRegister.dbTargets = Objects.requireNonNull(targets, "targets");
-        }
-        if (AppContext.isInitialized() && AppContext.get().getDatabases().anyResolved()
-                && !Objects.equals(previous, targets)) {
-            LogAPI.warn("RealmRegister", "[T10] databases(...) called after the databases were opened: no "
-                    + "effect at this start. Call it before the first register(); after the first start, the "
-                    + "DevCenter's structure screen moves the databases.");
-        }
-        return this;
-    }
-
-    /**
      * Whether T10 repairs the rows naming a secret its vault lost (docs/04-EXPLOITATION.md): an
      * account's password or second factor, an OIDC provider's secret, a captcha key marked lost; a
      * rescue key, a trusted device, an API token, a request waiting deleted. Off unless said here.
@@ -135,28 +113,40 @@ public class RealmRegister {
     }
 
     /**
-     * The name of the application this JVM runs, recorded with what its realm classes impose
-     * (configId) in the configuration history — to tell two applications sharing an instance apart.
-     * Optional: without it, the history says nothing of who applied.
+     * What the default realm declares for the whole application, taken before anything of T10's
+     * opens: where the databases are, and its name in the configuration history.
      */
-    public RealmRegister application(String name) {
+    static void takeFromDefaultRealm(FullRealmDefinition definition) {
+        T10DbTargets targets = definition.databases();
+        String name = definition.application();
+        // Locks on the class, not the instance, as the getters below guard the same static fields
         synchronized (RealmRegister.class) {
+            RealmRegister.dbTargets = targets;
             RealmRegister.applicationName = (name == null || name.isBlank()) ? null : name.strip();
         }
-        return this;
     }
 
-    /** The application's name given to {@link #application(String)}, null when none. */
+    /** The name the default realm gives the application (application()), null when none. */
     public static String getApplicationName() {
         synchronized (RealmRegister.class) {
             return applicationName;
         }
     }
 
-    /** Where the host put T10's databases — none given when it said nothing. */
+    /** Where the default realm puts T10's databases (databases()) — none given when it said nothing. */
     public static T10DbTargets getDbTargets() {
         synchronized (RealmRegister.class) {
             return dbTargets != null ? dbTargets : T10DbTargets.none();
+        }
+    }
+
+    /** The application and its databases are one, as its instance is: said by the default realm. */
+    private static void refuseDefaultRealmDeclarations(AppConfig config) {
+        FullRealmDefinition definition = Definitions.of(config.getRealmClass());
+        if (definition.application() != null || definition.databases() != null) {
+            throw new IllegalStateException("[T10] Realm " + config.getRealmId() + " refused: application() and "
+                    + "databases() belong to the default realm, the one giving instance() — the other realm "
+                    + "classes return null.");
         }
     }
 
@@ -197,7 +187,8 @@ public class RealmRegister {
      * class gives an instance(), which names T10's instance: a realm registered before it waits,
      * whatever the order.
      *
-     * @throws IllegalStateException if two realms are declared default, or the instance is refused
+     * @throws IllegalStateException if two realms are declared default, the instance is refused, or
+     *                               another realm declares what the default realm alone declares
      */
     public void register() {
         List<AppConfig> declared = declared();
@@ -211,6 +202,7 @@ public class RealmRegister {
         }
         for (AppConfig config : declared) {
             if (config.getInstance() == null) {
+                refuseDefaultRealmDeclarations(config);
                 continue;
             }
             String other = PENDING.stream()
@@ -225,6 +217,7 @@ public class RealmRegister {
             }
             // Before anything of T10's is read or written: its folder is the instance's.
             T10Instance.give(config.getInstance());
+            takeFromDefaultRealm(Definitions.of(config.getRealmClass()));
         }
         registerRealmConfigsInternal(declared);
         if (!T10Instance.isGiven()) {
@@ -246,8 +239,8 @@ public class RealmRegister {
                 }
                 AdminAccountBootstrap.ensureAdminAccounts();
             }
-            // The host has said where its databases are by now (databases(...) comes before
-            // register): what administrators stored may be read (AppContext#applyStoredSettings).
+            // The default realm has said where the databases are by now: what administrators stored
+            // may be read (AppContext#applyStoredSettings).
             AppLifecycleObserver.databasesKnown();
             ServletRealmScanner.scanIfReady();
             RealmConfigValidator.validateRealms();

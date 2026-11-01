@@ -43,6 +43,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "confCaptchaConfig",
             "confOidcProvider",
             "confRealmSetting",
+            "confRealmIcon",
             "confConfigHistory",
             "confInstallation"));
 
@@ -108,11 +109,6 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
         return new T10Databases(DbManager.described(ACCOUNTS, config, separation),
                 DbManager.described(VAULT, config, separation),
                 DbManager.described(CONFIGURATION, config, separation));
-    }
-
-    /** Whether one of the three has been opened — after which its target no longer changes. */
-    public boolean anyResolved() {
-        return accounts.isResolved() || vault.isResolved() || configuration.isResolved();
     }
 
     /** The database of this store. */

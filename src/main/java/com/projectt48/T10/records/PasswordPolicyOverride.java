@@ -1,5 +1,6 @@
 package com.projectt48.T10.records;
 
+import com.projectt48.T10.enums.PasswordRotation;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 
 import java.io.Serializable;
@@ -11,10 +12,11 @@ import java.util.Optional;
  *
  * @param minLength 0 means the administrator set none
  * @param hashLevelName {@code enumLevel} constant name, null or unknown meaning none was set
+ * @param rotationDays a PasswordRotation day count, 0 meaning none was set
  */
 public record PasswordPolicyOverride(String realmId, int minLength, boolean requireUppercase,
                                      boolean requireLowercase, boolean requireDigit,
-                                     String hashLevelName)
+                                     String hashLevelName, int rotationDays)
         implements Serializable {
 
     /** {@code minLength} value meaning "the administrator never set this". */
@@ -27,6 +29,20 @@ public record PasswordPolicyOverride(String realmId, int minLength, boolean requ
         if (minLength < 0) {
             minLength = MIN_LENGTH_UNSET;
         }
+        // A value no version wrote: as if never set, the code's declaration holds.
+        rotationDays = PasswordRotation.fromDays(rotationDays).getDays();
+    }
+
+    /** The rule before a rotation could be set here: none. */
+    public PasswordPolicyOverride(String realmId, int minLength, boolean requireUppercase, boolean requireLowercase,
+                                  boolean requireDigit, String hashLevelName) {
+        this(realmId, minLength, requireUppercase, requireLowercase, requireDigit, hashLevelName,
+                PasswordRotation.NONE.getDays());
+    }
+
+    /** The stored day count as its constant — never null. */
+    public PasswordRotation rotation() {
+        return PasswordRotation.fromDays(rotationDays);
     }
 
     /** Whether an administrator actually set a minimum length. */
@@ -53,6 +69,6 @@ public record PasswordPolicyOverride(String realmId, int minLength, boolean requ
     /** Whether anything at all was added — an empty override is the same as none. */
     public boolean isEmpty() {
         return !hasMinLength() && !requireUppercase && !requireLowercase && !requireDigit
-                && hashLevel().isEmpty();
+                && hashLevel().isEmpty() && rotation() == PasswordRotation.NONE;
     }
 }

@@ -388,6 +388,36 @@ final class ApiSupport {
         return session != null && session.getAttribute(ARRIVAL_DUE + "_" + realmId) != null;
     }
 
+    /** Set at a password login whose password had to go: see Accounts#rotatePassword. */
+    private static final String PASSWORD_EXPIRED = "T10_PASSWORD_EXPIRED";
+
+    static void markPasswordExpired(HttpSession session, String realmId, boolean expired) {
+        if (session == null) {
+            return;
+        }
+        if (expired) {
+            session.setAttribute(PASSWORD_EXPIRED + "_" + realmId, Boolean.TRUE);
+        } else {
+            session.removeAttribute(PASSWORD_EXPIRED + "_" + realmId);
+            session.removeAttribute(ROTATION_KEY_GIVEN + "_" + realmId);
+        }
+    }
+
+    static boolean isPasswordExpired(HttpSession session, String realmId) {
+        return session != null && session.getAttribute(PASSWORD_EXPIRED + "_" + realmId) != null;
+    }
+
+    /** Set once a rescue key was spent on this session's password change: one key, not one per try. */
+    private static final String ROTATION_KEY_GIVEN = "T10_ROTATION_KEY_GIVEN";
+
+    static void markRotationKeyGiven(HttpSession session, String realmId) {
+        session.setAttribute(ROTATION_KEY_GIVEN + "_" + realmId, Boolean.TRUE);
+    }
+
+    static boolean isRotationKeyGiven(HttpSession session, String realmId) {
+        return session != null && session.getAttribute(ROTATION_KEY_GIVEN + "_" + realmId) != null;
+    }
+
     /** Forgets one order for this session, once it has actually been carried out. */
     static void forgetOrderReady(HttpSession session, String realmId, PendingOrderType type) {
         List<PendingOrderType> left = ordersReady(session, realmId).stream()

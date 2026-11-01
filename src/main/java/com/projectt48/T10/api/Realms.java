@@ -10,6 +10,8 @@ import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.RealmIcon;
+import com.projectt48.T10.records.RealmIconFile;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.T10.spi.Extensions;
 import jakarta.servlet.http.HttpSession;
@@ -170,6 +172,43 @@ public final class Realms {
         ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmConfigOverride(realmId, appName,
                 darkTheme, allowSelfRegistration, loginDisabled, sessionTimeout, accountVerification,
                 accountRequestMaxKeep));
+    }
+
+    /** What stands for this realm next to its name, empty when nothing does. */
+    public static Optional<RealmIcon> getRealmIcon(String realmId) {
+        Optional<String> icon = getRealmConfig(realmId).map(AppConfig::getIcon);
+        if (icon.filter(RealmIcon::namesFile).isPresent()) {
+            return AppContext.get().getRealmIconFileService().load(realmId)
+                    .map(file -> new RealmIcon(file.dataAddress(), true));
+        }
+        return icon.flatMap(RealmIcon::parse);
+    }
+
+    /** Whether this realm's icon is an image sent from T10's screen. */
+    public static boolean hasRealmIconFile(String realmId) {
+        return getRealmConfig(realmId).map(AppConfig::getIcon).filter(RealmIcon::namesFile).isPresent();
+    }
+
+    /**
+     * Replaces what stands for this realm next to its name, none for no text — stored over what its
+     * class declares.
+     *
+     * @throws IllegalArgumentException for anything but the name of a Font Awesome icon or the
+     * address of an image (RealmIcon#parse)
+     */
+    public static void setRealmIcon(String realmId, String icon) {
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmIcon(realmId, icon));
+    }
+
+    /**
+     * Makes this image the realm's icon, in place of whatever was.
+     *
+     * @throws IllegalArgumentException empty, too large, or neither a PNG, a JPEG nor a WebP
+     * (RealmIconFile#of)
+     */
+    public static void setRealmIconFile(String realmId, byte[] content) {
+        RealmIconFile file = RealmIconFile.of(content);
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmIconFile(realmId, file));
     }
 
     public static void resetRealmConfigOverride(String realmId) {

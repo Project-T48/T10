@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.PasswordRotation;
 import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
@@ -155,6 +156,19 @@ public final class Accounts {
     public static void setPasswordPolicyOverride(String realmId, int minLength, boolean requireUppercase,
                                                  boolean requireLowercase, boolean requireDigit,
                                                  enumLevel hashLevel) {
+        setPasswordPolicyOverride(realmId, minLength, requireUppercase, requireLowercase, requireDigit, hashLevel,
+                getPasswordPolicyOverride(realmId).map(PasswordPolicyOverride::rotation).orElse(PasswordRotation.NONE));
+    }
+
+    /**
+     * The same, with how long a password lasts on this realm.
+     *
+     * @param rotation {@link PasswordRotation#NONE} to add none
+     * @throws IllegalArgumentException a value looser than what the realm's code declares
+     */
+    public static void setPasswordPolicyOverride(String realmId, int minLength, boolean requireUppercase,
+                                                 boolean requireLowercase, boolean requireDigit,
+                                                 enumLevel hashLevel, PasswordRotation rotation) {
         PasswordPolicySupport declared = Password.declaredPolicyOf(realmId);
         if (minLength != PasswordPolicyOverride.MIN_LENGTH_UNSET && minLength < declared.passwordMinLength()) {
             throw new IllegalArgumentException("[T10] Minimum length " + minLength
@@ -166,10 +180,16 @@ public final class Accounts {
                     + " lower than the one required by realm [" + realmId + "]: "
                     + declared.passwordHashLevel() + ".");
         }
+        PasswordRotation added = rotation != null ? rotation : PasswordRotation.NONE;
+        if (added != PasswordRotation.NONE && !added.atLeastAsStrictAs(declared.passwordRotation())) {
+            throw new IllegalArgumentException("[T10] Password rotation " + added
+                    + " longer than the one required by realm [" + realmId + "]: "
+                    + declared.passwordRotation() + ".");
+        }
 
         ConfigHistory.changeRealm(realmId, () -> AppContext.get().getPasswordPolicyOverrideService()
                 .save(new PasswordPolicyOverride(realmId, minLength, requireUppercase, requireLowercase,
-                        requireDigit, hashLevel != null ? hashLevel.name() : null)));
+                        requireDigit, hashLevel != null ? hashLevel.name() : null, added.getDays())));
     }
 
     public static void resetPasswordPolicyOverride(String realmId) {
@@ -695,6 +715,83 @@ public final class Accounts {
         update.setPassword(newPassword);
         update.setConfirmPassword(confirmPassword);
         return AppContext.get().getUserService().updateConnectAccount(realmId, update);
+    }
+
+    /**
+     * Whether this account's password has to go — the question for a caller that holds a password
+     * and no session. It starts the clock of an account of unknown age.
+     */
+    public static boolean isPasswordExpired(String realmId, String idUser) {
+        return AppContext.get().getUserService().isPasswordExpired(realmId, idUser);
+    }
+
+    /**
+     * Whether this session logged in with a password that has to go: nothing else is open to it
+     * until {@link #rotatePassword} — T10's arrival asks for it.
+     */
+    public static boolean isPasswordChangeDue(String realmId, HttpSession session) {
+        return ApiSupport.isPasswordExpired(session, realmId) && Auth.isAuthenticated(realmId, session);
+    }
+
+    /**
+     * The proof a password change takes, as when a password is lost: a rescue key, spent now. A
+     * stolen password is exactly what a rotation answers, so it never replaces itself alone.
+     *
+     * @return whether the key was right
+     * @throws IllegalStateException no change is due on this session
+     * @throws IllegalArgumentException the session is not signed in to this realm
+     */
+    public static boolean giveRotationKey(String realmId, String rescueKey, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Password rotation");
+        requirePasswordChangeDue(realmId, session);
+        if (rescueKey == null || rescueKey.isBlank()
+                || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
+            return false;
+        }
+        ApiSupport.markRotationKeyGiven(session, realmId);
+        return true;
+    }
+
+    /** Whether this session has spent the rescue key its password change takes. */
+    public static boolean isRotationKeyGiven(String realmId, HttpSession session) {
+        return ApiSupport.isRotationKeyGiven(session, realmId);
+    }
+
+    /**
+     * Replaces the password that has to go, once {@link #giveRotationKey} has proved the account's
+     * holder. Like every password change, it closes the account's other connections on the realm.
+     *
+     * @throws IdentityProofRefusedException no rescue key was given
+     * @throws PasswordUnchangedException the new password is the one that has to go
+     * @throws IllegalArgumentException the session is not signed in to this realm, the password is
+     * refused or differs from its confirmation
+     * @throws IllegalStateException no change is due on this session
+     */
+    public static void rotatePassword(String realmId, String newPassword, String confirmPassword, HttpSession session) {
+        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Password rotation");
+        requirePasswordChangeDue(realmId, session);
+        if (!ApiSupport.isRotationKeyGiven(session, realmId)) {
+            throw new IdentityProofRefusedException();
+        }
+        if (newPassword != null && AppContext.get().getUserService().isCurrentPassword(realmId, idUser, newPassword)) {
+            throw new PasswordUnchangedException("[T10] The new password is the one that has to go.");
+        }
+        UserUpdateAccount update = new UserUpdateAccount();
+        update.setIdUser(idUser);
+        update.setPassword(newPassword);
+        update.setConfirmPassword(confirmPassword);
+        if (!AppContext.get().getUserService().updateConnectAccount(realmId, update, session)) {
+            throw new IllegalArgumentException("[T10] The password and its confirmation differ.");
+        }
+        ApiSupport.markPasswordExpired(session, realmId, false);
+        LogAPI.info("Accounts", "[T10] Password replaced at the login of identity [" + idUser + "] on " + realmId + ".");
+    }
+
+    private static void requirePasswordChangeDue(String realmId, HttpSession session) {
+        if (!ApiSupport.isPasswordExpired(session, realmId)) {
+            throw new IllegalStateException("[T10] Password rotation refused on " + realmId
+                    + ": this session owes no password change.");
+        }
     }
 
     public static boolean updateUsername(String realmId, String idUser, String newUsername) {

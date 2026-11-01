@@ -1,5 +1,6 @@
 package com.projectt48.T10.interfaces;
 
+import com.projectt48.T10.enums.PasswordRotation;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 
@@ -47,6 +48,14 @@ public interface PasswordPolicySupport {
      */
     default String passwordSpecialCharacters() {
         return DEFAULT_SPECIAL_CHARACTERS;
+    }
+
+    /**
+     * How long a password lasts before its holder must choose another; {@link PasswordRotation#NONE}
+     * (the default) for as long as they like. An administrator may shorten it, never lengthen it.
+     */
+    default PasswordRotation passwordRotation() {
+        return PasswordRotation.NONE;
     }
 
     /** Hash strength for passwords written from now on. */

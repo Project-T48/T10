@@ -78,6 +78,21 @@ compris n'exiger aucune classe de caractères, est le choix du realm : c'est la 
 l'entropie, et une règle qu'on ne peut respecter sans écrire le mot de passe sur un papier ne
 protège rien.
 
+**Rotation obligatoire.** `passwordRotation()` (ensemble fermé : aucune, 30, 60, 90, 180 ou
+365 jours), durcie depuis le panel comme le reste : la plus courte des deux s'applique. Elle se
+contrôle **à la connexion par mot de passe**, et là seulement : ni une passkey, ni un fournisseur
+OIDC, ni un jeton d'API ne la déclenchent. Il n'y a pas de préavis, et le délai d'un compte dont la
+date est inconnue part de sa prochaine connexion. Deux gestes s'y ajoutent, dans *Gestion des
+utilisateurs* : la demande pour un compte, et l'urgence pour tout le realm, qui concerne aussi
+l'administrateur qui la déclenche. Tous deux ferment les connexions concernées.
+
+Le remplacement passe par l'écran *Avant de continuer* et reprend le chemin du mot de passe perdu :
+**une clé de secours, toujours**, puis un nouveau mot de passe, différent de celui qu'il remplace (il
+n'y a pas d'historique des anciens). Rien d'autre n'est atteignable d'ici là. **Un compte sans clé
+de secours restante reste bloqué** : aucune réparation par un administrateur n'existe pour ce cas,
+c'est voulu. Un accès HTTP Basic expiré reçoit `403 password_expired` ; un client REST passe par le
+navigateur (`HandOffStep.PASSWORD_ROTATION`) et doit se reconnecter ensuite.
+
 **Stockage** : PBKDF2, niveau `high` par défaut, via globalEncrypt. Le hash n'est jamais dans la
 ligne utilisateur — il est éclaté sur **trois emplacements** :
 
