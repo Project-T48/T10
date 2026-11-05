@@ -758,6 +758,36 @@ et suit les mêmes règles : déconnexion, changement de mot de passe, verrouill
 « tout déconnecter ». Elle apparaît dans **Mon compte → Connexions**, marquée « Application (REST) »
 et décrite par le `User-Agent` du client — et s'y coupe.
 
+Seuls `session`, `me` et `logout` lisent le jeton : un ancien jeton resté dans l'en-tête ne gêne
+pas la connexion qui le remplace. Une session qui doit une étape (`REGISTRATION_INCOMPLETE`) ou un
+changement de mot de passe (`PASSWORD_EXPIRED`) n'atteint plus rien, sa déconnexion exceptée.
+
+### Le jeton ailleurs que sur `/t10/rest/v1` (0.0.169)
+
+**Le même jeton ouvre les servlets gardés de l'application** (`@AccountRealm`, non `PUBLIC`) de son
+realm : le filtre de T10 le lit comme T10-rest lit le sien — règles de session, connexion, étapes
+dues, mot de passe à changer — puis le servlet tourne avec la session REST comme session de la
+requête (`request.getSession()`, et ce que T10 lit pour le fil). Rien à appeler : un servlet
+écrit pour les navigateurs sert aussi un client REST. Un jeton d'API (`t10_…`) reste lu comme avant.
+
+Hors filtre — un WebSocket, un code qui n'a qu'un jeton —, `com.projectt48.T10.rest.api.RestTokens` :
+
+```java
+TokenCheck check = RestTokens.verify(realmId, token);   // compte comme activité du client
+TokenCheck beat  = RestTokens.peek(realmId, token);     // battement : ne garde pas la session en vie
+if (check.isValid()) { String idUser = check.idUser(); long fin = check.expiresAt(); }
+String token = RestTokens.bearerToken(request);         // l'en-tête Authorization: Bearer …
+```
+
+`realmId` à `null` accepte le realm du jeton (`check.realmId()` le dit). `TokenStatus` : `VALID`,
+`INVALID_TOKEN`, `SESSION_EXPIRED`, `ACCOUNT_BLOCKED`, `CONNECTION_CLOSED`, `REGISTRATION_INCOMPLETE`,
+`PASSWORD_EXPIRED`, `REALM_NOT_FOUND` (realm fermé au REST), `STARTING`, `UNAVAILABLE`. Une session
+que T10 a fermée est terminée par la lecture même : son jeton cesse d'ouvrir quoi que ce soit.
+
+Le login natif d'une application (le sien, hors T10-rest) n'est pas concerné : `Auth.login` note ce
+qui est dû (`Arrival.noteAtLogin`), c'est à cette application de ne pas donner son propre jeton tant
+qu'`Arrival.dueStep` répond.
+
 ### Ce qui se fait dans un navigateur
 
 Captcha, passkey, OIDC, étapes d'inscription dues, ordres en attente (dont les **clés de secours de

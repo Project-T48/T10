@@ -91,7 +91,9 @@ chaque requête, et c'est lui qui refuse :
    que le client Vaadin comprend (`VaadinProtocol`), et la page se recharge. Un onglet qui n'a rien
    déclaré est refusé ;
 3. **servlet** — son `@AccountRealm` : `PUBLIC`, sinon session authentifiée, jeton Bearer ou HTTP
-   Basic.
+   Basic. Un Bearer est d'abord proposé au front REST (`RestFront#openSession`) : un jeton de
+   session REST (`t10s_…`) y est lu comme sur `/t10/rest/v1`, et le servlet tourne avec cette
+   session (`SessionTokenAccess`, `CurrentHttpRequest.serveAs`) ; sinon c'est un jeton d'API.
 
 **`AccountSecurityFilter`** — `BeforeEnterListener` exécuté à **chaque navigation Vaadin**. Il décide
 où mène la navigation — captcha, connexion, page demandée — et **déclare** ce que l'onglet exige ;

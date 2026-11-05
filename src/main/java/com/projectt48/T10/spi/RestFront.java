@@ -1,6 +1,7 @@
 package com.projectt48.T10.spi;
 
 import com.projectt48.T10.enums.ServletDenial;
+import com.projectt48.T10.records.SessionTokenAccess;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -8,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * The REST front (T10-rest), found through ServiceLoader: its calls pass T10's filter like every
@@ -34,4 +36,17 @@ public interface RestFront {
      * up yet, the databases failing — in the front's own format.
      */
     void deny(HttpServletResponse response, ServletDenial denial) throws IOException;
+
+    /**
+     * Reads a Bearer token of the front's own sessions sent to a guarded servlet of the application —
+     * one it does not {@link #serves serve}: so that a session opened through the front reaches every
+     * servlet of its realm, as a browser's does. Empty when the token is not one of the front's (an
+     * API token, for instance): T10 reads it as its own.
+     *
+     * @param realmId the realm of the servlet: a token of another realm opens nothing there
+     */
+    default Optional<SessionTokenAccess> openSession(HttpServletRequest request, String token, String realmId,
+                                                     long now) {
+        return Optional.empty();
+    }
 }

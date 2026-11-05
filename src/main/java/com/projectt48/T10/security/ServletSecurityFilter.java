@@ -19,6 +19,7 @@ import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.SessionTokenAccess;
 import com.projectt48.T10.spi.Extensions;
 import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.T10.spi.RestFront;
@@ -192,12 +193,15 @@ public class ServletSecurityFilter implements Filter {
         }
         String realmId = config.getRealmId();
 
-        Authentication authentication = authenticate(req, config, realmId, annotation.allowPendingTwoFactor());
+        Authentication authentication = authenticate(req, config, realmId, annotation.allowPendingTwoFactor(), now);
         Caller caller = authentication.caller();
         if (caller == null) {
             refuseAuthentication(resp, authentication, config);
             return;
         }
+        // A front's session (a REST client's token): the servlet runs with it as the request's
+        // session, as a browser's runs with its own.
+        HttpServletRequest onward = authentication.request() != null ? authentication.request() : req;
 
         // An account that still owes its realm a required step is not usable on that realm, and an
         // API is not a way around that: a token minted before the step, or a Basic call, would
@@ -221,7 +225,11 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
-        chain.doFilter(req, resp);
+        if (onward == req) {
+            chain.doFilter(req, resp);
+        } else {
+            CurrentHttpRequest.serveAs(onward, () -> chain.doFilter(onward, resp));
+        }
     }
 
     /** Who is making this request, and what they may use. */
@@ -242,20 +250,29 @@ public class ServletSecurityFilter implements Filter {
 
     /**
      * What authenticate() found: a caller, or the refusal to send — with, for a refusal, whether it
-     * was a Bearer token that was turned down and how long a locked-out caller should wait.
+     * was a Bearer token that was turned down and how long a locked-out caller should wait; with a
+     * front's session token, the request to go on with (null: the one that came).
      */
-    private record Authentication(Caller caller, ServletDenial denial, boolean tokenRefused, long retryAfterSeconds) {
+    private record Authentication(Caller caller, ServletDenial denial, boolean tokenRefused, long retryAfterSeconds,
+                                  HttpServletRequest request) {
 
         static Authentication of(Caller caller) {
-            return new Authentication(caller, null, false, 0);
+            return new Authentication(caller, null, false, 0, null);
         }
 
         static Authentication refused(ServletDenial denial, boolean tokenRefused) {
-            return new Authentication(null, denial, tokenRefused, 0);
+            return new Authentication(null, denial, tokenRefused, 0, null);
         }
 
         static Authentication tooManyAttempts(long retryAfterSeconds) {
-            return new Authentication(null, ServletDenial.TOO_MANY_ATTEMPTS, false, retryAfterSeconds);
+            return new Authentication(null, ServletDenial.TOO_MANY_ATTEMPTS, false, retryAfterSeconds, null);
+        }
+
+        /** What a front's session token opened, or why not. */
+        static Authentication of(SessionTokenAccess access) {
+            return access.denial() != null
+                    ? refused(access.denial(), access.tokenRefused())
+                    : new Authentication(new Caller(access.idUser(), null), null, false, 0, access.request());
         }
     }
 
@@ -291,7 +308,8 @@ public class ServletSecurityFilter implements Filter {
      *
      * @param allowPending whether a caller still owing a second factor counts
      */
-    private Authentication authenticate(HttpServletRequest req, AppConfig config, String realmId, boolean allowPending) {
+    private Authentication authenticate(HttpServletRequest req, AppConfig config, String realmId, boolean allowPending,
+                                        long now) {
         HttpSession session = req.getSession(false);
 
         if (session != null) {
@@ -311,6 +329,13 @@ public class ServletSecurityFilter implements Filter {
 
         String bearer = bearerToken(req);
         if (bearer != null) {
+            // A session opened through the REST front (T10-rest): its own token, read the way the
+            // front reads it for its own calls — the session's rules, its login, what it owes.
+            Optional<SessionTokenAccess> frontSession = Extensions.restFront()
+                    .flatMap(rest -> rest.openSession(req, bearer, realmId, now));
+            if (frontSession.isPresent()) {
+                return Authentication.of(frontSession.get());
+            }
             ApiTokenCheck check = Tokens.check(bearer);
             // Scoped to the realm the endpoint belongs to: a token issued on realm A must not open
             // an endpoint of realm B, however valid it is in its own realm
