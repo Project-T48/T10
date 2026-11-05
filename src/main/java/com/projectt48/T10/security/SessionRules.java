@@ -44,7 +44,7 @@ public final class SessionRules {
 
     /** The kill switch is engaged. */
     static void closeEveryRealm(HttpSession session) {
-        for (AppConfig realm : SecurityContext.getListRealm(session, true)) {
+        for (AppConfig realm : SecurityContext.getSignedInRealms(session)) {
             SecurityContext.getHttp(session, realm, realm.getRealmId()).logout(session);
             LogAPI.warn("SessionRules", "[T10] Session closed on " + realm.getRealmId()
                     + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
@@ -66,7 +66,7 @@ public final class SessionRules {
         // behind, and the next request checks again.
         long changes = AppContext.get().getUserBlockService().changeCount()
                 + AppContext.get().getConnectionCutService().changeCount();
-        for (AppConfig realm : SecurityContext.getListRealm(session, true)) {
+        for (AppConfig realm : SecurityContext.getSignedInRealms(session)) {
             String realmId = realm.getRealmId();
             String idUser = SecurityContext.getHttp(session, realm, realmId).getUserId();
             if (idUser == null) {

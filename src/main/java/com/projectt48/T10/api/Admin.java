@@ -42,7 +42,8 @@ public final class Admin {
      */
     public static boolean canChangeInitialAdminEmail(String realmId, HttpSession session) {
         SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-        return secContext.isAuthenticated() && AdminAccountBootstrap.mayReplaceEmail(realmId, secContext.getUserId());
+        // Asked by a registration step: the arrival is where it is answered.
+        return secContext.isSignedIn() && AdminAccountBootstrap.mayReplaceEmail(realmId, secContext.getUserId());
     }
 
     /**

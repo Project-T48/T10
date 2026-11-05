@@ -50,7 +50,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
     }
 
     private static void logIn(HttpSession session, String realmId, Account account) {
-        assertInstanceOf(AuthResult.Success.class, Auth.login(realmId, account.email(), PASSWORD, null, null, session));
+        signedIn(Auth.login(realmId, account.email(), PASSWORD, null, null, session), realmId, session);
     }
 
     /** An account on the host realm, given the second realm too by its owner. */

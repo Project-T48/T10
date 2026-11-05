@@ -57,7 +57,7 @@ class ConnectionsTest extends AppContextTestBase {
 
     private static HttpSession login(Account account, String password) {
         HttpSession session = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, account.email(), password, null, null, session));
+        signedIn(Auth.login(HOST_REALM, account.email(), password, null, null, session), HOST_REALM, session);
         return session;
     }
 
@@ -159,8 +159,7 @@ class ConnectionsTest extends AppContextTestBase {
             Admin.unblockAccount(HOST_REALM, account.idUser());
         }
         // Lifted by an administrator: the account logs in again.
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, account.email(), PASSWORD, null, null, new FakeHttpSession()));
+        accepted(Auth.login(HOST_REALM, account.email(), PASSWORD, null, null, new FakeHttpSession()));
     }
 
     @Test

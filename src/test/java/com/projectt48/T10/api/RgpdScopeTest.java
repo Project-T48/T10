@@ -48,19 +48,19 @@ class RgpdScopeTest extends AppContextTestBase {
         // The same identity on the second realm, at its owner's request: a registration of the
         // address there files a request, which its owner approves.
         HttpSession owner = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, owner));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, owner), HOST_REALM, owner);
         assertEquals(idUser, joinRealmAsOwner(SECOND_HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD,
                 HOST_REALM, owner));
 
         session = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     /** Asks from the current session, then opens the next one — the order is ready only there. */
     private HttpSession nextSessionAfterAsking(PendingOrderType type) {
         Orders.ask(HOST_REALM, type, session);
         HttpSession next = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, next), HOST_REALM, next);
         return next;
     }
 
@@ -92,7 +92,7 @@ class RgpdScopeTest extends AppContextTestBase {
     @DisplayName("Logged into the second realm as the same account, the export covers it too")
     void exportCoversAnotherRealmLoggedIntoAsTheSameAccount() {
         HttpSession next = nextSessionAfterAsking(PendingOrderType.exportData);
-        assertInstanceOf(AuthResult.Success.class, Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, next));
+        signedIn(Auth.login(SECOND_HOST_REALM, email, PASSWORD, null, null, next), SECOND_HOST_REALM, next);
 
         String export = Rgpd.export(ExportFormat.JSON, HOST_REALM, RgpdCategory.all(), next).orElseThrow();
 

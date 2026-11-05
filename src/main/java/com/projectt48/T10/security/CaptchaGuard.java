@@ -49,8 +49,9 @@ public final class CaptchaGuard {
         }
         HttpSession session = Objects.requireNonNull(CurrentHttpRequest.get()).getSession(false);
         try {
+            // Held at its arrival too: the key a password rotation spends is asked there.
             return session == null || !SecurityContext.getHttp(session, AppContext.get().getConfig(realmId), realmId)
-                    .isAuthenticated();
+                    .isSignedIn();
         } catch (IllegalStateException invalidated) {
             return true;
         }

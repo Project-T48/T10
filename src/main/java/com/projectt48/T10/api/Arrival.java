@@ -1,7 +1,9 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.HandOffStep;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.LinkedHashSet;
@@ -13,43 +15,68 @@ import java.util.Set;
  * What a login leaves to hand over or to ask before the application is used: rescue keys to note,
  * a password to replace, an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
  * view, CompleteAccountView — rather than on whatever page the login leads to, which may be the
- * host's and cannot be relied on to show it. Marked at the login, it holds every navigation of the
- * session until it is done.
+ * host's and cannot be relied on to show it.
+ *
+ * <p>Owed, the realm is signed into but not usable: the session's state is
+ * {@code ARRIVAL_DUE}, which {@link Auth#isAuthenticated} answers no to and no door of the application
+ * lets through — T10's filter, T10-rest, the login's own result ({@code AuthResult.ArrivalRequired}).
+ * An application that issues its own token on a successful login therefore cannot issue one to an
+ * account that still owes something, however it is written. Only the arrival's pages and the
+ * logout accept such a session, until {@link #done}.
  */
 public final class Arrival {
 
     private Arrival() {
     }
 
-    /** Called by the login that opened this realm, once its waiting orders are marked. */
-    static void noteAtLogin(String realmId, String idUser, HttpSession session) {
-        boolean due = ApiSupport.isPasswordExpired(session, realmId)
-                || !ApiSupport.ordersReady(session, realmId).isEmpty()
-                || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
-        ApiSupport.markArrivalDue(session, realmId, due);
+    /**
+     * Whether the login being opened leaves something owed — read from what it marked in the session
+     * (a password that has to go, the orders it may collect) and from the account's steps. A question
+     * that cannot be answered counts as owed: the arrival then finds nothing and lets the session on.
+     */
+    static boolean owedAtLogin(String realmId, String idUser, HttpSession session) {
+        try {
+            return ApiSupport.isPasswordExpired(session, realmId)
+                    || !ApiSupport.ordersReady(session, realmId).isEmpty()
+                    || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
+        } catch (RuntimeException failure) {
+            LogAPI.warn("Arrival", "[T10] What the login of " + idUser + " owes on " + realmId
+                    + " could not be read (" + failure.getMessage() + "): held at the arrival.");
+            return true;
+        }
+    }
+
+    /**
+     * What an account owes before a request without a session may go through (HTTP Basic): nothing of
+     * it can be gone through there, so anything owed refuses it — orders waiting, a step unanswered.
+     */
+    static Optional<HandOffStep> owedWithoutSession(String realmId, String idUser) {
+        try {
+            if (!AppContext.get().getPendingOrderService().waitingFor(realmId, idUser).isEmpty()) {
+                return Optional.of(HandOffStep.PENDING_ORDERS);
+            }
+            return AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser)
+                    ? Optional.of(HandOffStep.REGISTRATION_STEPS) : Optional.empty();
+        } catch (RuntimeException failure) {
+            LogAPI.warn("Arrival", "[T10] What " + idUser + " owes on " + realmId + " could not be read ("
+                    + failure.getMessage() + "): the request is refused.");
+            return Optional.of(HandOffStep.REGISTRATION_STEPS);
+        }
     }
 
     /** Whether this realm's arrival is still to be gone through by this session. */
     public static boolean isDue(String realmId, HttpSession session) {
-        if (!ApiSupport.isArrivalDue(session, realmId)) {
-            return false;
-        }
-        if (!Auth.isAuthenticated(realmId, session)) {
-            // Logged out meanwhile ("Se déconnecter et partir"): nothing is owed any more.
-            ApiSupport.markArrivalDue(session, realmId, false);
-            ApiSupport.markPasswordExpired(session, realmId, false);
-            return false;
-        }
-        return true;
+        return session != null
+                && ApiSupport.securityContext(realmId, session).getStatus() == SecurityContext.AuthStatus.ARRIVAL_DUE;
     }
 
     /**
      * The realm whose arrival this session owes — the first of {@code preferred} that owes one,
-     * then any other it is logged into; empty when none.
+     * then any other it is signed into; empty when none.
      */
     public static Optional<String> dueRealm(HttpSession session, List<String> preferred) {
         Set<String> candidates = new LinkedHashSet<>(preferred);
-        candidates.addAll(Auth.getAuthenticatedRealms(session));
+        SecurityContext.getSignedInRealms(session).forEach(config -> candidates.add(config.getRealmId()));
         return candidates.stream().filter(realmId -> realmId != null && isDue(realmId, session)).findFirst();
     }
 
@@ -61,16 +88,21 @@ public final class Arrival {
         if (!isDue(realmId, session)) {
             return Optional.empty();
         }
-        if (ApiSupport.isPasswordExpired(session, realmId)) {
-            return Optional.of(HandOffStep.PASSWORD_ROTATION);
-        }
-        return Optional.of(ApiSupport.ordersReady(session, realmId).isEmpty()
-                ? HandOffStep.REGISTRATION_STEPS : HandOffStep.PENDING_ORDERS);
+        return Optional.of(firstOwed(realmId, session));
     }
 
-    /** Gone through: the application is free to be used. */
+    /** What a session held at its arrival is told it owes first. */
+    static HandOffStep firstOwed(String realmId, HttpSession session) {
+        if (ApiSupport.isPasswordExpired(session, realmId)) {
+            return HandOffStep.PASSWORD_ROTATION;
+        }
+        return ApiSupport.ordersReady(session, realmId).isEmpty()
+                ? HandOffStep.REGISTRATION_STEPS : HandOffStep.PENDING_ORDERS;
+    }
+
+    /** Gone through: the realm becomes usable, the application is free to be used. */
     public static void done(String realmId, HttpSession session) {
-        ApiSupport.markArrivalDue(session, realmId, false);
+        ApiSupport.securityContext(realmId, session).completeArrival(session);
         // Gone through for a REST client (HandOff#lend): its session is free too.
         HandOff.arrivalDone(realmId, session);
     }

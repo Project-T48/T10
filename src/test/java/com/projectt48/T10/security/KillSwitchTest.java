@@ -43,8 +43,7 @@ class KillSwitchTest extends AppContextTestBase {
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
 
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     @Test

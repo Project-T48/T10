@@ -55,8 +55,7 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
     }
 
     private void logIn(String realmId, Account account) {
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(realmId, account.email(), PASSWORD, null, null, session));
+        signedIn(Auth.login(realmId, account.email(), PASSWORD, null, null, session), realmId, session);
     }
 
     @Test

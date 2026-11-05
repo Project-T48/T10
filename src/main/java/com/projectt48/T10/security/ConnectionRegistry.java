@@ -207,7 +207,8 @@ public final class ConnectionRegistry {
         try {
             AppConfig config = AppContext.get().getConfig(realmId);
             SecurityContext context = SecurityContext.getHttp(session, config, realmId);
-            return context.isAuthenticated() && idUser.equals(context.getUserId()) ? session : null;
+            // Held at its arrival too: the password replaced there keeps the session that replaced it.
+            return context.isSignedIn() && idUser.equals(context.getUserId()) ? session : null;
         } catch (IllegalStateException invalidated) {
             return null;
         }

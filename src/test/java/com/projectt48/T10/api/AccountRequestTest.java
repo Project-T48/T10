@@ -60,7 +60,7 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     private void logInOnHost() {
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     private List<String> realms() {
@@ -119,8 +119,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertEquals(idUser, Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session)
                 .orElseThrow());
 
-        AuthResult.Success onSecondRealm = assertInstanceOf(AuthResult.Success.class,
-                Auth.login(SECOND_HOST_REALM, email, OTHER_PASSWORD, null, null, new FakeHttpSession()));
+        AuthResult.Success onSecondRealm = accepted(Auth.login(SECOND_HOST_REALM, email, OTHER_PASSWORD, null, null, new FakeHttpSession()));
         assertEquals(idUser, onSecondRealm.idUser(), "The same identity, with the registration password");
         assertEquals(username, Accounts.getUsername(SECOND_HOST_REALM, idUser));
         assertTrue(Roles.hasRole(SECOND_HOST_REALM, idUser, Role.USER));
@@ -249,7 +248,7 @@ class AccountRequestTest extends AppContextTestBase {
 
         // Signing in again is the proof
         HttpSession later = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, later));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, later), HOST_REALM, later);
 
         assertFalse(Orders.keysToNote(HOST_REALM, later).isEmpty(),
                 "Signing in again pays the order, and the keys are handed over");
@@ -271,7 +270,7 @@ class AccountRequestTest extends AppContextTestBase {
         // still there, and so is the set it showed.
         Auth.logout(HOST_REALM, session);
         HttpSession again = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, again), HOST_REALM, again);
         List<String> second = Orders.keysToNote(HOST_REALM, again);
         assertEquals(first, second, "The next connection shows the same set: a copy made before leaving stays right");
         assertTrue(Orders.keysNoted(HOST_REALM, again));
@@ -282,7 +281,7 @@ class AccountRequestTest extends AppContextTestBase {
         // A replacement: the noted keys keep working until the new ones are noted in turn.
         Orders.ask(HOST_REALM, PendingOrderType.resetKey, again);
         HttpSession third = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, third));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, third), HOST_REALM, third);
         List<String> replacing = Orders.keysToNote(HOST_REALM, third);
         assertFalse(replacing.isEmpty());
         assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, second.getFirst(), false),
@@ -305,7 +304,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertFalse(blobs.getFirst().contains(shown.getFirst()), "No key in clear");
 
         HttpSession again = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, again));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, again), HOST_REALM, again);
         assertEquals(shown, Orders.keysToNote(HOST_REALM, again));
         assertEquals(blobs, orderBlobs(), "Shown again: the document is not rewritten");
 
@@ -345,7 +344,7 @@ class AccountRequestTest extends AppContextTestBase {
         String otherEmail = "voisin-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, otherEmail, "u-" + UUID.randomUUID(), PASSWORD).orElseThrow();
         HttpSession other = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other));
+        signedIn(Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other), HOST_REALM, other);
 
         assertThrows(IllegalArgumentException.class,
                 () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, other), other));
@@ -440,7 +439,7 @@ class AccountRequestTest extends AppContextTestBase {
         logInOnHost();
         joinVerifyingRealm("adm-" + UUID.randomUUID());
         Roles.addRole(VERIFYING_REALM, idUser, Role.ADMIN);
-        assertInstanceOf(AuthResult.Success.class, Auth.login(VERIFYING_REALM, email, OTHER_PASSWORD, null, null, session));
+        signedIn(Auth.login(VERIFYING_REALM, email, OTHER_PASSWORD, null, null, session), VERIFYING_REALM, session);
 
         String unknown = "refusal-admin-" + UUID.randomUUID() + "@example.com";
         AccountRequest filed = Accounts.registerAccount(VERIFYING_REALM, unknown, "u-" + UUID.randomUUID(), PASSWORD)
@@ -483,7 +482,7 @@ class AccountRequestTest extends AppContextTestBase {
         String plain = "open-" + UUID.randomUUID() + "@example.com";
         assertTrue(Accounts.registerAccountAndOpenSession(HOST_REALM, plain, "u-" + UUID.randomUUID(),
                 PASSWORD, fresh).orElseThrow().isCreated());
-        assertTrue(Auth.isAuthenticated(HOST_REALM, fresh));
+        assertTrue(Arrival.isDue(HOST_REALM, fresh), "Opened, and held at its arrival: the first keys");
 
         // Filed, not created: the realm confirms its registrations, so somebody else decides later.
         registerVerifyingHostRealm();
@@ -515,7 +514,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertFalse(Accounts.signInAfterRegistration(HOST_REALM, new FakeHttpSession()),
                 "Another browser does not benefit from the registration");
         assertTrue(Accounts.signInAfterRegistration(HOST_REALM, browser));
-        assertTrue(Auth.isAuthenticated(HOST_REALM, browser));
+        assertTrue(Arrival.isDue(HOST_REALM, browser), "Signed in, held at its arrival: the first keys");
         assertFalse(Accounts.signInAfterRegistration(HOST_REALM, browser), "Only once");
     }
 
@@ -530,7 +529,7 @@ class AccountRequestTest extends AppContextTestBase {
         Orders.keysToNote(HOST_REALM, session);
         Orders.keysNoted(HOST_REALM, session);
         HttpSession next = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, next), HOST_REALM, next);
         assertFalse(Orders.takeOffer(HOST_REALM, next), "Nothing is waiting: nothing to show");
     }
 

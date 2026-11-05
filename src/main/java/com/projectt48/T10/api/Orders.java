@@ -36,7 +36,7 @@ public final class Orders {
      * @return false when that order was not waiting
      */
     public static boolean withdraw(String realmId, PendingOrderType type, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Withdrawal of order " + type);
+        String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Withdrawal of order " + type);
         ApiSupport.forgetOrderReady(session, realmId, type);
         return AppContext.get().getPendingOrderService().withdraw(realmId, idUser, type);
     }
@@ -91,7 +91,7 @@ public final class Orders {
     }
 
     private static List<String> keysToNoteNow(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Handover of rescue keys");
+        String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Handover of rescue keys");
         List<String> kept = ApiSupport.keysToNote(session, realmId);
         if (!kept.isEmpty()) {
             return kept;
@@ -118,7 +118,7 @@ public final class Orders {
      * a new set
      */
     public static boolean keysNoted(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Rescue keys noted");
+        String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Rescue keys noted");
         List<String> keys = ApiSupport.keysToNote(session, realmId);
         Optional<PendingOrderType> order = readyKeyOrder(realmId, session);
         ApiSupport.keepKeysToNote(session, realmId, List.of());

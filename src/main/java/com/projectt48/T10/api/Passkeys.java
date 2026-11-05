@@ -93,12 +93,8 @@ public final class Passkeys {
             return new AuthResult.Blocked(block.get().timestampEnd());
         }
 
-        SecurityContext secContext = ApiSupport.securityContext(realmId, session);
-        secContext.login(new UserId(idUser.get()), session);
-        AuthResult.Success success = new AuthResult.Success(idUser.get(), null);
-        ApiSupport.fireLoginSuccess(realmId, idUser.get());
-        Auth.notePendingAccountRequests(realmId, idUser.get(), session);
-        return success;
+        // No password was given: none has to go. What is owed holds the realm, as for any login.
+        return Auth.openRealm(realmId, idUser.get(), false, null, session);
     }
 
     public static List<WebAuthnCredentialInfo> listPasskeys(String realmId, String idUser) {

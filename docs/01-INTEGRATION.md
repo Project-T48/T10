@@ -352,6 +352,7 @@ AuthResult result = Auth.login(realmId, email, motDePasse, clientIp, deviceToken
 
 switch (result) {
     case AuthResult.Success s          -> allerVersApplication(s.idUser());
+    case AuthResult.ArrivalRequired r  -> passerParLArrivee(r.step());   // jamais de jeton ici
     case AuthResult.AwaitingOtp a      -> demanderCode2Fa(a.idUser());
     case AuthResult.Locked l           -> tropDeTentatives(l.retryAfterSeconds());
     case AuthResult.Blocked b          -> compteBloque(b.unblockAtEpochMs());
@@ -366,6 +367,18 @@ switch (result) {
 
 `AuthResult` est une **interface scellée** : ajouter un cas casse la compilation de tous les
 `switch`, ce qui est exactement l'effet recherché sur un type qui décide d'accorder une session.
+
+> **`ArrivalRequired`, depuis 0.0.170 — `Success` veut dire « rien n'est dû ».** Quand la connexion
+> laisse quelque chose à faire avant d'utiliser le compte (mot de passe à remplacer, clés de secours
+> à noter, ordre à recueillir, étape d'inscription), T10 ne répond plus `Success` mais
+> `ArrivalRequired(idUser, step, deviceToken)`, sur tous les chemins : mot de passe, code à usage
+> unique, OIDC, passkey, inscription. La session est alors **connectée mais pas authentifiée**
+> (état `ARRIVAL_DUE`) : `Auth.isAuthenticated` répond non, le filtre des servlets refuse
+> (`ARRIVAL_DUE`, `PASSWORD_EXPIRED` d'abord si le mot de passe est en cause), T10-rest ne donne pas
+> de jeton, et seules les pages de l'arrivée de T10 et la déconnexion l'acceptent ; `Arrival.done`
+> la rend utilisable. Une application qui donne son propre jeton sur `Success` ne peut donc plus en
+> donner un à un compte qui doit encore quelque chose, même écrite sans y penser. Une requête isolée
+> (HTTP Basic) n'ouvre rien dans ce cas : elle est refusée.
 
 > **`AwaitingValidation`, depuis 0.0.116.** Pas encore de compte : une inscription attend sa
 > validation, par le titulaire de l'identité ou par le realm. Après un mot de passe, il n'est répondu
@@ -781,12 +794,14 @@ String token = RestTokens.bearerToken(request);         // l'en-tête Authorizat
 
 `realmId` à `null` accepte le realm du jeton (`check.realmId()` le dit). `TokenStatus` : `VALID`,
 `INVALID_TOKEN`, `SESSION_EXPIRED`, `ACCOUNT_BLOCKED`, `CONNECTION_CLOSED`, `REGISTRATION_INCOMPLETE`,
-`PASSWORD_EXPIRED`, `REALM_NOT_FOUND` (realm fermé au REST), `STARTING`, `UNAVAILABLE`. Une session
+`PASSWORD_EXPIRED`, `ARRIVAL_DUE`, `REALM_NOT_FOUND` (realm fermé au REST), `STARTING`, `UNAVAILABLE`. Une session
 que T10 a fermée est terminée par la lecture même : son jeton cesse d'ouvrir quoi que ce soit.
 
-Le login natif d'une application (le sien, hors T10-rest) n'est pas concerné : `Auth.login` note ce
-qui est dû (`Arrival.noteAtLogin`), c'est à cette application de ne pas donner son propre jeton tant
-qu'`Arrival.dueStep` répond.
+Le login natif d'une application (le sien, hors T10-rest) : depuis 0.0.170, `Auth.login` ne répond
+`Success` que si rien n'est dû ; sinon `ArrivalRequired`, et la session n'est pas authentifiée tant
+que l'arrivée n'est pas passée. Donner son propre jeton sur `Success`, et seulement sur lui, suffit.
+`TokenStatus.ARRIVAL_DUE` dit la même chose d'une session REST (en pratique, T10-rest ne donne pas
+de jeton avant).
 
 ### Ce qui se fait dans un navigateur
 

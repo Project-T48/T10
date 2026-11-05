@@ -181,24 +181,23 @@ public final class HandOff {
         String realmId = handOff.get().realmId();
         SecurityContext client = ApiSupport.securityContext(realmId, handOff.get().target());
         UserId account = client.getUser();
-        if (!client.isAuthenticated() || account == null) {
+        // Held at its arrival: what the lending is for.
+        if (!client.isSignedIn() || account == null) {
             return Lending.NOTHING_TO_DO;
         }
         SecurityContext here = ApiSupport.securityContext(realmId, browser);
-        boolean signedInHere;
-        if (here.isAuthenticated()) {
-            if (!account.idUser().equals(here.getUserId())) {
-                return Lending.OTHER_ACCOUNT;
-            }
-            signedInHere = false;
-        } else {
-            here.login(account, browser);
-            signedInHere = true;
+        boolean signedInHere = !here.isSignedIn();
+        if (!signedInHere && !account.idUser().equals(here.getUserId())) {
+            return Lending.OTHER_ACCOUNT;
         }
         // What the client's login found waiting, found again for this browser: the arrival view
         // reads it from the session it runs in.
         ApiSupport.markPasswordExpired(browser, realmId, ApiSupport.isPasswordExpired(handOff.get().target(), realmId));
         Auth.notePendingAccountRequests(realmId, account.idUser(), browser);
+        if (signedInHere) {
+            // Signed in for the arrival only: held there, as the client is, until it is gone through.
+            here.login(account, browser, true);
+        }
         browser.setAttribute(ATTR_LENT + realmId, new Lent(handOff.get().code(), signedInHere));
         LogAPI.info("HandOff", "[T10] Arrival of a REST client of " + realmId + " gone through in a browser.");
         return signedInHere ? Lending.LENT : Lending.ALREADY_SIGNED_IN;
@@ -226,7 +225,7 @@ public final class HandOff {
             Auth.logout(realmId, browser);
         }
         HandOffRegistry.byCode(lent.code()).ifPresent(handOff -> {
-            ApiSupport.markArrivalDue(handOff.target(), realmId, false);
+            ApiSupport.securityContext(realmId, handOff.target()).completeArrival(handOff.target());
             ApiSupport.markPasswordExpired(handOff.target(), realmId, false);
             HandOffRegistry.done(handOff);
         });
@@ -247,6 +246,7 @@ public final class HandOff {
     private static void settle(HandOffRegistry.HandOff handOff, AuthResult result) {
         switch (result) {
             case AuthResult.Success ignored -> goOn(handOff);
+            case AuthResult.ArrivalRequired ignored -> goOn(handOff);
             case AuthResult.AwaitingOtp ignored -> HandOffRegistry.done(handOff);
             case AuthResult.Blocked ignored -> HandOffRegistry.failed(handOff, result);
             case AuthResult.LoginDisabled ignored -> HandOffRegistry.failed(handOff, result);

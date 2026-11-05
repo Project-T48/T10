@@ -404,16 +404,14 @@ public final class Oidc {
             // The provider is no substitute for the account's own second factor.
             if (AppContext.get().getUserService().isUseOtp(realmId, idUser)) {
                 secContext.setAwaiting2Fa(account, session);
+                // No password was given: none has to go, whatever an earlier login left marked.
+                ApiSupport.markPasswordExpired(session, realmId, false);
                 return new AuthResult.AwaitingOtp(idUser);
             }
 
-            secContext.login(account, session);
-            AuthResult.Success success = new AuthResult.Success(idUser, null);
-            ApiSupport.fireLoginSuccess(realmId, idUser);
-            // As at the end of a password login: arriving through a provider is still arriving, and
-            // the requests waiting on this address are waiting all the same.
-            Auth.notePendingAccountRequests(realmId, idUser, session);
-            return success;
+            // As at the end of a password login: arriving through a provider is still arriving —
+            // what is owed holds the realm, and the requests waiting on this address wait all the same.
+            return Auth.openRealm(realmId, idUser, false, null, session);
 
         } catch (OidcVerificationException | IllegalArgumentException e) {
             LogAPI.warn("Oidc", "[T10] OIDC login failed via " + providerId + ": " + e);

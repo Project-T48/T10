@@ -109,6 +109,27 @@ public class SecurityContext implements Serializable {
     }
 
     /**
+     * The realms this session is signed into, the ones still held at their arrival included — what
+     * the session's rules (idle expiry, blocks, cuts, the kill switch) and its timeout apply to.
+     * Never a question of access: {@link #getListRealm} with {@code true} answers that.
+     */
+    public static List<AppConfig> getSignedInRealms(HttpSession session) {
+        List<AppConfig> appConfigs = new ArrayList<>();
+        if (session == null) return appConfigs;
+        Map<String, AppConfig> allConfigs = AppContext.get().getAllConfigs();
+        if (allConfigs != null) {
+            synchronized (session) {
+                for (Map.Entry<String, AppConfig> entry : allConfigs.entrySet()) {
+                    if (SecurityContext.getHttp(session, entry.getValue(), entry.getKey()).isSignedIn()) {
+                        appConfigs.add(entry.getValue());
+                    }
+                }
+            }
+        }
+        return appConfigs;
+    }
+
+    /**
      * Logs out every realm this session is currently authenticated on — the "all realms"
      * counterpart to isAnyRealmAuthenticated.
      */
@@ -120,7 +141,7 @@ public class SecurityContext implements Serializable {
             if (allConfigs != null) {
                 for (Map.Entry<String, AppConfig> entry : allConfigs.entrySet()) {
                     SecurityContext secContext = SecurityContext.getHttp(session, entry.getValue(), entry.getKey());
-                    if (secContext.isAuthenticated()) {
+                    if (secContext.isSignedIn()) {
                         secContext.logout(session);
                     }
                 }
@@ -197,11 +218,20 @@ public class SecurityContext implements Serializable {
     }
 
     public void login(UserId user, HttpSession session) {
+        login(user, session, false);
+    }
+
+    /**
+     * @param owesArrival whether the login left something to hand over or to ask first (Arrival):
+     * then the realm is signed into but not usable — {@link AuthStatus#ARRIVAL_DUE}, which no door of
+     * the application lets through — until {@link #completeArrival}
+     */
+    public void login(UserId user, HttpSession session, boolean owesArrival) {
         requireSession(session);
         closeAnotherAccount(user, session);
         synchronized (session) {
             this.user = user;
-            this.status = AuthStatus.AUTHENTICATED;
+            this.status = owesArrival ? AuthStatus.ARRIVAL_DUE : AuthStatus.AUTHENTICATED;
             this.save(session);
             // Shares identity with other realms in this session (see SHARED_USER_KEY), under the
             // same lock as the rest of the mutation.
@@ -227,6 +257,26 @@ public class SecurityContext implements Serializable {
             LogAPI.warn("SecurityContext", "[T10] Post-login step for realm " + realmId
                     + " failed: " + e);
         }
+    }
+
+    /**
+     * The arrival gone through: the realm becomes usable. Nothing happens to a realm that owed none,
+     * or that was logged out meanwhile.
+     *
+     * @return whether the realm was waiting for it
+     */
+    public boolean completeArrival(HttpSession session) {
+        requireSession(session);
+        synchronized (session) {
+            if (this.status != AuthStatus.ARRIVAL_DUE) {
+                return false;
+            }
+            this.status = AuthStatus.AUTHENTICATED;
+            this.save(session);
+        }
+        LogAPI.info("SecurityContext", "[T10] Arrival gone through on " + realmId + " for identity "
+                + getUserId() + ": the realm is usable.");
+        return true;
     }
 
     public void setAwaiting2Fa(UserId user, HttpSession session) {
@@ -264,8 +314,9 @@ public class SecurityContext implements Serializable {
             session.removeAttribute(getSessionAttributeKey());
             updateRegistry(session, realmId, AuthStatus.ANONYMOUS);
 
-            // Only clears the shared idUser once no realm in this session is authenticated
-            if (!registry(session).containsValue(AuthStatus.AUTHENTICATED)) {
+            // Only clears the shared idUser once no realm in this session is signed into
+            if (!registry(session).containsValue(AuthStatus.AUTHENTICATED)
+                    && !registry(session).containsValue(AuthStatus.ARRIVAL_DUE)) {
                 session.removeAttribute(SHARED_USER_KEY);
             }
         }
@@ -294,8 +345,17 @@ public class SecurityContext implements Serializable {
 
     // ===== Getters & accessors =====
 
+    /** Usable: signed in, nothing owed. The question every door of the application asks. */
     public boolean isAuthenticated() {
         return this.status == AuthStatus.AUTHENTICATED;
+    }
+
+    /**
+     * Signed in, usable or held at its arrival — the question of T10's own machinery (the session's
+     * rules, its connections, the arrival's pages), never of access.
+     */
+    public boolean isSignedIn() {
+        return this.status == AuthStatus.AUTHENTICATED || this.status == AuthStatus.ARRIVAL_DUE;
     }
 
     public UserId getUser() {
@@ -322,6 +382,8 @@ public class SecurityContext implements Serializable {
     public enum AuthStatus {
         ANONYMOUS,
         AWAITING_2FA,
+        /** Signed in, but the login left something owed first (Arrival): not usable yet. */
+        ARRIVAL_DUE,
         AUTHENTICATED
     }
 }

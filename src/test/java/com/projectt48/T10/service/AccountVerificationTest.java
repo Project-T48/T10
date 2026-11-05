@@ -76,8 +76,7 @@ class AccountVerificationTest extends AppContextTestBase {
 
         String idUser = Accounts.validateAccountRequest(VERIFYING_REALM, email, request.idRequest()).orElseThrow();
 
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class,
-                Auth.login(VERIFYING_REALM, email, PASSWORD, null, null, new FakeHttpSession()));
+        AuthResult.Success success = accepted(Auth.login(VERIFYING_REALM, email, PASSWORD, null, null, new FakeHttpSession()));
         assertEquals(idUser, success.idUser());
         assertEquals(username, Accounts.getUsername(VERIFYING_REALM, idUser));
         assertEquals(StatusAccountInVerify.verified,

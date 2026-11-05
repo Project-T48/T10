@@ -730,7 +730,8 @@ public final class Accounts {
      * until {@link #rotatePassword} — T10's arrival asks for it.
      */
     public static boolean isPasswordChangeDue(String realmId, HttpSession session) {
-        return ApiSupport.isPasswordExpired(session, realmId) && Auth.isAuthenticated(realmId, session);
+        return ApiSupport.isPasswordExpired(session, realmId)
+                && ApiSupport.securityContext(realmId, session).isSignedIn();
     }
 
     /**
@@ -742,7 +743,7 @@ public final class Accounts {
      * @throws IllegalArgumentException the session is not signed in to this realm
      */
     public static boolean giveRotationKey(String realmId, String rescueKey, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Password rotation");
+        String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Password rotation");
         requirePasswordChangeDue(realmId, session);
         if (rescueKey == null || rescueKey.isBlank()
                 || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
@@ -768,7 +769,7 @@ public final class Accounts {
      * @throws IllegalStateException no change is due on this session
      */
     public static void rotatePassword(String realmId, String newPassword, String confirmPassword, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Password rotation");
+        String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Password rotation");
         requirePasswordChangeDue(realmId, session);
         if (!ApiSupport.isRotationKeyGiven(session, realmId)) {
             throw new IdentityProofRefusedException();

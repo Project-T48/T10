@@ -142,6 +142,23 @@ final class ApiSupport {
     }
 
     /**
+     * {@link #requireOwnAccount} for what T10's arrival does (Arrival): a session held there, signed
+     * in but not usable yet, is let through as well — to note its keys, collect its orders, replace
+     * its password. Nothing else accepts such a session.
+     *
+     * @throws IllegalArgumentException the session is not signed in to this realm
+     */
+    static String requireArrivingAccount(String realmId, HttpSession session, String operation) {
+        SecurityContext context = securityContext(realmId, session);
+        String idUser = context.getUserId();
+        if (!context.isSignedIn() || idUser == null) {
+            throw new IllegalArgumentException("[T10] " + operation + " refused: the session is not signed in to realm "
+                    + realmId + ".");
+        }
+        return idUser;
+    }
+
+    /**
      * Spends one of the rescue keys of the account this session holds on this realm.
      *
      * @throws IdentityProofRefusedException the key is wrong, already spent, or absent
@@ -368,24 +385,6 @@ final class ApiSupport {
         } else {
             session.setAttribute(KEYS_TO_NOTE + "_" + realmId, List.copyOf(keys));
         }
-    }
-
-    /** Set at a login that left something to hand over or to ask: see Arrival. */
-    private static final String ARRIVAL_DUE = "T10_ARRIVAL_DUE";
-
-    static void markArrivalDue(HttpSession session, String realmId, boolean due) {
-        if (session == null) {
-            return;
-        }
-        if (due) {
-            session.setAttribute(ARRIVAL_DUE + "_" + realmId, Boolean.TRUE);
-        } else {
-            session.removeAttribute(ARRIVAL_DUE + "_" + realmId);
-        }
-    }
-
-    static boolean isArrivalDue(HttpSession session, String realmId) {
-        return session != null && session.getAttribute(ARRIVAL_DUE + "_" + realmId) != null;
     }
 
     /** Set at a password login whose password had to go: see Accounts#rotatePassword. */

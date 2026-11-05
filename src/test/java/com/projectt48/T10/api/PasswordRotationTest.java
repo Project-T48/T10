@@ -81,14 +81,15 @@ class PasswordRotationTest extends AppContextTestBase {
                 AccountBlob.EMPTY.withPasswordChangedAt(System.currentTimeMillis() - days * DAY));
     }
 
+    /** Credentials accepted; the session left where the login puts it — at its arrival if it owes one. */
     private void login() {
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        accepted(Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
     }
 
     private String adminOf(String realmId, HttpSession adminSession) {
         String adminEmail = "admin-" + UUID.randomUUID() + "@example.com";
         String admin = Admin.registerAdminAccount(realmId, adminEmail, "a-" + UUID.randomUUID(), PASSWORD).orElseThrow();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(realmId, adminEmail, PASSWORD, null, null, adminSession));
+        signedIn(Auth.login(realmId, adminEmail, PASSWORD, null, null, adminSession), realmId, adminSession);
         return admin;
     }
 
@@ -169,9 +170,10 @@ class PasswordRotationTest extends AppContextTestBase {
 
         assertFalse(Accounts.isPasswordChangeDue(HOST_REALM, session));
         assertFalse(Accounts.isRotationKeyGiven(HOST_REALM, session), "One key, one change");
-        assertTrue(Auth.isAuthenticated(HOST_REALM, session), "The connection replacing it stays");
+        assertTrue(Arrival.isDue(HOST_REALM, session),
+                "The connection replacing it stays, still at its arrival: the first keys come next");
         HttpSession next = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, NEW_PASSWORD, null, null, next));
+        signedIn(Auth.login(HOST_REALM, email, NEW_PASSWORD, null, null, next), HOST_REALM, next);
         assertFalse(Accounts.isPasswordChangeDue(HOST_REALM, next), "A new password starts a new life");
     }
 
@@ -208,8 +210,9 @@ class PasswordRotationTest extends AppContextTestBase {
         AuthResult result = Auth.authenticateRequest(HOST_REALM, email, PASSWORD, null, () -> {
             throw new AssertionError("No session may be asked for");
         });
-        assertInstanceOf(AuthResult.Success.class, result);
-        assertTrue(Accounts.isPasswordExpired(HOST_REALM, idUser), "What the servlet filter refuses");
+        AuthResult.ArrivalRequired held = assertInstanceOf(AuthResult.ArrivalRequired.class, result);
+        assertEquals(HandOffStep.PASSWORD_ROTATION, held.step(), "What the servlet filter refuses");
+        assertTrue(Accounts.isPasswordExpired(HOST_REALM, idUser));
     }
 
     @Test
@@ -222,7 +225,9 @@ class PasswordRotationTest extends AppContextTestBase {
 
         assertTrue(Accounts.isPasswordExpired(HOST_REALM, idUser));
         HttpSession next = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        AuthResult.ArrivalRequired held = assertInstanceOf(AuthResult.ArrivalRequired.class,
+                Auth.login(HOST_REALM, email, PASSWORD, null, null, next));
+        assertEquals(HandOffStep.PASSWORD_ROTATION, held.step());
         assertTrue(Accounts.isPasswordChangeDue(HOST_REALM, next));
 
         assertTrue(Accounts.giveRotationKey(HOST_REALM, rescueKeyOf(HOST_REALM, next), next));

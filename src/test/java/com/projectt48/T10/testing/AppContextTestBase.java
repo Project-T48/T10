@@ -9,12 +9,18 @@ import com.projectt48.T10.realm.T14;
 import com.projectt48.T10.realm.T15;
 import com.projectt48.T10.realm.T17;
 import com.projectt48.T10.api.Accounts;
+import com.projectt48.T10.api.Arrival;
+import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.api.RescueKeys;
+import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.T10.service.PendingOrderService;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeAll;
+
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
  * Boots a real AppContext once per JVM for the tests that need one (anything reaching the api
@@ -118,5 +124,41 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
                 .orElseThrow(() -> new AssertionError("The session is not logged in to " + realmId))
                 .idUser();
         return RescueKeys.regenerateRescueKeys(realmId, idUser, false).getFirst();
+    }
+
+    /**
+     * A login gone through to the end, as its holder does in a browser: past its arrival when it owes
+     * one (since 0.0.170 a login owing something is held there — a new account owes its first rescue
+     * keys). Only the arrival's state is settled: what it marked (orders ready, a password to replace)
+     * stays, as the tests written before 0.0.170 expect.
+     */
+    protected static AuthResult.Success signedIn(AuthResult result, String realmId, HttpSession session) {
+        if (result instanceof AuthResult.ArrivalRequired owed) {
+            Arrival.done(realmId, session);
+            return new AuthResult.Success(owed.idUser(), owed.deviceToken());
+        }
+        return assertInstanceOf(AuthResult.Success.class, result);
+    }
+
+    /**
+     * An account that owes nothing any more: its first rescue keys handed over and noted, as its first
+     * login in a browser does — what a single request (HTTP Basic) needs, having no arrival of its
+     * own to go through.
+     */
+    protected static void firstKeysNoted(String realmId, String idUser) {
+        PendingOrderService orders = AppContext.get().getPendingOrderService();
+        orders.commitKeys(realmId, idUser, PendingOrderType.addKey,
+                orders.prepareKeys(realmId, idUser, PendingOrderType.addKey));
+    }
+
+    /**
+     * Credentials accepted, the session not used afterwards: usable at once ({@code Success}) or held
+     * at its arrival ({@code ArrivalRequired}), the same account either way.
+     */
+    protected static AuthResult.Success accepted(AuthResult result) {
+        if (result instanceof AuthResult.ArrivalRequired owed) {
+            return new AuthResult.Success(owed.idUser(), owed.deviceToken());
+        }
+        return assertInstanceOf(AuthResult.Success.class, result);
     }
 }

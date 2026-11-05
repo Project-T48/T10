@@ -50,7 +50,8 @@ public final class SessionPolicy {
             return fallback(visitedRealm);
         }
 
-        List<AppConfig> authenticated = SecurityContext.getListRealm(session, true);
+        // Held at its arrival too: its timeout is the realm's from the login on.
+        List<AppConfig> authenticated = SecurityContext.getSignedInRealms(session);
         if (authenticated.isEmpty()) {
             return fallback(visitedRealm);
         }

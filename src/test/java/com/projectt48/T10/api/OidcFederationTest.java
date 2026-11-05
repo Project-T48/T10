@@ -155,12 +155,10 @@ class OidcFederationTest extends AppContextTestBase {
     @DisplayName("A new address gets its account, linked: the provider changing the address later opens the same one")
     void newAccountIsLinkedAndFollowsTheSubject() {
         String subject = "sub-" + UUID.randomUUID();
-        AuthResult.Success first = assertInstanceOf(AuthResult.Success.class,
-                signIn(new FakeHttpSession(), said(subject, address(), true)));
+        AuthResult.Success first = accepted(signIn(new FakeHttpSession(), said(subject, address(), true)));
 
         // Same person, another address at the provider: the link, not the address, decides.
-        AuthResult.Success again = assertInstanceOf(AuthResult.Success.class,
-                signIn(new FakeHttpSession(), said(subject, address(), false)));
+        AuthResult.Success again = accepted(signIn(new FakeHttpSession(), said(subject, address(), false)));
 
         assertEquals(first.idUser(), again.idUser());
         assertNotNull(AppContext.get().getOidcLinkService().find(HOST_REALM, identity(subject)).orElseThrow()
@@ -174,8 +172,7 @@ class OidcFederationTest extends AppContextTestBase {
         String idUser = account(email);
         String subject = "sub-" + UUID.randomUUID();
 
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class,
-                signIn(new FakeHttpSession(), said(subject, email, true)));
+        AuthResult.Success success = accepted(signIn(new FakeHttpSession(), said(subject, email, true)));
 
         assertEquals(idUser, success.idUser());
         assertEquals(idUser, AppContext.get().getOidcLinkService().find(HOST_REALM, identity(subject))
@@ -205,7 +202,7 @@ class OidcFederationTest extends AppContextTestBase {
         String idUser = account(email);
         String subject = "sub-" + UUID.randomUUID();
         HttpSession session = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
 
         assertTrue(Oidc.startLinking(HOST_REALM, providerId, PASSWORD, REDIRECT, session).isPresent());
         assertTrue(Oidc.isLinking(HOST_REALM, providerId, session));
@@ -217,15 +214,14 @@ class OidcFederationTest extends AppContextTestBase {
         assertEquals(1, Oidc.myLinks(HOST_REALM, session).size());
 
         // Now it opens the account, whatever address the provider reports.
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class,
-                signIn(new FakeHttpSession(), said(subject, address(), null)));
+        AuthResult.Success success = accepted(signIn(new FakeHttpSession(), said(subject, address(), null)));
         assertEquals(idUser, success.idUser());
 
         // Another account trying to link the same identity is told it belongs elsewhere.
         String otherEmail = address();
         account(otherEmail);
         HttpSession other = new FakeHttpSession();
-        Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other);
+        signedIn(Auth.login(HOST_REALM, otherEmail, PASSWORD, null, null, other), HOST_REALM, other);
         Oidc.startLinking(HOST_REALM, providerId, PASSWORD, REDIRECT, other).orElseThrow();
         assertEquals(OidcLinkResult.LINKED_ELSEWHERE, returnFromProvider(other, said(subject, otherEmail, true),
                 () -> Oidc.handleOidcLink(HOST_REALM, providerId, "code", stateOf(other), other)));
@@ -241,7 +237,7 @@ class OidcFederationTest extends AppContextTestBase {
         String email = address();
         account(email);
         HttpSession session = new FakeHttpSession();
-        Auth.login(HOST_REALM, email, PASSWORD, null, null, session);
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
         Oidc.startLinking(HOST_REALM, providerId, PASSWORD, REDIRECT, session).orElseThrow();
         Auth.logout(HOST_REALM, session);
 
@@ -259,7 +255,7 @@ class OidcFederationTest extends AppContextTestBase {
         String subject = "sub-" + UUID.randomUUID();
         signIn(new FakeHttpSession(), said(subject, email, true));
         HttpSession session = new FakeHttpSession();
-        Auth.login(HOST_REALM, email, PASSWORD, null, null, session);
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
 
         assertThrows(IdentityProofRefusedException.class,
                 () -> Oidc.unlink(HOST_REALM, issuer, subject, "not-a-key", session));
@@ -272,8 +268,7 @@ class OidcFederationTest extends AppContextTestBase {
     @DisplayName("Erasing the account erases its links")
     void erasureRemovesTheLinks() {
         String subject = "sub-" + UUID.randomUUID();
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class,
-                signIn(new FakeHttpSession(), said(subject, address(), true)));
+        AuthResult.Success success = accepted(signIn(new FakeHttpSession(), said(subject, address(), true)));
 
         RgpdService.deleteRealm(HOST_REALM, success.idUser());
 
@@ -285,7 +280,7 @@ class OidcFederationTest extends AppContextTestBase {
     void signInIsRememberedAndEndsAtTheProviderWhenSet() {
         HttpSession session = new FakeHttpSession();
         String email = address();
-        assertInstanceOf(AuthResult.Success.class, signIn(session, said("sub-" + UUID.randomUUID(), email, true)));
+        accepted(signIn(session, said("sub-" + UUID.randomUUID(), email, true)));
 
         OidcSignIn signIn = Oidc.lastSignIn(HOST_REALM, session).orElseThrow();
         assertEquals(providerId, signIn.providerId());

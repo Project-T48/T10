@@ -88,8 +88,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
     void enabledAdminCanLogIn() {
         session = new FakeHttpSession();
 
-        AuthResult.Success success = assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, adminEmail, PASSWORD, null, null, session));
+        AuthResult.Success success = signedIn(Auth.login(HOST_REALM, adminEmail, PASSWORD, null, null, session), HOST_REALM, session);
 
         assertEquals(adminIdUser, success.idUser());
     }
@@ -119,8 +118,7 @@ class AdminAccountBootstrapTest extends AppContextTestBase {
 
         Admin.setBootstrapAdminEnabled(false);
 
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     @Test

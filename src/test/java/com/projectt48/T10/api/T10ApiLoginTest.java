@@ -52,8 +52,13 @@ class T10ApiLoginTest extends AppContextTestBase {
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
     }
 
+    /** The login, gone through to the end when it is accepted (signedIn): its arrival passed. */
     private AuthResult login(String password) {
-        return Auth.login(HOST_REALM, email, password, null, null, session);
+        return pastArrival(Auth.login(HOST_REALM, email, password, null, null, session));
+    }
+
+    private AuthResult pastArrival(AuthResult result) {
+        return result instanceof AuthResult.ArrivalRequired ? signedIn(result, HOST_REALM, session) : result;
     }
 
     @Test
@@ -133,7 +138,7 @@ class T10ApiLoginTest extends AppContextTestBase {
 
     /** A login whose client sent the device-token header — blank, the way a client enrols. */
     private AuthResult loginEnrollingDevice() {
-        return Auth.login(HOST_REALM, email, PASSWORD, null, "", session);
+        return pastArrival(Auth.login(HOST_REALM, email, PASSWORD, null, "", session));
     }
 
     @Test
@@ -162,8 +167,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     void presentedDeviceTokenIsRotated() {
         String first = assertInstanceOf(AuthResult.Success.class, loginEnrollingDevice()).deviceToken();
 
-        AuthResult.Success second = assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, email, PASSWORD, null, first, new FakeHttpSession()));
+        AuthResult.Success second = accepted(Auth.login(HOST_REALM, email, PASSWORD, null, first, new FakeHttpSession()));
 
         assertNotEquals(first, second.deviceToken(), "Every login must issue a new token");
         assertFalse(AppContext.get().getDeviceTokenService().isRecognized(idUser, HOST_REALM, first),

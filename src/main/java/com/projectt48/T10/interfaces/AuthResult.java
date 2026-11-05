@@ -1,11 +1,30 @@
 package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.api.Auth;
+import com.projectt48.T10.enums.HandOffStep;
 
 public sealed interface AuthResult {
 
-    /** Successful authentication (direct email/password, or OTP validated after AwaitingOtp). */
+    /**
+     * Successful authentication (direct email/password, or OTP validated after AwaitingOtp), with
+     * nothing owed: the account may be used at once. Anything owed gives {@link ArrivalRequired}
+     * instead, never this.
+     */
     record Success(String idUser, String deviceToken) implements AuthResult {
+    }
+
+    /**
+     * The account is who it says, but its login left something owed before it may be used: a
+     * password to replace, rescue keys to note or another order to collect, a registration step to
+     * answer. The session is signed in yet <em>not</em> authenticated — no door of the application
+     * lets it through (Auth#isAuthenticated says no, ServletSecurityFilter refuses it) — until T10's
+     * arrival pages are gone through (Arrival). Never grounds for issuing a token of the
+     * application's own: that is what this result exists to prevent.
+     *
+     * @param step the first thing owed, the way a client without a browser is told of it
+     * @param deviceToken as in {@link Success}: the device is recognised next time, whatever is owed
+     */
+    record ArrivalRequired(String idUser, HandOffStep step, String deviceToken) implements AuthResult {
     }
 
     /**

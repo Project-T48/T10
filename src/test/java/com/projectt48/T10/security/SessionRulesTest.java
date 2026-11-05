@@ -45,8 +45,7 @@ class SessionRulesTest extends AppContextTestBase {
         String email = "rules-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
-        return assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, email, PASSWORD, null, null, session)).idUser();
+        return signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session).idUser();
     }
 
     /** The technical realm refuses logins by design; its context is opened directly. */
@@ -96,12 +95,12 @@ class SessionRulesTest extends AppContextTestBase {
         String email = "rules-" + UUID.randomUUID() + "@example.com";
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
         Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
         Admin.unblockAccount(HOST_REALM, idUser);
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
 
         // Without the change count, the cached "blocked" closed the fresh login again for a minute.
         assertEquals(Set.of(), SessionRules.closeBlockedRealms(session));

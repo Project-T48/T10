@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.exceptions.AccountAwaitingValidationException;
 import com.projectt48.T10.exceptions.TooManyAttemptsException;
+import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
@@ -118,21 +119,25 @@ public final class Auth {
                 return new AuthResult.AwaitingOtp(connect.idUser());
             }
 
-            // A single request has nowhere to choose another password: no session comes of it, and
-            // the caller is refused (ServletSecurityFilter).
-            HttpSession opened = interactive || !passwordExpired ? session.get() : null;
-            if (opened == null) {
-                // One request authenticated, no session opened: nothing to announce as a login.
-                return new AuthResult.Success(connect.idUser(), null);
+            if (!interactive) {
+                // A single request has nowhere to go through what is owed — a password to choose,
+                // keys to note, a step to answer: no session comes of it, and the caller is refused
+                // (ServletSecurityFilter).
+                Optional<HandOffStep> owed = passwordExpired ? Optional.of(HandOffStep.PASSWORD_ROTATION)
+                        : Arrival.owedWithoutSession(realmId, connect.idUser());
+                if (owed.isPresent()) {
+                    return new AuthResult.ArrivalRequired(connect.idUser(), owed.get(), null);
+                }
+                HttpSession opened = session.get();
+                if (opened == null) {
+                    // One request authenticated, no session opened: nothing to announce as a login.
+                    return new AuthResult.Success(connect.idUser(), null);
+                }
+                return openRealm(realmId, connect.idUser(), false, null, opened);
             }
-            ApiSupport.securityContext(realmId, opened).login(idUser, opened);
-            ApiSupport.markPasswordExpired(opened, realmId, passwordExpired);
             String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken,
                     account.isPresent() && account.get().idUser().equals(connect.idUser()) ? device : Optional.empty());
-            AuthResult.Success success = new AuthResult.Success(connect.idUser(), newDeviceToken);
-            ApiSupport.fireLoginSuccess(realmId, connect.idUser());
-            notePendingAccountRequests(realmId, connect.idUser(), opened);
-            return success;
+            return openRealm(realmId, connect.idUser(), passwordExpired, newDeviceToken, session.get());
 
         } catch (RealmLoginDisabledException e) {
             return new AuthResult.LoginDisabled();
@@ -171,11 +176,10 @@ public final class Auth {
                     + " for identity " + idUser + ": account blocked.");
             return false;
         }
-        ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session);
-        ApiSupport.fireLoginSuccess(realmId, idUser);
-        notePendingAccountRequests(realmId, idUser, session);
+        AuthResult opened = openRealm(realmId, idUser, false, null, session);
         LogAPI.config("Auth", "[T10] Session opened following the registration on " + realmId
-                + " for identity " + idUser + ".");
+                + " for identity " + idUser + (opened instanceof AuthResult.ArrivalRequired
+                ? ", held at its arrival." : "."));
         return true;
     }
 
@@ -206,17 +210,40 @@ public final class Auth {
                 return new AuthResult.InvalidCredentials();
             }
 
-            secContext.login(pending, session);
             String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken, device);
-            AuthResult.Success success = new AuthResult.Success(pending.idUser(), newDeviceToken);
-            ApiSupport.fireLoginSuccess(realmId, pending.idUser());
-            notePendingAccountRequests(realmId, pending.idUser(), session);
-            return success;
+            // The password's own verdict, marked when it was accepted.
+            return openRealm(realmId, pending.idUser(), ApiSupport.isPasswordExpired(session, realmId),
+                    newDeviceToken, session);
 
         } catch (TooManyAttemptsException e) {
             ApiSupport.fireAccountLocked(realmId, LoginAttempt.otp(pending.idUser()), e.getRetryAfterSeconds());
             return new AuthResult.Locked(e.getRetryAfterSeconds());
         }
+    }
+
+    /**
+     * Opens the realm to an account whose proof was accepted — the one way every login ends:
+     * password, second factor, identity provider, passkey, registration. What it finds waiting is
+     * marked first; then the realm is opened usable ({@link AuthResult.Success}), or held at its
+     * arrival when anything is owed ({@link AuthResult.ArrivalRequired}) — never usable with
+     * something owed, whoever reads the result.
+     *
+     * @param passwordExpired whether the password this login was proved with has to go
+     */
+    static AuthResult openRealm(String realmId, String idUser, boolean passwordExpired, String deviceToken,
+                                HttpSession session) {
+        ApiSupport.markPasswordExpired(session, realmId, passwordExpired);
+        notePendingAccountRequests(realmId, idUser, session);
+        boolean owed = Arrival.owedAtLogin(realmId, idUser, session);
+        ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session, owed);
+        ApiSupport.fireLoginSuccess(realmId, idUser);
+        if (!owed) {
+            return new AuthResult.Success(idUser, deviceToken);
+        }
+        HandOffStep step = Arrival.firstOwed(realmId, session);
+        LogAPI.info("Auth", "[T10] Login of identity " + idUser + " on " + realmId
+                + " held at its arrival: " + step + " owed first.");
+        return new AuthResult.ArrivalRequired(idUser, step, deviceToken);
     }
 
     private static Optional<AuthResult.Blocked> blockedResult(String realmId, String idUser) {
@@ -272,13 +299,6 @@ public final class Auth {
             LogAPI.config("Auth", "[T10] Pending orders not collected for the session on "
                     + realmId + ": " + failure.getMessage());
         }
-        try {
-            Arrival.noteAtLogin(realmId, idUser, session);
-        } catch (RuntimeException failure) {
-            // The steps stay enforced on the realm's own pages (AccountSecurityFilter).
-            LogAPI.config("Auth", "[T10] Arrival not decided for the session on " + realmId + ": "
-                    + failure.getMessage());
-        }
     }
 
     /** A new token for the device — the one {@code device} recognised forgotten. None asked: none given. */
@@ -293,6 +313,11 @@ public final class Auth {
         ApiSupport.securityContext(realmId, session).logout(session);
     }
 
+    /**
+     * Whether this session may use this realm: signed in, second factor given, nothing owed. A session
+     * held at its arrival (a password to replace, keys to note, a step to answer) is not — it is told
+     * apart by {@link Arrival#isDue}.
+     */
     public static boolean isAuthenticated(String realmId, HttpSession session) {
         return ApiSupport.securityContext(realmId, session).isAuthenticated();
     }

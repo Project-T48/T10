@@ -48,7 +48,7 @@ class DevRoleTest extends AppContextTestBase {
         // Authenticating the actor is the point: the rule reads the session's roles, not the
         // caller's word for them.
         if (prefix.equals("admin")) {
-            Auth.login(HOST_REALM, email, PASSWORD, null, null, adminSession);
+            signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, adminSession), HOST_REALM, adminSession);
         }
         return idUser;
     }
@@ -108,7 +108,7 @@ class DevRoleTest extends AppContextTestBase {
         String userIdUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow().idUser();
         Roles.setRoles(HOST_REALM, userIdUser, Set.of(Role.USER));
-        Auth.login(HOST_REALM, email, PASSWORD, null, null, userSession);
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, userSession), HOST_REALM, userSession);
 
         // Code review 0.0.155: only granting DEV was checked — a USER could make itself ADMIN.
         assertThrows(IllegalArgumentException.class,

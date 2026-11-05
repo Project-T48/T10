@@ -9,6 +9,7 @@ import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.context.UserSessionContext;
+import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.ServletDenial;
@@ -317,6 +318,12 @@ public class ServletSecurityFilter implements Filter {
             // as logged out here.
             SecurityContext secContext = SecurityContext.getHttp(session, config, realmId);
             SecurityContext.AuthStatus status = secContext.getStatus();
+            if (status == SecurityContext.AuthStatus.ARRIVAL_DUE) {
+                // Signed in, not usable: what the login left owed comes first (Arrival). The
+                // password first, as the arrival itself asks it.
+                return Authentication.refused(Accounts.isPasswordChangeDue(realmId, session)
+                        ? ServletDenial.PASSWORD_EXPIRED : ServletDenial.ARRIVAL_DUE, false);
+            }
             if (status == SecurityContext.AuthStatus.AUTHENTICATED
                     || (allowPending && status == SecurityContext.AuthStatus.AWAITING_2FA)) {
                 RealmIdleExpiry.recordActivity(session, realmId, System.currentTimeMillis());
@@ -369,6 +376,11 @@ public class ServletSecurityFilter implements Filter {
         // (SecurityContext, through CurrentHttpRequest).
         return switch (result) {
             case AuthResult.Success success -> passwordCaller(realmId, success.idUser());
+            // Something owed, which a single request cannot go through: no session, refused.
+            case AuthResult.ArrivalRequired owed -> Authentication.refused(
+                    owed.step() == HandOffStep.PASSWORD_ROTATION ? ServletDenial.PASSWORD_EXPIRED
+                            : owed.step() == HandOffStep.REGISTRATION_STEPS ? ServletDenial.REGISTRATION_INCOMPLETE
+                            : ServletDenial.ARRIVAL_DUE, false);
             // Nothing recorded (Auth#authenticateRequest): the request cannot carry the code.
             case AuthResult.AwaitingOtp awaiting -> allowPending
                     ? passwordCaller(realmId, awaiting.idUser())

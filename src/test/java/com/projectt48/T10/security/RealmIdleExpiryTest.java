@@ -59,8 +59,7 @@ class RealmIdleExpiryTest extends AppContextTestBase {
         String email = "idle-" + UUID.randomUUID() + "@example.com";
         Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     /** The technical realm refuses logins by design; its context is opened directly. */

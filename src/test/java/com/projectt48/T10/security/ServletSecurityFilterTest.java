@@ -2,11 +2,14 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Admin;
+import com.projectt48.T10.api.Arrival;
 import com.projectt48.T10.api.Auth;
+import com.projectt48.T10.api.Orders;
 import com.projectt48.T10.api.Realms;
 import com.projectt48.T10.api.Tokens;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.SessionTimeout;
@@ -91,9 +94,15 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         return email;
     }
 
+    /** An account owing nothing: what a single request (HTTP Basic) needs to go through. */
+    private static String registerReadyOnHost() {
+        String email = registerOnHost();
+        firstKeysNoted(HOST_REALM, Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser());
+        return email;
+    }
+
     private static void loginOnHost(HttpSession session) {
-        assertInstanceOf(AuthResult.Success.class,
-                Auth.login(HOST_REALM, registerOnHost(), PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, registerOnHost(), PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     private RecordingChain run(FakeHttp.Request request, FakeHttp.Response response) throws Exception {
@@ -265,6 +274,53 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         assertTrue(RealmIdleExpiry.lastActivity(session, HOST_REALM) > earlier);
     }
 
+    /** An account whose next login owes its arrival: an order placed, collected at that login. */
+    private static String registerOwingAnOrder() {
+        String email = registerOnHost();
+        HttpSession first = new FakeHttpSession();
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, first), HOST_REALM, first);
+        Orders.ask(HOST_REALM, PendingOrderType.resetKey, first);
+        Auth.logout(HOST_REALM, first);
+        return email;
+    }
+
+    @Test
+    @DisplayName("A session held at its arrival is refused 403 arrival_due, then let through once it is done")
+    void heldSessionIsRefusedUntilTheArrivalIsDone() throws Exception {
+        String email = registerOwingAnOrder();
+        HttpSession session = new FakeHttpSession();
+        assertInstanceOf(AuthResult.ArrivalRequired.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        FakeHttp.Response held = new FakeHttp.Response();
+
+        RecordingChain refused = run(new FakeHttp.Request().session(session).servlet("private", PrivateServlet.class), held);
+
+        assertFalse(refused.reached, "A login owing its arrival must reach nothing of the application");
+        assertEquals(403, held.status());
+        assertTrue(held.body().contains("\"arrival_due\""), held.body());
+
+        Orders.keysToNote(HOST_REALM, session);
+        Orders.keysNoted(HOST_REALM, session);
+        Arrival.done(HOST_REALM, session);
+        RecordingChain through = run(new FakeHttp.Request().session(session).servlet("private", PrivateServlet.class),
+                new FakeHttp.Response());
+
+        assertTrue(through.reached);
+    }
+
+    @Test
+    @DisplayName("A Basic call for an account owing its arrival is refused, and leaves no session")
+    void basicCallOwingTheArrivalIsRefused() throws Exception {
+        FakeHttp.Request request = basic(registerOwingAnOrder(), PASSWORD);
+        FakeHttp.Response response = new FakeHttp.Response();
+
+        RecordingChain chain = run(request, response);
+
+        assertFalse(chain.reached);
+        assertEquals(403, response.status());
+        assertTrue(response.body().contains("\"arrival_due\""), response.body());
+        assertNull(request.currentSession(), "Nothing owed can be gone through by a single request");
+    }
+
     @Test
     @DisplayName("A database failure while answering ends the request with 503 and a Retry-After — never a guess")
     void databaseFailureAnswers503() throws Exception {
@@ -297,7 +353,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     @DisplayName("An HTTP Basic login renews the session id once, through the login itself")
     void basicLoginRenewsTheSessionId() throws Exception {
         String credentials = Base64.getEncoder()
-                .encodeToString((registerOnHost() + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+                .encodeToString((registerReadyOnHost() + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
         FakeHttp.Request request = new FakeHttp.Request().servlet("private", PrivateServlet.class)
                 .header("Authorization", "Basic " + credentials);
 
@@ -311,7 +367,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     @DisplayName("A Basic call that comes with a session is let through alone, the session left logged out")
     void basicCallLeavesAnExistingSessionAlone() throws Exception {
         HttpSession visitor = new FakeHttpSession();
-        FakeHttp.Request request = basic(registerOnHost(), PASSWORD).session(visitor);
+        FakeHttp.Request request = basic(registerReadyOnHost(), PASSWORD).session(visitor);
 
         RecordingChain chain = run(request, new FakeHttp.Response());
 

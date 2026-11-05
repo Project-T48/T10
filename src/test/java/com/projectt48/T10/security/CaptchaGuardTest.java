@@ -99,7 +99,7 @@ class CaptchaGuardTest extends AppContextTestBase {
         insideARequest();
         Captcha.markPassed(HOST_REALM, session);
 
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     @Test
@@ -107,7 +107,7 @@ class CaptchaGuardTest extends AppContextTestBase {
     void outsideARequestNoCaptcha() {
         String email = registerOnHost();
 
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
     }
 
     @Test
@@ -139,7 +139,7 @@ class CaptchaGuardTest extends AppContextTestBase {
                 () -> RescueKeys.verifyRescueKey(HOST_REALM, idUser, "not-a-key", false));
 
         CurrentHttpRequest.set(null);
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
         insideARequest();
         // Logged in: confirming an operation, not recovering an account
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, "not-a-key", false));
@@ -164,8 +164,11 @@ class CaptchaGuardTest extends AppContextTestBase {
     @DisplayName("HTTP Basic on a servlet declaring captchaExempt goes through")
     void basicLoginOnAnExemptServletGoesThrough() throws Exception {
         boolean[] reached = {false};
+        String email = registerOnHost();
+        // Owing nothing: a single request has no arrival to go through.
+        firstKeysNoted(HOST_REALM, Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser());
 
-        new ServletSecurityFilter().doFilter(basic(registerOnHost()).servlet("exempt", ExemptServlet.class).build(),
+        new ServletSecurityFilter().doFilter(basic(email).servlet("exempt", ExemptServlet.class).build(),
                 new FakeHttp.Response().build(), (rq, rs) -> reached[0] = true);
 
         assertTrue(reached[0]);

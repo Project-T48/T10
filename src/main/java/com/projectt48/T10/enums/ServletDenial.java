@@ -27,6 +27,12 @@ public enum ServletDenial {
     /** Authenticated, but the account still owes this realm a step of its registration. */
     REGISTRATION_INCOMPLETE(403, "registration_incomplete", "Registration not completed on this realm"),
 
+    /**
+     * Signed in, but the login left something owed first — rescue keys to note, an order to collect,
+     * a step to answer (Arrival): T10's arrival pages, in a browser, before anything else.
+     */
+    ARRIVAL_DUE(403, "arrival_due", "Sign-in not finished: complete it from a browser first"),
+
     /** A right password that has to go on this realm: its holder replaces it in a browser. */
     PASSWORD_EXPIRED(403, "password_expired", "Password expired: log in from a browser to choose another"),
 

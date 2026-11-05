@@ -61,7 +61,7 @@ class InitialAdminEmailTest extends AppContextTestBase {
         }
         idUser = AppContext.get().getUserService().idUserByEmail(derived).orElseThrow();
         session = new FakeHttpSession();
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, derived, PASSWORD, null, null, session));
+        signedIn(Auth.login(HOST_REALM, derived, PASSWORD, null, null, session), HOST_REALM, session);
         Extensions.replaceFrontEnd(Optional.of(new PagesOnly()));
     }
 
@@ -98,8 +98,7 @@ class InitialAdminEmailTest extends AppContextTestBase {
         assertFalse(Admin.canChangeInitialAdminEmail(HOST_REALM, session), "Once");
         assertEquals(AdminEmailChange.NOT_ALLOWED,
                 Admin.changeInitialAdminEmail(HOST_REALM, "autre-" + UUID.randomUUID() + "@example.com", PASSWORD, session));
-        assertInstanceOf(AuthResult.Success.class, Auth.login(HOST_REALM, real, PASSWORD, null, null, new FakeHttpSession()),
-                "The new address signs in");
+        accepted(Auth.login(HOST_REALM, real, PASSWORD, null, null, new FakeHttpSession()));
 
         List<AdminAuditLogger.Entry> recorded = AdminAuditLogger.readAll().stream()
                 .filter(entry -> entry.timestampEpochMs() >= start && "admin.email".equals(entry.action()))
