@@ -11,7 +11,7 @@ import java.nio.file.Path;
  * file decrypted on the way (LockedExport#unlocking), or — for the tests — a text.
  */
 @FunctionalInterface
-public interface ExportSource {
+interface ExportSource {
 
     /** Writes the export's bytes into {@code out}, in their order. */
     void copyTo(OutputStream out) throws IOException;

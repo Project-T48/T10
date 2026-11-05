@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.168</version>
+    <version>0.0.170</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -19,8 +19,8 @@
         <release.url>https://maven.project-t48.com/repository/projectt48-release</release.url>
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
-        <globalEncrypt-vector.version>1.8.0</globalEncrypt-vector.version>
-        <modelUnify.version>3.0.0</modelUnify.version>
+        <globalEncrypt-vector.version>1.10.0</globalEncrypt-vector.version>
+        <modelUnify.version>3.1.0</modelUnify.version>
         <logFacility.version>1.2.2</logFacility.version>
         <quarkus.platform.version>3.39.2</quarkus.platform.version>
 
