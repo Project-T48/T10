@@ -744,6 +744,13 @@ Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel po
 | `POST login/otp` | `{pendingId, code, rememberDevice?, deviceToken?}` | un état |
 | `POST login/browser` | `{method: "PASSKEY" \| "OIDC"}` | `BROWSER` |
 | `POST handoff/poll` | `{pollId}` | `PENDING` / `SLOW_DOWN` (+`interval`) / `EXPIRED`, ou l'état atteint |
+| `POST orders` | `{pendingId}` | `ORDERS` à nouveau |
+| `POST orders/keys` | `{pendingId}` | `{keys: [...]}` — les mêmes jusqu'à ce qu'elles soient notées, aucune valable avant |
+| `POST orders/keys/noted` | `{pendingId}` | `{noted: true}` |
+| `POST orders/export` | `{pendingId, format?: JSON\|XML\|YAML, categories?: [...]}` | `{format, content}` (une fois) |
+| `POST orders/erase` | `{pendingId, order: "eraseAccount"\|"eraseIdentity", confirm: true}` | `ERASED` |
+| `POST orders/withdraw` | `{pendingId, order}` | `{withdrawn}` |
+| `POST orders/done` | `{pendingId}` | un état : `OPEN`, ou `BROWSER` si des étapes d'inscription restent ; `KEYS_NOT_NOTED` (409) tant que les clés ne sont pas notées |
 | `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
 | `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` |
 | `POST logout` | — (Bearer) | 204 |
@@ -756,6 +763,8 @@ Les états :
 | `OTP_REQUIRED` | envoie le code à `login/otp` avec `pendingId` |
 | `BROWSER` | affiche `verificationUri` et `code` (ou `verificationUriComplete`), puis interroge `handoff/poll` avec `pollId` tous les `interval` secondes |
 | `CONTINUE` | le captcha a été passé dans le navigateur : renvoie `login` avec le même `pendingId` |
+| `ORDERS` | des ordres attendent à la connexion (0.0.171) : `keys` (des clés à noter), `offered` (export, effacements proposés une fois), `pendingId` — le client les fait par les appels `orders/…`, ou dans un navigateur avec `browser` (`code`, `verificationUri`, `pollId`… comme `BROWSER`) |
+| `ERASED` | un effacement confirmé par `orders/erase` : le compte et la connexion n'existent plus |
 
 Un refus est en **RFC 9457** (`application/problem+json`) : `type` (`urn:t10:problem:…`), `code`
 stable (`INVALID_CREDENTIALS`, `TOO_MANY_ATTEMPTS` + `Retry-After`, `ACCOUNT_BLOCKED`,
@@ -805,8 +814,9 @@ de jeton avant).
 
 ### Ce qui se fait dans un navigateur
 
-Captcha, passkey, OIDC, étapes d'inscription dues, ordres en attente (dont les **clés de secours de
-la première connexion** : un compte neuf passe donc une fois par le navigateur). Le client reçoit
+Captcha, passkey, OIDC, mot de passe à remplacer, étapes d'inscription dues. Les **ordres en
+attente** (dont les clés de secours de la première connexion) se font depuis 0.0.171 par l'API
+(`ORDERS`) ou, au choix, dans un navigateur sur le code que la même réponse donne. Le client reçoit
 un code de 15 caractères valable 10 minutes ; la personne l'ouvre dans n'importe quel navigateur
 (page de T10-vaadin `/t10-code`, ou la vôtre via `api.HandOff`), fait l'étape **pour la session du
 client**, et le navigateur finit déconnecté. Pour une page à vous : `HandOff.find`, `passCaptcha`,

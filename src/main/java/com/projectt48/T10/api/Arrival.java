@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.HandOffStep;
+import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
@@ -10,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * What a login leaves to hand over or to ask before the application is used: rescue keys to note,
@@ -89,6 +91,26 @@ public final class Arrival {
             return Optional.empty();
         }
         return Optional.of(firstOwed(realmId, session));
+    }
+
+    /**
+     * The export and erasures this session's arrival offers now: ready at its login, still waiting,
+     * and not yet offered — once per connection, until {@link Orders#takeOffer}. The same answer for
+     * T10's arrival page and for a REST client going through its orders itself.
+     */
+    public static List<PendingOrderType> offeredOrders(String realmId, HttpSession session) {
+        if (!Orders.hasOffer(realmId, session)) {
+            return List.of();
+        }
+        return Stream.of(PendingOrderType.exportData, PendingOrderType.eraseAccount, PendingOrderType.eraseIdentity)
+                .filter(type -> Orders.isReady(realmId, type, session))
+                .toList();
+    }
+
+    /** Whether rescue keys wait to be handed over at this session's arrival (Orders#keysToNote). */
+    public static boolean keysReady(String realmId, HttpSession session) {
+        return Orders.isReady(realmId, PendingOrderType.resetKey, session)
+                || Orders.isReady(realmId, PendingOrderType.addKey, session);
     }
 
     /** What a session held at its arrival is told it owes first. */
