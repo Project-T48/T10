@@ -5,6 +5,7 @@ import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Connections;
 import com.projectt48.T10.api.RescueKeys;
+import com.projectt48.T10.api.SessionRenewals;
 import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
@@ -181,6 +182,27 @@ class ConnectionsTest extends AppContextTestBase {
         // Its next requests do not close it either: it is dated from the cut.
         assertEquals(Set.of(), SessionRules.closeBlockedRealms(changing));
         assertTrue(Auth.isAuthenticated(HOST_REALM, changing));
+    }
+
+    @Test
+    @DisplayName("A password change revokes the account's renewal lineages — the one of the session changing it aside")
+    void passwordChangeRevokesTheRenewals() {
+        Account account = newAccount();
+        firstKeysNoted(HOST_REALM, account.idUser());
+        HttpSession changing = login(account, PASSWORD);
+        String kept = SessionRenewals.issue(HOST_REALM, changing).orElseThrow().token();
+        String cut = SessionRenewals.issue(HOST_REALM, login(account, PASSWORD)).orElseThrow().token();
+        HttpServletRequest previous = CurrentHttpRequest.set(new FakeHttp.Request().session(changing).build());
+        try {
+            assertTrue(Accounts.updatePassword(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
+        } finally {
+            CurrentHttpRequest.set(previous);
+        }
+
+        assertInstanceOf(AuthResult.InvalidCredentials.class,
+                SessionRenewals.renew(HOST_REALM, cut, null, new FakeHttpSession()));
+        assertInstanceOf(AuthResult.Success.class,
+                SessionRenewals.renew(HOST_REALM, kept, null, new FakeHttpSession()));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.projectt48.T10.service;
 
+import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.ConnectionCutDataBase;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.security.ConnectionRegistry;
@@ -50,6 +51,20 @@ public class ConnectionCutService {
         }
         repository.setCutAt(realmId, idUser, now);
         changes.incrementAndGet();
+        // What renews a connection is cut with it — the kept session's lineage aside — on every
+        // server: the lineages are in the database.
+        if (AppContext.isInitialized()) {
+            AppContext.get().getSessionRenewalService().revokeAll(idUser, realmId, lineageOf(keep));
+        }
         return ConnectionRegistry.closeAll(idUser, realmId, keep, messageKey);
+    }
+
+    private static @Nullable String lineageOf(@Nullable HttpSession session) {
+        try {
+            return session != null && session.getAttribute(SessionRenewalService.SESSION_ATTRIBUTE) instanceof String lineage
+                    ? lineage : null;
+        } catch (IllegalStateException invalidated) {
+            return null;
+        }
     }
 }

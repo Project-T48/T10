@@ -47,6 +47,15 @@ demande la forme de ses propres refus (démarrage, panne de base) — `problem+j
   (`lend`), passe par `CompleteAccountView`, et `Arrival.done` le rend (`arrivalDone`) : déconnecté,
   la session du client libérée. `HandOff.isOidcReturn` vérifie le `state` gardé dans la session du
   client : un code resté dans le navigateur ne détourne pas une connexion à lui.
+- **Le renouvellement par jeton** (0.0.172) : `api.SessionRenewals`, `SessionRenewalService`,
+  table `userSessionRenewal` (base des comptes, empreintes au coffre, `VAULT_REFERENCES`). Une ligne
+  par lignée ; le jeton `t10r_<publicId>_<secret>` ; `secretHash` courant et `previousSecretHash`
+  (une copie présentée révoque la lignée) ; l'attribut de session `T10_RENEWAL_LINEAGE` relie la
+  session à sa lignée. `renew` passe par `Auth.openRealm` comme toute connexion ; `ConnectionRegistry`
+  révoque la lignée d'une connexion coupée (`logout`), ferme sans révoquer celle qu'un renouvellement
+  remplace (`closeHolding`) ; `ConnectionCutService.cutAll` révoque en base toutes les lignées du
+  compte sauf celle de la session gardée. Durée par realm : `confRealmSetting` « restRenewal »
+  (`RenewalLifetime`, dans l'historique de configuration, effacée par un `configId()` appliqué).
 - **L'ouverture par realm** : `RestSupport#restCapable` réglé une fois par `RestAccessService`
   (`confRealmSetting`, « restOpen ») au moment où les réglages gardés s'appliquent
   (`mergeRealmOverride`), puis l'écran ; effacé par un `configId()` appliqué et la remise à zéro.

@@ -5,9 +5,11 @@ import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.ConnectionInfo;
 import com.projectt48.T10.security.ConnectionRegistry;
+import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -33,7 +35,23 @@ public final class Connections {
      */
     public static List<ConnectionInfo> list(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Listing connections");
-        return ConnectionRegistry.of(idUser, realmId, session);
+        List<ConnectionInfo> connections = new ArrayList<>(ConnectionRegistry.of(idUser, realmId, session));
+        connections.addAll(dormant(idUser, realmId));
+        return connections;
+    }
+
+    /**
+     * The renewal lineages of this account no session holds now (api.SessionRenewals): a client
+     * without a browser that renews at its next call — a connection all the same, cut the same way.
+     */
+    private static List<ConnectionInfo> dormant(String idUser, String realmId) {
+        SessionRenewalService renewals = AppContext.get().getSessionRenewalService();
+        return renewals.live(idUser, realmId).stream()
+                // Spent and held by no session (a renewal left at its arrival): it renews nothing.
+                .filter(row -> row.secretHash() != null && !ConnectionRegistry.holdsLineage(row.publicId()))
+                .map(row -> new ConnectionInfo(ConnectionInfo.DORMANT_PREFIX + row.publicId(), row.originAt(),
+                        row.lastUsedAt(), row.client(), false, "REST", renewals.renewableUntil(row)))
+                .toList();
     }
 
     /**
@@ -46,11 +64,17 @@ public final class Connections {
      */
     public static boolean close(String realmId, String connectionId, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Closing a connection");
-        if (ConnectionRegistry.of(idUser, realmId, session).stream()
+        if (list(realmId, session).stream()
                 .noneMatch(connection -> connection.connectionId().equals(connectionId))) {
             return false;
         }
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Closing a connection");
+        if (connectionId.startsWith(ConnectionInfo.DORMANT_PREFIX)) {
+            String lineage = connectionId.substring(ConnectionInfo.DORMANT_PREFIX.length());
+            LogAPI.warn("Connections", "[T10] Renewal lineage " + lineage + " revoked by " + idUser + " on "
+                    + realmId + ".");
+            return AppContext.get().getSessionRenewalService().revoke(lineage);
+        }
         return ConnectionRegistry.close(idUser, realmId, connectionId, CLOSED_BY_HOLDER);
     }
 

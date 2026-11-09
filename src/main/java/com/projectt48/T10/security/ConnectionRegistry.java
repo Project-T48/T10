@@ -8,6 +8,7 @@ import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.ConnectionChannel;
 import com.projectt48.T10.records.ConnectionInfo;
+import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
@@ -155,7 +156,8 @@ public final class ConnectionRegistry {
                 continue;
             }
             connections.add(new ConnectionInfo(live.stamp().connectionId(), live.stamp().openedAt(),
-                    lastActivity, live.stamp().browser(), live.session() == current, live.stamp().channel()));
+                    lastActivity, live.stamp().browser(), live.session() == current, live.stamp().channel(),
+                    renewableUntil(live.session())));
         }
         connections.sort(Comparator.comparing(ConnectionInfo::current).reversed()
                 .thenComparing(Comparator.comparingLong(ConnectionInfo::lastActivityAt).reversed()));
@@ -195,6 +197,34 @@ public final class ConnectionRegistry {
     }
 
     /**
+     * Closes the connection holding this renewal lineage, without revoking it: a renewal opens the
+     * lineage's next session (api.SessionRenewals), or the lineage was revoked already.
+     *
+     * @return how many were closed
+     */
+    public static int closeHolding(String idUser, String realmId, String lineage, String messageKey) {
+        int closed = 0;
+        for (Live live : List.copyOf(LIVE.values())) {
+            if (live.realmId().equals(realmId) && live.stamp().idUser().equals(idUser)
+                    && lineage.equals(lineageOf(live.session()))) {
+                try {
+                    live.session().removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
+                } catch (IllegalStateException invalidated) {
+                    // Ended meanwhile: logout() finds nothing to close either.
+                }
+                logout(live, messageKey);
+                closed++;
+            }
+        }
+        return closed;
+    }
+
+    /** Whether a connection this server holds carries this renewal lineage. */
+    public static boolean holdsLineage(String lineage) {
+        return LIVE.values().stream().anyMatch(live -> lineage.equals(lineageOf(live.session())));
+    }
+
+    /**
      * The session of the request this thread serves, when it holds this account on this realm — the
      * one a password change keeps — or null.
      */
@@ -222,6 +252,12 @@ public final class ConnectionRegistry {
             // (StaleTabReloader).
             SecurityContext.getHttp(session, config, live.realmId()).logout(session);
             TargetUrlCache.markConnectionClosed(session, live.realmId(), messageKey);
+            // Cut, not ended of itself: the lineage it holds renews nothing any more.
+            String lineage = lineageOf(session);
+            if (lineage != null) {
+                AppContext.get().getSessionRenewalService().revoke(lineage);
+                session.removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
+            }
             LogAPI.warn("ConnectionRegistry", "[T10] Connection " + live.stamp().connectionId() + " closed on "
                     + live.realmId() + " (" + messageKey + ").");
         } catch (IllegalStateException invalidated) {
@@ -248,6 +284,26 @@ public final class ConnectionRegistry {
             LIVE.remove(replaced.connectionId());
         }
         LIVE.put(stamp.connectionId(), new Live(realmId, stamp, session));
+    }
+
+    /** The renewal lineage this session holds (api.SessionRenewals), or null. */
+    private static @Nullable String lineageOf(HttpSession session) {
+        try {
+            return session.getAttribute(SessionRenewalService.SESSION_ATTRIBUTE) instanceof String lineage
+                    ? lineage : null;
+        } catch (IllegalStateException invalidated) {
+            return null;
+        }
+    }
+
+    /** Until when the lineage this session holds may renew it — 0 when it holds none. */
+    private static long renewableUntil(HttpSession session) {
+        String lineage = lineageOf(session);
+        if (lineage == null || !AppContext.isInitialized()) {
+            return 0L;
+        }
+        SessionRenewalService renewals = AppContext.get().getSessionRenewalService();
+        return renewals.find(lineage).map(renewals::renewableUntil).orElse(0L);
     }
 
     private static @Nullable ConnectionChannel channelOf(HttpSession session) {

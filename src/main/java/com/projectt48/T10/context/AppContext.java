@@ -35,6 +35,7 @@ import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
 import com.projectt48.T10.records.RealmIcon;
 import com.projectt48.T10.records.RealmIconFile;
+import com.projectt48.T10.records.RenewalLifetime;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -82,6 +83,7 @@ public class AppContext {
     private final RealmIconFileService realmIconFileService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
     private final RestAccessService restAccessService;
+    private final SessionRenewalService sessionRenewalService;
     private final DefaultRealmService defaultRealmService;
     private final BootstrapAdminService bootstrapAdminService;
     private final ConfigHistoryService configHistoryService;
@@ -142,6 +144,7 @@ public class AppContext {
         this.userBlockService = new UserBlockService(accounts);
         this.connectionCutService = new ConnectionCutService(accounts);
         this.apiTokenService = new ApiTokenService(accounts, vault, this.roleService);
+        this.sessionRenewalService = new SessionRenewalService(accounts, vault, configuration);
         this.captchaRules = Extensions.captcha().map(component -> component.open(configuration, vault));
 
         // Registered as any other realm, once every service exists: this constructor is a second
@@ -288,12 +291,14 @@ public class AppContext {
                 .<PasswordPolicySupport>map(override -> new EffectivePasswordPolicy(declaredPolicy(declared), override))
                 .orElse(declaredPolicy(declared));
         boolean rest = restAccessService.stored(realmId).orElse(declaredRestCapable(declared));
-        return settingsOf(realm, password, rest, TransferLimit.maxBytes(realmId));
+        return settingsOf(realm, password, rest, TransferLimit.maxBytes(realmId),
+                sessionRenewalService.lifetime(realmId));
     }
 
     /** The values the realm's class declares. */
     private static Map<String, Object> settingsDeclared(AppConfig declared) {
-        return settingsOf(declared, declaredPolicy(declared), declaredRestCapable(declared), TransferLimit.DEFAULT_BYTES);
+        return settingsOf(declared, declaredPolicy(declared), declaredRestCapable(declared), TransferLimit.DEFAULT_BYTES,
+                RenewalLifetime.DEFAULT);
     }
 
     private static PasswordPolicySupport declaredPolicy(AppConfig declared) {
@@ -303,7 +308,7 @@ public class AppContext {
 
     /** What a configId replaces, by field — the names the configuration history shows. */
     private static Map<String, Object> settingsOf(AppConfig realm, PasswordPolicySupport password, boolean rest,
-                                                  long uploadMaxBytes) {
+                                                  long uploadMaxBytes, RenewalLifetime renewal) {
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("appName", realm.getAppName());
         settings.put("icon", realm.getIcon());
@@ -321,6 +326,8 @@ public class AppContext {
         settings.put("password.rotation", password.passwordRotation());
         settings.put("rest", rest);
         settings.put("uploadMaxBytes", uploadMaxBytes);
+        settings.put("restRenewal.days", renewal.days());
+        settings.put("restRenewal.idleHours", renewal.idleHours());
         return settings;
     }
 
@@ -361,6 +368,7 @@ public class AppContext {
     public synchronized void reloadStoredSettings() {
         passwordPolicyOverrideService.forgetCache();
         realmIconFileService.forgetCache();
+        sessionRenewalService.forgetCache();
         storedSettingsApplied = false;
         applyStoredSettingsOnce();
     }
@@ -373,6 +381,7 @@ public class AppContext {
         // way.
         passwordPolicyOverrideService.remove(realmId);
         restAccessService.forget(realmId);
+        sessionRenewalService.forget(realmId);
         TransferLimit.forget(realmId);
     }
 
@@ -925,6 +934,11 @@ public class AppContext {
 
     public ConnectionCutService getConnectionCutService() {
         return connectionCutService;
+    }
+
+    /** The renewal lineages of REST sessions, and how long each realm lets them last. */
+    public SessionRenewalService getSessionRenewalService() {
+        return sessionRenewalService;
     }
 
     public ApiTokenService getApiTokenService() {

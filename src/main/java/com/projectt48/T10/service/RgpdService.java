@@ -90,6 +90,8 @@ public class RgpdService {
         // and never consults confUserRealm, so a token left behind would keep authenticating after
         // the account it belongs to is gone.
         AppContext.get().getApiTokenService().deleteAllForUser(idUser, realmId);
+        // Same again: a renewal token resolves its lineage from its own table.
+        AppContext.get().getSessionRenewalService().deleteAll(idUser, realmId);
         // Same again: a provider identity left linked would still name this account at its next
         // return.
         AppContext.get().getOidcLinkService().forget(realmId, idUser);

@@ -246,7 +246,7 @@ public final class Auth {
         return new AuthResult.ArrivalRequired(idUser, step, deviceToken);
     }
 
-    private static Optional<AuthResult.Blocked> blockedResult(String realmId, String idUser) {
+    static Optional<AuthResult.Blocked> blockedResult(String realmId, String idUser) {
         Optional<AccountBlock> block = AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId);
         if (block.isPresent()) {
             return Optional.of(new AuthResult.Blocked(block.get().timestampEnd()));
