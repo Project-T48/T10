@@ -54,8 +54,11 @@ demande la forme de ses propres refus (démarrage, panne de base) — `problem+j
   session à sa lignée. `renew` passe par `Auth.openRealm` comme toute connexion ; `ConnectionRegistry`
   révoque la lignée d'une connexion coupée (`logout`), ferme sans révoquer celle qu'un renouvellement
   remplace (`closeHolding`) ; `ConnectionCutService.cutAll` révoque en base toutes les lignées du
-  compte sauf celle de la session gardée. Durée par realm : `confRealmSetting` « restRenewal »
-  (`RenewalLifetime`, dans l'historique de configuration, effacée par un `configId()` appliqué).
+  compte sauf celle de la session gardée. Politique par realm (0.0.173) : `RestSupport#sessionRenewal`
+  réglée une fois dans `confRealmSetting` « restRenewal » (`RenewalPolicy` : interrupteur, second
+  facteur, durées), puis l'écran ; dans l'historique de configuration ; un `configId()` appliqué ou
+  la désactivation révoquent les lignées du realm. Le jeton est dépensé dès qu'il est reconnu ; avec
+  le second facteur, la session attend son code (`AWAITING_2FA`) et `Auth.verifyOtp` l'ouvre.
 - **L'ouverture par realm** : `RestSupport#restCapable` réglé une fois par `RestAccessService`
   (`confRealmSetting`, « restOpen ») au moment où les réglages gardés s'appliquent
   (`mergeRealmOverride`), puis l'écran ; effacé par un `configId()` appliqué et la remise à zéro.

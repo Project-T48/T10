@@ -1,6 +1,7 @@
 package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.enums.HandOffStep;
+import com.projectt48.T10.records.RenewalPolicy;
 
 import java.util.Map;
 
@@ -26,5 +27,15 @@ public interface RestSupport {
      */
     default Map<HandOffStep, String> handOffPages() {
         return Map.of();
+    }
+
+    /**
+     * Whether this realm's REST clients may renew their session by token, never by password, and
+     * how (RenewalPolicy). Brought once, at its first registration, as {@link #restCapable}: from
+     * then on the value stored by T10 prevails, and only T10's screen changes it — a configId()
+     * applied brings it again. Off unless said here; never for a technical realm.
+     */
+    default RenewalPolicy sessionRenewal() {
+        return RenewalPolicy.DISABLED;
     }
 }

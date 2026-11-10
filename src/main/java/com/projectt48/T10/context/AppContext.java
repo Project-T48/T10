@@ -35,7 +35,7 @@ import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
 import com.projectt48.T10.records.RealmIcon;
 import com.projectt48.T10.records.RealmIconFile;
-import com.projectt48.T10.records.RenewalLifetime;
+import com.projectt48.T10.records.RenewalPolicy;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -292,13 +292,13 @@ public class AppContext {
                 .orElse(declaredPolicy(declared));
         boolean rest = restAccessService.stored(realmId).orElse(declaredRestCapable(declared));
         return settingsOf(realm, password, rest, TransferLimit.maxBytes(realmId),
-                sessionRenewalService.lifetime(realmId));
+                sessionRenewalService.stored(realmId).orElse(declaredRenewal(declared)));
     }
 
     /** The values the realm's class declares. */
     private static Map<String, Object> settingsDeclared(AppConfig declared) {
         return settingsOf(declared, declaredPolicy(declared), declaredRestCapable(declared), TransferLimit.DEFAULT_BYTES,
-                RenewalLifetime.DEFAULT);
+                declaredRenewal(declared));
     }
 
     private static PasswordPolicySupport declaredPolicy(AppConfig declared) {
@@ -308,7 +308,7 @@ public class AppContext {
 
     /** What a configId replaces, by field — the names the configuration history shows. */
     private static Map<String, Object> settingsOf(AppConfig realm, PasswordPolicySupport password, boolean rest,
-                                                  long uploadMaxBytes, RenewalLifetime renewal) {
+                                                  long uploadMaxBytes, RenewalPolicy renewal) {
         Map<String, Object> settings = new LinkedHashMap<>();
         settings.put("appName", realm.getAppName());
         settings.put("icon", realm.getIcon());
@@ -326,6 +326,8 @@ public class AppContext {
         settings.put("password.rotation", password.passwordRotation());
         settings.put("rest", rest);
         settings.put("uploadMaxBytes", uploadMaxBytes);
+        settings.put("restRenewal", renewal.enabled());
+        settings.put("restRenewal.requireOtp", renewal.requireOtp());
         settings.put("restRenewal.days", renewal.days());
         settings.put("restRenewal.idleHours", renewal.idleHours());
         return settings;
@@ -396,6 +398,7 @@ public class AppContext {
         }
         // Settled here, the one place both ways in pass at the moment the stored settings apply.
         restAccessService.settle(config.getRealmId(), declaredRestCapable(config));
+        sessionRenewalService.settle(config.getRealmId(), declaredRenewal(config));
         Optional<RealmConfigOverride> existing = realmConfigOverrideService.getOverride(config.getRealmId());
         if (existing.isEmpty()) {
             realmConfigOverrideService.setOverride(toOverride(config, config.isDefaultRealm()));
@@ -743,6 +746,7 @@ public class AppContext {
         forgetStoredSettings(realmId);
         // The REST opening is read on every call, not at a restart.
         restAccessService.settle(realmId, declaredRestCapable(getConfig(realmId)));
+        sessionRenewalService.settle(realmId, declaredRenewal(getConfig(realmId)));
         refresh(realmId);
     }
 
@@ -768,6 +772,15 @@ public class AppContext {
         restAccessService.set(realmId, open);
         LogAPI.info("AppContext", "[T10] Realm [" + realmId + "] " + (open ? "opened to" : "closed to")
                 + " REST clients.");
+    }
+
+    /** What this realm's code says about renewing REST sessions by token — off for a technical realm. */
+    private static RenewalPolicy declaredRenewal(AppConfig config) {
+        if (config.isTechnicalRealm() || config.getRealmClass() == null) {
+            return RenewalPolicy.DISABLED;
+        }
+        RenewalPolicy declared = Definitions.of(config.getRealmClass()).sessionRenewal();
+        return declared != null ? declared : RenewalPolicy.DISABLED;
     }
 
     /** What this realm's code says about REST — never for a technical realm. */

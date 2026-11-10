@@ -5,7 +5,7 @@ import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.ConnectionInfo;
-import com.projectt48.T10.records.RenewalLifetime;
+import com.projectt48.T10.records.RenewalPolicy;
 import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -47,11 +47,12 @@ class SessionRenewalsTest extends AppContextTestBase {
         email = "renouvellement-" + UUID.randomUUID() + "@example.com";
         idUser = Accounts.registerAccount(HOST_REALM, email, "r-" + UUID.randomUUID(), PASSWORD).orElseThrow().idUser();
         firstKeysNoted(HOST_REALM, idUser);
+        SessionRenewals.setPolicy(HOST_REALM, RenewalPolicy.enabled(7, 24));
     }
 
     @AfterEach
-    void defaultLifetime() {
-        AppContext.get().getSessionRenewalService().setLifetime(HOST_REALM, RenewalLifetime.DEFAULT);
+    void realmDeclaresNone() {
+        SessionRenewals.setPolicy(HOST_REALM, RenewalPolicy.DISABLED);
     }
 
     private HttpSession login() {
@@ -132,8 +133,8 @@ class SessionRenewalsTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("A blocked account is refused, its lineage kept for when the block ends")
-    void blockedIsRefusedAndKept() {
+    @DisplayName("A blocked account is refused, and the token spent all the same")
+    void blockedSpendsTheToken() {
         String token = token(login());
         Admin.blockAccount(HOST_REALM, idUser, "admin-test", BlockDuration.ONE_DAY.getMillis());
         try {
@@ -141,7 +142,7 @@ class SessionRenewalsTest extends AppContextTestBase {
         } finally {
             Admin.unblockAccount(HOST_REALM, idUser);
         }
-        assertInstanceOf(AuthResult.Success.class, renew(token, new FakeHttpSession()));
+        assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()));
     }
 
     @Test
@@ -183,22 +184,36 @@ class SessionRenewalsTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("The realm's lifetime: 0 days renews nothing; past the hours unused, a token is refused")
-    void realmLifetime() {
+    @DisplayName("Switched off, the realm renews nothing and its lineages are revoked; past the hours unused, refused")
+    void realmPolicy() {
         String token = token(login());
-        SessionRenewals.setLifetime(HOST_REALM, 0, 24);
+        SessionRenewals.setPolicy(HOST_REALM, RenewalPolicy.DISABLED);
         assertTrue(SessionRenewals.issue(HOST_REALM, login()).isEmpty());
-        assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()));
+        SessionRenewals.setPolicy(HOST_REALM, RenewalPolicy.enabled(7, 1));
+        assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()),
+                "Switched on again: nothing revoked comes back");
 
-        SessionRenewals.setLifetime(HOST_REALM, 7, 1);
         HttpSession session = login();
         String idle = token(session);
         String lineage = (String) session.getAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
         AppContext.get().getSessionRenewalService().touch(lineage,
                 System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2));
         assertInstanceOf(AuthResult.InvalidCredentials.class, renew(idle, new FakeHttpSession()));
-        assertEquals(new RenewalLifetime(7, 1), SessionRenewals.lifetime(HOST_REALM));
-        assertThrows(IllegalArgumentException.class, () -> SessionRenewals.setLifetime(HOST_REALM, 7, 0));
+        assertEquals(RenewalPolicy.enabled(7, 1), SessionRenewals.policy(HOST_REALM));
+        assertThrows(IllegalArgumentException.class, () -> new RenewalPolicy(true, true, 0, 24));
+    }
+
+    @Test
+    @DisplayName("Second factor asked: the token is spent at once, the code opens the session")
+    void secondFactorAtRenewal() {
+        String token = token(login());
+        assertTrue(Otp.updateTwoFactorSecret(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
+
+        HttpSession renewing = new FakeHttpSession();
+        assertInstanceOf(AuthResult.AwaitingOtp.class, renew(token, renewing));
+        assertFalse(Auth.isAuthenticated(HOST_REALM, renewing));
+        assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()),
+                "Spent at once, whatever the code");
     }
 
     @Test

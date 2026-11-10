@@ -6,7 +6,7 @@ import com.projectt48.T10.db.RealmSettingDataBase;
 import com.projectt48.T10.db.SessionRenewalDataBase;
 import com.projectt48.T10.db.SessionRenewalDataBase.Row;
 import com.projectt48.T10.policy.PasswordHasher;
-import com.projectt48.T10.records.RenewalLifetime;
+import com.projectt48.T10.records.RenewalPolicy;
 import com.projectt48.globalEncryptCore.enumClass.enumAlphabetToken;
 import com.projectt48.globalEncryptCore.model.parameterToken;
 import com.projectt48.globalEncryptVector.api.globalEncrypt;
@@ -56,7 +56,7 @@ public class SessionRenewalService {
     private final SessionRenewalDataBase repository;
     private final RealmSettingDataBase settings;
     private final DbManager vault;
-    private final Map<String, RenewalLifetime> lifetimes = new ConcurrentHashMap<>();
+    private final Map<String, RenewalPolicy> policies = new ConcurrentHashMap<>();
 
     public SessionRenewalService(DbManager accounts, DbManager vault, DbManager configuration) {
         this.repository = new SessionRenewalDataBase(accounts, vault);
@@ -64,29 +64,58 @@ public class SessionRenewalService {
         this.vault = vault;
     }
 
-    // ===== Lifetime, per realm =====
+    // ===== Policy, per realm =====
 
-    /** How long this realm lets lineages last: what its screen chose, or {@link RenewalLifetime#DEFAULT}. */
-    public RenewalLifetime lifetime(String realmId) {
-        return lifetimes.computeIfAbsent(realmId,
-                realm -> settings.load(realm, SETTING, RenewalLifetime.class).orElse(RenewalLifetime.DEFAULT));
+    /**
+     * The policy this realm keeps: the stored one, or — never stored yet — the one its class declares,
+     * stored now (RestSupport#sessionRenewal): the code brings it once, T10's screen changes it after.
+     */
+    public RenewalPolicy settle(String realmId, RenewalPolicy declared) {
+        RenewalPolicy value = settings.load(realmId, SETTING, RenewalPolicy.class).orElseGet(() -> {
+            settings.save(realmId, SETTING, declared);
+            return declared;
+        });
+        policies.put(realmId, value);
+        return value;
     }
 
-    /** T10's screen: how long this realm lets lineages last, from now on — lineages already given included. */
-    public void setLifetime(String realmId, RenewalLifetime lifetime) {
-        settings.save(realmId, SETTING, lifetime);
-        lifetimes.put(realmId, lifetime);
+    /** The stored policy, read without settling anything — empty when none is stored. */
+    public Optional<RenewalPolicy> stored(String realmId) {
+        return settings.load(realmId, SETTING, RenewalPolicy.class);
     }
 
-    /** Forgets what this realm's screen chose (a configId applied): the default applies again. */
+    /** The policy of this realm — off for a realm never settled. */
+    public RenewalPolicy policy(String realmId) {
+        return realmId == null ? RenewalPolicy.DISABLED
+                : policies.computeIfAbsent(realmId, realm -> stored(realm).orElse(RenewalPolicy.DISABLED));
+    }
+
+    /**
+     * T10's screen: this realm's policy, from now on — lineages already given included. Switched off,
+     * every lineage of the realm is revoked: switching it on again brings none back.
+     *
+     * @return how many lineages were revoked
+     */
+    public int setPolicy(String realmId, RenewalPolicy policy) {
+        boolean wasEnabled = policy(realmId).enabled();
+        settings.save(realmId, SETTING, policy);
+        policies.put(realmId, policy);
+        return wasEnabled && !policy.enabled() ? repository.deleteRealm(realmId) : 0;
+    }
+
+    /**
+     * Forgets what this realm's screen chose (a configId applied, a reset): its class brings it again
+     * at the next settle. Its lineages go: what renewed under the former policy does not carry over.
+     */
     public void forget(String realmId) {
         settings.remove(realmId, SETTING);
-        lifetimes.remove(realmId);
+        policies.remove(realmId);
+        repository.deleteRealm(realmId);
     }
 
     /** The configuration database was replaced: what was read from it is read again. */
     public void forgetCache() {
-        lifetimes.clear();
+        policies.clear();
     }
 
     // ===== Lineages =====
@@ -100,7 +129,7 @@ public class SessionRenewalService {
      * @return empty when the realm renews nothing, or {@code lineage} is gone meanwhile (revoked)
      */
     public Optional<Issued> issue(String realmId, String idUser, @Nullable String lineage, @Nullable String client) {
-        RenewalLifetime lifetime = lifetime(realmId);
+        RenewalPolicy lifetime = policy(realmId);
         if (!lifetime.enabled()) {
             return Optional.empty();
         }
@@ -159,16 +188,16 @@ public class SessionRenewalService {
 
     /** Whether this lineage may still renew on its realm at {@code now}. */
     public boolean isLive(Row row, long now) {
-        RenewalLifetime lifetime = lifetime(row.idRealm());
-        return lifetime.enabled() && now < renewableUntil(row.originAt(), row.lastUsedAt(), lifetime);
+        RenewalPolicy policy = policy(row.idRealm());
+        return policy.enabled() && now < renewableUntil(row.originAt(), row.lastUsedAt(), policy);
     }
 
     /** Until when this lineage may renew, on what its realm allows now. */
     public long renewableUntil(Row row) {
-        return renewableUntil(row.originAt(), row.lastUsedAt(), lifetime(row.idRealm()));
+        return renewableUntil(row.originAt(), row.lastUsedAt(), policy(row.idRealm()));
     }
 
-    private static long renewableUntil(long originAt, long lastUsedAt, RenewalLifetime lifetime) {
+    private static long renewableUntil(long originAt, long lastUsedAt, RenewalPolicy lifetime) {
         return Math.min(originAt + TimeUnit.DAYS.toMillis(lifetime.days()),
                 lastUsedAt + TimeUnit.HOURS.toMillis(lifetime.idleHours()));
     }

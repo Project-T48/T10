@@ -130,6 +130,17 @@ public class SessionRenewalDataBase {
         return deleted;
     }
 
+    /**
+     * Every lineage of this realm, hashes included — its renewal switched off.
+     *
+     * @return how many went
+     */
+    public int deleteRealm(String idRealm) {
+        List<Row> rows = queryList(dbManager, COLUMNS + " WHERE idRealm = ?", SessionRenewalDataBase::toRow, idRealm);
+        rows.forEach(this::deleteRow);
+        return rows.size();
+    }
+
     /** Every lineage of this account, on every realm. */
     public void deleteAll(String idUser) {
         List<Row> rows = queryList(dbManager, COLUMNS + " WHERE idUser = ?", SessionRenewalDataBase::toRow, idUser);

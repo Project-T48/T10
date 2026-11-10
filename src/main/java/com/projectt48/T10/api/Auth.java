@@ -216,6 +216,8 @@ public final class Auth {
                     newDeviceToken, session);
 
         } catch (TooManyAttemptsException e) {
+            // A renewal waiting for this code: its lineage, spent already, renews nothing any more.
+            SessionRenewals.secondFactorRefused(realmId, session);
             ApiSupport.fireAccountLocked(realmId, LoginAttempt.otp(pending.idUser()), e.getRetryAfterSeconds());
             return new AuthResult.Locked(e.getRetryAfterSeconds());
         }

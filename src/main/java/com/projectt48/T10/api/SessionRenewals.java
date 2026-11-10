@@ -5,7 +5,8 @@ import com.projectt48.T10.db.SessionRenewalDataBase.Row;
 import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.ConnectionChannel;
-import com.projectt48.T10.records.RenewalLifetime;
+import com.projectt48.T10.records.RenewalPolicy;
+import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.RenewalToken;
 import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.T10.security.IpRateLimiter;
@@ -31,8 +32,9 @@ import java.util.concurrent.TimeUnit;
  * of a login but the password — the account blocked or gone, the installation or the realm's login
  * switched off — and ends as every login ends (Auth#openRealm): held at its arrival when anything is
  * owed, never usable then. A cut of the account's connections (a password changed, an emergency
- * lock, a connection cut from Mon compte → Connexions) revokes its lineages; the realm's screen
- * chooses how long they last ({@link #lifetime}).
+ * lock, a connection cut from Mon compte → Connexions) revokes its lineages. Whether a realm renews
+ * at all, asks the second factor, and for how long: its {@link #policy}, declared by its class
+ * (RestSupport#sessionRenewal) and changed on T10's screen.
  */
 public final class SessionRenewals {
 
@@ -68,12 +70,14 @@ public final class SessionRenewals {
     }
 
     /**
-     * Opens {@code session} on this realm for the account of a renewal token — spent here, whatever
-     * comes of the session.
+     * Opens {@code session} on this realm for the account of a renewal token. A token recognised is
+     * spent at once, whatever comes next — a second factor refused, a block, the account gone: only
+     * the session this call opens is given the next one.
      *
-     * @return as a login: Success, or ArrivalRequired when anything is owed; InvalidCredentials for a
-     * token unknown, spent, out of its lifetime, or whose account is gone; Blocked, Locked,
-     * LoginDisabled, SystemDisabled as a login says them
+     * @return as a login: Success, or ArrivalRequired when anything is owed; AwaitingOtp when the realm
+     * asks the code of an account that has a second factor (Auth#verifyOtp goes on, as at a login);
+     * InvalidCredentials for a token unknown, spent, out of its lifetime, or whose account is gone;
+     * Blocked, Locked, LoginDisabled, SystemDisabled as a login says them
      */
     public static AuthResult renew(String realmId, String token, @Nullable String clientIp, HttpSession session) {
         if (KillSwitch.isEngaged()) {
@@ -96,32 +100,52 @@ public final class SessionRenewals {
             revokeLineage(row, "a renewal token presented a second time — a copy is going round");
             return new AuthResult.InvalidCredentials();
         }
-        if (!service().isLive(row, System.currentTimeMillis())) {
-            service().revoke(row.publicId());
-            return new AuthResult.InvalidCredentials();
-        }
-        String idUser = row.idUser();
-        if (!AppContext.get().getUserService().realmIds(idUser).contains(realmId)) {
-            service().revoke(row.publicId());
-            return new AuthResult.InvalidCredentials();
-        }
-        Optional<AuthResult.Blocked> blocked = Auth.blockedResult(realmId, idUser);
-        if (blocked.isPresent()) {
-            // Kept: a block ends, and the lineage may go on then if it is still in its lifetime.
-            return blocked.get();
-        }
         if (!service().spend(row)) {
             // Spent by another call presenting the same token, at the same moment: a copy as well.
             revokeLineage(row, "a renewal token presented twice at once");
             return new AuthResult.InvalidCredentials();
         }
-        // One session per lineage: the one it held, if still open, gives way to this one.
+        String idUser = row.idUser();
+        // Spent from here on: one session per lineage — the one it held, if still open, gives way.
         ConnectionRegistry.closeHolding(idUser, realmId, row.publicId(), CLOSED_BY_RENEWAL);
+        if (!service().isLive(row, System.currentTimeMillis())
+                || !AppContext.get().getUserService().realmIds(idUser).contains(realmId)) {
+            service().revoke(row.publicId());
+            return new AuthResult.InvalidCredentials();
+        }
+        Optional<AuthResult.Blocked> blocked = Auth.blockedResult(realmId, idUser);
+        if (blocked.isPresent()) {
+            // Spent all the same: once the block ends, the account logs in again by password.
+            service().revoke(row.publicId());
+            return blocked.get();
+        }
         session.setAttribute(SessionRenewalService.SESSION_ATTRIBUTE, row.publicId());
         boolean passwordExpired = AppContext.get().getUserService().isPasswordExpired(realmId, idUser);
+        if (service().policy(realmId).requireOtp() && AppContext.get().getUserService().isUseOtp(realmId, idUser)) {
+            // The code, as at a login: Auth#verifyOtp opens the realm, and the session its next token.
+            ApiSupport.securityContext(realmId, session).setAwaiting2Fa(new UserId(idUser), session);
+            ApiSupport.markPasswordExpired(session, realmId, passwordExpired);
+            LogAPI.info("SessionRenewals", "[T10] Renewal of identity " + idUser + " on " + realmId
+                    + " (lineage " + row.publicId() + "): second factor asked.");
+            return new AuthResult.AwaitingOtp(idUser);
+        }
         LogAPI.info("SessionRenewals", "[T10] Session of identity " + idUser + " on " + realmId
                 + " renewed by token (lineage " + row.publicId() + ").");
         return Auth.openRealm(realmId, idUser, passwordExpired, null, session);
+    }
+
+    /**
+     * A renewal waiting for its second factor was refused for good (too many codes): its lineage —
+     * spent already — is revoked, nothing renews from it any more.
+     */
+    static void secondFactorRefused(String realmId, HttpSession session) {
+        String lineage = lineageOf(session);
+        if (lineage != null) {
+            service().revoke(lineage);
+            session.removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
+            LogAPI.warn("SessionRenewals", "[T10] Renewal lineage " + lineage + " on " + realmId
+                    + " revoked: too many second-factor codes refused.");
+        }
     }
 
     /**
@@ -164,24 +188,29 @@ public final class SessionRenewals {
         return SessionRenewalService.isRenewalToken(token);
     }
 
-    // ===== Lifetime, the realm's screen =====
+    // ===== Policy, the realm's screen =====
 
-    /** How long this realm lets lineages last. */
-    public static RenewalLifetime lifetime(String realmId) {
-        return service().lifetime(realmId);
+    /** Whether and how this realm renews sessions by token. */
+    public static RenewalPolicy policy(String realmId) {
+        return service().policy(realmId);
     }
 
     /**
-     * Chooses how long this realm lets lineages last — at once, lineages already given included;
-     * {@code days} 0 stops every renewal on this realm.
+     * Sets this realm's policy — at once, lineages already given included; switched off, every
+     * lineage of the realm is revoked. What is set here prevails over RestSupport#sessionRenewal,
+     * restarts included.
      *
-     * @throws IllegalArgumentException out of range (RenewalLifetime)
+     * @throws IllegalArgumentException for a technical realm, which no client logs into
      */
-    public static void setLifetime(String realmId, int days, int idleHours) {
-        RenewalLifetime lifetime = new RenewalLifetime(days, idleHours);
-        ConfigHistory.changeRealm(realmId, () -> service().setLifetime(realmId, lifetime));
-        LogAPI.info("SessionRenewals", "[T10] Renewal lifetime of realm [" + realmId + "]: " + days
-                + " day(s), " + idleHours + " hour(s) unused.");
+    public static void setPolicy(String realmId, RenewalPolicy policy) {
+        if (AppContext.get().getConfig(realmId).isTechnicalRealm()) {
+            throw new IllegalArgumentException("[T10] The technical realm [" + realmId
+                    + "] renews no session: login is impossible there.");
+        }
+        int[] revoked = {0};
+        ConfigHistory.changeRealm(realmId, () -> revoked[0] = service().setPolicy(realmId, policy));
+        LogAPI.info("SessionRenewals", "[T10] Renewal policy of realm [" + realmId + "]: " + policy
+                + (revoked[0] > 0 ? " — " + revoked[0] + " lineage(s) revoked." : "."));
     }
 
     // ===== Within T10 =====

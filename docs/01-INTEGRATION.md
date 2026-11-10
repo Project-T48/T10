@@ -549,7 +549,7 @@ switch (result) {
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
-| `SessionRenewals` | `issue` · `renew` · `revoke` · `touch` · `isRenewalToken` · `lifetime` · `setLifetime` — le renouvellement des sessions sans navigateur, par jeton jamais par mot de passe (T10-rest l'appelle) |
+| `SessionRenewals` | `issue` · `renew` · `revoke` · `touch` · `isRenewalToken` · `policy` · `setPolicy` — le renouvellement des sessions sans navigateur, par jeton jamais par mot de passe (T10-rest l'appelle) |
 | `Events` | les sept écouteurs — voir la section suivante |
 | `T10Menu` | `accountMenu` — le menu des comptes en données, pour tout front-end ; le dessiner et agir : `VaadinMenu` de T10-vaadin, voir ci-dessous |
 
@@ -752,7 +752,7 @@ Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel po
 | `POST orders/erase` | `{pendingId, order: "eraseAccount"\|"eraseIdentity", confirm: true}` | `ERASED` |
 | `POST orders/withdraw` | `{pendingId, order}` | `{withdrawn}` |
 | `POST orders/done` | `{pendingId}` | un état : `OPEN`, ou `BROWSER` si des étapes d'inscription restent ; `KEYS_NOT_NOTED` (409) tant que les clés ne sont pas notées |
-| `POST session/renew` | `{renewToken}` — jamais de mot de passe | un état : `OPEN` (avec le `renewToken` suivant), ou ce qui est dû d'abord ; `RENEWAL_REFUSED` (401) pour un jeton inconnu, déjà utilisé, expiré ou révoqué |
+| `POST session/renew` | `{renewToken}` — jamais de mot de passe | un état : `OPEN` (avec le `renewToken` suivant), `OTP_REQUIRED` si le realm exige le second facteur, ou ce qui est dû d'abord ; `RENEWAL_REFUSED` (401) pour un jeton inconnu, déjà utilisé, expiré ou révoqué |
 | `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
 | `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` |
 | `POST logout` | — (Bearer) | 204 — le `renewToken` de la session est révoqué avec elle |
@@ -761,7 +761,7 @@ Les états :
 
 | `state` | Ce que le client fait |
 |---|---|
-| `OPEN` | `token` (Bearer, donné une fois), `idleSeconds`, `renewToken` et `renewUntil` si le realm renouvelle (0.0.172), `deviceToken` s'il l'a demandé |
+| `OPEN` | `token` (Bearer, donné une fois), `idleSeconds`, `renewToken` et `renewUntil` si le realm renouvelle (0.0.172–0.0.173), `deviceToken` s'il l'a demandé |
 | `OTP_REQUIRED` | envoie le code à `login/otp` avec `pendingId` |
 | `BROWSER` | affiche `verificationUri` et `code` (ou `verificationUriComplete`), puis interroge `handoff/poll` avec `pollId` tous les `interval` secondes |
 | `CONTINUE` | le captcha a été passé dans le navigateur : renvoie `login` avec le même `pendingId` |
@@ -782,17 +782,31 @@ et suit les mêmes règles : déconnexion, changement de mot de passe, verrouill
 « tout déconnecter ». Elle apparaît dans **Mon compte → Connexions**, marquée « Application (REST) »
 et décrite par le `User-Agent` du client — et s'y coupe.
 
-### Le renouvellement par jeton (0.0.172)
+### Le renouvellement par jeton (0.0.172, politique 0.0.173)
 
 Une session qui finit d'elle-même (inactivité du realm, redémarrage du serveur) se renouvelle **par
 jeton, jamais par mot de passe** : le client garde le `renewToken` (`t10r_…`) à la place du mot de
 passe et l'envoie à `session/renew`. Ce qu'il faut savoir :
 
-- **Usage unique.** Chaque renouvellement dépense le jeton présenté ; la réponse `OPEN` donne le
-  suivant. Un jeton déjà dépensé qui revient est une copie : toute la lignée est révoquée et la
+- **Désactivé par défaut**, déclaré par la classe du realm :
+
+  ```java
+  @Override public RenewalPolicy sessionRenewal() { return RenewalPolicy.enabled(7, 24); }
+  ```
+
+  Apporté une fois, comme `restCapable()` : ensuite la valeur gardée prévaut et seul le panel la
+  change (interrupteur « Renouvellement des sessions REST par jeton », « Exiger le second facteur »,
+  jours, heures) ; `SessionRenewals.setPolicy(realmId, policy)`. Désactiver révoque toutes les lignées
+  du realm, réactiver n'en fait revivre aucune ; un `configId()` appliqué les révoque aussi.
+- **Second facteur** (`requireOtp`, oui avec `RenewalPolicy.enabled`) : un compte qui en a un reçoit
+  `OTP_REQUIRED` et envoie le code à `login/otp` avec le `pendingId`, comme à une connexion ; un compte
+  sans second facteur renouvelle sur son jeton seul.
+- **Usage unique, consommé dès qu'il est reconnu** — quoi qu'il arrive ensuite : code refusé, compte
+  bloqué ou supprimé, lignée expirée. Seule la session que l'appel ouvre reçoit le suivant (`OPEN`) ;
+  trop de codes refusés révoquent la lignée. Un jeton déjà dépensé qui revient est une copie : toute la lignée est révoquée et la
   session qu'elle tient est fermée — le client se reconnecte par mot de passe.
-- **Les contrôles d'une connexion, sauf le mot de passe** : compte bloqué (`ACCOUNT_BLOCKED`, la
-  lignée est gardée pour la fin du blocage) ou supprimé, connexion désactivée sur le realm, kill
+- **Les contrôles d'une connexion, sauf le mot de passe** : compte bloqué (`ACCOUNT_BLOCKED`, le
+  jeton est dépensé : reconnexion par mot de passe après le blocage) ou supprimé, connexion désactivée sur le realm, kill
   switch. Ce qui est dû passe avant : ordres (`ORDERS`), étapes ou mot de passe expiré (`BROWSER`),
   jamais une session utilisable.
 - **Une session par lignée** : renouveler ferme la session que la lignée tient encore.
@@ -800,10 +814,9 @@ passe et l'envoie à `session/renew`. Ce qu'il faut savoir :
   d'urgence, connexion coupée dans **Mon compte → Connexions**, où la lignée apparaît même quand
   aucune session n'est ouverte), par l'effacement du compte. Une fin d'inactivité ne la révoque pas :
   c'est à cela qu'elle sert.
-- **Durée par realm** (panel de configuration, `SessionRenewals.setLifetime(realmId, jours, heures)`) :
-  au plus N jours depuis la connexion d'origine (7 par défaut, 0 : aucun renouvellement sur ce
-  realm) et au plus N heures sans usage (24 par défaut). L'usage compte la session tenue qui sert,
-  pas seulement les renouvellements. Le réglage vaut aussitôt, lignées déjà données comprises.
+- **Durée** (dans la politique) : au plus N jours depuis la connexion d'origine (1 à 365) et au plus
+  N heures sans usage. L'usage compte la session tenue qui sert, pas seulement les renouvellements.
+  Le réglage vaut aussitôt, lignées déjà données comprises.
 
 Côté serveur, la lignée est une ligne de `userSessionRenewal` (base des comptes), les empreintes de
 ses secrets dans le coffre : rien de ce qui est gardé ne renouvelle une session.

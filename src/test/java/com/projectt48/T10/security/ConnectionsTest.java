@@ -189,6 +189,7 @@ class ConnectionsTest extends AppContextTestBase {
     void passwordChangeRevokesTheRenewals() {
         Account account = newAccount();
         firstKeysNoted(HOST_REALM, account.idUser());
+        SessionRenewals.setPolicy(HOST_REALM, com.projectt48.T10.records.RenewalPolicy.enabled(7, 24));
         HttpSession changing = login(account, PASSWORD);
         String kept = SessionRenewals.issue(HOST_REALM, changing).orElseThrow().token();
         String cut = SessionRenewals.issue(HOST_REALM, login(account, PASSWORD)).orElseThrow().token();
