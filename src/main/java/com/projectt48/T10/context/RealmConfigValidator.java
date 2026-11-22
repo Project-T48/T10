@@ -85,9 +85,12 @@ public final class RealmConfigValidator {
         }
 
         if (!problems.isEmpty()) {
-            throw new IllegalStateException("[T10] Startup refused: " + problems.size()
+            String refusal = "[T10] Startup refused: " + problems.size()
                     + " realm configuration problem(s)." + System.lineSeparator()
-                    + String.join(System.lineSeparator(), problems));
+                    + String.join(System.lineSeparator(), problems);
+            // Logged before being thrown, as ServletRealmScanner does: the container may not show it.
+            LogAPI.error("RealmConfigValidator", refusal);
+            throw new IllegalStateException(refusal);
         }
     }
 

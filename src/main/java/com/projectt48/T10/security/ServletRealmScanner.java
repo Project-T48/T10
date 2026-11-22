@@ -2,11 +2,13 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletRegistration;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -87,21 +89,51 @@ public final class ServletRealmScanner {
 
             checked++;
             if (!servletClass.isAnnotationPresent(AccountRealm.class)) {
-                missing.add(entry.getKey() + " (" + servletClass.getName() + ")");
+                missing.add("  - " + servletClass.getName() + " (servlet \"" + entry.getKey() + "\""
+                        + mappings(entry.getValue()) + ")");
             }
         }
 
         if (!missing.isEmpty()) {
-            throw new IllegalStateException(
-                    "[T10] Startup refused: " + missing.size() + " servlet(s) without @AccountRealm — "
-                            + String.join(", ", missing)
-                            + ". Every servlet must declare who can reach it: @AccountRealm(access = PUBLIC) "
-                            + "for an open endpoint, access = PRIVATE (with requiredRole if needed) for a "
-                            + "protected endpoint. A servlet from a third-party library, impossible to annotate, is "
-                            + "declared in the realm's unguardedServlets().");
+            String refusal = refusal(missing);
+            // Logged by T10 before being thrown: a container may keep only its own line on the
+            // console ("One or more listeners failed to start") and the cause in another file.
+            LogAPI.error("ServletRealmScanner", refusal);
+            throw new IllegalStateException(refusal);
         }
 
         LogAPI.info("ServletRealmScanner", "[T10] Servlet scan: " + checked
                 + " servlet(s) checked, all annotated @AccountRealm.");
+    }
+
+    /** The refusal, one servlet per line, with what to do and the realms known at this point. */
+    private static String refusal(List<String> missing) {
+        String nl = System.lineSeparator();
+        return "[T10] Startup refused: " + missing.size() + " servlet(s) without @AccountRealm." + nl
+                + String.join(nl, missing) + nl
+                + "Each servlet must say who may reach it: @AccountRealm(access = PUBLIC) for an open endpoint, "
+                + "access = PRIVATE (with requiredRoleForNoPublicAccess if needed) for a protected one. A servlet from a "
+                + "third-party library, impossible to annotate, goes in a realm's unguardedServlets() or "
+                + "unguardedServletPackages()." + nl
+                + "Realms registered at this check: " + registeredRealms() + ". An exemption declared by a "
+                + "realm registered later is not known yet: register that realm first.";
+    }
+
+    /** ", on /a, /b" — or nothing when the servlet is mapped nowhere. */
+    private static String mappings(ServletRegistration registration) {
+        Collection<String> mappings = registration == null ? null : registration.getMappings();
+        return mappings == null || mappings.isEmpty() ? "" : ", on " + String.join(", ", mappings);
+    }
+
+    /** The host realms registered so far, T10's technical realm left out. */
+    private static List<String> registeredRealms() {
+        if (!AppContext.isInitialized()) {
+            return List.of();
+        }
+        return AppContext.get().getAllConfigs().values().stream()
+                .filter(config -> config != null && !config.isTechnicalRealm())
+                .map(AppConfig::getRealmId)
+                .sorted()
+                .toList();
     }
 }
