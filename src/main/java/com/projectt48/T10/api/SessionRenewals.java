@@ -80,6 +80,11 @@ public final class SessionRenewals {
      * Blocked, Locked, LoginDisabled, SystemDisabled as a login says them
      */
     public static AuthResult renew(String realmId, String token, @Nullable String clientIp, HttpSession session) {
+        return ApiSupport.logRefusal(realmId, "renewal token", renewWith(realmId, token, clientIp, session), null,
+                session);
+    }
+
+    private static AuthResult renewWith(String realmId, String token, @Nullable String clientIp, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "renew");
         }

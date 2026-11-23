@@ -126,6 +126,23 @@ La clé est l'identifiant (`login:REALM:email`), pas l'IP — un attaquant qui c
 essai reste ralenti sur le compte visé. L'écran *Surveillance sécurité* liste les clés sous
 verrouillage **sur le realm administré** et permet de les lever.
 
+Chaque connexion refusée est écrite **une fois** dans le journal de T10 (canal `Auth`), par l'API,
+quel que soit le chemin : navigateur, REST, requête isolée. Sont couverts le mot de passe, le second
+facteur, la passkey, le fournisseur OIDC et le jeton de renouvellement. La ligne donne :
+- le realm ;
+- le moyen et le canal (par exemple `REST — client`) ;
+- la raison : identifiants invalides, compte bloqué, trop d'essais, compte en attente de
+  validation, connexion fermée sur le realm, compte du fournisseur non lié ;
+- l'identité quand elle est connue, ou « unknown address ».
+
+Elle ne contient jamais l'adresse, le mot de passe, le code ou le jeton. Un compte bloqué ou trop
+d'essais s'écrivent en avertissement, le reste en information.
+
+Côté T10-rest, un jeton de session refusé est écrit lui aussi, avec le statut que reçoit le
+client (`SESSION_EXPIRED`, `CONNECTION_CLOSED`, `ACCOUNT_BLOCKED`) et l'état de la session. Un
+jeton inconnu du serveur (`INVALID_TOKEN`) s'écrit au niveau `config`, car un client peut le
+présenter en boucle.
+
 ---
 
 ## Limitation de débit par IP

@@ -12,6 +12,7 @@ import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.records.*;
 import com.projectt48.T10.security.KillSwitch;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.*;
@@ -175,6 +176,63 @@ final class ApiSupport {
 
     static boolean isDisabledBootstrapAdmin(String realmId, String idUser) {
         return !AdminAccountBootstrap.isEnabled() && AdminAccountBootstrap.isBootstrapAdmin(realmId, idUser);
+    }
+
+    /**
+     * A login refused, said once in T10's log whatever the way in (browser, REST, a single request)
+     * — written here, by the API, never by a front. Never the address, password, code or token:
+     * the realm, the means, the channel, why, and the identity when it is known.
+     *
+     * @param who "identity …", "unknown address", or null when the refusal names no account
+     * @return {@code result}, unchanged
+     */
+    static AuthResult logRefusal(String realmId, String means, AuthResult result, @Nullable String who,
+                                 @Nullable HttpSession session) {
+        String line = refusalLine(realmId, means, result, who, session);
+        if (line == null) {
+            return result;
+        }
+        if (result instanceof AuthResult.Blocked || result instanceof AuthResult.Locked) {
+            LogAPI.warn("Auth", line);
+        } else {
+            LogAPI.info("Auth", line);
+        }
+        return result;
+    }
+
+    /** The line {@link #logRefusal} writes — null when {@code result} is not a refusal to write. */
+    static @Nullable String refusalLine(String realmId, String means, AuthResult result, @Nullable String who,
+                                        @Nullable HttpSession session) {
+        String why = switch (result) {
+            case AuthResult.InvalidCredentials ignored -> "invalid credentials";
+            case AuthResult.Blocked ignored -> "account blocked";
+            case AuthResult.Locked locked -> "too many attempts, retry in " + locked.retryAfterSeconds() + " s";
+            case AuthResult.AwaitingValidation ignored -> "account awaiting validation";
+            case AuthResult.LoginDisabled ignored -> "login switched off on this realm";
+            case AuthResult.LinkRequired ignored -> "provider account not linked to a T10 account";
+            // Not refusals (a step goes on), or said already (refuseBecauseDisabled).
+            default -> null;
+        };
+        if (why == null) {
+            return null;
+        }
+        return "[T10] Login refused on " + realmId + " (" + means + ", " + channelOf(session) + "): " + why
+                + (who != null ? " — " + who : "") + ".";
+    }
+
+    /** "REST — client", "browser", or "single request" when no session is involved. */
+    private static String channelOf(@Nullable HttpSession session) {
+        if (session == null) {
+            return "single request";
+        }
+        try {
+            if (session.getAttribute(ConnectionChannel.ATTRIBUTE) instanceof ConnectionChannel channel) {
+                return channel.name() + (channel.client() != null ? " — " + channel.client() : "");
+            }
+        } catch (IllegalStateException invalidated) {
+            // Ended meanwhile: the channel is no longer readable.
+        }
+        return "browser";
     }
 
     static AuthResult refuseBecauseDisabled(String realmId, String operation) {

@@ -78,6 +78,23 @@ class T10ApiLoginTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A refused login is said in T10's log with the means, the channel and the identity, never the address")
+    void refusedLoginIsLogged() {
+        AuthResult refused = login("MauvaisMotDePasse1!");
+        assertInstanceOf(AuthResult.InvalidCredentials.class, refused);
+
+        String line = ApiSupport.refusalLine(HOST_REALM, "password", refused, "identity " + idUser, session);
+        assertEquals("[T10] Login refused on " + HOST_REALM + " (password, browser): invalid credentials — identity "
+                + idUser + ".", line);
+        session.setAttribute(com.projectt48.T10.records.ConnectionChannel.ATTRIBUTE,
+                new com.projectt48.T10.records.ConnectionChannel("REST", "cli"));
+        assertTrue(ApiSupport.refusalLine(HOST_REALM, "password", new AuthResult.Blocked(0), null, session)
+                .contains("(password, REST — cli): account blocked"));
+        assertEquals(null, ApiSupport.refusalLine(HOST_REALM, "password", new AuthResult.AwaitingOtp(idUser), null,
+                session), "A step that goes on is not a refusal");
+    }
+
+    @Test
     @DisplayName("An unknown email is rejected the same way as a wrong password")
     void unknownEmailIsIndistinguishable() {
         // Deliberately identical: distinguishing them would turn the login form into an

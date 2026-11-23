@@ -278,7 +278,8 @@ public final class Oidc {
 
     public static AuthResult handleOidcCallback(String realmId, String providerId, String code, String state, HttpSession session) {
         try {
-            return oidcCallback(realmId, providerId, code, state, session);
+            return ApiSupport.logRefusal(realmId, "identity provider " + providerId,
+                    oidcCallback(realmId, providerId, code, state, session), null, session);
         } catch (RuntimeException e) {
             // A realm or provider in the address that does not exist here: said here, once.
             LogAPI.warn("Oidc", "[T10] OIDC return refused for " + realmId + "/" + providerId + ": " + e.getMessage());

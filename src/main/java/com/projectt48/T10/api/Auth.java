@@ -33,7 +33,8 @@ public final class Auth {
     }
 
     public static AuthResult login(String realmId, String email, String rawPassword, String clientIp, String deviceToken, HttpSession session) {
-        return authenticate(realmId, email, rawPassword, clientIp, deviceToken, () -> session, true);
+        AuthResult result = authenticate(realmId, email, rawPassword, clientIp, deviceToken, () -> session, true);
+        return ApiSupport.logRefusal(realmId, "password", result, whoseAddress(realmId, email, result), session);
     }
 
     /**
@@ -49,8 +50,26 @@ public final class Auth {
      */
     public static AuthResult authenticateRequest(String realmId, String email, String rawPassword, String clientIp,
                                                  Supplier<HttpSession> sessionToOpen) {
-        return authenticate(realmId, email, rawPassword, clientIp, null,
+        AuthResult result = authenticate(realmId, email, rawPassword, clientIp, null,
                 sessionToOpen != null ? sessionToOpen : () -> null, false);
+        return ApiSupport.logRefusal(realmId, "password", result, whoseAddress(realmId, email, result), null);
+    }
+
+    /**
+     * Whose address a refused password login named — looked up for the log only, once refused;
+     * never the address itself.
+     */
+    private static String whoseAddress(String realmId, String email, AuthResult result) {
+        if (result instanceof AuthResult.Success || result instanceof AuthResult.ArrivalRequired
+                || result instanceof AuthResult.AwaitingOtp || email == null || email.isBlank()) {
+            return null;
+        }
+        try {
+            return Accounts.idUserForRescue(realmId, email).map(id -> "identity " + id.idUser())
+                    .orElse("unknown address");
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**
@@ -184,6 +203,13 @@ public final class Auth {
     }
 
     public static AuthResult verifyOtp(String realmId, String code, String clientIp, String deviceToken, HttpSession session) {
+        UserId awaiting = session == null ? null : ApiSupport.securityContext(realmId, session).getUser();
+        AuthResult result = checkOtp(realmId, code, clientIp, deviceToken, session);
+        return ApiSupport.logRefusal(realmId, "second factor", result,
+                awaiting != null ? "identity " + awaiting.idUser() : null, session);
+    }
+
+    private static AuthResult checkOtp(String realmId, String code, String clientIp, String deviceToken, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "verifyOtp");
         }

@@ -11,7 +11,6 @@ import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.WebAuthnCredentialInfo;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
 import com.projectt48.T10.security.KillSwitch;
-import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Base64;
@@ -60,6 +59,12 @@ public final class Passkeys {
 
     public static AuthResult loginWithPasskey(String realmId, String origin, String rpId,
                                               String authenticationResponseJSON, HttpSession session) {
+        AuthResult result = checkPasskey(realmId, origin, rpId, authenticationResponseJSON, session);
+        return ApiSupport.logRefusal(realmId, "passkey", result, null, session);
+    }
+
+    private static AuthResult checkPasskey(String realmId, String origin, String rpId,
+                                           String authenticationResponseJSON, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "loginWithPasskey");
         }
@@ -70,9 +75,8 @@ public final class Passkeys {
         session.removeAttribute(ApiSupport.webAuthnChallengeKey(realmId, "auth"));
 
         if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
-            // As for a password: a passkey is one more way in, not a way around the switch.
-            LogAPI.warn("Passkeys", "[T10] Passkey login refused on " + realmId
-                    + ": this realm does not allow login.");
+            // As for a password: a passkey is one more way in, not a way around the switch (said
+            // in the log by loginWithPasskey).
             return new AuthResult.LoginDisabled();
         }
 

@@ -1,6 +1,6 @@
 # Plan — permissions et rôles : la base des droits avant la v1
 
-État : **proposé le 22 novembre 2026**, choix du modèle validé le même jour (« une base définitive avant la version 1 »). Quatre décisions restent ouvertes, voir [À trancher](#à-trancher). Cible : **0.0.175**, une seule version, l'API d'abord et l'écran en dernier.
+État : **proposé le 22 novembre 2026**, choix du modèle validé le même jour (« une base définitive avant la version 1 »). Quatre décisions restent ouvertes, voir [À trancher](#à-trancher). Cible : **0.0.176**, une seule version, l'API d'abord et l'écran en dernier.
 
 ## Pourquoi
 
