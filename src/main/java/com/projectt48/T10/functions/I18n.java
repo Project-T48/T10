@@ -317,7 +317,17 @@ public class I18n {
             idUser = SecurityContext.getSharedUserId(session);
         }
 
-        AppConfig config = AppContext.get().getConfig(secContext.getRealmId());
+        return getLocale(secContext.getRealmId(), idUser);
+    }
+
+    /**
+     * The language T10 serves this account on this realm: its own saved preference when the realm can
+     * render it, otherwise the realm's declared default. The same answer for the pages and for the API
+     * (PublicUserInfo#language), so an account with nothing saved — created from another system, for
+     * instance — gets the realm's language rather than nothing.
+     */
+    public static Locale getLocale(@Nullable String realmId, @Nullable String idUser) {
+        AppConfig config = realmId == null ? null : AppContext.get().getConfig(realmId);
         if (config == null) {
             return DEFAULT_LOCALE;
         }
@@ -328,7 +338,7 @@ public class I18n {
 
         // Direct service access (not Prefs.getPreferences) is deliberate: locale resolution runs on
         // every navigation
-        UserSettings userSetting = AppContext.get().getUserSettingService().getUserSetting(idUser);
+        UserSettings userSetting = idUser == null ? null : AppContext.get().getUserSettingService().getUserSetting(idUser);
         if (userSetting != null) {
             // Normalized on read: preferences saved before bundles moved to language-only names are
             // stored as "fr-FR"/"en-US" and must keep working without a data migration.

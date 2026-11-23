@@ -4,9 +4,11 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.LoginPath;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.records.UserSettings;
 import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -75,6 +78,24 @@ class T10ApiLoginTest extends AppContextTestBase {
     void wrongPasswordIsRejected() {
         assertInstanceOf(AuthResult.InvalidCredentials.class, login("MauvaisMotDePasse1!"));
         assertFalse(Auth.isAuthenticated(HOST_REALM, session));
+    }
+
+    @Test
+    @DisplayName("An account with no saved setting gets the realm's language, as for the theme; a saved one prevails")
+    void languageFallsBackOnTheRealm() {
+        AppContext.get().getUserSettingService().deleteUserSetting(idUser);
+        Locale realmLanguage = I18n.getLocale(HOST_REALM, null);
+        assertNotNull(realmLanguage);
+        assertEquals(realmLanguage, Accounts.getUserInfo(HOST_REALM, idUser).orElseThrow().language(),
+                "Nothing saved: the language the pages serve on this realm, never null");
+
+        List<Locale> offered = I18n.getAvailableLocalesForRealm(AppContext.get().getConfig(HOST_REALM));
+        Locale other = offered.stream().filter(l -> !l.equals(realmLanguage)).findFirst().orElse(null);
+        if (other != null) {
+            AppContext.get().getUserSettingService().saveUserSetting(idUser, UserSettings.KEY_LANGUAGE, other.toLanguageTag());
+            assertEquals(other, Accounts.getUserInfo(HOST_REALM, idUser).orElseThrow().language(),
+                    "A saved language the realm offers prevails");
+        }
     }
 
     @Test

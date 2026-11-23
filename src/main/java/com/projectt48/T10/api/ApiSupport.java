@@ -7,6 +7,7 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
@@ -116,11 +117,12 @@ final class ApiSupport {
         String username = AppContext.get().getUserService().username(realmId, idUser);
         Set<Role> roles = AppContext.get().getRoleService().getRoles(realmId, idUser);
 
-        UserSettings settings = AppContext.get().getUserSettingService().getUserSetting(idUser);
-
+        // Both fall back on the realm when the account saved nothing (accounts created from another
+        // system have no settings row): the theme on the realm's setting, the language on the one the
+        // pages would serve.
         boolean darkTheme = AppContext.get().getUserSettingService().getThemePreference(idUser)
                 .orElseGet(() -> AppContext.get().getConfig(realmId).isDarkTheme());
-        Locale language = settings != null ? settings.language() : null;
+        Locale language = I18n.getLocale(realmId, idUser);
 
         boolean registrationComplete = !AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
 

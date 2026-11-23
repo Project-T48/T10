@@ -754,7 +754,7 @@ Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel po
 | `POST orders/done` | `{pendingId}` | un état : `OPEN`, ou `BROWSER` si des étapes d'inscription restent ; `KEYS_NOT_NOTED` (409) tant que les clés ne sont pas notées |
 | `POST session/renew` | `{renewToken}` — jamais de mot de passe | un état : `OPEN` (avec le `renewToken` suivant), `OTP_REQUIRED` si le realm exige le second facteur, ou ce qui est dû d'abord ; `RENEWAL_REFUSED` (401) pour un jeton inconnu, déjà utilisé, expiré ou révoqué |
 | `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
-| `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` |
+| `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` ; `darkTheme` et `language` se rabattent sur le realm quand le compte n'a rien enregistré (compte créé depuis un autre système, par exemple) |
 | `POST logout` | — (Bearer) | 204 — le `renewToken` de la session est révoqué avec elle |
 
 Les états :
