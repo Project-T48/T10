@@ -1,6 +1,6 @@
 # Plan — permissions et rôles : la base des droits avant la v1
 
-État : **proposé le 22 novembre 2026**, choix du modèle validé le même jour (« une base définitive avant la version 1 »). Quatre décisions restent ouvertes, voir [À trancher](#à-trancher). Cible : **0.0.177**, une seule version, l'API d'abord et l'écran en dernier.
+État : **proposé le 22 novembre 2026**, modèle validé le même jour (« une base définitive avant la version 1 »), **deux modes et rôle modérateur validés le 10 décembre 2026**. Deux décisions restent ouvertes, voir [À trancher](#à-trancher). Chantier prévu **vers le 31 décembre 2026**, cible **0.0.177** (ou la version suivante si des correctifs passent avant), en une seule version : l'API d'abord, l'écran en dernier.
 
 ## Pourquoi
 
@@ -11,9 +11,25 @@ Le modèle retenu est celui des **permissions et des rôles** :
 - un rôle regroupe des permissions ;
 - un compte a des rôles.
 
-T10 déclare ses permissions et livre des rôles qui reprennent exactement les droits actuels. Un realm déclare ses propres permissions et ses propres rôles, sans toucher à T10.
+T10 déclare ses permissions et livre des rôles qui reprennent les droits actuels, plus un modérateur. Un realm peut déclarer ses propres permissions et ses propres rôles, sans toucher à T10.
 
 Ce qui relève d'une ressource précise reste dans l'application : la modération d'un groupe donné de HiF, par exemple.
+
+## Un moteur, deux modes
+
+Il n'y a **qu'un seul moteur** de droits (permissions et rôles) : chaque contrôle passe par lui, quel que soit le mode. Deux mécanismes côte à côte demanderaient deux chemins de contrôle à tester et à garder d'accord, et une page contrôlée d'un côté pourrait être oubliée de l'autre.
+
+Ce qui change d'un mode à l'autre, c'est ce que le realm déclare et ce que l'écran montre.
+
+| | Mode de base (par défaut) | Mode expert |
+|---|---|---|
+| Comment on y est | le realm ne fait rien | le realm implémente `RolesSupport` : c'est explicite et visible dans le code |
+| Rôles | les rôles livrés par T10, nommés par l'enum `Role` | les rôles livrés, plus ceux que le realm déclare |
+| Permissions | celles de T10, jamais montrées | celles de T10, plus celles du realm |
+| Sur une servlet | `@AccountRealm(requiredRoleForNoPublicAccess = Role.USER)`, comme aujourd'hui | aussi `@AccountRealm(requiredPermission = "…")` |
+| Écran d'admin | une liste de rôles à cocher | les rôles, le détail de leurs permissions, le badge « droits d'administration » |
+
+Un realm passe en mode expert en implémentant `RolesSupport` ; il revient au mode de base en le retirant. Ses rôles déclarés restent alors inertes (voir [Le stockage et la reprise](#5-le-stockage-et-la-reprise)).
 
 ## Relevé
 
@@ -41,12 +57,12 @@ Les principaux points :
 ### 1. Les permissions
 
 - Une permission est un identifiant `domaine.action`.
-- Le préfixe `t10.` est réservé. Un realm déclare les siennes sous son propre préfixe (`hif.message.supprimer`), chacune avec une clé de libellé `<Projet><Quelquechose>` présente dans les cinq langues.
+- Le préfixe `t10.` est réservé. En mode expert, un realm déclare les siennes sous son propre préfixe (`hif.message.supprimer`), chacune avec une clé de libellé `<Projet><Quelquechose>` présente dans les cinq langues.
 - Chaque permission a une **portée** :
   - **realm** : elle vaut sur ce realm seulement ;
   - **installation** : elle vaut pour toute l'installation, et ne peut jamais entrer dans un rôle déclaré par un realm.
 
-Catalogue de T10, proposé avec une granularité moyenne :
+Catalogue de T10, granularité moyenne (suffisante puisqu'en mode de base personne ne voit les permissions) :
 
 | Portée realm | Portée installation |
 |---|---|
@@ -58,64 +74,83 @@ Catalogue de T10, proposé avec une granularité moyenne :
 | `t10.journal.lire` | |
 | `t10.inscription.fermee` : créer un compte quand l'inscription est fermée | |
 
-### 2. Les rôles
+### 2. Les rôles livrés et l'enum `Role`
 
-- Un rôle regroupe des permissions et peut en inclure d'autres (`includes`).
-- T10 livre trois rôles qui reprennent exactement les droits d'aujourd'hui :
+T10 livre quatre rôles. L'enum `Role` est **gardée** : elle n'est plus le moteur, mais le nom de ces rôles livrés, le vocabulaire du mode de base. Un invité est un compte sans rôle (`GUEST`).
 
-  | Rôle livré | Remplace | Contenu |
-  |---|---|---|
-  | `t10.membre` | `USER` | être membre du realm |
-  | `t10.admin` | `ADMIN` | toutes les permissions realm de T10, plus `t10.membre` |
-  | `t10.exploitant` | `DEV` | les permissions d'installation |
+| Enum | Rôle livré | Contenu |
+|---|---|---|
+| `GUEST` | aucun | compte sans rôle |
+| `USER` | `t10.membre` | être membre du realm |
+| `MODERATOR` (nouveau) | `t10.moderateur` | `t10.membre`, plus `t10.demandes.valider`, `t10.journal.lire` et `t10.surveillance` : valider les demandes et voir ce qui se passe, sans gérer les comptes, leurs rôles ni la sécurité du realm |
+| `ADMIN` | `t10.admin` | toutes les permissions realm de T10, plus `t10.membre` (donc tout ce que peut le modérateur) |
+| `DEV` | `t10.exploitant` | les permissions d'installation |
 
-  Un invité est un compte sans rôle.
-- Le realm déclare ses rôles dans son contrat. Un realm qui ne déclare rien fonctionne comme aujourd'hui.
+- Chaque valeur donne son identifiant (`Role.ADMIN.id()` donne `"t10.admin"`).
+- `MODERATOR` demande sa clé de libellé `T10RoleModerator` dans les cinq langues.
+- Le contenu exact du modérateur reste ajustable au moment du chantier.
+
+### 3. Les rôles d'un realm (mode expert)
+
+- Un rôle regroupe des permissions et peut en inclure d'autres (`includes`), livrés ou déclarés.
+- Le realm les déclare en implémentant `RolesSupport` :
 
 ```java
-@Override public Map<String, RoleDefinition> roles() { return Map.of(
-    "hif.moderation", RoleDefinition.of("HiFRoleModeration", "hif.message.supprimer", "hif.compte.avertir")
-                                    .includes("t10.membre"),
-    "hif.chef", RoleDefinition.of("HiFRoleChef").includes("hif.moderation", "t10.admin")); }
+public class HifRealm implements FullRealmDefinition, RolesSupport {
+    @Override public Map<String, PermissionDefinition> permissions() { return Map.of(
+        "hif.message.supprimer", PermissionDefinition.realm("HiFPermissionMessageSupprimer"),
+        "hif.compte.avertir", PermissionDefinition.realm("HiFPermissionCompteAvertir")); }
+
+    @Override public Map<String, RoleDefinition> roles() { return Map.of(
+        "hif.moderation", RoleDefinition.of("HiFRoleModeration", "hif.message.supprimer", "hif.compte.avertir")
+                                        .includes("t10.moderateur"),
+        "hif.chef", RoleDefinition.of("HiFRoleChef").includes("hif.moderation", "t10.admin")); }
+}
 ```
 
-### 3. Les vérifications
+### 4. Les vérifications
 
-- **Dans le code :** `Permissions.has(realmId, session, "hif.message.supprimer")`.
-- **Sur une servlet :** `@AccountRealm(requiredPermission = "…")` remplace `requiredRoleForNoPublicAccess`. Par défaut, il faut être membre du realm.
+- **Dans le code :** `Permissions.has(realmId, session, "hif.message.supprimer")`, et `Permissions.hasRole(realmId, session, Role.MODERATOR)` en mode de base.
+- **Sur une servlet :** `requiredRoleForNoPublicAccess` reste, `USER` par défaut ; `requiredPermission = "…"` s'y ajoute en mode expert. Les deux ensemble sont refusés au démarrage.
 - **Pas d'escalade :** on n'attribue qu'un rôle dont on détient soi-même toutes les permissions. `t10.exploitant` ne s'attribue qu'entre exploitants, comme `canGrantDevRole` aujourd'hui.
 - **Jetons d'API :** un jeton porte un sous-ensemble de permissions. À chaque appel, ce sous-ensemble est recoupé avec ce que le compte détient à ce moment.
 - **Au démarrage**, chacun de ces cas est refusé avec un message clair, inscrit dans le journal de T10 comme les autres refus depuis la 0.0.174 :
   - une permission inconnue ;
   - une permission d'installation dans un rôle de realm ;
   - une boucle d'`includes` ;
-  - un identifiant `t10.` déclaré par un realm.
+  - un identifiant `t10.` déclaré par un realm ;
+  - `requiredPermission` sur une servlet d'un realm resté en mode de base.
 
-### 4. Le stockage et la reprise
+### 5. Le stockage et la reprise
 
 - Pas de nouvelle table : `confUserRole.listRole` garde les identifiants des rôles du compte.
 - Les anciennes valeurs `USER`, `ADMIN` et `DEV` sont relues comme les rôles livrés, puis réécrites à la première modification.
-- Un rôle retiré du code reste inerte. L'admin le signale et propose de le purger à la demande.
+- Un rôle retiré du code (ou laissé par un realm revenu au mode de base) reste inerte. L'admin le signale et propose de le purger à la demande.
 
-### 5. Les conséquences
+### 6. Les conséquences
 
-- **L'API change :**
-  - l'enum `Role` disparaît (si la décision 3 est retenue) ;
-  - `onRoleChanged` passe à des identifiants de rôles ;
+- **L'API :**
+  - l'enum `Role` reste, avec `MODERATOR` en plus ; un hôte en mode de base n'a rien à changer ;
+  - `onRoleChanged` passe à des identifiants de rôles (les rôles livrés gardent leur valeur d'enum à côté) ;
   - `RealmPortion` décrit des permissions.
 
   HiF et le projet de test suivent de leur côté ; ils ne sont pas adaptés ici.
-- **L'écran d'admin :** la fiche d'un compte liste les rôles du realm et de T10. Un badge « droits d'administration » marque un rôle qui contient des permissions realm `t10.`.
+- **L'écran d'admin :** en mode de base, la fiche d'un compte montre une liste de rôles à cocher. En mode expert, elle liste les rôles du realm et de T10 avec leurs permissions, et un badge « droits d'administration » marque un rôle qui contient des permissions realm `t10.`.
 
-### 6. L'ordre de construction, dans une seule version
+### 7. L'ordre de construction, dans une seule version
 
-1. Les permissions internes de T10 remplacent les tests de rôle, sans changement visible.
-2. Les rôles déclarés par le realm, la vérification au démarrage, `requiredPermission`, les jetons, la reprise du stockage.
-3. L'écran.
+1. Les permissions internes de T10 remplacent les tests de rôle, sans changement visible ; l'enum devient le nom des rôles livrés, `MODERATOR` est ajouté.
+2. Le mode expert : `RolesSupport`, la vérification au démarrage, `requiredPermission`, les jetons, la reprise du stockage.
+3. L'écran, dans ses deux présentations.
+
+## Décidé
+
+- **10 décembre 2026 :** un seul moteur, deux modes (base par défaut, expert par `RolesSupport`) ; l'enum `Role` gardée comme vocabulaire du mode de base, ni supprimée ni dépréciée (ancienne décision 3) ; un rôle modérateur livré ; granularité moyenne du catalogue (ancienne décision 1).
+- **22 novembre 2026 :** le modèle permissions et rôles, base définitive avant la v1.
 
 ## À trancher
 
-1. **Granularité du catalogue de T10 :** une dizaine de permissions comme ci-dessus, plus fine (une par page), ou plus grossière ?
-2. **Permissions realm de T10 dans les rôles d'un realm** (`hif.chef` ci-dessus) : recommandé oui, puisque c'est explicite et visible.
-3. **L'enum `Role` :** suppression tout de suite (recommandé : base nette avant la v1), ou alias déprécié pendant un temps ?
-4. **Portée des permissions d'installation :** valent-elles seulement depuis le realm par défaut, ou depuis tout realm où l'exploitant est connecté, comme `DEV` aujourd'hui ?
+Les deux points restants ne concernent que le mode expert.
+
+1. **Permissions realm de T10 dans les rôles d'un realm** (`hif.chef` ci-dessus) : recommandé oui, puisque c'est explicite et visible.
+2. **Portée des permissions d'installation :** valent-elles seulement depuis le realm par défaut, ou depuis tout realm où l'exploitant est connecté, comme `DEV` aujourd'hui ?
