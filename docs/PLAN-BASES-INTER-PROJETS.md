@@ -1,6 +1,6 @@
 # Plan — T10 dans la structure de bases inter-projets
 
-État : **proposé le 14 décembre 2026**. La règle commune est celle de HiF, `BASES-INTER-PROJETS.md` (HiF 2.0.0-beta-117, décisions du 13 décembre 2026) ; ce plan dit comment T10 la suit. Toutes les décisions sont prises, voir [Décidé](#décidé). Une seule version : l'API et la base d'abord, l'écran en dernier. Remplace, une fois livré, [PLAN-TROIS-BASES](PLAN-TROIS-BASES.md) et [PLAN-STRUCTURE-BASES](PLAN-STRUCTURE-BASES.md) pour tout ce qui touche à la forme des bases.
+État : **décidé le 14 décembre 2026, chantier reporté** (après les permissions). La règle commune est celle de HiF, `BASES-INTER-PROJETS.md` (HiF 2.0.0-beta-117, décisions du 13 décembre 2026) ; ce plan dit comment T10 la suit. Toutes les décisions sont prises, voir [Décidé](#décidé). Une seule version : l'API et la base d'abord, l'écran en dernier. Remplace, une fois livré, [PLAN-TROIS-BASES](PLAN-TROIS-BASES.md) et [PLAN-STRUCTURE-BASES](PLAN-STRUCTURE-BASES.md) pour tout ce qui touche à la forme des bases.
 
 ## Pourquoi
 
@@ -73,3 +73,6 @@ Gardé pour une installation autonome, **avec la même disposition** : un seul f
   - **le préfixe d'instance disparaît** (fin de la décision 47) : deux instances de T10 vont dans deux bases, et une instance pointée sur une base scellée par une autre est refusée par `installT10` ;
   - **on ne déplace plus que T10 entier** : un déplacement vise une base et ses logins, par le mécanisme actuel (validé à l'écran, appliqué au redémarrage, export puis import) ;
   - **T10 crée lui-même ses trois logins d'usage** sur PostgreSQL : l'exploitant ne donne que le login propriétaire, avec le droit `CREATEROLE` ; les mots de passe sont générés et scellés dans la structure, comme en H2 local.
+  - **un pool fourni par l'application reste possible, à quatre** : propriétaire, comptes, configuration, coffre, chacun avec son login. T10 n'en crée alors aucun, mais vérifie au démarrage que les quatre logins diffèrent et que chacun n'a de droits que sur sa partie ; sinon refus clair.
+
+Le chantier est **reporté** (décision du 14 décembre : « un travail futur ») ; les permissions passent avant.
