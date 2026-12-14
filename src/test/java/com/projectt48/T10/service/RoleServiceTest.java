@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The RBAC layer every @AccountRealm(requiredRoleForNoPublicAccess = ...) check ultimately reads.
+ * The RBAC layer every @AccountRealm / @RequiredPermission check ultimately reads.
  */
 @Tag("administration")
 class RoleServiceTest extends DatabaseTestBase {

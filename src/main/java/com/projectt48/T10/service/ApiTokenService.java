@@ -2,7 +2,6 @@ package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.ApiTokenDataBase;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.ApiTokenInfo;
 import com.projectt48.T10.records.ApiTokenIssued;
@@ -56,28 +55,25 @@ public class ApiTokenService {
     /**
      * Creates a token for this account on this realm.
      *
-     * @param roles the subset of the owner's roles the token may use.
+     * @param permissions the subset of the owner's permissions the token may use — null for every
+     * permission the account holds there now
      * @param expiresAt epoch millis, or -1 for a token with no term
-     * @throws IllegalArgumentException if roles names a role the account does not hold on this
-     * realm, itself or through a role that includes it (Role#satisfies)
+     * @throws IllegalArgumentException if permissions names one the account does not hold on this realm
      */
-    public ApiTokenIssued issue(String realmId, String idUser, String label, Set<Role> roles, long expiresAt) {
+    public ApiTokenIssued issue(String realmId, String idUser, String label, Set<String> permissions, long expiresAt) {
         if (idUser == null || idUser.isBlank()) {
             throw new IllegalArgumentException("[T10] An API token requires an idUser.");
         }
-        Set<Role> held = roleService.getRoles(realmId, idUser);
-        // Null is written down as the roles held at this moment.
-        Set<Role> granted = new LinkedHashSet<>((roles == null) ? held : roles);
-        // GUEST is the absence of a role (RoleService#hasRole), nothing a token carries.
-        granted.remove(Role.GUEST);
-        Set<Role> notHeld = new LinkedHashSet<>(granted);
-        notHeld.removeIf(role -> Role.anySatisfies(held, role));
+        Set<String> held = roleService.getPermissions(realmId, idUser);
+        Set<String> granted = new LinkedHashSet<>((permissions == null) ? held : permissions);
+        Set<String> notHeld = new LinkedHashSet<>(granted);
+        notHeld.removeAll(held);
         if (!notHeld.isEmpty()) {
-            // Refused, no longer quietly narrowed: an account must not be able to declare a right
-            // it does not have, even one that would have been dropped from the token.
+            // Refused, not quietly narrowed: an account must not be able to declare a right it does
+            // not have, even one that would have been dropped from the token.
             LogAPI.warn("ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
-                    + "] on realm [" + realmId + "]: roles requested but not held: " + notHeld + ".");
-            throw new IllegalArgumentException("[T10] API token refused: the account does not hold the roles "
+                    + "] on realm [" + realmId + "]: permissions requested but not held: " + notHeld + ".");
+            throw new IllegalArgumentException("[T10] API token refused: the account does not hold the permissions "
                     + notHeld + " on realm " + realmId + ".");
         }
 
@@ -91,7 +87,7 @@ public class ApiTokenService {
         repository.insert(info, secretHash);
 
         LogAPI.info("ApiTokenService", "[T10] API token issued for idUser [" + idUser + "] on realm ["
-                + realmId + "] — publicId [" + publicId + "], roles " + granted
+                + realmId + "] — publicId [" + publicId + "], permissions " + granted
                 + (expiresAt == -1 ? ", no expiry." : "."));
 
         return new ApiTokenIssued(TOKEN_PREFIX + publicId + PART_SEPARATOR + secret, info);
@@ -125,7 +121,9 @@ public class ApiTokenService {
         }
         repository.touchLastUsed(publicId, System.currentTimeMillis());
 
-        Set<Role> effective = intersectWithAccountRoles(info.realmId(), info.idUser(), info.roles());
+        Set<String> effective = new LinkedHashSet<>(info.permissions());
+        // What the account actually holds today, narrowed to what the token asked for.
+        effective.retainAll(roleService.getPermissions(info.realmId(), info.idUser()));
         return Optional.of(new ApiTokenInfo(info.publicId(), info.idUser(), info.realmId(), info.label(),
                 effective, info.createdAt(), info.lastUsedAt(), info.expiresAt(), info.revokedAt()));
     }
@@ -165,17 +163,6 @@ public class ApiTokenService {
 
     public void deleteAllForUser(String idUser) {
         repository.deleteAllForUser(idUser);
-    }
-
-    /** What the account actually holds today, narrowed to what the token asked for. */
-    private Set<Role> intersectWithAccountRoles(String realmId, String idUser, Set<Role> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return new LinkedHashSet<>();
-        }
-        Set<Role> held = roleService.getRoles(realmId, idUser);
-        Set<Role> effective = new LinkedHashSet<>(requested);
-        effective.removeIf(role -> !Role.anySatisfies(held, role));
-        return effective;
     }
 
     /** The publicId inside a presented token, or null if the string is not shaped like one. */

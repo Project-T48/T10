@@ -56,7 +56,7 @@ class DevRoleTest extends AppContextTestBase {
     @Test
     @DisplayName("An administrator without DEV cannot grant it")
     void plainAdminCannotGrantDev() {
-        assertFalse(Admin.canGrantDevRole(HOST_REALM,adminSession));
+        assertFalse(Permissions.canGrant(HOST_REALM, adminSession, Role.DEV.id()));
 
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.DEV), adminSession));
@@ -91,7 +91,7 @@ class DevRoleTest extends AppContextTestBase {
     @DisplayName("A DEV grants and revokes DEV")
     void devCanGrantAndRevoke() {
         Roles.setRoles(HOST_REALM, adminIdUser, Set.of(Role.ADMIN, Role.DEV));
-        assertTrue(Admin.canGrantDevRole(HOST_REALM,adminSession));
+        assertTrue(Permissions.canGrant(HOST_REALM, adminSession, Role.DEV.id()));
 
         Admin.updateRoles(HOST_REALM, targetIdUser, Set.of(Role.USER, Role.DEV), adminSession);
         assertTrue(Roles.hasRole(HOST_REALM, targetIdUser, Role.DEV));
@@ -122,7 +122,7 @@ class DevRoleTest extends AppContextTestBase {
     @Test
     @DisplayName("An unauthenticated session grants nothing")
     void anonymousSessionCannotGrantDev() {
-        assertFalse(Admin.canGrantDevRole(HOST_REALM,new FakeHttpSession()));
+        assertFalse(Permissions.canGrant(HOST_REALM, new FakeHttpSession(), Role.DEV.id()));
         assertFalse(Roles.hasRoleOnAnyAuthenticatedRealm((HttpSession) null, Role.DEV));
     }
 

@@ -8,7 +8,7 @@ import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
-import com.projectt48.T10.enums.Role;
+import jakarta.annotation.Nullable;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
@@ -351,20 +351,20 @@ public final class Auth {
     }
 
     /**
-     * Whether this session holds a finished connection to this realm, with this role there — what a
-     * part of a page of another realm asks before showing anything: signed in, a second factor
-     * awaited does not count, with nothing still owed to the realm.
+     * Whether this session holds a finished connection to this realm, with this permission there —
+     * what a part of a page of another realm asks before showing anything: signed in, a second
+     * factor awaited does not count, with nothing still owed to the realm.
      *
-     * @param role null or GUEST for any account
+     * @param permission null for any account
      */
-    public static boolean holdsConnection(String realmId, Role role, HttpSession session) {
+    public static boolean holdsConnection(String realmId, @Nullable String permission, HttpSession session) {
         if (session == null || !Realms.isRealmRegistered(realmId) || !isAuthenticated(realmId, session)
                 || Arrival.isDue(realmId, session)) {
             return false;
         }
         String idUser = ApiSupport.securityContext(realmId, session).getUserId();
         return idUser != null && Accounts.isRegistrationUsable(realmId, idUser)
-                && (role == null || role == Role.GUEST || Roles.hasRole(realmId, idUser, role));
+                && (permission == null || Permissions.has(realmId, idUser, permission));
     }
 
     public static List<String> getAuthenticatedRealms(HttpSession session) {

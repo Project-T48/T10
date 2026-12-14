@@ -57,7 +57,8 @@ final class MenuModel {
         }
         String current = Realms.getCurrentRealmId(session);
         return build(configs, signedIn,
-                firstOf(configs, Roles.authenticatedRealmsWithRole(session, Role.ADMIN)),
+                // The administration opens to a moderator too: each page then asks its own permission.
+                firstOf(configs, Roles.authenticatedRealmsWithRole(session, Role.MODERATOR)),
                 firstOf(configs, Roles.authenticatedRealmsWithRole(session, Role.DEV)),
                 current,
                 (realmId, key) -> Prefs.translate(realmId, I18nName.account.getValue(), key, session),

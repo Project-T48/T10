@@ -93,8 +93,8 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("DEV is granted on a realm only by a developer of that realm")
-    void devIsGrantedPerRealm() {
+    @DisplayName("DEV counts on the default realm only: held elsewhere, it grants nothing")
+    void devCountsOnTheDefaultRealmOnly() {
         Account administrator = register(HOST_REALM);
         Roles.addRole(HOST_REALM, administrator.idUser(), Role.ADMIN);
         Account developer = register(SECOND_HOST_REALM);
@@ -104,11 +104,13 @@ class RolesAcrossRealmsTest extends AppContextTestBase {
         logIn(HOST_REALM, administrator);
         logIn(SECOND_HOST_REALM, developer);
 
-        assertTrue(Admin.canGrantDevRole(SECOND_HOST_REALM, session));
-        assertFalse(Admin.canGrantDevRole(HOST_REALM, session),
-                "Developer of one realm, administrator of another: DEV is not granted there");
+        assertFalse(Roles.hasRole(SECOND_HOST_REALM, developer.idUser(), Role.DEV),
+                "The installation's permissions count only for a session on the default realm");
+        assertFalse(Permissions.canGrant(SECOND_HOST_REALM, session, Role.DEV.id()));
+        assertFalse(Permissions.canGrant(HOST_REALM, session, Role.DEV.id()),
+                "Developer of another realm, administrator of the default one: DEV is not granted there");
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.updateRoles(HOST_REALM, target.idUser(), Set.of(Role.USER, Role.DEV), session));
-        assertFalse(Roles.hasRole(HOST_REALM, target.idUser(), Role.DEV), "A refusal must not write anything");
+        assertFalse(Roles.getRoles(HOST_REALM, target.idUser()).contains(Role.DEV), "A refusal must not write anything");
     }
 }

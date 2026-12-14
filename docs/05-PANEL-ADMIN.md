@@ -1,13 +1,16 @@
 # Panel d'administration
 
-**Deux panels, deux rôles.**
+**Deux panels, des onglets par permission (depuis 0.0.177, voir [le plan des permissions](PLAN-PERMISSIONS.md)).**
 
-| Route | Rôle | Écrans |
+| Route | Entrée | Écrans, chacun avec sa permission |
 |---|---|---|
-| `/adminCenter` | `ADMIN` | tableau de bord, utilisateurs, politique de mot de passe, captcha, OIDC, surveillance sécurité, journal d'audit |
-| `/devCenter` | `DEV` | configuration realm, système actuel des bases, structure des bases, documentation |
+| `/adminCenter` | `t10.surveillance` (modérateur, administrateur) | tableau de bord et surveillance sécurité (`t10.surveillance`), demandes d'inscription (`t10.demandes.valider`), journal d'audit (`t10.journal.lire`), utilisateurs (`t10.comptes.gerer`), politique de mot de passe, captcha, OIDC (`t10.realm.securite`) |
+| `/devCenter` | `t10.installation.doc` (exploitant, realm par défaut seulement) | configuration realm (`t10.installation.realms`), système actuel des bases (`t10.installation.bases`), structure des bases (`t10.installation.structure`), documentation (`t10.installation.doc`) |
 
-Le menu des comptes propose une entrée vers chacun, à qui détient le rôle correspondant.
+Un onglet n'apparaît que si sa permission est détenue sur le realm affiché ; elle est redemandée à
+chaque ouverture d'onglet. Un modérateur voit donc le tableau de bord, les demandes et le journal,
+pas les utilisateurs ni la sécurité. Le menu des comptes propose une entrée vers chaque panel, à qui
+détient la permission d'entrée.
 
 La coupure suit le **rayon d'explosion**, pas la commodité : côté `DEV` ce qui touche à
 l'installation — où vivent les données, les déplacer en bloc, comment le realm est déclaré ; côté
@@ -15,7 +18,7 @@ l'installation — où vivent les données, les déplacer en bloc, comment le re
 repointer la base était à un onglet de « renommer l'application », et joignable par n'importe quel
 administrateur de n'importe quel realm.
 
-Chaque panel affiche un bouton vers l'autre **uniquement** si le compte détient l'autre rôle. Un
+Chaque panel affiche un bouton vers l'autre **uniquement** si le compte détient la permission d'entrée de l'autre. Un
 compte sans le rôle ne reçoit pas une vue vide : le filtre refuse la navigation.
 
 > **Ce que `DEV` n'est pas.** Un rôle est une ligne en base, portée par un compte qui se connecte
@@ -23,6 +26,11 @@ compte sans le rôle ne reçoit pas une vue vide : le filtre refuse la navigatio
 > les attaquants** : qui hameçonne un administrateur hameçonne un développeur. La frontière qui
 > résiste à un attaquant est ailleurs et n'a besoin d'aucun rôle — les drapeaux JVM (kill switch,
 > désactivation du compte de bootstrap) exigent un accès à la machine.
+
+**Depuis 0.0.177, la règle est générale** : attribuer ou retirer un rôle demande `t10.comptes.roles`
+et toutes les permissions que le rôle donne (`Permissions.canGrant`, qui remplace
+`Admin.canGrantDevRole`). `DEV` (`t10.exploitant`) ne compte que sur le realm par défaut, et ne s'y
+attribue donc qu'entre exploitants. Ce qui suit en est le cas d'origine.
 
 **Qui peut accorder `DEV` : seul un compte qui le détient, sur ce realm.** Sans cette règle, un
 administrateur se promeut en deux clics et la séparation devient décorative. La case n'est même pas
@@ -275,8 +283,9 @@ ou de se retirer le rôle `ADMIN` et de s'enfermer dehors.
 
 Sur un utilisateur sélectionné :
 
-**Rôles** — groupe de cases à cocher (`USER`, `ADMIN`, et `DEV` pour qui détient `DEV` sur ce
-realm), appliqué en un enregistrement.
+**Rôles** — groupe de cases à cocher : les rôles du realm (ceux de T10, et les siens en mode
+expert) que l'acteur peut attribuer, appliqué en un enregistrement. Ceux que la cible détient au-delà
+sont listés à part et gardés tels quels.
 
 **Blocage** — durée choisie dans une liste fermée :
 

@@ -2,7 +2,6 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.service.ApiTokenService;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.ApiTokenCheck;
@@ -31,7 +30,7 @@ public final class Tokens {
     public static final long DEFAULT_LIFETIME_DAYS = ApiTokenService.DEFAULT_LIFETIME_DAYS;
 
     public static ApiTokenIssued issue(String realmId, String idUser, String label,
-                                       Set<Role> roles, Duration lifetime) {
+                                       Set<String> permissions, Duration lifetime) {
         if (KillSwitch.isEngaged()) {
             // A switch that only blocked login would still let an installation hand out durable
             // credentials that outlive whatever it was engaged for.
@@ -40,7 +39,7 @@ public final class Tokens {
             throw new IllegalStateException("[T10] Installation disabled: no token can be issued.");
         }
         long expiresAt = (lifetime == null) ? -1 : System.currentTimeMillis() + lifetime.toMillis();
-        return AppContext.get().getApiTokenService().issue(realmId, idUser, label, roles, expiresAt);
+        return AppContext.get().getApiTokenService().issue(realmId, idUser, label, permissions, expiresAt);
     }
 
     public static Optional<ApiTokenInfo> verify(String presentedToken) {
@@ -77,14 +76,14 @@ public final class Tokens {
      * Issues a token for the account this session holds — one rescue key.
      *
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
-     * @throws IllegalArgumentException the session is not logged into this realm, or a role was
+     * @throws IllegalArgumentException the session is not logged into this realm, or a permission was
      * asked for that the account does not hold
      */
-    public static ApiTokenIssued issue(String realmId, String label, Set<Role> roles, Duration lifetime,
+    public static ApiTokenIssued issue(String realmId, String label, Set<String> permissions, Duration lifetime,
                                        String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token issuance");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token issuance");
-        return issue(realmId, idUser, label, roles, lifetime);
+        return issue(realmId, idUser, label, permissions, lifetime);
     }
 
     public static boolean revoke(String realmId, String idUser, String publicId) {

@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.security.T10Permissions;
 import com.projectt48.T10.records.ApiTokenInfo;
 
 import java.util.LinkedHashSet;
@@ -53,7 +54,7 @@ public class ApiTokenDataBase {
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 "Error creating the API token for idUser: " + info.idUser(),
                 info.publicId(), secretHash, info.idUser(), info.realmId(), info.label(),
-                joinRoles(info.roles()), info.createdAt(),
+                String.join(",", info.permissions()), info.createdAt(),
                 nullIfAbsent(info.lastUsedAt()), nullIfAbsent(info.expiresAt()), nullIfAbsent(info.revokedAt()));
     }
 
@@ -128,32 +129,31 @@ public class ApiTokenDataBase {
                 rs.getString("idUser"),
                 rs.getString("idRealm"),
                 rs.getString("label"),
-                parseRoles(rs.getString("roles")),
+                parsePermissions(rs.getString("roles")),
                 rs.getLong("createdAt"),
                 absentIfNull(rs, "lastUsedAt"),
                 absentIfNull(rs, "expiresAt"),
                 absentIfNull(rs, "revokedAt"));
     }
 
-    private static String joinRoles(Set<Role> roles) {
-        if (roles == null || roles.isEmpty()) {
-            return "";
-        }
-        return String.join(",", roles.stream().map(Role::name).toList());
-    }
-
-    private static Set<Role> parseRoles(String stored) {
-        Set<Role> roles = new LinkedHashSet<>();
+    /**
+     * The permissions a token carries, from its column (still named roles): a token issued before
+     * the permissions carried role names (USER, ADMIN…), read as the permissions of those roles.
+     */
+    static Set<String> parsePermissions(String stored) {
+        Set<String> permissions = new LinkedHashSet<>();
         if (stored == null || stored.isBlank()) {
-            return roles;
+            return permissions;
         }
-        for (String name : stored.split(",")) {
-            try {
-                roles.add(Role.valueOf(name.trim()));
-            } catch (IllegalArgumentException ignored) {
-                // A role that no longer exists in the enum: dropped rather than fatal.
+        for (String token : stored.split(",")) {
+            String trimmed = token.trim();
+            if (trimmed.isEmpty() || trimmed.equals(Role.GUEST.name())) {
+                continue;
             }
+            Role.of(trimmed).ifPresentOrElse(
+                    role -> permissions.addAll(T10Permissions.permissionsOfShipped(role.id())),
+                    () -> permissions.add(trimmed));
         }
-        return roles;
+        return permissions;
     }
 }

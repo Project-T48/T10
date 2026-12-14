@@ -1,7 +1,6 @@
 package com.projectt48.T10.records;
 
 import com.projectt48.T10.enums.RgpdCategory;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 
@@ -22,7 +21,7 @@ public record RgpdRealmData(String idUser,
                    enumTypeHash algoPasswordHashType,
                    Boolean otp,
                    String username,
-                   Set<Role> roles,
+                   Set<String> roles,
                    Integer numberOfKey,
                    List<ApiTokenExport> apiTokens,
                    UserSettings settingRecord,
@@ -48,7 +47,7 @@ public record RgpdRealmData(String idUser,
         private enumTypeHash algoPasswordHashType;
         private Boolean otp;
         private String username;
-        private Set<Role> roles;
+        private Set<String> roles;
         private Integer numberOfKey;
         private List<ApiTokenExport> apiTokens;
         private UserSettings settingRecord;
@@ -86,7 +85,7 @@ public record RgpdRealmData(String idUser,
         }
 
         /** {@link RgpdCategory#ROLES}. */
-        public Builder roles(Set<Role> roles) {
+        public Builder roles(Set<String> roles) {
             this.roles = roles;
             return this;
         }

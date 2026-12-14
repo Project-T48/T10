@@ -2,14 +2,12 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
-import com.projectt48.logFacility.LogAPI;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
@@ -27,19 +25,20 @@ public class RoleDataBase {
     }
 
     /**
-     * Roles assigned to idUser on this realm.
+     * The ids of the roles assigned to idUser on this realm — a former name (USER, ADMIN, DEV) read
+     * as the shipped role it was.
      *
      * @throws DatabaseAccessException if the database fails
      */
-    public Set<Role> findRoles(String realmId, String idUser) {
+    public Set<String> findRoleIds(String realmId, String idUser) {
         String sql = "SELECT listRole FROM confUserRole WHERE idRealm = ? AND idUser = ?";
-        return querySingle(dbManager, sql, rs -> parseRoles(rs.getString("listRole")), realmId, idUser)
-                .orElse(EnumSet.noneOf(Role.class));
+        return querySingle(dbManager, sql, rs -> parseRoleIds(rs.getString("listRole")), realmId, idUser)
+                .orElseGet(LinkedHashSet::new);
     }
 
     /** Upserts the full role list for idUser on this realm. */
-    public void saveRoles(String realmId, String idUser, Set<Role> roles) {
-        String serialized = serializeRoles(roles);
+    public void saveRoleIds(String realmId, String idUser, Set<String> roleIds) {
+        String serialized = String.join(",", roleIds);
         String updateSql = "UPDATE confUserRole SET listRole = ? WHERE idRealm = ? AND idUser = ?";
         String insertSql = "INSERT INTO confUserRole (idRealm, idUser, listRole) VALUES (?, ?, ?)";
 
@@ -84,33 +83,18 @@ public class RoleDataBase {
                 realmId, idUser);
     }
 
-    private static Set<Role> parseRoles(String raw) {
-        Set<Role> roles = EnumSet.noneOf(Role.class);
+    static Set<String> parseRoleIds(String raw) {
+        Set<String> roleIds = new LinkedHashSet<>();
         if (raw == null || raw.isBlank()) {
-            return roles;
+            return roleIds;
         }
         for (String token : raw.split(",")) {
             String trimmed = token.trim();
-            if (trimmed.isEmpty()) continue;
-            try {
-                Role role = Role.valueOf(trimmed);
-                if (role != Role.GUEST) {
-                    roles.add(role);
-                }
-            } catch (IllegalArgumentException e) {
-                LogAPI.warn("RoleDataBase", "[T10] Unknown role ignored in the database (confUserRole.listRole): " + trimmed);
+            if (trimmed.isEmpty() || trimmed.equals(Role.GUEST.name())) {
+                continue;
             }
+            roleIds.add(Role.of(trimmed).map(Role::id).orElse(trimmed));
         }
-        return roles;
-    }
-
-    private static String serializeRoles(Set<Role> roles) {
-        if (roles == null) {
-            return "";
-        }
-        return roles.stream()
-                .filter(r -> r != Role.GUEST)
-                .map(Enum::name)
-                .collect(Collectors.joining(","));
+        return roleIds;
     }
 }

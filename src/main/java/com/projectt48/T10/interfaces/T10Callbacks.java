@@ -1,6 +1,5 @@
 package com.projectt48.T10.interfaces;
 
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.PublicUserInfo;
 
@@ -26,9 +25,13 @@ public final class T10Callbacks {
         void onLoginSuccess(String realmId, PublicUserInfo user);
     }
 
+    /**
+     * The roles of an account changed on a realm. Roles are given by id — T10's shipped ones
+     * ({@code t10.admin}…, Role#of gives their enum value) and the realm's own.
+     */
     @FunctionalInterface
     public interface RoleChangedListener {
-        void onRoleChanged(String realmId, String idUser, Set<Role> previousRoles, Set<Role> newRoles);
+        void onRoleChanged(String realmId, String idUser, Set<String> previousRoleIds, Set<String> newRoleIds);
     }
 
     /**

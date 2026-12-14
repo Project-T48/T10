@@ -9,6 +9,7 @@ import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.spi.Extensions;
 import com.projectt48.logFacility.LogAPI;
 
@@ -104,6 +105,8 @@ public final class RealmConfigValidator {
         // No check for "technical AND default" any more: AppConfig makes that state unrepresentable
 
         checkCaptcha(context, config, realmId, problems);
+        // The expert mode's declaration (RolesSupport): docs/PLAN-PERMISSIONS.md
+        problems.addAll(RoleCatalogs.problems(config));
         checkPasswordPolicy(config, realmId, problems);
         checkRest(config, realmId);
 

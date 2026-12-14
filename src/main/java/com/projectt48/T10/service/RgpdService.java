@@ -65,7 +65,7 @@ public class RgpdService {
                         userService.isUseOtp(realmId, idUser));
             }
             if (included.contains(RgpdCategory.ROLES)) {
-                entry.roles(roleService.getRoles(realmId, idUser));
+                entry.roles(roleService.getRoleIds(realmId, idUser));
             }
             if (included.contains(RgpdCategory.RESCUE_KEYS)) {
                 entry.rescueKeyCount(keyService.getCountKey(idUser, realmId));

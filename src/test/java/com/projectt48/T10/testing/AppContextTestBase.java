@@ -8,6 +8,7 @@ import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T14;
 import com.projectt48.T10.realm.T15;
 import com.projectt48.T10.realm.T17;
+import com.projectt48.T10.realm.T21;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Arrival;
 import com.projectt48.T10.interfaces.AuthResult;
@@ -33,6 +34,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
     public static final String SECOND_HOST_REALM = "T14";
     public static final String VERIFYING_REALM = "T15";
     public static final String STEPS_REALM = "T17";
+    public static final String EXPERT_REALM = "T21";
 
     private static volatile boolean realmsRegistered;
 
@@ -94,6 +96,19 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
         synchronized (AppContextTestBase.class) {
             if (!AppContext.get().isRealmRegistered(STEPS_REALM)) {
                 AppContext.registerRealm(new AppConfig(T17.class).withAppName("Realm with steps"),
+                        AppContext.get().getDatabases(), AppContext.get().getKeyService());
+            }
+        }
+    }
+
+    /**
+     * Registers T21, a host realm in the expert mode of the rights (RolesSupport) — for the tests
+     * about a realm's own permissions and roles.
+     */
+    protected static void registerExpertRealm() {
+        synchronized (AppContextTestBase.class) {
+            if (!AppContext.get().isRealmRegistered(EXPERT_REALM)) {
+                AppContext.registerRealm(new AppConfig(T21.class).withAppName("Realm with its own roles"),
                         AppContext.get().getDatabases(), AppContext.get().getKeyService());
             }
         }

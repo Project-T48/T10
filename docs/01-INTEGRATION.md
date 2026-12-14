@@ -257,52 +257,47 @@ exception à la navigation. C'est délibéré : une vue oubliée serait une vue 
 exemple :
 ```java
 @Route("factures")
-@AccountRealm(valueRealm = MonRealm.class, access = PRIVATE, requiredRoleForNoPublicAccess = Role.USER)
+@AccountRealm(valueRealm = MonRealm.class, access = PRIVATE)
 public class FacturesView extends Composite<VerticalLayout> { }
+
+@Route("remboursements")
+@AccountRealm(valueRealm = MonRealm.class)
+@RequiredPermission(T10Permissions.ACCOUNTS_MANAGE)   // ou "monrealm.remboursement" en mode expert
+public class RemboursementsView extends Composite<VerticalLayout> { }
 ```
 
 | Attribut | Défaut | Rôle |
 |---|---|---|
 | `valueRealm` | `DefaultRealm.class` | classe du realm ; omis, c'est le **realm par défaut** de l'application, résolu à chaque requête |
 | `access` | `PRIVATE` | `PUBLIC` = accessible sans authentification |
-| `requiredRoleForNoPublicAccess` | `USER` | rôle exigé **sur le realm résolu** ; sans effet si `access = PUBLIC`, ce que son nom dit |
-| `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées). La vue s'ouvre sur le realm que suit l'onglet si la session y est connectée avec le rôle exigé, sinon sur un realm où elle l'est — l'onglet suit alors celui-là |
+| `anyRealm` | `false` | `true` = authentifié sur **n'importe quel** realm suffit (vues d'admin partagées). La vue s'ouvre sur le realm que suit l'onglet si la session y est connectée avec la permission exigée, sinon sur un realm où elle l'est — l'onglet suit alors celui-là |
 | `bindsRealm` | `true` | persiste la classe du realm dans la session |
 | `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
 | `captchaExempt` | `false` | `true` = les connexions, créations de compte et vérifications de clé de secours faites par ce servlet ne passent pas par le captcha du realm ; sans effet sur une vue |
 
-Rôles disponibles : `GUEST` (aucun rôle exigé au-delà de l'authentification), `USER`, `ADMIN`, et
-`DEV` — voir [Panel d'administration](05-PANEL-ADMIN.md) pour ce que ce dernier sépare, et ce
-qu'il ne sépare pas.
+**Une seule règle d'accès, par permission (depuis 0.0.177)** — voir
+[le plan des permissions](PLAN-PERMISSIONS.md). Une vue ou un servlet privé exige, en plus de
+l'authentification, une permission **sur le realm résolu** :
 
-> **Le défaut est `USER` depuis 0.0.81, il était `GUEST`.** `GUEST` n'exige aucun rôle, ce qui se
-> lit « être authentifié suffit » — et ce n'est pas la même chose. Un jeton d'API porte le
-> sous-ensemble de rôles qu'on lui a choisi, et ce sous-ensemble peut être **vide** : un tel jeton
-> est authentifié, ne détient rien, et entrait dans tout endpoint privé qui n'avait simplement pas
-> nommé de rôle — c'est-à-dire la plupart, puisque `GUEST` était ce qu'on obtenait en n'y pensant
-> pas. Les deux défauts se rejoignaient au milieu : un realm qui n'exige rien, un jeton qui
-> n'accorde rien.
+- `@RequiredPermission("…")`, posée à côté de `@AccountRealm`, quand elle est là : une permission
+  de T10 (`T10Permissions`) dans les deux modes, ou une permission du realm en mode expert ;
+- sinon `t10.acces`, être membre du realm, que donne le rôle `t10.membre` (l'ancien `USER`).
+
+`requiredRoleForNoPublicAccess` a disparu : `= Role.ADMIN` s'écrit maintenant
+`@RequiredPermission(T10Permissions.ACCOUNTS_MANAGE)` (ou la permission qui dit ce que la page fait),
+`= Role.DEV` une permission d'installation, qui ne compte que sur le realm par défaut. Une permission
+que le realm ne connaît pas, ou `@RequiredPermission` sans `@AccountRealm`, refuse le démarrage
+(servlets) ou la navigation (vues), avec la raison dans le journal.
+
+> **Un jeton d'API porte des permissions**, choisies parmi celles que le compte détient, et
+> recoupées à chaque appel avec ce qu'il détient alors. Un jeton qui ne porte rien n'entre dans
+> aucun endpoint privé. Le jeton « générique » d'autrefois (`GUEST`, authentifié sans pouvoir) se
+> fait maintenant avec la seule permission `t10.acces` : il entre là où être membre suffit, et
+> nulle part ailleurs.
 >
-> **Ce que cela change chez vous** : une vue ou un servlet privé qui ne nomme pas de rôle exige
-> désormais `USER`. Les comptes créés par T10 le détiennent (l'inscription l'accorde, le compte
-> administrateur du bootstrap aussi).
->
-> **`GUEST` reste, et ne se donne pas à un compte.** Ce n'est pas un rôle qu'on détient, c'est le
-> minimum qu'une page déclare — celui qui n'exige rien de plus qu'être authentifié. Il existe pour
-> l'endpoint volontairement ouvert à un appelant sans pouvoir : un livre d'or où un jeton générique
-> écrit, un ping, une adresse dont tout l'intérêt est que le jeton derrière ne puisse rien faire
-> d'autre. Écrit, c'est une décision ; obtenu par défaut, c'était un oubli.
->
-> Une réserve, une fois : un endpoint atteignable par un jeton qui ne détient rien est une surface
-> où écrit quiconque a le jeton, et un jeton générique l'est autant que son nom le dit. Ce qui se
-> tient devant, ce sont le captcha du realm et son limiteur de débit, pas ses rôles — donc
-> `captchaExempt = true` sur un tel endpoint retire la dernière chose entre lui et un robot.
->
-> **Les rôles s'emboîtent depuis 0.0.115** : `ADMIN` inclut `USER`, qui inclut `GUEST`
-> (`Role#satisfies`). Un compte ou un jeton qui détient `ADMIN` entre donc là où `USER` est exigé ;
-> l'inverse jamais. `DEV` reste à part : administrer l'installation n'est pas administrer un realm,
-> et il n'inclut ni n'est inclus par les deux autres. Jusqu'à 0.0.114, le modèle était plat, et un
-> jeton qui ne portait qu'`ADMIN` se voyait refuser un endpoint `USER`.
+> **Les rôles livrés s'emboîtent par leurs permissions** : `t10.admin` inclut `t10.moderateur`, qui
+> inclut `t10.membre`. `t10.exploitant` (l'ancien `DEV`) reste à part : administrer l'installation
+> n'est pas administrer un realm.
 
 La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
 servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
@@ -540,10 +535,11 @@ switch (result) {
 | `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
 | `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
 | `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
-| `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
+| `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `getRoleIds` · `setRoleIds` · `addRoleId` · `removeRoleId` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
+| `Permissions` | `has` · `of` · `realmsWith` · `hasOnAnyRealm` · `catalog` · `canGrant` · `roleLabel` · `permissionLabel` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `isResetAtStart` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
-| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `canGrantDevRole` |
+| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |

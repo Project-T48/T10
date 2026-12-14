@@ -405,7 +405,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     void adminTokenOpensAUserEndpoint() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
         AppContext.get().getRoleService().setRoles(HOST_REALM, idUser, Set.of(Role.ADMIN));
-        String token = Tokens.issue(HOST_REALM, idUser, "admin-seul", Set.of(Role.ADMIN), null).token();
+        String token = Tokens.issue(HOST_REALM, idUser, "admin-seul",
+                com.projectt48.T10.security.T10Permissions.permissionsOfShipped(Role.ADMIN.id()), null).token();
 
         // PrivateServlet asks the default, USER.
         RecordingChain chain = run(new FakeHttp.Request().servlet("private", PrivateServlet.class)

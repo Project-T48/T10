@@ -7,7 +7,7 @@ import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.OidcPrompt;
-import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.security.T10Permissions;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.db.OidcProviderDataBase;
@@ -158,12 +158,13 @@ public final class Oidc {
      * The same address, for an attempt that will not sign anybody in: the exchange runs for real,
      * and what the provider answered is handed to the screen instead of a session.
      *
-     * @throws IllegalArgumentException the session is not ADMIN on this realm
+     * @throws IllegalArgumentException the session lacks t10.realm.securite on this realm
      */
     public static String buildOidcProbeUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
-        if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
-            LogAPI.warn("Oidc", "[T10] OIDC probe refused on " + realmId + ": ADMIN role missing.");
-            throw new IllegalArgumentException("[T10] Probing a provider requires the ADMIN role on this realm.");
+        if (!Permissions.has(realmId, session, T10Permissions.REALM_SECURITY)) {
+            LogAPI.warn("Oidc", "[T10] OIDC probe refused on " + realmId + ": permission " + T10Permissions.REALM_SECURITY + " missing.");
+            throw new IllegalArgumentException("[T10] Probing a provider requires the permission "
+                    + T10Permissions.REALM_SECURITY + " on this realm.");
         }
         OidcProviderConfig config = ApiSupport.requireOidcProvider(realmId, providerId);
         OidcService.AuthorizationRequest authRequest = AppContext.get().getOidcService().buildAuthorizationUrl(config, redirectUri);

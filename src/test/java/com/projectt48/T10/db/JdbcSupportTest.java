@@ -50,7 +50,7 @@ class JdbcSupportTest {
     @DisplayName("During an outage, a block is not read as absent — nor roles, nor a user's settings")
     void outageIsNotReadAsAbsence() {
         assertThrows(DatabaseAccessException.class, () -> new UserBlockService(DOWN).getActiveBlock("u", "r"));
-        assertThrows(DatabaseAccessException.class, () -> new RoleDataBase(DOWN).findRoles("r", "u"));
+        assertThrows(DatabaseAccessException.class, () -> new RoleDataBase(DOWN).findRoleIds("r", "u"));
         assertThrows(DatabaseAccessException.class, () -> new UserSettingDataBase(DOWN).findUserSettings("u"));
     }
 

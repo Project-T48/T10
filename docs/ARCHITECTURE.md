@@ -131,7 +131,7 @@ flowchart TD
 
 - Le captcha est vérifié **avant** le contrôle PUBLIC/PRIVATE — couvre donc login, inscription, admin, tout.
 - Il est aussi exigé **là où l'opération a lieu** (`CaptchaGuard`) : `Auth.login`, `Accounts.registerAccount`, `RescueKeys.verifyRescueKey`. Un formulaire de l'hôte ou un client HTTP ne passe donc pas à côté ; un servlet appelé par un programme s'en exempte par `@AccountRealm(captchaExempt = true)`.
-- `@AccountRealm` (annotation) pilote tout : `access` (PUBLIC/PRIVATE), `anyRealm` (vue liée à un seul realm ou partagée), `requiredRoleForNoPublicAccess`.
+- `@AccountRealm` (annotation) pilote tout : `access` (PUBLIC/PRIVATE), `anyRealm` (vue liée à un seul realm ou partagée) ; `@RequiredPermission` posée à côté dit la permission exigée (`t10.acces` sans elle).
 
 ---
 

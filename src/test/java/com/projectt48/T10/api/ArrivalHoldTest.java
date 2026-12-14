@@ -2,7 +2,6 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.PendingOrderType;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -94,7 +93,7 @@ class ArrivalHoldTest extends AppContextTestBase {
 
         assertFalse(Auth.isAuthenticated(HOST_REALM, session));
         assertTrue(Arrival.isDue(HOST_REALM, session));
-        assertFalse(Auth.holdsConnection(HOST_REALM, Role.GUEST, session));
+        assertFalse(Auth.holdsConnection(HOST_REALM, null, session));
         assertFalse(Auth.getAuthenticatedRealms(session).contains(HOST_REALM));
         assertEquals(Optional.of(HandOffStep.PENDING_ORDERS), Arrival.dueStep(HOST_REALM, session));
     }
@@ -122,7 +121,7 @@ class ArrivalHoldTest extends AppContextTestBase {
 
         assertTrue(Auth.isAuthenticated(HOST_REALM, session));
         assertFalse(Arrival.isDue(HOST_REALM, session));
-        assertTrue(Auth.holdsConnection(HOST_REALM, Role.GUEST, session));
+        assertTrue(Auth.holdsConnection(HOST_REALM, null, session));
     }
 
     @Test

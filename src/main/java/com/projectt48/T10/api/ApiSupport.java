@@ -53,8 +53,12 @@ final class ApiSupport {
         }
     }
 
-    static void fireRoleChanged(String realmId, String idUser, Set<Role> previousRoles, Set<Role> newRoles) {
-        fire(ROLE_CHANGED_LISTENERS, "onRoleChanged", listener -> listener.onRoleChanged(realmId, idUser, previousRoles, newRoles));
+    static void fireRoleChanged(String realmId, String idUser, Set<String> previousRoleIds, Set<String> newRoleIds) {
+        if (previousRoleIds.equals(newRoleIds)) {
+            return;
+        }
+        fire(ROLE_CHANGED_LISTENERS, "onRoleChanged", listener -> listener.onRoleChanged(realmId, idUser,
+                Set.copyOf(previousRoleIds), Set.copyOf(newRoleIds)));
     }
 
     static void fireLoginFailure(String realmId, LoginAttempt attempt) {
@@ -126,7 +130,9 @@ final class ApiSupport {
 
         boolean registrationComplete = !AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
 
-        return new PublicUserInfo(idUser, realmId, username, roles, darkTheme, language, registrationComplete);
+        return new PublicUserInfo(idUser, realmId, username, roles,
+                AppContext.get().getRoleService().getRoleIds(realmId, idUser),
+                AppContext.get().getRoleService().getPermissions(realmId, idUser), darkTheme, language, registrationComplete);
     }
 
     /**

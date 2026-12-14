@@ -5,6 +5,7 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.enums.AdminEmailChange;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.security.T10Permissions;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.ConfigHistory;
@@ -20,6 +21,7 @@ import com.projectt48.T10.service.ConfigHistoryService;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Collection;
 import java.util.*;
 
 // =====================================================================
@@ -124,8 +126,7 @@ public final class Admin {
                 + filed.idRequest() + " validated"
                 + (joins ? " silently at startup, attached to the existing identity " + idUser + "." : "."));
         ApiSupport.fireUserRegistered(realmId, idUser);
-        Set<Role> after = AppContext.get().getRoleService().getRoles(realmId, idUser);
-        ApiSupport.fireRoleChanged(realmId, idUser, EnumSet.noneOf(Role.class), after);
+        ApiSupport.fireRoleChanged(realmId, idUser, Set.of(), Roles.getRoleIds(realmId, idUser));
         return Optional.of(idUser);
     }
 
@@ -176,19 +177,20 @@ public final class Admin {
             return false;
         }
         List<String> linked = AppContext.get().getUserService().realmIds(idUser);
-        return !linked.isEmpty() && new HashSet<>(Roles.authenticatedRealmsWithRole(session, Role.ADMIN)).containsAll(linked);
+        return !linked.isEmpty() && new HashSet<>(Permissions.realmsWith(session, T10Permissions.ACCOUNTS_MANAGE)).containsAll(linked);
     }
 
     private static void requireBlockingRight(String realmId, String idUser, HttpSession session) {
         boolean allowed = (realmId == null)
                 ? canBlockGlobally(idUser, session)
-                : Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId);
+                : Permissions.has(realmId, session, T10Permissions.ACCOUNTS_MANAGE);
         if (!allowed) {
             LogAPI.warn("Admin", "[T10] Block refused for idUser [" + idUser + "] — scope "
-                    + (realmId == null ? "global" : realmId) + ": ADMIN role missing.");
+                    + (realmId == null ? "global" : realmId) + ": permission " + T10Permissions.ACCOUNTS_MANAGE + " missing.");
             throw new IllegalArgumentException(realmId == null
-                    ? "[T10] Blocking an account on all realms requires the ADMIN role on each of its realms."
-                    : "[T10] Blocking an account on this realm requires being ADMIN there.");
+                    ? "[T10] Blocking an account on all realms requires the permission " + T10Permissions.ACCOUNTS_MANAGE
+                    + " on each of its realms."
+                    : "[T10] Blocking an account on this realm requires the permission " + T10Permissions.ACCOUNTS_MANAGE + " there.");
         }
     }
 
@@ -197,7 +199,7 @@ public final class Admin {
      * an administrator of that realm.
      */
     public static List<AccountRequest> listAccountRequests(String realmId, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Viewing account creation requests");
+        requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Viewing account creation requests");
         return Accounts.listAccountRequestsAwaitingAdmin(realmId);
     }
 
@@ -211,7 +213,7 @@ public final class Admin {
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest,
                                                           HttpSession session) {
-        requireRealmAdmin(realmId, session, "Validating an account creation request");
+        requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Validating an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Optional<String> created = Accounts.validateAccountRequest(realmId, email, idRequest);
         // Nothing was done when the kill switch kept the account from being created.
@@ -233,7 +235,7 @@ public final class Admin {
      * The realm's refusal of a registration waiting for it — see {@link #validateAccountRequest}.
      */
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Refusing an account creation request");
+        requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Refusing an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.rejectAccountRequest(idRequest, email);
         auditRequest(session, realmId, "account.request.refuse", idRequest);
@@ -244,7 +246,7 @@ public final class Admin {
      * the ones an administrator may lift.
      */
     public static List<AccountRequest> listRefusedAccountRequests(String realmId, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Viewing refused requests");
+        requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Viewing refused requests");
         return Accounts.listRefusedAccountRequests(realmId);
     }
 
@@ -255,7 +257,7 @@ public final class Admin {
      * another realm, or one no administrator refused
      */
     public static void reopenAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Lifting the refusal of an account creation request");
+        requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Lifting the refusal of an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
         Accounts.reopenAccountRequest(idRequest, email);
         auditRequest(session, realmId, "account.request.reopen", idRequest);
@@ -284,8 +286,8 @@ public final class Admin {
      * @throws IllegalArgumentException the session is neither ADMIN of this realm nor DEV
      */
     public static List<ConfigHistoryEntry> configHistory(String realmId, HttpSession session) {
-        if (!Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)) {
-            requireRealmAdmin(realmId, session, "Reading the configuration history");
+        if (!Permissions.hasOnAnyRealm(session, T10Permissions.INSTALLATION_LOGS)) {
+            requirePermission(realmId, session, T10Permissions.LOG_READ, "Reading the configuration history");
         }
         ConfigHistoryService history = AppContext.get().getConfigHistoryService();
         if (!AppContext.get().ownsGlobalSettings(realmId)) {
@@ -304,9 +306,11 @@ public final class Admin {
      * @throws IllegalArgumentException the session is DEV on no realm
      */
     public static List<ConfigHistoryEntry> allConfigHistory(HttpSession session) {
-        if (!Roles.hasRoleOnAnyAuthenticatedRealm(session, Role.DEV)) {
-            LogAPI.warn("Admin", "[T10] Reading every configuration history refused: DEV role missing.");
-            throw new IllegalArgumentException("[T10] Reading every configuration history requires the DEV role.");
+        if (!Permissions.hasOnAnyRealm(session, T10Permissions.INSTALLATION_LOGS)) {
+            LogAPI.warn("Admin", "[T10] Reading every configuration history refused: permission "
+                    + T10Permissions.INSTALLATION_LOGS + " missing (on the default realm).");
+            throw new IllegalArgumentException("[T10] Reading every configuration history requires the permission "
+                    + T10Permissions.INSTALLATION_LOGS + ", held on the default realm.");
         }
         return AppContext.get().getConfigHistoryService().historyAll();
     }
@@ -319,7 +323,7 @@ public final class Admin {
      * @throws IllegalArgumentException the session is not an administrator of this realm
      */
     public static boolean demandPasswordRotation(String realmId, String idUser, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Password rotation demand");
+        requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Password rotation demand");
         boolean demanded = AppContext.get().getUserService().demandPasswordChange(realmId, idUser);
         if (demanded) {
             AdminAuditLogger.record(session, realmId, "user.passwordRotation", "idUser=" + idUser);
@@ -335,67 +339,91 @@ public final class Admin {
      * @throws IllegalArgumentException the session is not an administrator of this realm
      */
     public static int emergencyPasswordRotation(String realmId, HttpSession session) {
-        requireRealmAdmin(realmId, session, "Emergency password rotation");
+        requirePermission(realmId, session, T10Permissions.REALM_SECURITY, "Emergency password rotation");
         // First: the caller loses the session that names them.
         AdminAuditLogger.record(session, realmId, "security.passwordEmergency", "accounts=" + countUsers(realmId));
         return AppContext.get().getUserService().demandPasswordChangeOfRealm(realmId);
     }
 
-    private static void requireRealmAdmin(String realmId, HttpSession session, String action) {
-        if (!Roles.authenticatedRealmsWithRole(session, Role.ADMIN).contains(realmId)) {
-            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): ADMIN role missing.");
-            throw new IllegalArgumentException("[T10] " + action + " requires the ADMIN role on this realm.");
+    private static void requirePermission(String realmId, HttpSession session, String permission, String action) {
+        if (!Permissions.has(realmId, session, permission)) {
+            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): permission " + permission + " missing.");
+            throw new IllegalArgumentException("[T10] " + action + " requires the permission " + permission + " on this realm.");
         }
     }
 
     /**
-     * Sets this account's roles on this realm, for an administrator of that realm — DEV granted or
-     * taken only by a DEV of the realm.
+     * Replaces this account's shipped roles on this realm (Role), its realm's own roles kept — see
+     * updateRoleIds for who may.
      *
-     * @throws IllegalArgumentException the session is neither ADMIN nor DEV on this realm, or grants
-     * DEV without being DEV there
+     * @throws IllegalArgumentException as updateRoleIds
      */
     public static void updateRoles(String realmId, String idUser, Set<Role> roles, HttpSession session) {
-        boolean actorIsDev = canGrantDevRole(realmId, session);
-        if (!actorIsDev) {
-            requireRealmAdmin(realmId, session, "Changing an account's roles");
+        Set<String> requested = new LinkedHashSet<>();
+        Roles.getRoleIds(realmId, idUser).stream().filter(id -> Role.of(id).isEmpty()).forEach(requested::add);
+        if (roles != null) {
+            roles.stream().filter(role -> role != null && role != Role.GUEST).map(Role::id).forEach(requested::add);
         }
-        Set<Role> requested = (roles != null) ? new LinkedHashSet<>(roles) : new LinkedHashSet<>();
-        Set<Role> current = Roles.getRoles(realmId, idUser);
-
-        boolean targetIsDev = current.contains(Role.DEV);
-
-        if (!actorIsDev) {
-            if (requested.contains(Role.DEV) && !targetIsDev) {
-                throw new IllegalArgumentException("[T10] Only a DEV account of this realm can grant the DEV role there.");
-            }
-            if (targetIsDev) {
-                requested.add(Role.DEV);
-            } else {
-                requested.remove(Role.DEV);
-            }
-        }
-
-        Roles.setRoles(realmId, idUser, requested);
-        AdminAuditLogger.record(session, realmId, "user.roleChange",
-                "idUser=" + idUser + ", roles=" + Roles.getRoles(realmId, idUser));
+        updateRoleIds(realmId, idUser, requested, session);
     }
 
     /**
-     * Lifts a lockout the brute-force guard holds (the security monitor), for an administrator or a
-     * developer of this realm.
+     * Replaces every role of this account on this realm, for whoever holds t10.comptes.roles there —
+     * and, for each role granted or taken, every permission it gives (no escalation,
+     * docs/PLAN-PERMISSIONS.md). A role this realm no longer knows gives nothing: anyone allowed to
+     * change roles may take it away.
      *
-     * @throws IllegalArgumentException the session is neither ADMIN nor DEV on this realm
+     * @throws IllegalArgumentException the session may not change roles here, grants a role it does
+     * not hold as much as, or names a role this realm does not know
      */
-    public static void unlockLockout(String realmId, String key, HttpSession session) {
-        if (!canGrantDevRole(realmId, session)) {
-            requireRealmAdmin(realmId, session, "Lifting a lockout");
+    public static void updateRoleIds(String realmId, String idUser, Collection<String> roleIds, HttpSession session) {
+        requirePermission(realmId, session, T10Permissions.ACCOUNTS_ROLES, "Changing an account's roles");
+        Set<String> requested = new LinkedHashSet<>();
+        if (roleIds != null) {
+            roleIds.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).forEach(requested::add);
         }
-        BruteForceGuard.recordSuccess(key);
-        AdminAuditLogger.record(session, realmId, "security.unlock", "key=" + key);
+        Set<String> current = Roles.getRoleIds(realmId, idUser);
+        var catalog = Permissions.catalog(realmId);
+        for (String roleId : requested) {
+            if (!current.contains(roleId) && !catalog.isKnownRole(roleId)) {
+                throw new IllegalArgumentException("[T10] Role [" + roleId + "] unknown on realm " + realmId + ".");
+            }
+        }
+        Set<String> granted = new LinkedHashSet<>(requested);
+        granted.removeAll(current);
+        for (String roleId : granted) {
+            if (!Permissions.canGrant(realmId, session, roleId)) {
+                LogAPI.warn("Admin", "[T10] Role change refused on " + realmId + " for idUser [" + idUser + "]: role ["
+                        + roleId + "] gives permissions the actor does not hold.");
+                throw new IllegalArgumentException("[T10] Role [" + roleId + "] can only be granted by an account "
+                        + "holding every permission it gives, on this realm.");
+            }
+        }
+        // A role the actor could not grant is not taken by omission either: a form offering only
+        // what its user may grant must not demote whoever holds more (an exploitant saved by an
+        // administrator keeps t10.exploitant).
+        for (String roleId : current) {
+            if (!requested.contains(roleId) && !Permissions.canGrant(realmId, session, roleId)) {
+                requested.add(roleId);
+            }
+        }
+        if (requested.equals(current)) {
+            return;
+        }
+        Roles.setRoleIds(realmId, idUser, requested);
+        AdminAuditLogger.record(session, realmId, "user.roleChange",
+                "idUser=" + idUser + ", roles=" + Roles.getRoleIds(realmId, idUser));
     }
 
-    public static boolean canGrantDevRole(String realmId, HttpSession session) {
-        return realmId != null && Roles.authenticatedRealmsWithRole(session, Role.DEV).contains(realmId);
+    /**
+     * Lifts a lockout the brute-force guard holds (the security monitor), for whoever manages the
+     * accounts of this realm.
+     *
+     * @throws IllegalArgumentException the session lacks t10.comptes.gerer on this realm
+     */
+    public static void unlockLockout(String realmId, String key, HttpSession session) {
+        requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Lifting a lockout");
+        BruteForceGuard.recordSuccess(key);
+        AdminAuditLogger.record(session, realmId, "security.unlock", "key=" + key);
     }
 }

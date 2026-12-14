@@ -47,7 +47,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A freshly issued token verifies, and carries the prefix that makes it recognisable")
     void issuedTokenVerifies() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
 
         assertTrue(issued.token().startsWith(ApiTokenService.TOKEN_PREFIX),
                 "The prefix is what makes a T10 token recognisable in a log or a leak");
@@ -61,11 +61,11 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("The secret half is never recoverable from what is stored")
     void secretIsNotStored() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
 
         // Everything the store can hand back about the token, in one string.
         ApiTokenInfo stored = service.list(REALM, idUser).getFirst();
-        String storedView = stored.publicId() + "|" + stored.label() + "|" + stored.roles();
+        String storedView = stored.publicId() + "|" + stored.label() + "|" + stored.permissions();
 
         String secret = issued.token().substring(issued.token().lastIndexOf('_') + 1);
         assertFalse(storedView.contains(secret),
@@ -75,8 +75,8 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("Two tokens issued back to back are different and independent")
     void tokensAreDistinct() {
-        ApiTokenIssued first = service.issue(REALM, idUser, "un", Set.of(Role.USER), -1);
-        ApiTokenIssued second = service.issue(REALM, idUser, "deux", Set.of(Role.USER), -1);
+        ApiTokenIssued first = service.issue(REALM, idUser, "un", perms(Role.USER), -1);
+        ApiTokenIssued second = service.issue(REALM, idUser, "deux", perms(Role.USER), -1);
 
         assertNotEquals(first.token(), second.token());
         assertNotEquals(first.info().publicId(), second.info().publicId());
@@ -91,7 +91,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A wrong secret on a real publicId is refused")
     void wrongSecretRefused() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
         String publicId = issued.info().publicId();
 
         String forged = ApiTokenService.TOKEN_PREFIX + publicId + "_secretQuiNEstPasLeBon";
@@ -115,7 +115,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("An unknown publicId costs the same as a wrong secret — no enumeration by stopwatch")
     void unknownPublicIdIsNotFasterThanWrongSecret() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
 
         String wrongSecret = ApiTokenService.TOKEN_PREFIX + issued.info().publicId() + "_mauvaisSecret";
         String unknownId = ApiTokenService.TOKEN_PREFIX + "publicIdQuiNExistePas_unSecret";
@@ -140,7 +140,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A revoked token stops verifying immediately")
     void revokedRefused() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
         assertTrue(service.verify(issued.token()).isPresent());
 
         assertTrue(service.revoke(REALM, idUser, issued.info().publicId()));
@@ -152,9 +152,9 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("An expired token is refused; one with no term stays valid")
     void expiryEnforced() {
-        ApiTokenIssued expired = service.issue(REALM, idUser, "expired", Set.of(Role.USER),
+        ApiTokenIssued expired = service.issue(REALM, idUser, "expired", perms(Role.USER),
                 System.currentTimeMillis() - 1_000);
-        ApiTokenIssued perpetual = service.issue(REALM, idUser, "no expiry", Set.of(Role.USER), -1);
+        ApiTokenIssued perpetual = service.issue(REALM, idUser, "no expiry", perms(Role.USER), -1);
 
         assertTrue(service.verify(expired.token()).isEmpty(), "Past its term, a token is worth nothing");
         assertTrue(service.verify(perpetual.token()).isPresent(), "-1 means no expiry, not expired");
@@ -169,7 +169,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER));
 
         assertThrows(IllegalArgumentException.class,
-                () -> service.issue(REALM, plainUser, "tentative", Set.of(Role.USER, Role.ADMIN), -1));
+                () -> service.issue(REALM, plainUser, "tentative", perms(Role.USER, Role.ADMIN), -1));
         assertTrue(service.list(REALM, plainUser).isEmpty(), "No token must have been issued");
     }
 
@@ -180,24 +180,24 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         roleService.setRoles(REALM, adminOnly, Set.of(Role.ADMIN));
 
         // ADMIN includes USER (Role#satisfies): asking for USER is no escalation.
-        ApiTokenIssued issued = service.issue(REALM, adminOnly, "lecture", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, adminOnly, "lecture", perms(Role.USER), -1);
 
-        assertEquals(Set.of(Role.USER), service.verify(issued.token()).orElseThrow().roles(),
+        assertEquals(perms(Role.USER), service.verify(issued.token()).orElseThrow().permissions(),
                 "USER must stay on the token as long as the account holds ADMIN");
     }
 
     @Test
     @DisplayName("Losing a role disarms the tokens already issued with it")
     void demotionDisarmsExistingTokens() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "admin-ci", Set.of(Role.ADMIN), -1);
-        assertTrue(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
+        ApiTokenIssued issued = service.issue(REALM, idUser, "admin-ci", perms(Role.ADMIN), -1);
+        assertTrue(service.verify(issued.token()).orElseThrow().permissions().containsAll(perms(Role.ADMIN)),
                 "At the start the token does carry ADMIN");
 
         // The account is demoted after the token was handed out
         roleService.setRoles(REALM, idUser, Set.of(Role.USER));
 
         ApiTokenInfo afterDemotion = service.verify(issued.token()).orElseThrow();
-        assertFalse(afterDemotion.roles().contains(Role.ADMIN),
+        assertFalse(afterDemotion.permissions().containsAll(perms(Role.ADMIN)),
                 "The token must no longer carry a role its owner no longer has");
         assertTrue(service.verify(issued.token()).isPresent(),
                 "The token stays valid: it can do less, it is not cancelled");
@@ -206,9 +206,9 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A token restricted at creation stays restricted even for an admin owner")
     void restrictionHoldsForPrivilegedOwner() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "read only", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "read only", perms(Role.USER), -1);
 
-        assertFalse(service.verify(issued.token()).orElseThrow().roles().contains(Role.ADMIN),
+        assertFalse(service.verify(issued.token()).orElseThrow().permissions().containsAll(perms(Role.ADMIN)),
                 "The owner is ADMIN, but that token is not");
     }
 
@@ -217,11 +217,11 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     void emptyRoleSelectionGrantsNothing() {
         String plainUser = "user-" + UUID.randomUUID();
         ApiTokenIssued issued = service.issue(REALM, plainUser, "no role", Set.of(), -1);
-        assertEquals(Set.of(), issued.info().roles());
+        assertEquals(Set.of(), issued.info().permissions());
 
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
 
-        assertEquals(Set.of(), service.verify(issued.token()).orElseThrow().roles());
+        assertEquals(Set.of(), service.verify(issued.token()).orElseThrow().permissions());
     }
 
     @Test
@@ -233,7 +233,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
 
         roleService.setRoles(REALM, plainUser, Set.of(Role.USER, Role.ADMIN));
 
-        assertEquals(Set.of(Role.USER), service.verify(issued.token()).orElseThrow().roles());
+        assertEquals(perms(Role.USER), service.verify(issued.token()).orElseThrow().permissions());
     }
 
     // ===== Ownership and bulk revocation =====
@@ -241,7 +241,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("A token cannot be revoked by someone it does not belong to")
     void revokeChecksOwnership() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
         String intruder = "user-" + UUID.randomUUID();
 
         assertFalse(service.revoke(REALM, intruder, issued.info().publicId()),
@@ -255,8 +255,8 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("revokeAll cuts every live token and leaves the already-revoked alone")
     void revokeAllCutsLiveOnes() {
-        ApiTokenIssued first = service.issue(REALM, idUser, "un", Set.of(Role.USER), -1);
-        ApiTokenIssued second = service.issue(REALM, idUser, "deux", Set.of(Role.USER), -1);
+        ApiTokenIssued first = service.issue(REALM, idUser, "un", perms(Role.USER), -1);
+        ApiTokenIssued second = service.issue(REALM, idUser, "deux", perms(Role.USER), -1);
         service.revoke(REALM, idUser, first.info().publicId());
 
         assertEquals(1, service.revokeAll(REALM, idUser),
@@ -270,7 +270,7 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @Test
     @DisplayName("Listing shows revoked tokens too, and never a usable secret")
     void listKeepsHistory() {
-        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", Set.of(Role.USER), -1);
+        ApiTokenIssued issued = service.issue(REALM, idUser, "ci", perms(Role.USER), -1);
         service.revoke(REALM, idUser, issued.info().publicId());
 
         List<ApiTokenInfo> listed = service.list(REALM, idUser);
@@ -282,13 +282,22 @@ class ApiTokenServiceTest extends DatabaseTestBase {
     @DisplayName("Deleting an account's tokens on a realm leaves its other realms alone")
     void deletionIsScopedToRealm() {
         roleService.setRoles("autre-realm", idUser, Set.of(Role.USER));
-        ApiTokenIssued here = service.issue(REALM, idUser, "ici", Set.of(Role.USER), -1);
-        ApiTokenIssued elsewhere = service.issue("autre-realm", idUser, "ailleurs", Set.of(Role.USER), -1);
+        ApiTokenIssued here = service.issue(REALM, idUser, "ici", perms(Role.USER), -1);
+        ApiTokenIssued elsewhere = service.issue("autre-realm", idUser, "ailleurs", perms(Role.USER), -1);
 
         service.deleteAllForUser(idUser, REALM);
 
         assertTrue(service.verify(here.token()).isEmpty(), "Deleted, not only revoked");
         assertTrue(service.verify(elsewhere.token()).isPresent(),
                 "Deleting on one realm must not take away another's tokens");
+    }
+
+    /** The permissions of these shipped roles, as a token carries them. */
+    private static Set<String> perms(Role... roles) {
+        Set<String> permissions = new java.util.LinkedHashSet<>();
+        for (Role role : roles) {
+            permissions.addAll(com.projectt48.T10.security.T10Permissions.permissionsOfShipped(role.id()));
+        }
+        return permissions;
     }
 }

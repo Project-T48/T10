@@ -69,6 +69,7 @@ public final class ServletRealmScanner {
         }
 
         List<String> missing = new ArrayList<>();
+        List<String> badPermissions = new ArrayList<>();
         int checked = 0;
 
         for (Map.Entry<String, ? extends ServletRegistration> entry : registrations.entrySet()) {
@@ -92,6 +93,18 @@ public final class ServletRealmScanner {
                 missing.add("  - " + servletClass.getName() + " (servlet \"" + entry.getKey() + "\""
                         + mappings(entry.getValue()) + ")");
             }
+            String problem = RoleCatalogs.annotationProblem(servletClass);
+            if (problem != null) {
+                badPermissions.add("  - " + servletClass.getName() + " " + problem);
+            }
+        }
+
+        if (!badPermissions.isEmpty()) {
+            String refusal = "[T10] Startup refused: " + badPermissions.size() + " servlet(s) with a permission "
+                    + "T10 cannot check (docs/PLAN-PERMISSIONS.md)." + System.lineSeparator()
+                    + String.join(System.lineSeparator(), badPermissions);
+            LogAPI.error("ServletRealmScanner", refusal);
+            throw new IllegalStateException(refusal);
         }
 
         if (!missing.isEmpty()) {
@@ -112,7 +125,7 @@ public final class ServletRealmScanner {
         return "[T10] Startup refused: " + missing.size() + " servlet(s) without @AccountRealm." + nl
                 + String.join(nl, missing) + nl
                 + "Each servlet must say who may reach it: @AccountRealm(access = PUBLIC) for an open endpoint, "
-                + "access = PRIVATE (with requiredRoleForNoPublicAccess if needed) for a protected one. A servlet from a "
+                + "access = PRIVATE (with @RequiredPermission beside it if being a member is not enough) for a protected one. A servlet from a "
                 + "third-party library, impossible to annotate, goes in a realm's unguardedServlets() or "
                 + "unguardedServletPackages()." + nl
                 + "Realms registered at this check: " + registeredRealms() + ". An exemption declared by a "

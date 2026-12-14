@@ -1,6 +1,5 @@
 package com.projectt48.T10.records;
 
-import com.projectt48.T10.enums.Role;
 
 import java.io.Serializable;
 import java.util.Set;
@@ -14,7 +13,7 @@ import java.util.Set;
  */
 public record ApiTokenExport(String publicId,
                              String label,
-                             Set<Role> roles,
+                             Set<String> permissions,
                              long createdAt,
                              Long lastUsedAt,
                              Long expiresAt,
@@ -25,7 +24,7 @@ public record ApiTokenExport(String publicId,
         return new ApiTokenExport(
                 info.publicId(),
                 info.label(),
-                info.roles(),
+                info.permissions(),
                 info.createdAt(),
                 info.wasNeverUsed() ? null : info.lastUsedAt(),
                 info.hasExpiry() ? info.expiresAt() : null,

@@ -1,6 +1,6 @@
 # Plan — permissions et rôles : la base des droits avant la v1
 
-État : **proposé le 22 novembre 2026**, modèle validé le même jour (« une base définitive avant la version 1 »), **le reste décidé le 10 décembre 2026** (voir [Décidé](#décidé)) : plus rien n'est ouvert. Chantier prévu **vers le 31 décembre 2026**, cible **0.0.177** (ou la version suivante si des correctifs passent avant), en une seule version : l'API d'abord, l'écran en dernier.
+État : **livré en 0.0.177 (14 décembre 2026)**. Proposé le 22 novembre 2026, modèle validé le même jour, le reste décidé le 10 décembre 2026, l'annotation et l'escalade le 14 décembre 2026 (voir [Décidé](#décidé)). Une seule version : l'API d'abord, l'écran en dernier.
 
 ## Pourquoi
 
@@ -26,7 +26,7 @@ Ce qui change d'un mode à l'autre, c'est ce que le realm déclare et ce que l'�
 | Comment on y est | le realm ne fait rien | le realm implémente `RolesSupport` : c'est explicite et visible dans le code |
 | Rôles | les rôles livrés par T10, nommés par l'enum `Role` | les rôles livrés, plus ceux que le realm déclare |
 | Permissions | celles de T10, jamais montrées | celles de T10, plus celles du realm |
-| Sur une servlet | `@AccountRealm(requiredRoleForNoPublicAccess = Role.USER)`, comme aujourd'hui | aussi `@AccountRealm(requiredPermission = "…")` |
+| Sur une vue ou une servlet | `@AccountRealm` seul (être membre, `t10.acces`), ou `@RequiredPermission` avec une permission de T10 | `@RequiredPermission` avec aussi les permissions du realm |
 | Écran d'admin | une liste de rôles à cocher | les rôles, le détail de leurs permissions |
 
 Un realm passe en mode expert en implémentant `RolesSupport` ; il revient au mode de base en le retirant. Ses rôles déclarés restent alors inertes (voir [Le stockage et la reprise](#5-le-stockage-et-la-reprise)).
@@ -112,15 +112,15 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
 ### 4. Les vérifications
 
 - **Dans le code :** `Permissions.has(realmId, session, "hif.message.supprimer")`, et `Permissions.hasRole(realmId, session, Role.MODERATOR)` en mode de base.
-- **Sur une servlet :** `requiredRoleForNoPublicAccess` reste, `USER` par défaut ; `requiredPermission = "…"` s'y ajoute en mode expert. Les deux ensemble sont refusés au démarrage.
-- **Pas d'escalade :** on n'attribue qu'un rôle dont on détient soi-même toutes les permissions. `t10.exploitant` ne s'attribue qu'entre exploitants, comme `canGrantDevRole` aujourd'hui.
+- **Sur une vue ou une servlet :** une seule règle, par permission. `@AccountRealm` dit le realm et l'accès ; `@RequiredPermission("…")`, posée à côté, dit la permission demandée. Sans elle, c'est `t10.acces` : être membre du realm. `requiredRoleForNoPublicAccess` a disparu de `@AccountRealm`.
+- **Pas d'escalade, à la lettre :** pour attribuer ou retirer un rôle, il faut `t10.comptes.roles` et détenir soi-même toutes les permissions qu'il donne, celles du realm comprises. Le premier titulaire d'un rôle de realm est donc attribué par le code (`Roles.setRoleIds`). Un rôle que l'acteur ne peut pas attribuer n'est pas non plus retiré par omission : l'écran le garde. `t10.exploitant` ne s'attribue qu'entre exploitants, sur le realm par défaut ; `Admin.canGrantDevRole` est remplacée par `Permissions.canGrant`.
 - **Jetons d'API :** un jeton porte un sous-ensemble de permissions. À chaque appel, ce sous-ensemble est recoupé avec ce que le compte détient à ce moment.
 - **Au démarrage**, chacun de ces cas est refusé avec un message clair, inscrit dans le journal de T10 comme les autres refus depuis la 0.0.174 :
   - une permission inconnue ;
   - dans un rôle de realm, une permission `t10.` ou un rôle livré autre que `t10.membre` (donc aussi toute permission d'installation) ;
   - une boucle d'`includes` ;
   - un identifiant `t10.` déclaré par un realm ;
-  - `requiredPermission` sur une servlet d'un realm resté en mode de base.
+  - `@RequiredPermission` avec une permission que le realm ne connaît pas (en mode de base, seules celles de T10 existent), ou sans `@AccountRealm`.
 
 ### 5. Le stockage et la reprise
 
@@ -146,6 +146,11 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
 
 ## Décidé
 
+- **14 décembre 2026 (pendant le chantier) :**
+  - escalade « à la lettre » (voir [Les vérifications](#4-les-vérifications)) ;
+  - une annotation à part, `@RequiredPermission`, valable dans les deux modes ;
+  - une seule règle d'accès : la permission, `t10.acces` par défaut ; `requiredRoleForNoPublicAccess` retiré ;
+  - ajout de la permission `t10.acces` (dans `t10.membre`), qui représente l'appartenance au realm.
 - **10 décembre 2026 :**
   - un seul moteur, deux modes (base par défaut, expert par `RolesSupport`) ;
   - l'enum `Role` gardée comme vocabulaire du mode de base, ni supprimée ni dépréciée ;
@@ -155,4 +160,4 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
   - **permissions d'installation depuis le realm par défaut seulement**, dans les deux modes.
 - **22 novembre 2026 :** le modèle permissions et rôles, base définitive avant la v1.
 
-Plus rien n'est à trancher avant le chantier.
+Livré en 0.0.177.

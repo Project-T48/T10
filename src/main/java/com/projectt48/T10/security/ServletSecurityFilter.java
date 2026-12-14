@@ -2,6 +2,7 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Auth;
+import com.projectt48.T10.api.Permissions;
 import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Tokens;
 import com.projectt48.T10.context.AppContext;
@@ -10,7 +11,6 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
 import com.projectt48.T10.context.UserSessionContext;
 import com.projectt48.T10.enums.HandOffStep;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
 import com.projectt48.T10.enums.ServletDenial;
 import com.projectt48.T10.functions.Definitions;
@@ -217,10 +217,11 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
-        // GUEST not special-cased: Caller#holds answers it, for a token as for a session.
-        if (!caller.holds(realmId, annotation.requiredRoleForNoPublicAccess())) {
+        // @RequiredPermission, or being a member of the realm (t10.acces): for a token as for a session.
+        String requiredPermission = RoleCatalogs.requiredPermission(servletClass);
+        if (!caller.holdsPermission(realmId, requiredPermission)) {
             LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName() + "] for idUser ["
-                    + caller.idUser() + "]: role [" + annotation.requiredRoleForNoPublicAccess() + "] required on realm ["
+                    + caller.idUser() + "]: permission [" + requiredPermission + "] required on realm ["
                     + realmId + "]" + (caller.isToken() ? " (reduced-scope API token)." : "."));
             deny(resp, ServletDenial.FORBIDDEN, config);
             return;
@@ -234,18 +235,15 @@ public class ServletSecurityFilter implements Filter {
     }
 
     /** Who is making this request, and what they may use. */
-    private record Caller(String idUser, Set<Role> tokenRoles) {
+    private record Caller(String idUser, Set<String> tokenPermissions) {
 
         boolean isToken() {
-            return tokenRoles != null;
+            return tokenPermissions != null;
         }
 
-        /** Whether this caller may use {@code required} here. */
-        boolean holds(String realmId, Role required) {
-            if (required == null || required == Role.GUEST) {
-                return true;
-            }
-            return isToken() ? Role.anySatisfies(tokenRoles, required) : Roles.hasRole(realmId, idUser, required);
+        /** Whether this caller holds this permission here — a token, only if it carries it. */
+        boolean holdsPermission(String realmId, String permission) {
+            return isToken() ? tokenPermissions.contains(permission) : Permissions.has(realmId, idUser, permission);
         }
     }
 
@@ -350,7 +348,7 @@ public class ServletSecurityFilter implements Filter {
                 return Authentication.refused(ServletDenial.INVALID_CREDENTIALS, true);
             }
             return switch (check.status()) {
-                case VALID -> Authentication.of(new Caller(check.info().idUser(), check.info().roles()));
+                case VALID -> Authentication.of(new Caller(check.info().idUser(), check.info().permissions()));
                 case BLOCKED -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED, false);
                 case INVALID -> Authentication.refused(ServletDenial.INVALID_CREDENTIALS, true);
             };

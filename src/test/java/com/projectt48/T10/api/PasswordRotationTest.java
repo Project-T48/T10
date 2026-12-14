@@ -5,7 +5,6 @@ import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.UserDataBase;
 import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.PasswordRotation;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.exceptions.PasswordUnchangedException;
 import com.projectt48.T10.interfaces.AuthResult;
@@ -317,13 +316,13 @@ class PasswordRotationTest extends AppContextTestBase {
     @Test
     @DisplayName("A part of another realm needs a finished connection there, with its role")
     void holdsConnectionAsksTheOtherRealm() {
-        assertFalse(Auth.holdsConnection(HOST_REALM, Role.GUEST, session), "Anonymous");
+        assertFalse(Auth.holdsConnection(HOST_REALM, null, session), "Anonymous");
         login();
         assertFalse(Auth.holdsConnection(HOST_REALM, null, session), "Its arrival is still owed: the first keys");
         Arrival.done(HOST_REALM, session);
         assertTrue(Auth.holdsConnection(HOST_REALM, null, session));
-        assertTrue(Auth.holdsConnection(HOST_REALM, Role.USER, session));
-        assertFalse(Auth.holdsConnection(HOST_REALM, Role.ADMIN, session), "Not its role");
+        assertTrue(Auth.holdsConnection(HOST_REALM, com.projectt48.T10.security.T10Permissions.ACCESS, session));
+        assertFalse(Auth.holdsConnection(HOST_REALM, com.projectt48.T10.security.T10Permissions.ACCOUNTS_MANAGE, session), "Not its permission");
         assertFalse(Auth.holdsConnection(SECOND_HOST_REALM, null, session), "Another realm");
         assertFalse(Auth.holdsConnection("inconnu", null, session), "No such realm");
         Auth.logout(HOST_REALM, session);

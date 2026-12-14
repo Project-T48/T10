@@ -1,12 +1,15 @@
 package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.enums.RouteAccess;
-import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.realm.DefaultRealm;
 
 import java.lang.annotation.*;
 
-/** Declares who may reach a view or a servlet, and which realm it belongs to. */
+/**
+ * Declares who may reach a view or a servlet, and which realm it belongs to. On top of
+ * authentication, a private one asks a permission: {@link RequiredPermission} when set beside, being a
+ * member of the realm ({@code t10.acces}) otherwise (docs/PLAN-PERMISSIONS.md).
+ */
 @Documented
 @Inherited
 @Retention(RetentionPolicy.RUNTIME)
@@ -24,9 +27,6 @@ public @interface AccountRealm {
 
     /** Whether being authenticated on ANY realm is enough, rather than on this one specifically. */
     boolean anyRealm() default false;
-
-    /** Role required, on top of authentication, to reach this. */
-    Role requiredRoleForNoPublicAccess() default Role.USER;
 
     /**
      * Whether this endpoint accepts a caller who has passed the password but not yet the second
