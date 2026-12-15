@@ -115,6 +115,23 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
                 () -> Tokens.issue(EXPERT_REALM, chief.idUser(), "trop", Set.of(T21.WARN_ACCOUNT), null));
     }
 
+    @Test
+    @DisplayName("A role removed from the code gives nothing, and saving the account's roles drops it")
+    void roleRemovedFromTheCodeIsDroppedOnSave() {
+        String removed = "t21.ancien";
+        Account admin = register(EXPERT_REALM);
+        Roles.setRoles(EXPERT_REALM, admin.idUser(), Set.of(Role.ADMIN));
+        Account target = register(EXPERT_REALM);
+        Roles.setRoleIds(EXPERT_REALM, target.idUser(), Set.of(T10Permissions.ROLE_MEMBER, removed));
+        assertFalse(Permissions.catalog(EXPERT_REALM).isKnownRole(removed));
+        assertTrue(Roles.getRoleIds(EXPERT_REALM, target.idUser()).contains(removed), "Still stored");
+
+        HttpSession session = logIn(EXPERT_REALM, admin);
+        assertTrue(Permissions.canGrant(EXPERT_REALM, session, removed), "It gives nothing: anyone allowed may take it");
+        Admin.updateRoleIds(EXPERT_REALM, target.idUser(), Set.of(T10Permissions.ROLE_MEMBER), session);
+        assertEquals(Set.of(T10Permissions.ROLE_MEMBER), Roles.getRoleIds(EXPERT_REALM, target.idUser()));
+    }
+
     @AccountRealm(valueRealm = T21.class)
     @RequiredPermission(T21.DELETE_MESSAGE)
     static class ModerationEndpoint {

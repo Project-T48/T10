@@ -32,6 +32,11 @@ et toutes les permissions que le rôle donne (`Permissions.canGrant`, qui rempla
 `Admin.canGrantDevRole`). `DEV` (`t10.exploitant`) ne compte que sur le realm par défaut, et ne s'y
 attribue donc qu'entre exploitants. Ce qui suit en est le cas d'origine.
 
+**Rôle retiré du code (depuis 0.0.178)** : un id de rôle que le realm ne connaît plus reste en base
+mais ne donne rien. La fiche du compte l'affiche à part, comme « rôle inconnu », et non parmi les
+rôles conservés : il ne donne aucune permission, donc tout compte qui a `t10.comptes.roles` peut le
+retirer, et l'enregistrement le retire.
+
 **Qui peut accorder `DEV` : seul un compte qui le détient, sur ce realm.** Sans cette règle, un
 administrateur se promeut en deux clics et la séparation devient décorative. La case n'est même pas
 proposée à qui n'a pas le rôle sur le realm administré, et `Admin.updateRoles` refuse l'escalade côté
