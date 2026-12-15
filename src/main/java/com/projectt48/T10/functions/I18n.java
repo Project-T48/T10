@@ -368,6 +368,29 @@ public class I18n {
     }
 
     /** The text of a key in this locale — the caller resolves it (getLocale(HttpSession), a page's own). */
+    /**
+     * The bundle a realm reads {@code fileKey} from: the one it supplies (AppConfig#getTranslationFiles),
+     * T10's own of that name otherwise.
+     */
+    public static String bundleFor(AppConfig config, String fileKey) {
+        Map<String, String> translationFiles = config == null ? null : config.getTranslationFiles();
+        String bundlePath = translationFiles != null ? translationFiles.get(fileKey) : null;
+        return bundlePath != null ? bundlePath : fileKey;
+    }
+
+    /** Whether this key exists for this language — quietly, where {@link #get} logs what it misses. */
+    public boolean hasKey(String nameFile, String key, Locale locale) {
+        if (key == null || key.isBlank() || nameFile == null || nameFile.isBlank()) {
+            return false;
+        }
+        Locale resolvedLocale = normalize(locale);
+        try {
+            return internaliseByProp(nameFile, resolvedLocale == null ? DEFAULT_LOCALE : resolvedLocale).containsKey(key);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public String get(String nameFile, String key, Locale locale) {
         if (key == null || key.trim().isEmpty() || nameFile == null || nameFile.isBlank()) {
             return "";

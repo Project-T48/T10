@@ -3,14 +3,23 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.RequiredPermission;
+import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.functions.Definitions;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.RolesSupport;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.PermissionDefinition;
+import com.projectt48.T10.records.RoleDefinition;
 import jakarta.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The role catalog of each realm (RoleCatalog), built once per realm class. */
@@ -47,6 +56,36 @@ public final class RoleCatalogs {
     public static List<String> problems(AppConfig config) {
         RolesSupport declared = declaration(config);
         return declared == null ? List.of() : RoleCatalog.problems(config.getRealmId(), declared);
+    }
+
+    /**
+     * The labels of this realm's own permissions and roles missing from its account bundle, one line
+     * per key and language — empty in the basic mode. Only a warning: the id shows in their place.
+     */
+    public static List<String> missingLabels(AppConfig config) {
+        RolesSupport declared = declaration(config);
+        if (declared == null) {
+            return List.of();
+        }
+        Set<String> keys = new LinkedHashSet<>();
+        if (declared.permissions() != null) {
+            declared.permissions().values().stream().filter(Objects::nonNull).map(PermissionDefinition::labelKey).forEach(keys::add);
+        }
+        if (declared.roles() != null) {
+            declared.roles().values().stream().filter(Objects::nonNull).map(RoleDefinition::labelKey).forEach(keys::add);
+        }
+        keys.removeIf(key -> key == null || key.isBlank());
+        String bundle = I18n.bundleFor(config, I18nName.account.getValue());
+        List<String> missing = new ArrayList<>();
+        for (Locale locale : I18n.getAvailableLocalesForRealm(config)) {
+            for (String key : keys) {
+                if (!I18n.getInstance().hasKey(bundle, key, locale)) {
+                    missing.add("[T10] Realm " + config.getRealmId() + ": key " + key + " missing from " + bundle
+                            + " for the language " + locale.getLanguage() + " — the id shows in its place.");
+                }
+            }
+        }
+        return missing;
     }
 
     /** Whether this realm is in the expert mode (its class implements RolesSupport). */

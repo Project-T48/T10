@@ -57,7 +57,7 @@ Les principaux points :
 ### 1. Les permissions
 
 - Une permission est un identifiant `domaine.action`.
-- Le préfixe `t10.` est réservé. En mode expert, un realm déclare les siennes sous son propre préfixe (`hif.message.supprimer`), chacune avec une clé de libellé `<Projet><Quelquechose>` présente dans les cinq langues.
+- Le préfixe `t10.` est réservé. En mode expert, un realm déclare les siennes sous son propre préfixe (`hif.message.supprimer`), chacune avec une clé de libellé `<Projet><Quelquechose>` présente dans les cinq langues. Une clé vide refuse le realm au démarrage ; une clé absente d'une langue du realm n'est qu'un avertissement au démarrage (depuis 0.0.179, `RoleCatalogs.missingLabels`), l'id s'affiche à sa place.
 - Chaque permission a une **portée** :
   - **realm** : elle vaut sur ce realm seulement ;
   - **installation** : elle vaut pour toute l'installation, et ne peut jamais entrer dans un rôle déclaré par un realm. Elle ne compte **que pour une session connectée au realm par défaut** (celui qui donne l'instance) : un exploitant connecté sur HiF n'a pas les écrans d'installation, il doit se connecter au realm par défaut. C'est la règle des réglages globaux depuis la 0.0.161, et elle vaut dans les deux modes, puisque `t10.exploitant` (`DEV`) existe aussi en mode de base. **Changement par rapport à `DEV` aujourd'hui**, qui les donne depuis tout realm.

@@ -132,6 +132,18 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
         assertEquals(Set.of(T10Permissions.ROLE_MEMBER), Roles.getRoleIds(EXPERT_REALM, target.idUser()));
     }
 
+    @Test
+    @DisplayName("A label missing from a language is reported per key and language; the basic mode has none to report")
+    void missingLabelsAreReported() {
+        var expert = com.projectt48.T10.context.AppContext.get().getConfig(EXPERT_REALM);
+        var missing = RoleCatalogs.missingLabels(expert);
+        // T21's keys are in no bundle: each of its four, for each of its two languages.
+        assertEquals(8, missing.size(), String.join("\n", missing));
+        assertTrue(missing.stream().anyMatch(line -> line.contains("T21RoleChief") && line.contains("language en")), String.join("\n", missing));
+        assertTrue(missing.stream().anyMatch(line -> line.contains("T21PermissionDelete") && line.contains("language fr")), String.join("\n", missing));
+        assertEquals(java.util.List.of(), RoleCatalogs.missingLabels(com.projectt48.T10.context.AppContext.get().getConfig(HOST_REALM)));
+    }
+
     @AccountRealm(valueRealm = T21.class)
     @RequiredPermission(T21.DELETE_MESSAGE)
     static class ModerationEndpoint {

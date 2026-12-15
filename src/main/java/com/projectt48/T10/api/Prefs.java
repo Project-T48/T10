@@ -7,7 +7,6 @@ import com.projectt48.T10.records.UserSettings;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 
 // =====================================================================
@@ -29,10 +28,7 @@ public final class Prefs {
             return "";
         }
 
-        Map<String, String> translationFiles = AppContext.get().getConfig(realmId).getTranslationFiles();
-        String bundlePath = translationFiles != null ? translationFiles.get(fileKey) : null;
-        String effectiveBundle = (bundlePath != null) ? bundlePath : fileKey;
-
+        String effectiveBundle = I18n.bundleFor(AppContext.get().getConfig(realmId), fileKey);
         Locale locale = I18n.getLocale(session);
         return I18n.getInstance().get(effectiveBundle, key, locale);
     }

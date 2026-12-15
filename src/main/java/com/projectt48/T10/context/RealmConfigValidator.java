@@ -113,6 +113,9 @@ public final class RealmConfigValidator {
         // --- Warnings: real, but an administrator can produce them from the admin screens, and a
         // refusal would lock them out of the screen where they would undo it.
 
+        // A label of the realm's own roles missing from a language: the id shows instead, nothing breaks
+        RoleCatalogs.missingLabels(config).forEach(line -> LogAPI.warn("RealmConfigValidator", line));
+
         if (config.isTechnicalRealm() && config.getRealmClass() != T10.class) {
             // Legitimate, and not T10's alone: a module can ship views and translations without
             // owning any account
