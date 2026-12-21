@@ -11,7 +11,7 @@ module com.projectt48.T10 {
     requires transitive java.sql;
     requires transitive org.apache.commons.codec;
     requires logFacility;
-    requires otp.java;
+    requires com.bastiaanjansen.otp;
     requires com.h2database;
     requires java.datatransfer;
     requires transitive com.projectt48.globalEncryptCore;
