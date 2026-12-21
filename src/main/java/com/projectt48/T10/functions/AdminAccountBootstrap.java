@@ -192,14 +192,17 @@ public final class AdminAccountBootstrap {
                 .ifPresent(idUser -> giveInitialRoles(realmId, initial, idUser));
     }
 
-    /** Gives idUser each of these roles no account of the realm holds. */
-    static void giveInitialRoles(String realmId, Set<String> initial, String idUser) {
+    /**
+     * Gives idUser — the installation's account, or an administrator the host provisions
+     * (Admin#registerAdminAccount) — each of these roles no account of the realm holds.
+     */
+    public static void giveInitialRoles(String realmId, Set<String> initial, String idUser) {
         initial.stream()
                 .filter(roleId -> !AppContext.get().getRoleService().anyHolds(realmId, roleId))
                 .forEach(roleId -> {
                     Roles.addRoleId(realmId, idUser, roleId);
                     LogAPI.info("AdminAccountBootstrap", "[T10] Initial role [" + roleId + "] of realm ["
-                            + realmId + "] given to the installation's account: no account held it.");
+                            + realmId + "] given to the administrator account " + idUser + ": no account held it.");
                 });
     }
 

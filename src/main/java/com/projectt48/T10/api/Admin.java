@@ -16,6 +16,7 @@ import com.projectt48.T10.records.StoredAccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.KillSwitch;
+import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.service.AccountVerifiedService;
 import com.projectt48.T10.service.ConfigHistoryService;
 import com.projectt48.logFacility.LogAPI;
@@ -125,6 +126,11 @@ public final class Admin {
         LogAPI.info("Admin", "[T10] Administrator account provisioned on " + realmId + ": request "
                 + filed.idRequest() + " validated"
                 + (joins ? " silently at startup, attached to the existing identity " + idUser + "." : "."));
+        // The realm's initial roles no one holds yet (RolesSupport#initialRoles): a host that provisions
+        // its own administrators, the bootstrap account switched off, would otherwise leave the realm's
+        // own permissions held by no one — and its roles grantable by no one.
+        AdminAccountBootstrap.giveInitialRoles(realmId,
+                RoleCatalogs.initialRoles(AppContext.get().getConfig(realmId)), idUser);
         ApiSupport.fireUserRegistered(realmId, idUser);
         ApiSupport.fireRoleChanged(realmId, idUser, Set.of(), Roles.getRoleIds(realmId, idUser));
         return Optional.of(idUser);

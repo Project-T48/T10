@@ -64,6 +64,25 @@ class InitialRolesTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("Bootstrap account switched off: the first administrator the host provisions receives the initial roles")
+    void hostProvisionedAdministratorReceivesThem() {
+        com.projectt48.T10.api.Admin.setBootstrapAdminEnabled(false);
+        try {
+            String first = com.projectt48.T10.api.Admin.registerAdminAccount(EXPERT_REALM,
+                    "host-admin-" + UUID.randomUUID() + "@example.com", "host-admin", "MotDePasse2024!").orElseThrow();
+            assertTrue(Roles.getRoleIds(EXPERT_REALM, first).contains(T21.OPERATION));
+
+            // Someone holds it now: a second administrator does not receive it.
+            String second = com.projectt48.T10.api.Admin.registerAdminAccount(EXPERT_REALM,
+                    "host-admin-" + UUID.randomUUID() + "@example.com", "host-admin-2", "MotDePasse2024!").orElseThrow();
+            assertFalse(Roles.getRoleIds(EXPERT_REALM, second).contains(T21.OPERATION));
+            Roles.removeRoleId(EXPERT_REALM, first, T21.OPERATION);
+        } finally {
+            com.projectt48.T10.api.Admin.setBootstrapAdminEnabled(true);
+        }
+    }
+
+    @Test
     @DisplayName("An initial role the realm does not declare is refused at startup")
     void undeclaredInitialRoleIsRefused() {
         RolesSupport declared = new RolesSupport() {
