@@ -107,6 +107,13 @@ public final class RoleCatalog {
                 }
             }
         });
+        Set<String> initial = declared.initialRoles() == null ? Set.of() : declared.initialRoles();
+        for (String id : initial) {
+            if (id == null || !roles.containsKey(id)) {
+                problems.add(where + "initial role [" + id + "] is not one of the realm's roles(): only a role the "
+                        + "realm declares may be given to the installation's account.");
+            }
+        }
         for (String id : roles.keySet()) {
             List<String> loop = loopFrom(id, roles, new ArrayList<>());
             if (loop != null && loop.getFirst().equals(id)) {

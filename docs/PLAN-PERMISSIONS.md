@@ -106,6 +106,9 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
         "hif.moderation", RoleDefinition.of("HiFRoleModeration", "hif.message.supprimer", "hif.compte.avertir")
                                         .includes("t10.membre"),
         "hif.chef", RoleDefinition.of("HiFRoleChef").includes("hif.moderation")); }
+
+    // Depuis 0.0.180 : les rôles que reçoit le compte d'installation.
+    @Override public Set<String> initialRoles() { return Set.of("hif.chef"); }
 }
 ```
 
@@ -113,12 +116,13 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
 
 - **Dans le code :** `Permissions.has(realmId, session, "hif.message.supprimer")`, et `Permissions.hasRole(realmId, session, Role.MODERATOR)` en mode de base.
 - **Sur une vue ou une servlet :** une seule règle, par permission. `@AccountRealm` dit le realm et l'accès ; `@RequiredPermission("…")`, posée à côté, dit la permission demandée. Sans elle, c'est `t10.acces` : être membre du realm. `requiredRoleForNoPublicAccess` a disparu de `@AccountRealm`.
-- **Pas d'escalade, à la lettre :** pour attribuer ou retirer un rôle, il faut `t10.comptes.roles` et détenir soi-même toutes les permissions qu'il donne, celles du realm comprises. Le premier titulaire d'un rôle de realm est donc attribué par le code (`Roles.setRoleIds`). Un rôle que l'acteur ne peut pas attribuer n'est pas non plus retiré par omission : l'écran le garde. `t10.exploitant` ne s'attribue qu'entre exploitants, sur le realm par défaut ; `Admin.canGrantDevRole` est remplacée par `Permissions.canGrant`.
+- **Pas d'escalade, à la lettre :** pour attribuer ou retirer un rôle, il faut `t10.comptes.roles` et détenir soi-même toutes les permissions qu'il donne, celles du realm comprises. Le premier titulaire d'un rôle de realm est donc attribué par le code : depuis 0.0.180, `RolesSupport#initialRoles` le donne au compte d'installation. À chaque démarrage, un rôle initial que plus aucun compte du realm ne détient revient au compte d'installation. Un rôle que quelqu'un détient n'est pas touché, et un exploitant peut donc le déplacer. Sans cela, une installation neuve n'a personne pour attribuer les rôles du realm, et ses pages restent fermées à tous. Le code peut aussi attribuer un rôle directement (`Roles.setRoleIds`). Un rôle que l'acteur ne peut pas attribuer n'est pas non plus retiré par omission : l'écran le garde. `t10.exploitant` ne s'attribue qu'entre exploitants, sur le realm par défaut ; `Admin.canGrantDevRole` est remplacée par `Permissions.canGrant`.
 - **Jetons d'API :** un jeton porte un sous-ensemble de permissions. À chaque appel, ce sous-ensemble est recoupé avec ce que le compte détient à ce moment.
 - **Au démarrage**, chacun de ces cas est refusé avec un message clair, inscrit dans le journal de T10 comme les autres refus depuis la 0.0.174 :
   - une permission inconnue ;
   - dans un rôle de realm, une permission `t10.` ou un rôle livré autre que `t10.membre` (donc aussi toute permission d'installation) ;
   - une boucle d'`includes` ;
+  - un rôle initial (`initialRoles`) qui n'est pas un des `roles()` du realm ;
   - un identifiant `t10.` déclaré par un realm ;
   - `@RequiredPermission` avec une permission que le realm ne connaît pas (en mode de base, seules celles de T10 existent), ou sans `@AccountRealm`.
 

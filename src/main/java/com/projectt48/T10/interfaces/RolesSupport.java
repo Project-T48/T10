@@ -4,6 +4,7 @@ import com.projectt48.T10.records.PermissionDefinition;
 import com.projectt48.T10.records.RoleDefinition;
 
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The expert mode of the rights (docs/PLAN-PERMISSIONS.md): a realm class implementing this declares
@@ -26,4 +27,15 @@ public interface RolesSupport {
 
     /** The realm's roles, by id. */
     Map<String, RoleDefinition> roles();
+
+    /**
+     * The realm's roles the installation's account receives (AdminAccountBootstrap): without them,
+     * no one holds the realm's own permissions, so no one may grant its roles (no escalation) and its
+     * pages stay closed to all. At each start, a role here that no account of the realm holds is given
+     * to the installation's account — once someone holds it, T10 leaves it alone. Each must be one of
+     * {@link #roles()}.
+     */
+    default Set<String> initialRoles() {
+        return Set.of();
+    }
 }

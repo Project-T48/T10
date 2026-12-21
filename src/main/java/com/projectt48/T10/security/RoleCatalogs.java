@@ -88,6 +88,12 @@ public final class RoleCatalogs {
         return missing;
     }
 
+    /** The realm's roles given to the installation's account (RolesSupport#initialRoles) — none in the basic mode. */
+    public static Set<String> initialRoles(AppConfig config) {
+        RolesSupport declared = declaration(config);
+        return declared == null || declared.initialRoles() == null ? Set.of() : declared.initialRoles();
+    }
+
     /** Whether this realm is in the expert mode (its class implements RolesSupport). */
     public static boolean isExpert(AppConfig config) {
         return declaration(config) != null;

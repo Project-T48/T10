@@ -138,6 +138,11 @@ public class RoleService {
         }
     }
 
+    /** Whether any account holds this role id on this realm. */
+    public boolean anyHolds(String realmId, String roleId) {
+        return roleId != null && roleRepository.anyHolds(realmId, roleId);
+    }
+
     /** Deletes idUser's role assignment on this realm. */
     public synchronized void deleteRoles(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) {

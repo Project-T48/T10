@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 import static com.projectt48.T10.db.JdbcSupport.executeUpdate;
+import static com.projectt48.T10.db.JdbcSupport.queryList;
 import static com.projectt48.T10.db.JdbcSupport.querySingle;
 
 /**
@@ -75,6 +76,13 @@ public class RoleDataBase {
             }
             return pstmt.executeUpdate();
         }
+    }
+
+    /** Whether any account holds this role id on this realm. */
+    public boolean anyHolds(String realmId, String roleId) {
+        String sql = "SELECT listRole FROM confUserRole WHERE idRealm = ?";
+        return queryList(dbManager, sql, rs -> parseRoleIds(rs.getString("listRole")), realmId).stream()
+                .anyMatch(ids -> ids.contains(roleId));
     }
 
     public void deleteByUser(String realmId, String idUser) {

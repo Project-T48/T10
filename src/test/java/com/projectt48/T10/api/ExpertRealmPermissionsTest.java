@@ -137,8 +137,8 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
     void missingLabelsAreReported() {
         var expert = com.projectt48.T10.context.AppContext.get().getConfig(EXPERT_REALM);
         var missing = RoleCatalogs.missingLabels(expert);
-        // T21's keys are in no bundle: each of its four, for each of its two languages.
-        assertEquals(8, missing.size(), String.join("\n", missing));
+        // T21's keys are in no bundle: each of its six, for each of its two languages.
+        assertEquals(12, missing.size(), String.join("\n", missing));
         assertTrue(missing.stream().anyMatch(line -> line.contains("T21RoleChief") && line.contains("language en")), String.join("\n", missing));
         assertTrue(missing.stream().anyMatch(line -> line.contains("T21PermissionDelete") && line.contains("language fr")), String.join("\n", missing));
         assertEquals(java.util.List.of(), RoleCatalogs.missingLabels(com.projectt48.T10.context.AppContext.get().getConfig(HOST_REALM)));

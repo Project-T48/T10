@@ -10,12 +10,14 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.BootstrapAdminInfo;
 import com.projectt48.T10.records.UserId;
+import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.service.BootstrapAdminService;
 import com.projectt48.logFacility.LogAPI;
 
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Automatically creates an admin account for a realm with no user yet, once the start's databases
@@ -168,7 +170,37 @@ public final class AdminAccountBootstrap {
         for (AppConfig realmConfig : AppContext.get().getAllConfigs().values()) {
             ensureAdminAccount(realmConfig);
             ensureDevRole(realmConfig);
+            ensureInitialRoles(realmConfig);
         }
+    }
+
+    /**
+     * Gives the installation's account each of the realm's initial roles (RolesSupport#initialRoles)
+     * no account of the realm holds — on every start, so the realm's own permissions are never held
+     * by no one; a role someone holds is left alone.
+     */
+    static void ensureInitialRoles(AppConfig realmConfig) {
+        String realmId = realmConfig.getRealmId();
+        Set<String> initial = RoleCatalogs.initialRoles(realmConfig);
+        if (initial.isEmpty() || realmConfig.isTechnicalRealm() || !bootstrapAdminEnabled) {
+            return;
+        }
+        Accounts.idUserForRescue(realmId, bootstrapAdminEmail(realmId))
+                .map(UserId::idUser)
+                // The address alone proves nothing.
+                .filter(idUser -> Roles.hasRole(realmId, idUser, Role.ADMIN))
+                .ifPresent(idUser -> giveInitialRoles(realmId, initial, idUser));
+    }
+
+    /** Gives idUser each of these roles no account of the realm holds. */
+    static void giveInitialRoles(String realmId, Set<String> initial, String idUser) {
+        initial.stream()
+                .filter(roleId -> !AppContext.get().getRoleService().anyHolds(realmId, roleId))
+                .forEach(roleId -> {
+                    Roles.addRoleId(realmId, idUser, roleId);
+                    LogAPI.info("AdminAccountBootstrap", "[T10] Initial role [" + roleId + "] of realm ["
+                            + realmId + "] given to the installation's account: no account held it.");
+                });
     }
 
     /** Gives the bootstrap administrator the {@link Role#DEV} role, on every start. */
