@@ -95,15 +95,17 @@ public class I18n {
 
         String baseName = baseNameOf(urlOrFile);
 
-        ResourceBundle newBundle = loadFromExternalSource(urlOrFile, baseName, locale);
-
-        if (newBundle == null) {
-            try {
-                newBundle = ResourceBundle.getBundle(baseName, locale, I18n.class.getClassLoader(), NO_JVM_FALLBACK);
-            } catch (MissingResourceException ignored) {
-                // Neither external file nor embedded resource found
-            }
+        ResourceBundle external = loadFromExternalSource(urlOrFile, baseName, locale);
+        ResourceBundle embedded = null;
+        try {
+            embedded = ResourceBundle.getBundle(baseName, locale, I18n.class.getClassLoader(), NO_JVM_FALLBACK);
+        } catch (MissingResourceException ignored) {
+            // Not embedded: only the declared source, if any
         }
+        // The declared source wins whole — the host declared it — but never silently: a stale or
+        // partial file hides every key the embedded one has, and a missing one falls back unseen.
+        reportDivergence(urlOrFile, locale, external, embedded);
+        ResourceBundle newBundle = external != null ? external : embedded;
 
         if (newBundle == null) {
             throw new MissingResourceException(
@@ -114,6 +116,38 @@ public class I18n {
         BUNDLE_CACHE.putIfAbsent(cacheKey, newBundle);
 
         return newBundle;
+    }
+
+    /** What was already said, once per source and language. */
+    private static final Set<String> DIVERGENCE_REPORTED = ConcurrentHashMap.newKeySet();
+
+    private static void reportDivergence(String urlOrFile, Locale locale, @Nullable ResourceBundle external,
+                                         @Nullable ResourceBundle embedded) {
+        boolean declaredPath = urlOrFile.indexOf('/') >= 0 || urlOrFile.indexOf('\\') >= 0;
+        if (external == null && embedded != null && declaredPath) {
+            if (DIVERGENCE_REPORTED.add(urlOrFile + "_" + locale + "_missing")) {
+                LogAPI.warn("I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") not found: the one "
+                        + "embedded is used in its place.");
+            }
+            return;
+        }
+        Set<String> lacking = keysLacking(external, embedded);
+        if (!lacking.isEmpty() && DIVERGENCE_REPORTED.add(urlOrFile + "_" + locale + "_keys")) {
+            LogAPI.warn("I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") used in place of the one "
+                    + "embedded, but it lacks " + lacking.size() + " of its keys — they show as [file: key]: "
+                    + String.join(", ", lacking.stream().sorted().limit(10).toList())
+                    + (lacking.size() > 10 ? "…" : "."));
+        }
+    }
+
+    /** The keys the embedded bundle has and the declared one, which hides it, does not — none when either is absent. */
+    static Set<String> keysLacking(@Nullable ResourceBundle external, @Nullable ResourceBundle embedded) {
+        if (external == null || embedded == null || external == embedded) {
+            return Set.of();
+        }
+        Set<String> lacking = new TreeSet<>(embedded.keySet());
+        lacking.removeAll(external.keySet());
+        return lacking;
     }
 
     private static String baseNameOf(String urlOrFile) {
@@ -139,15 +173,14 @@ public class I18n {
         try {
             sourceUrl = URI.create(directoryPath).toURL();
         } catch (IllegalArgumentException | MalformedURLException e) {
-            File f = new File(directoryPath);
-            if (!f.exists()) {
-                f.mkdirs();
-            }
-            sourceUrl = f.toURI().toURL();
+            // Read only: a translation source that does not exist is reported, never created.
+            sourceUrl = new File(directoryPath).toURI().toURL();
         }
 
         URL[] urls = {sourceUrl};
-        URLClassLoader loader = new URLClassLoader(urls);
+        // No parent: the declared source alone. Delegating to the application class path would
+        // find the embedded file under the declared name, and hide that the declared one is missing.
+        URLClassLoader loader = new URLClassLoader(urls, null);
         try {
             return ResourceBundle.getBundle(baseName, locale, loader, NO_JVM_FALLBACK);
         } catch (MissingResourceException e) {

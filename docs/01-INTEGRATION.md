@@ -660,8 +660,12 @@ tapés, l'adresse envoyée par le fournisseur — et `providerId()` pour OIDC. C
 Prefs.translate(realmId, I18nName.account.getValue(), "maCle", session);
 ```
 
-T10 embarque actuellement quatre langues (fr, en, de, it). Pour surcharger ou étendre, fournissez vos propres
-fichiers — un chemin local ou une URL :
+T10 embarque actuellement quatre langues (fr, en, de, it). Pour les remplacer, fournissez vos propres
+fichiers — un chemin local ou une URL. **Un fichier déclaré remplace celui de T10 en entier, pour sa
+langue : il ne le complète pas.** Une clé qu'il n'a pas s'affiche donc en `[account: …]`, même si T10
+la connaît. Depuis 0.0.184, T10 le dit une fois par fichier et par langue dans son journal : il
+nomme les clés qui manquent, et prévient quand le fichier déclaré est introuvable et que celui de
+T10 est pris à sa place. Le chargement ne crée plus de dossier.
 
 exemple pour T10 :
 ```java
