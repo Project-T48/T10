@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.181</version>
+    <version>0.0.182</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -20,6 +20,7 @@
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
         <globalEncrypt-vector.version>1.10.0</globalEncrypt-vector.version>
+        <globalEncrypt-core.version>2.8.0</globalEncrypt-core.version>
         <modelUnify.version>3.1.0</modelUnify.version>
         <logFacility.version>1.2.2</logFacility.version>
         <quarkus.platform.version>3.39.2</quarkus.platform.version>
@@ -121,6 +122,16 @@
             <groupId>com.projectt48</groupId>
             <artifactId>globalEncrypt-vector</artifactId>
             <version>${globalEncrypt-vector.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Pinned: T10 uses globalEncrypt-core types directly (enumLevel, parameterHash…), and
+             without this it would get whatever globalEncrypt-vector was built against (2.3.0).
+             `provided` like vector: the host application supplies it. -->
+        <dependency>
+            <groupId>com.projectt48</groupId>
+            <artifactId>globalEncrypt-core</artifactId>
+            <version>${globalEncrypt-core.version}</version>
             <scope>provided</scope>
         </dependency>
 
