@@ -80,7 +80,7 @@
 
     <dependencies>
 
-        <!-- Serveur embarqué pour tests -->
+        <!-- Embedded server, for the tests -->
         <dependency>
             <groupId>org.apache.tomcat.embed</groupId>
             <artifactId>tomcat-embed-core</artifactId>
@@ -95,17 +95,17 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Quarkus : le code principal n'en utilise que StartupEvent (T10StartupListener, qui
-             initialise T10 quand l'application tourne sous Quarkus). provided : compilé contre,
-             jamais transmis — une application sous Quarkus l'apporte elle-même. -->
+        <!-- Quarkus: the main code only uses StartupEvent (T10StartupListener, which initialises
+             T10 when the application runs on Quarkus). provided: compiled against, never passed
+             on — an application on Quarkus brings its own. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-core</artifactId>
             <scope>provided</scope>
         </dependency>
 
-        <!-- Le reste de Quarkus ne servait qu'à run() (T10 démarrant Quarkus lui-même), retiré :
-             disponible pour les tests uniquement. -->
+        <!-- The rest of Quarkus only served run() (T10 starting Quarkus itself), since removed:
+             available to the tests only. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
@@ -159,7 +159,7 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Utilitaires & Métier -->
+        <!-- Utilities and business libraries -->
         <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
@@ -350,7 +350,7 @@
                 </executions>
             </plugin>
 
-            <!-- Indexation Jandex pour l'injection CDI -->
+            <!-- Jandex index, for CDI injection -->
             <plugin>
                 <groupId>io.smallrye</groupId>
                 <artifactId>jandex-maven-plugin</artifactId>
