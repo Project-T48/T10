@@ -1,7 +1,7 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.records.PermissionDefinition;
 import com.projectt48.T10.records.RoleDefinition;
 import com.projectt48.T10.security.RoleCatalog;
@@ -83,22 +83,21 @@ public final class Permissions {
     }
 
     /**
-     * A role's name for this session: its label translated through the realm's {@code account}
-     * bundle (AppConfig#getTranslationFiles), its id when the realm does not know it.
+     * A role's name for this session: its label from the realm's own file (RolesSupport#labelBundle),
+     * {@code account} otherwise; its id when the realm does not know it or no file names it.
      */
     public static String roleLabel(String realmId, String roleId, HttpSession session) {
         RoleDefinition role = catalog(realmId).roles().get(roleId);
-        return role == null ? roleId : labelOr(realmId, role.labelKey(), roleId, session);
+        return role == null ? roleId : label(realmId, roleId, role.labelKey(), session);
     }
 
     /** A permission's name for this session, the same way as {@link #roleLabel}. */
     public static String permissionLabel(String realmId, String permission, HttpSession session) {
         PermissionDefinition definition = catalog(realmId).permissions().get(permission);
-        return definition == null ? permission : labelOr(realmId, definition.labelKey(), permission, session);
+        return definition == null ? permission : label(realmId, permission, definition.labelKey(), session);
     }
 
-    private static String labelOr(String realmId, String labelKey, String fallback, HttpSession session) {
-        String label = Prefs.translate(realmId, I18nName.account.getValue(), labelKey, session);
-        return label == null || label.isBlank() || label.contains(labelKey) ? fallback : label;
+    private static String label(String realmId, String id, String labelKey, HttpSession session) {
+        return RoleCatalogs.label(AppContext.get().getConfig(realmId), id, labelKey, I18n.getLocale(session));
     }
 }

@@ -59,8 +59,8 @@ public final class RoleCatalogs {
     }
 
     /**
-     * The labels of this realm's own permissions and roles missing from its account bundle, one line
-     * per key and language — empty in the basic mode. Only a warning: the id shows in their place.
+     * The labels of this realm's own permissions and roles missing from its files (RolesSupport#labelBundle,
+     * then account), one line per key and language — empty in the basic mode. Only a warning: the id shows in their place.
      */
     public static List<String> missingLabels(AppConfig config) {
         RolesSupport declared = declaration(config);
@@ -75,17 +75,45 @@ public final class RoleCatalogs {
             declared.roles().values().stream().filter(Objects::nonNull).map(RoleDefinition::labelKey).forEach(keys::add);
         }
         keys.removeIf(key -> key == null || key.isBlank());
-        String bundle = I18n.bundleFor(config, I18nName.account.getValue());
+        List<String> bundles = labelBundles(config, true);
         List<String> missing = new ArrayList<>();
         for (Locale locale : I18n.getAvailableLocalesForRealm(config)) {
             for (String key : keys) {
-                if (!I18n.getInstance().hasKey(bundle, key, locale)) {
-                    missing.add("[T10] Realm " + config.getRealmId() + ": key " + key + " missing from " + bundle
+                if (bundles.stream().noneMatch(bundle -> I18n.getInstance().hasKey(bundle, key, locale))) {
+                    missing.add("[T10] Realm " + config.getRealmId() + ": key " + key + " missing from " + String.join(" and ", bundles)
                             + " for the language " + locale.getLanguage() + " — the id shows in its place.");
                 }
             }
         }
         return missing;
+    }
+
+    /**
+     * The name of a role or permission in this language, its id when no file has its label: the
+     * realm's own are read from its RolesSupport#labelBundle first, T10's from {@code account} only.
+     */
+    public static String label(@Nullable AppConfig config, String id, String labelKey, Locale locale) {
+        for (String bundle : labelBundles(config, !id.startsWith(T10Permissions.PREFIX))) {
+            if (I18n.getInstance().hasKey(bundle, labelKey, locale)) {
+                String label = I18n.getInstance().get(bundle, labelKey, locale);
+                if (!label.isBlank()) {
+                    return label;
+                }
+            }
+        }
+        return id;
+    }
+
+    /** The files a label is looked for in, in order. */
+    private static List<String> labelBundles(@Nullable AppConfig config, boolean realmsOwn) {
+        String account = I18n.bundleFor(config, I18nName.account.getValue());
+        RolesSupport declared = realmsOwn ? declaration(config) : null;
+        String file = declared == null ? null : declared.labelBundle();
+        if (file == null || file.isBlank()) {
+            return List.of(account);
+        }
+        String own = I18n.bundleFor(config, file);
+        return own.equals(account) ? List.of(account) : List.of(own, account);
     }
 
     /** The realm's roles given to the installation's account (RolesSupport#initialRoles) — none in the basic mode. */

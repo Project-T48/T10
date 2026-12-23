@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -137,11 +138,28 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
     void missingLabelsAreReported() {
         var expert = com.projectt48.T10.context.AppContext.get().getConfig(EXPERT_REALM);
         var missing = RoleCatalogs.missingLabels(expert);
-        // T21's keys are in no bundle: each of its six, for each of its two languages.
-        assertEquals(12, missing.size(), String.join("\n", missing));
+        // T21's file names its roles only, and the chief in French only: three permissions in two languages, and it.
+        assertEquals(7, missing.size(), String.join("\n", missing));
         assertTrue(missing.stream().anyMatch(line -> line.contains("T21RoleChief") && line.contains("language en")), String.join("\n", missing));
         assertTrue(missing.stream().anyMatch(line -> line.contains("T21PermissionDelete") && line.contains("language fr")), String.join("\n", missing));
         assertEquals(java.util.List.of(), RoleCatalogs.missingLabels(com.projectt48.T10.context.AppContext.get().getConfig(HOST_REALM)));
+    }
+
+    @Test
+    @DisplayName("The realm's roles are named by its own file, T10's by account, and the id shows for a missing label")
+    void rolesAreNamedByTheRealmsFile() {
+        var expert = com.projectt48.T10.context.AppContext.get().getConfig(EXPERT_REALM);
+        assertEquals("Modérateur de T21", RoleCatalogs.label(expert, T21.MODERATION, "T21RoleModeration", Locale.FRENCH));
+        assertEquals("T21 moderator", RoleCatalogs.label(expert, T21.MODERATION, "T21RoleModeration", Locale.ENGLISH));
+        assertEquals(T21.CHIEF, RoleCatalogs.label(expert, T21.CHIEF, "T21RoleChief", Locale.ENGLISH));
+
+        HttpSession session = logIn(EXPERT_REALM, register(EXPERT_REALM));
+        assertEquals("Modérateur de T21", Permissions.roleLabel(EXPERT_REALM, T21.MODERATION, session));
+        assertEquals(T21.DELETE_MESSAGE, Permissions.permissionLabel(EXPERT_REALM, T21.DELETE_MESSAGE, session));
+        String moderator = Permissions.roleLabel(EXPERT_REALM, Role.MODERATOR.id(), session);
+        assertEquals(Permissions.roleLabel(HOST_REALM, Role.MODERATOR.id(), session), moderator);
+        assertNotEquals("Renamed by T21", moderator, "T10's roles are never named by the realm's file");
+        assertNotEquals(Role.MODERATOR.id(), moderator);
     }
 
     @AccountRealm(valueRealm = T21.class)

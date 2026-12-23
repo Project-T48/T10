@@ -109,8 +109,13 @@ public class HifRealm implements FullRealmDefinition, RolesSupport {
 
     // Depuis 0.0.180 : les rôles que reçoit le compte d'installation.
     @Override public Set<String> initialRoles() { return Set.of("hif.chef"); }
+
+    // Depuis 0.0.185 : le fichier qui porte les libellés ci-dessus (hif_fr.properties, hif_en.properties…).
+    @Override public String labelBundle() { return "hif"; }
 }
 ```
+
+- **Les libellés** se lisent dans le fichier que donne `labelBundle()` : un bundle du classpath de l'application, ou un identifiant de ses `translationFiles()`. Une clé absente de ce fichier est cherchée dans `account`, puis l'id s'affiche. Sans `labelBundle()`, seul `account` est lu, comme avant la 0.0.185. Les rôles et permissions `t10.` sont toujours nommés par `account` : le fichier du realm ne les renomme pas.
 
 ### 4. Les vérifications
 

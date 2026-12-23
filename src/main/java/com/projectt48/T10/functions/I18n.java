@@ -400,7 +400,6 @@ public class I18n {
         return available.isEmpty() ? DEFAULT_LOCALE : available.get(0);
     }
 
-    /** The text of a key in this locale — the caller resolves it (getLocale(HttpSession), a page's own). */
     /**
      * The bundle a realm reads {@code fileKey} from: the one it supplies (AppConfig#getTranslationFiles),
      * T10's own of that name otherwise.
@@ -424,6 +423,7 @@ public class I18n {
         }
     }
 
+    /** The text of a key in this locale — the caller resolves it (getLocale(HttpSession), a page's own). */
     public String get(String nameFile, String key, Locale locale) {
         if (key == null || key.trim().isEmpty() || nameFile == null || nameFile.isBlank()) {
             return "";

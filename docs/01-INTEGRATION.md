@@ -681,6 +681,13 @@ exemple pour pour vos traductions :
 }
 ```
 
+**Les noms de vos rôles et permissions** (mode expert, `RolesSupport`) n'obligent pas à recopier le
+fichier de T10 : depuis 0.0.185, `labelBundle()` donne votre propre fichier, `account` restant le repli.
+
+```java
+@Override public String labelBundle() { return "hif"; }   // hif_fr.properties, hif_en.properties…
+```
+
 **Ne codez jamais une chaîne visible en dur dans une vue.** Une clé absente d'un seul fichier de
 langue s'affiche en `[account: maCle]` à l'exécution, uniquement dans cette langue — un test du
 projet (`TranslationConsistencyTest`) refuse la dérive entre les cinq fichiers.

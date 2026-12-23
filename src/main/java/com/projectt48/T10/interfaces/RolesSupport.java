@@ -1,5 +1,6 @@
 package com.projectt48.T10.interfaces;
 
+import com.projectt48.T10.enums.I18nName;
 import com.projectt48.T10.records.PermissionDefinition;
 import com.projectt48.T10.records.RoleDefinition;
 
@@ -37,5 +38,16 @@ public interface RolesSupport {
      */
     default Set<String> initialRoles() {
         return Set.of();
+    }
+
+    /**
+     * The translation file holding the labels of {@link #permissions()} and {@link #roles()}, named as
+     * in {@code Prefs.translate}: an id of the realm's {@code translationFiles()}, or a bundle of the
+     * application's class path ({@code "hif"} for {@code hif_fr.properties}). A label this file lacks
+     * is looked for in T10's {@code account} file, the default. T10's own roles and permissions are
+     * always named by {@code account}.
+     */
+    default String labelBundle() {
+        return I18nName.account.getValue();
     }
 }

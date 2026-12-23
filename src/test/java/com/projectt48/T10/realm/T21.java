@@ -48,4 +48,10 @@ public class T21 implements FullRealmDefinition, RolesSupport {
     public Set<String> initialRoles() {
         return Set.of(OPERATION);
     }
+
+    /** t21_fr and t21_en: the roles only, and T21RoleChief in French only. */
+    @Override
+    public String labelBundle() {
+        return "t21";
+    }
 }
