@@ -4,10 +4,10 @@ import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.records.RgpdRealmData;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.enums.XmlKeyStyle;
-import com.projectt48.modelUnify.models.ParameterExport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.enums.XmlKeyStyle;
+import com.projectt48.globalModel.models.ParameterExport;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.LinkedHashSet;
@@ -34,7 +34,7 @@ public final class Rgpd {
         }
         List<RgpdRealmData> entries = RgpdService.getUserInfo(idUser,
                 realmsCovered(realmId, idUser, session), categories);
-        String content = ModelUnify.exportList(ParameterExport.builder(entries)
+        String content = GlobalModel.exportList(ParameterExport.builder(entries)
                 .format(format)
                 .includeXmlDeclaration(true)
                 .xmlKeyStyle(XmlKeyStyle.ELEMENT_NAME)

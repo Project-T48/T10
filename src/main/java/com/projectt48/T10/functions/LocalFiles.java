@@ -6,10 +6,10 @@ import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
@@ -98,7 +98,7 @@ public class LocalFiles {
             }
             FilePermissions.restrictToOwner(tempFilePath);
 
-            String xml = ModelUnify.exportModel(ParameterExport.builder(object)
+            String xml = GlobalModel.exportModel(ParameterExport.builder(object)
                     .format(ExportFormat.XML)
                     .includeXmlDeclaration(true)
                     .build());
@@ -131,7 +131,7 @@ public class LocalFiles {
         try {
             if (Files.exists(filePath)) {
                 String xml = Files.readString(filePath);
-                return ModelUnify.importData(ParameterImport.builder(xml, type).build());
+                return GlobalModel.importData(ParameterImport.builder(xml, type).build());
             }
         } catch (IOException e) {
             LogAPI.error("LocalFiles", "[T10] Reading the XML file failed: " + filePath, e);

@@ -1,10 +1,10 @@
 package com.projectt48.T10.records;
 
 import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
@@ -27,17 +27,17 @@ class DbConfigTest {
             "db.interne", 5432, "t10", "secret", 2, 10, 30_000L);
 
     /**
-     * Serialization through ModelUnify, as a model export carries a target.
+     * Serialization through GlobalModel, as a model export carries a target.
      */
     private static String toXml(DbConfig config) {
-        return ModelUnify.exportModel(ParameterExport.builder(config)
+        return GlobalModel.exportModel(ParameterExport.builder(config)
                 .format(ExportFormat.XML)
                 .includeXmlDeclaration(true)
                 .build());
     }
 
     private static DbConfig fromXml(String xml) {
-        return (DbConfig) ModelUnify.importData(ParameterImport.builder(xml, DbConfig.class).build());
+        return (DbConfig) GlobalModel.importData(ParameterImport.builder(xml, DbConfig.class).build());
     }
 
     @Test

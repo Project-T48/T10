@@ -2,10 +2,10 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.records.HashParameters;
 import com.projectt48.globalEncryptCore.model.hashOutput;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 
 import java.util.Optional;
 
@@ -51,7 +51,7 @@ public class HashVaultDataBase {
                 "SELECT v.hashData, p.parametersJson, p.verifyCount FROM confHashValueVault v "
                         + "JOIN confHashParameterVault p ON p.idHash = v.idHash WHERE v.idHash = ?",
                 rs -> {
-                    HashParameters params = ModelUnify.importData(
+                    HashParameters params = GlobalModel.importData(
                             ParameterImport.builder(rs.getString("parametersJson"), HashParameters.class).build());
                     if (params == null) {
                         return null;
@@ -78,7 +78,7 @@ public class HashVaultDataBase {
     private static String toParametersJson(hashOutput output) {
         HashParameters params = new HashParameters(output.salt(), output.allParameterAlgorithm(),
                 output.level(), output.typeHash());
-        return ModelUnify.exportModel(ParameterExport.builder(params)
+        return GlobalModel.exportModel(ParameterExport.builder(params)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build());

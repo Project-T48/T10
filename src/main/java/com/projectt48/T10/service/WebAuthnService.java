@@ -21,10 +21,10 @@ import com.projectt48.T10.db.WebAuthnCredentialDataBase;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.StoredPasskey;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import com.webauthn4j.server.ServerProperty;
 import com.webauthn4j.verifier.exception.VerificationException;
 import com.projectt48.logFacility.LogAPI;
@@ -252,7 +252,7 @@ public class WebAuthnService {
 
     /**
      * CredentialRecord for DB storage only (never sent to the browser — see class javadoc): what a
-     * login needs, as a StoredPasskey written through ModelUnify like the rest of T10's stored
+     * login needs, as a StoredPasskey written through GlobalModel like the rest of T10's stored
      * models.
      */
     private String toStorageJson(CredentialRecord record) {
@@ -262,7 +262,7 @@ public class WebAuthnService {
                 Boolean.TRUE.equals(record.isUvInitialized()),
                 Boolean.TRUE.equals(record.isBackupEligible()),
                 Boolean.TRUE.equals(record.isBackedUp()));
-        return ModelUnify.exportModel(ParameterExport.builder(stored)
+        return GlobalModel.exportModel(ParameterExport.builder(stored)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build());
@@ -274,7 +274,7 @@ public class WebAuthnService {
      */
     private Optional<CredentialRecord> fromStorageJson(String json) {
         try {
-            StoredPasskey stored = ModelUnify.importData(ParameterImport.builder(json, StoredPasskey.class).build());
+            StoredPasskey stored = GlobalModel.importData(ParameterImport.builder(json, StoredPasskey.class).build());
             if (stored == null || stored.attestedCredentialData() == null) {
                 return Optional.empty();
             }

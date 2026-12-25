@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Covers the hashing rewrite done for globalEncryptCore 3.0 (hashOutput replacing the old
  * self-describing hash string, parameterVerifyHash removed): the split-vault storage, the
- * round-trip through modelUnify's JSON serialization of the polymorphic parameterHashAlgo, and the
+ * round-trip through globalModel's JSON serialization of the polymorphic parameterHashAlgo, and the
  * periodic rehash cadence — all of it new, unexercised code paths.
  */
 @Tag("credentials")
@@ -72,7 +72,7 @@ class PasswordHasherTest extends DatabaseTestBase {
     @Test
     @DisplayName("Algorithm parameters survive the JSON round-trip")
     void algorithmParametersSurviveSerialization() {
-        // parameterHashAlgo is a sealed interface stored as one JSON document via modelUnify
+        // parameterHashAlgo is a sealed interface stored as one JSON document via globalModel
         String idHash = PasswordHasher.hash(vault, "MotDePasse2024!",
                 PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
 

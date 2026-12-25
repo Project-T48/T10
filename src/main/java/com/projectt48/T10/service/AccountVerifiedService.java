@@ -22,10 +22,10 @@ import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import jakarta.annotation.Nullable;
 
 import java.util.List;
@@ -771,14 +771,14 @@ public class AccountVerifiedService {
     }
 
     private String seal(PendingAccount pending) {
-        return SecretCipher.seal(ModelUnify.exportModel(ParameterExport.builder(pending)
+        return SecretCipher.seal(GlobalModel.exportModel(ParameterExport.builder(pending)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build()));
     }
 
     private PendingAccount unseal(String blob) {
-        PendingAccount pending = ModelUnify.importData(
+        PendingAccount pending = GlobalModel.importData(
                 ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build());
         if (pending == null) {
             throw new IllegalStateException("[T10] Account creation request document unreadable.");

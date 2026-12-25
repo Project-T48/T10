@@ -9,10 +9,10 @@ import com.projectt48.globalEncryptCore.exception.globalEncryptException;
 import com.projectt48.globalEncryptCore.model.encryptOutput;
 import com.projectt48.globalEncryptCore.model.parameterEncrypt;
 import com.projectt48.globalEncryptVector.api.globalEncrypt;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
@@ -51,7 +51,7 @@ public final class GlobalEncryptCipher {
             throw new IllegalStateException("[T10] GlobalEncrypt encryption failed: empty result.");
         }
 
-        encryptOutput output = ModelUnify.importData(ParameterImport.builder(serializedModel, encryptOutput.class).build());
+        encryptOutput output = GlobalModel.importData(ParameterImport.builder(serializedModel, encryptOutput.class).build());
         if (output == null) {
             throw new IllegalStateException("[T10] GlobalEncrypt encryption failed: response cannot be deserialized.");
         }
@@ -63,7 +63,7 @@ public final class GlobalEncryptCipher {
 
         // Clear the key from the model BEFORE serializing the blob that gets stored
         output.getSymmetricEncrypt().setKeySymmetricEncrypt("");
-        return ModelUnify.exportModel(ParameterExport.builder(output)
+        return GlobalModel.exportModel(ParameterExport.builder(output)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build());
@@ -113,7 +113,7 @@ public final class GlobalEncryptCipher {
             return Read.LOST;
         }
         output.getSymmetricEncrypt().setKeySymmetricEncrypt(key.get());
-        String reassembledModel = ModelUnify.exportModel(ParameterExport.builder(output)
+        String reassembledModel = GlobalModel.exportModel(ParameterExport.builder(output)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build());
@@ -129,7 +129,7 @@ public final class GlobalEncryptCipher {
     /** The blob, or null when the value does not read as one. */
     private static @Nullable encryptOutput importBlob(String storedValue) {
         try {
-            return ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
+            return GlobalModel.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
         } catch (RuntimeException unreadable) {
             return null;
         }
@@ -153,7 +153,7 @@ public final class GlobalEncryptCipher {
         if (storedValue == null || SecretState.isMarker(storedValue)) {
             return null;
         }
-        encryptOutput output = ModelUnify.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
+        encryptOutput output = GlobalModel.importData(ParameterImport.builder(storedValue, encryptOutput.class).build());
         return (output == null) ? null : output.getIdTransactionCallEncrypt();
     }
 

@@ -2,7 +2,7 @@ package com.projectt48.T10.records;
 
 /**
  * What T10 keeps of a registered passkey to verify its later logins, as stored in
- * userWebAuthnCredential.credentialJson (JSON via ModelUnify, see WebAuthnService).
+ * userWebAuthnCredential.credentialJson (JSON via GlobalModel, see WebAuthnService).
  *
  * @param attestedCredentialData the credential id and public key, in webauthn4j's binary form
  * (AttestedCredentialDataConverter), Base64-encoded

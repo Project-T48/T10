@@ -13,10 +13,10 @@ import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.globalEncryptCore.model.hashOutput;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
@@ -242,7 +242,7 @@ public class UserDataBase {
 
     private static AccountBlob readBlob(String realmId, String idUser, String sealed) {
         try {
-            AccountBlob blob = ModelUnify.importData(
+            AccountBlob blob = GlobalModel.importData(
                     ParameterImport.builder(SecretCipher.unseal(sealed), AccountBlob.class).build());
             return blob == null ? AccountBlob.EMPTY : blob;
         } catch (RuntimeException unreadable) {
@@ -253,7 +253,7 @@ public class UserDataBase {
     }
 
     private static String seal(AccountBlob blob) {
-        return SecretCipher.seal(ModelUnify.exportModel(ParameterExport.builder(blob)
+        return SecretCipher.seal(GlobalModel.exportModel(ParameterExport.builder(blob)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build()));

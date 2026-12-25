@@ -14,8 +14,8 @@ import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.models.ParameterImport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -109,7 +109,7 @@ class AccountVerificationTest extends AppContextTestBase {
 
         assertTrue(SecretCipher.isSealed(blob), "The document is sealed in the database");
         assertFalse(blob.contains(PASSWORD));
-        PendingAccount pending = ModelUnify.importData(
+        PendingAccount pending = GlobalModel.importData(
                 ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build());
         assertNotNull(pending);
         assertFalse(SecretCipher.unseal(blob).contains(PASSWORD), "The opened document does not contain the password");
@@ -168,7 +168,7 @@ class AccountVerificationTest extends AppContextTestBase {
         String blob = new AccountVerifiedDataBase(dbManager).findWithBlob(idRequest, email)
                 .map(StoredAccountRequest::blobAccount)
                 .orElseThrow();
-        return ModelUnify.importData(ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build())
+        return GlobalModel.importData(ParameterImport.builder(SecretCipher.unseal(blob), PendingAccount.class).build())
                 .passwordIdHash();
     }
 

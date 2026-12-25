@@ -8,10 +8,10 @@ import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.PendingOrder;
 import com.projectt48.T10.records.PendingOrderBlob;
 import com.projectt48.logFacility.LogAPI;
-import com.projectt48.modelUnify.api.ModelUnify;
-import com.projectt48.modelUnify.enums.ExportFormat;
-import com.projectt48.modelUnify.models.ParameterExport;
-import com.projectt48.modelUnify.models.ParameterImport;
+import com.projectt48.globalModel.api.GlobalModel;
+import com.projectt48.globalModel.enums.ExportFormat;
+import com.projectt48.globalModel.models.ParameterExport;
+import com.projectt48.globalModel.models.ParameterImport;
 
 import java.util.List;
 
@@ -125,7 +125,7 @@ public class PendingOrderService {
     PendingOrderBlob blobOf(String realmId, String idUser, PendingOrderType type) {
         return repository.findBlob(realmId, idUser, type).map(sealed -> {
             try {
-                PendingOrderBlob blob = ModelUnify.importData(
+                PendingOrderBlob blob = GlobalModel.importData(
                         ParameterImport.builder(SecretCipher.unseal(sealed), PendingOrderBlob.class).build());
                 return blob == null ? PendingOrderBlob.EMPTY : blob;
             } catch (RuntimeException unreadable) {
@@ -137,7 +137,7 @@ public class PendingOrderService {
     }
 
     private static String seal(PendingOrderBlob blob) {
-        return SecretCipher.seal(ModelUnify.exportModel(ParameterExport.builder(blob)
+        return SecretCipher.seal(GlobalModel.exportModel(ParameterExport.builder(blob)
                 .format(ExportFormat.JSON)
                 .includeXmlDeclaration(true)
                 .build()));

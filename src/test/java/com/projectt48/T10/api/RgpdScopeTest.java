@@ -8,7 +8,7 @@ import com.projectt48.T10.interfaces.T10Callbacks;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
-import com.projectt48.modelUnify.enums.ExportFormat;
+import com.projectt48.globalModel.enums.ExportFormat;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

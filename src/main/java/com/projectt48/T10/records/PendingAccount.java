@@ -4,7 +4,7 @@ import java.io.Serializable;
 
 /**
  * The account a validated request will create — the content of confAccountBlobVerif.blobAccount,
- * serialized as JSON via ModelUnify then sealed (see SecretCipher#seal) before it is stored.
+ * serialized as JSON via GlobalModel then sealed (see SecretCipher#seal) before it is stored.
  *
  * @param joinsExistingIdentity whether, when the request was filed, the address already belonged to
  * an identity on another realm
