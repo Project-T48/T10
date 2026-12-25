@@ -1,7 +1,11 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.projectfiles.FilePermissions;
+import com.projectt48.T10.functions.T10Instance;
+import com.projectt48.T10.projectfiles.AccessRights;
+import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.ProjectFilesException;
+import com.projectt48.T10.projectfiles.StoredFile;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.globalEncryptVector.api.file.fileLock;
 import com.projectt48.globalEncryptVector.api.file.fileLockException;
@@ -9,7 +13,6 @@ import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,10 +55,13 @@ public final class PendingRestore {
         return Path.of(getPath(CommonDir.dbRestorePending, null));
     }
 
-    private static Path ensureDir() throws IOException {
-        Path dir = dir();
-        Files.createDirectories(dir);
-        FilePermissions.restrictToOwner(dir);
+    /** The deposit's files: what they hold is refused if others than T10's account may reach it. */
+    private static ProjectFiles files() {
+        return T10Instance.files().secrets();
+    }
+
+    private static Path ensureDir() {
+        Path dir = files().createFolder(CommonDir.dbRestorePending);
         // A new deposit: the refusal of an older one no longer says anything about it.
         deleteTree(dir.resolve(REFUSED_DIR));
         return dir;
@@ -81,13 +87,8 @@ public final class PendingRestore {
         transfer.check(source, engine);
         try {
             Path target = fileOf(ensureDir(), store);
-            Path temp = target.resolveSibling(target.getFileName() + ".tmp");
-            try (OutputStream out = Files.newOutputStream(temp)) {
-                source.copyTo(out);
-            }
-            FilePermissions.restrictToOwner(temp);
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
+            files().file(CommonDir.dbRestorePending, target.getFileName().toString()).write(source::copyTo);
+        } catch (ProjectFilesException e) {
             throw new IllegalStateException("[T10] Deposit of database '" + store.name() + "' failed: " + e.getMessage(), e);
         }
         LogAPI.info("PendingRestore", "[T10] Restore: database '" + store.name() + "' deposited.");
@@ -112,19 +113,15 @@ public final class PendingRestore {
             // Under the name fileLock expects, beside where it will stay.
             work = dir.resolve("depot-" + VAULT_FILE);
             Files.copy(locked, work, StandardCopyOption.REPLACE_EXISTING);
-            FilePermissions.restrictToOwner(work);
             transfer.check(LockedExport.unlocking(work, passphrase), engine);
 
             secret = newSecret();
             fileLock.changePassword(work, passphrase, secret);
-            Path secretTemp = dir.resolve(VAULT_SECRET + ".tmp");
-            Files.writeString(secretTemp, SecretCipher.seal(new String(secret)), StandardCharsets.UTF_8);
-            FilePermissions.restrictToOwner(secretTemp);
-            Files.move(secretTemp, dir.resolve(VAULT_SECRET), StandardCopyOption.REPLACE_EXISTING);
+            files().file(CommonDir.dbRestorePending, VAULT_SECRET).write(SecretCipher.seal(new String(secret)));
             Files.move(work, dir.resolve(VAULT_FILE), StandardCopyOption.REPLACE_EXISTING);
         } catch (fileLockException e) {
             throw new IllegalStateException("[T10] Wrong passphrase, or vault file tampered with.", e);
-        } catch (IOException e) {
+        } catch (IOException | ProjectFilesException e) {
             throw new IllegalStateException("[T10] Vault deposit failed: " + e.getMessage(), e);
         } finally {
             if (secret != null) {
@@ -248,15 +245,14 @@ public final class PendingRestore {
         Path refused = dir.resolve(REFUSED_DIR);
         try {
             deleteTree(refused);
-            Files.createDirectories(refused);
-            FilePermissions.restrictToOwner(refused);
+            AccessRights.createFolder(refused);
             try (Stream<Path> files = Files.list(dir)) {
                 for (Path file : files.filter(Files::isRegularFile).toList()) {
                     Files.move(file, refused.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
                 }
             }
-            Files.writeString(refused.resolve(REFUSED_REASON), reason, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+            StoredFile.at(refused.resolve(REFUSED_REASON)).write(reason);
+        } catch (IOException | ProjectFilesException e) {
             // Not set aside: removed, rather than replayed at every start.
             LogAPI.error("PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
             deleteTree(dir);
@@ -273,10 +269,13 @@ public final class PendingRestore {
         }
         char[] secret = null;
         try {
-            secret = SecretCipher.unseal(Files.readString(dir.resolve(VAULT_SECRET), StandardCharsets.UTF_8).strip())
-                    .toCharArray();
+            String sealed = files().file(CommonDir.dbRestorePending, VAULT_SECRET).text();
+            if (sealed == null) {
+                throw new IllegalStateException("[T10] Deposited vault unreadable: its secret " + VAULT_SECRET + " is gone.");
+            }
+            secret = SecretCipher.unseal(sealed.strip()).toCharArray();
             return use.apply(LockedExport.unlocking(fileOf(dir, store), secret));
-        } catch (IOException e) {
+        } catch (ProjectFilesException e) {
             throw new IllegalStateException("[T10] Deposited vault unreadable: " + e.getMessage(), e);
         } finally {
             if (secret != null) {

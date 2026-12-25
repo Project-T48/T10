@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.projectfiles.FilePermissions;
+import com.projectt48.T10.projectfiles.TemporaryFiles;
 import jakarta.annotation.Nullable;
 
 import java.io.IOException;
@@ -38,9 +38,7 @@ public final class ImportSet implements AutoCloseable {
     /** An empty set, its private folder made. */
     public static ImportSet create() {
         try {
-            Path folder = Files.createTempDirectory("t10-import");
-            FilePermissions.restrictToOwner(folder);
-            return new ImportSet(folder);
+            return new ImportSet(TemporaryFiles.folder("t10-import"));
         } catch (IOException e) {
             throw new IllegalStateException("[T10] Import folder not created: " + e.getMessage(), e);
         }
@@ -75,7 +73,6 @@ public final class ImportSet implements AutoCloseable {
                 throw TransferLimit.tooLarge("Import file", size, max);
             }
             Files.copy(uploaded, temp, StandardCopyOption.REPLACE_EXISTING);
-            FilePermissions.restrictToOwner(temp);
             ExportSource source = vault ? LockedExport.unlocking(temp, passphrase) : ExportSource.of(temp);
             DatabaseTransferService.Checked checked = transfer.check(source, null);
             for (Entry other : entries.values()) {

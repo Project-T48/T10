@@ -1,11 +1,11 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.ProjectFilesException;
+import com.projectt48.T10.projectfiles.StoredFile;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,10 +74,9 @@ public final class LostSecretRepair {
      * @throws IllegalStateException if it cannot be written
      */
     public static synchronized void set(boolean enabled) {
-        Path file = file();
         try {
-            ProjectFiles.writeText(file, enabled ? ON : OFF);
-        } catch (UncheckedIOException e) {
+            StoredFile.at(file()).write(enabled ? ON : OFF);
+        } catch (ProjectFilesException e) {
             throw new IllegalStateException("[T10] Lost secret repair setting not saved: " + e.getMessage(), e);
         }
         LogAPI.info("LostSecretRepair", "[T10] Lost secret repair " + (enabled ? "on" : "off") + ".");

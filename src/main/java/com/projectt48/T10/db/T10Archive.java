@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.projectfiles.FilePermissions;
+import com.projectt48.T10.projectfiles.TemporaryFiles;
 import com.projectt48.T10.functions.T10Version;
 
 import java.io.IOException;
@@ -87,8 +87,7 @@ public final class T10Archive {
                 Instant.now().truncatedTo(ChronoUnit.SECONDS));
         Path folder = null;
         try {
-            folder = Files.createTempDirectory("t10-set");
-            FilePermissions.restrictToOwner(folder);
+            folder = TemporaryFiles.folder("t10-set");
             Map<String, Path> entries = new LinkedHashMap<>();
             Path manifest = folder.resolve(MANIFEST);
             Files.writeString(manifest, manifest(mark), StandardCharsets.UTF_8);

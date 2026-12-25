@@ -4,12 +4,16 @@ import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.policy.SecretCipher;
+import com.projectt48.T10.projectfiles.AccessRights;
+import com.projectt48.T10.projectfiles.FileFormat;
+import com.projectt48.T10.projectfiles.ObjectText;
 import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.ProjectFilesException;
+import com.projectt48.T10.projectfiles.StoredFile;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -93,7 +97,7 @@ public final class DbStructureStore {
             // In this order: cut short in between, the next start does it again.
             write(CommonDir.dbConf, STRUCTURE, previous.get());
             T10Instance.files().delete(CommonDir.dbConf, PREVIOUS);
-        } catch (UncheckedIOException | IllegalStateException e) {
+        } catch (IllegalStateException e) {
             throw new IllegalStateException("[T10] The structure before the move could not be put back: "
                     + e.getMessage() + " Put " + fileOf(CommonDir.dbConf, PREVIOUS) + " in place of "
                     + structureFile() + " before the next start.", e);
@@ -130,14 +134,14 @@ public final class DbStructureStore {
         Path refused = moveDir().resolve(REFUSED_DIR);
         try {
             deleteTree(refused);
-            ProjectFiles.createFolder(refused);
+            AccessRights.createFolder(refused);
             // Moved as it is: it may be there because it does not read.
             Path move = fileOf(CommonDir.dbTargetConf, MOVE);
             if (Files.isRegularFile(move)) {
                 Files.move(move, refused.resolve(move.getFileName()), StandardCopyOption.REPLACE_EXISTING);
             }
-            ProjectFiles.writeText(refused.resolve(REFUSED_REASON), reason);
-        } catch (IOException | UncheckedIOException e) {
+            StoredFile.at(refused.resolve(REFUSED_REASON)).write(reason);
+        } catch (IOException | ProjectFilesException e) {
             // Not set aside: removed, rather than replayed at every start.
             LogAPI.error("DbStructureStore", "[T10] Refused move not set aside, deleted: " + e.getMessage(), e);
             deleteQuietly(CommonDir.dbTargetConf, MOVE);
@@ -255,19 +259,19 @@ public final class DbStructureStore {
     /** The object's file, in the format it was written — where it would be if there is none. */
     private static Path fileOf(CommonDir dir, String name) {
         ProjectFiles files = T10Instance.files();
-        for (ProjectFiles.Format format : ProjectFiles.Format.values()) {
+        for (FileFormat format : FileFormat.values()) {
             Path file = files.path(dir, name + format.extension());
             if (Files.isRegularFile(file)) {
                 return file;
             }
         }
-        return files.path(dir, name + ProjectFiles.defaultFormat().extension());
+        return files.path(dir, name + ObjectText.defaultFormat().extension());
     }
 
     private static <T> Optional<T> read(CommonDir dir, String name, Class<T> type) {
         try {
             return Optional.ofNullable(T10Instance.files().read(dir, name, type));
-        } catch (UncheckedIOException | IllegalStateException e) {
+        } catch (IllegalStateException e) {
             throw new IllegalStateException("[T10] " + fileOf(dir, name) + " unreadable: " + e.getMessage()
                     + ". T10 does not guess where its databases are: put the file back as it was.", e);
         }
@@ -276,7 +280,7 @@ public final class DbStructureStore {
     private static void write(CommonDir dir, String name, Object value) {
         try {
             T10Instance.files().write(dir, name, value);
-        } catch (UncheckedIOException | IllegalStateException e) {
+        } catch (IllegalStateException e) {
             throw new IllegalStateException("[T10] " + fileOf(dir, name) + " could not be written: " + e.getMessage(), e);
         }
     }
@@ -297,7 +301,7 @@ public final class DbStructureStore {
     private static void deleteQuietly(CommonDir dir, String name) {
         try {
             T10Instance.files().delete(dir, name);
-        } catch (UncheckedIOException e) {
+        } catch (ProjectFilesException e) {
             LogAPI.warn("DbStructureStore", "[T10] " + fileOf(dir, name) + " not deleted: " + e.getMessage());
         }
     }

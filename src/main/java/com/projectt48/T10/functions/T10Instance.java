@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.ProjectRoot;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
@@ -145,7 +146,7 @@ public final class T10Instance {
     }
 
     private static Path folder(String id) {
-        return ProjectFiles.appRoot().resolve(id).toAbsolutePath().normalize();
+        return ProjectRoot.path().resolve(id).toAbsolutePath().normalize();
     }
 
     /**
@@ -156,7 +157,7 @@ public final class T10Instance {
         if (Files.isDirectory(folder(id))) {
             return;
         }
-        Path root = ProjectFiles.appRoot().toAbsolutePath().normalize();
+        Path root = ProjectRoot.path().toAbsolutePath().normalize();
         List<String> former = new ArrayList<>();
         for (CommonDir dir : CommonDir.values()) {
             if (Files.isDirectory(root.resolve(dir.getValue()))) {

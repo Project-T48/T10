@@ -567,15 +567,19 @@ C'est la ligne à lire en premier devant un fournisseur qui « ne marche pas ».
 
 ## Fichiers sur disque
 
-Tout ce que T10 écrit sous le répertoire de données est restreint au **seul compte propriétaire** :
-mode POSIX 600/700 là où c'est possible, ACL réduite au propriétaire sous Windows. Le répertoire
-est restreint à chaque écriture, le fichier temporaire l'est **avant** d'être écrit — le
-déplacement atomique reporte ensuite les permissions, de sorte qu'un secret ne passe jamais par un
-état lisible par tous.
+Tout ce que T10 écrit sous le répertoire de données est réservé au **compte qui le lance** : mode POSIX
+600/700 ; sous Windows, ce compte, Système et Administrateurs. Les dossiers et les fichiers temporaires
+sont **créés** avec ces droits, et les dossiers les transmettent à ce qu'ils contiennent, bases H2
+comprises : un secret ne passe jamais par un état lisible par tous.
 
-C'est un durcissement , pas un remplacement de la protection du répertoire par
-l'exploitant : un système de fichiers qui ne sait faire ni POSIX ni ACL fait échouer l'opération en
-silence (journalisée), et l'écriture se poursuit.
+- **Un secret lisible par d'autres est refusé** : clé maîtresse, identifiants des bases, compte
+  administrateur initial, dépôt de restauration. Sans sa clé maîtresse ou les identifiants d'une base, T10 ne
+  démarre pas ; les deux autres refus sont journalisés. L'erreur donne les commandes qui referment le fichier. Cela
+  arrive surtout après une copie à la main du dossier.
+- **Si les droits ne peuvent pas être posés** (système de fichiers sans droits, dossier d'un autre compte),
+  un secret n'est pas écrit ; le reste l'est, et le journal le dit une fois.
+
+C'est un durcissement, pas un remplacement de la protection du répertoire par l'exploitant.
 
 ---
 

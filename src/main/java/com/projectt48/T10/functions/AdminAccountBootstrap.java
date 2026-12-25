@@ -14,7 +14,6 @@ import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.service.BootstrapAdminService;
 import com.projectt48.logFacility.LogAPI;
 
-import java.io.UncheckedIOException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -274,8 +273,8 @@ public final class AdminAccountBootstrap {
                                                 String initialPassword) {
         BootstrapAdminInfo info = new BootstrapAdminInfo(idUser, realmId, adminEmail, initialPassword);
         try {
-            T10Instance.files().write(CommonDir.adminAccountConf, realmId, info);
-        } catch (UncheckedIOException | IllegalStateException e) {
+            T10Instance.files().secrets().write(CommonDir.adminAccountConf, realmId, info);
+        } catch (IllegalStateException e) {
             LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId
                     + " not saved to its file: " + e.getMessage(), e);
         }
@@ -283,8 +282,8 @@ public final class AdminAccountBootstrap {
 
     private static BootstrapAdminInfo adminAccountInfo(String realmId) {
         try {
-            return T10Instance.files().read(CommonDir.adminAccountConf, realmId, BootstrapAdminInfo.class);
-        } catch (UncheckedIOException | IllegalStateException e) {
+            return T10Instance.files().secrets().read(CommonDir.adminAccountConf, realmId, BootstrapAdminInfo.class);
+        } catch (IllegalStateException e) {
             LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account file of realm " + realmId
                     + " unreadable: " + e.getMessage(), e);
             return null;

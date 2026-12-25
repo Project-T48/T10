@@ -480,7 +480,7 @@ l'API ou le cœur, quel que soit le front qui l'a demandé — une vue ou une se
 pas. Les fronts (T10-vaadin, T10-rest) ne journalisent que ce qui n'existe que chez eux : garde des
 onglets, servlets captcha, enregistrement d'une servlet, erreur d'écran non gérée.
 
-Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `ProjectFiles.appendLine`),
+Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `projectfiles.Journal`),
 volontairement hors base et hors logFacility : il doit rester lisible même si l'action journalisée
 a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas garantir.
 

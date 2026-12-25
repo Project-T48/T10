@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.187</version>
+    <version>0.0.188</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -19,10 +19,10 @@
         <release.url>https://maven.project-t48.com/repository/projectt48-release</release.url>
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
 
-        <globalEncrypt-vector.version>1.12.2</globalEncrypt-vector.version>
-        <globalEncrypt-core.version>3.0.2</globalEncrypt-core.version>
+        <globalEncrypt-vector.version>1.12.3</globalEncrypt-vector.version>
+        <globalEncrypt-core.version>3.0.3</globalEncrypt-core.version>
         <globalModel.version>1.0.0</globalModel.version>
-        <logFacility.version>1.2.8</logFacility.version>
+        <logFacility.version>1.2.9</logFacility.version>
         <quarkus.platform.version>4.0.2.1</quarkus.platform.version>
 
         <jakarta.servlet.version>6.1.0</jakarta.servlet.version>
@@ -409,6 +409,8 @@
                     <excludedGroups>${test.excludedGroups}</excludedGroups>
                     <environmentVariables>
                         <T10_DATA_DIR>${project.build.directory}/t10-test-data-${surefire.forkNumber}</T10_DATA_DIR>
+                        <!-- The logs too: never those of this machine -->
+                        <LOGFACILITY_DATA_DIR>${project.build.directory}/log-test-data-${surefire.forkNumber}</LOGFACILITY_DATA_DIR>
                     </environmentVariables>
                 </configuration>
             </plugin>

@@ -5,7 +5,7 @@ import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.functions.DbCredentialFile;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.functions.T10Instance;
-import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.AccessRights;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.T10.records.DbTarget;
@@ -613,7 +613,7 @@ public class DbManager {
             hikariConfig.setPassword(config.password());
             checkSeparation(identityOf(store, config));
         } else {
-            ProjectFiles.createFolder(Path.of(dbDir));
+            AccessRights.createFolder(Path.of(dbDir));
 
             // Encrypted credentials generated/fetched once, at pool construction (not per
             // connection).

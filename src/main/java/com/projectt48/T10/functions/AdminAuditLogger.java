@@ -3,13 +3,12 @@ package com.projectt48.T10.functions;
 import com.google.gson.Gson;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.projectfiles.ProjectFiles;
+import com.projectt48.T10.projectfiles.Journal;
+import com.projectt48.T10.projectfiles.ProjectFilesException;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,7 +19,11 @@ import java.util.List;
 public final class AdminAuditLogger {
 
     private static final Gson GSON = new Gson();
-    private static final String LOG_NAME = "adminAudit";
+    private static final String LOG_NAME = "adminAudit.log";
+
+    /** Beyond it, the full file is set aside, and the oldest of them removed: some 250 000 entries kept. */
+    private static final long MAX_BYTES = 5L * 1024 * 1024;
+    private static final int FULL_FILES_KEPT = 9;
 
     private AdminAuditLogger() {
         // utility class
@@ -45,14 +48,14 @@ public final class AdminAuditLogger {
         );
         // One line per entry, not a file per object: written by gson, as it is read back.
         try {
-            ProjectFiles.appendLine(file(), GSON.toJson(entry));
-        } catch (UncheckedIOException e) {
+            journal().append(GSON.toJson(entry));
+        } catch (ProjectFilesException e) {
             LogAPI.error("AdminAuditLogger", "[T10] Audit entry not written (" + action + "): " + e.getMessage(), e);
         }
     }
 
-    private static Path file() {
-        return T10Instance.files().path(CommonDir.adminAuditLog, LOG_NAME + ".log");
+    private static Journal journal() {
+        return T10Instance.files().journal(CommonDir.adminAuditLog, LOG_NAME).limitedTo(MAX_BYTES, FULL_FILES_KEPT);
     }
 
     /**
@@ -100,13 +103,13 @@ public final class AdminAuditLogger {
         }
     }
 
-    /** All recorded entries, oldest first — empty if nothing has been logged yet. */
+    /** All the entries kept, oldest first — empty if nothing has been logged yet. */
     public static List<Entry> readAll() {
         List<Entry> entries = new ArrayList<>();
         List<String> lines;
         try {
-            lines = ProjectFiles.readLines(file());
-        } catch (UncheckedIOException e) {
+            lines = journal().lines();
+        } catch (ProjectFilesException e) {
             LogAPI.error("AdminAuditLogger", "[T10] Audit trail unreadable: " + e.getMessage(), e);
             return entries;
         }
