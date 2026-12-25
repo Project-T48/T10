@@ -2,7 +2,6 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.LocaleSupport;
 import com.projectt48.T10.records.AppConfig;
@@ -292,29 +291,6 @@ public class I18n {
             return false;
         }
         return ACCOUNT_BUNDLE_LOCALE_CACHE.computeIfAbsent(language, l -> bundleHasLanguage("account", l));
-    }
-
-    /** T10's root on this machine, common to every application: each instance has its folder in it. */
-    static String getAppRoot() {
-        String envPath = System.getenv("T10_DATA_DIR");
-        if (envPath != null) return envPath;
-
-        String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("win")) {
-            return System.getenv("ProgramData") + File.separator + "T10";
-        } else {
-            return "/var/lib/t10";
-        }
-    }
-
-    /**
-     * A file of this instance's, in its folder (T10Instance).
-     *
-     * @throws IllegalStateException before the default realm has given the instance
-     */
-    public static String getPath(CommonDir pathEnum, @Nullable String nameFile) {
-        if (nameFile == null) nameFile = "";
-        return T10Instance.folder().resolve(pathEnum.getValue()).resolve(nameFile).toAbsolutePath().normalize().toString();
     }
 
     /** Resolves (and caches) the {@link LocaleSupport} instance for a realm class. */

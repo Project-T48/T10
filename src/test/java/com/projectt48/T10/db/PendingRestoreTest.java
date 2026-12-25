@@ -30,7 +30,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

@@ -1,6 +1,7 @@
 package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
@@ -128,8 +129,23 @@ public final class T10Instance {
         return isPrefixed(name) ? name : prefix() + name;
     }
 
+    /** This instance's files. */
+    public static ProjectFiles files() {
+        return ProjectFiles.at(folder());
+    }
+
+    /**
+     * A file of this instance's, in its folder.
+     *
+     * @param nameFile the file, {@code null} for the folder of {@code pathEnum} itself
+     * @throws IllegalStateException before the default realm has given the instance
+     */
+    public static String getPath(CommonDir pathEnum, @Nullable String nameFile) {
+        return files().getPath(pathEnum, nameFile);
+    }
+
     private static Path folder(String id) {
-        return Path.of(I18n.getAppRoot(), id).toAbsolutePath().normalize();
+        return ProjectFiles.appRoot().resolve(id).toAbsolutePath().normalize();
     }
 
     /**
@@ -140,7 +156,7 @@ public final class T10Instance {
         if (Files.isDirectory(folder(id))) {
             return;
         }
-        Path root = Path.of(I18n.getAppRoot()).toAbsolutePath().normalize();
+        Path root = ProjectFiles.appRoot().toAbsolutePath().normalize();
         List<String> former = new ArrayList<>();
         for (CommonDir dir : CommonDir.values()) {
             if (Files.isDirectory(root.resolve(dir.getValue()))) {

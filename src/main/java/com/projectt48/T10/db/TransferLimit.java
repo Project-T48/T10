@@ -2,18 +2,19 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.functions.LocalFiles;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.TreeMap;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * The largest file a realm accepts (api.Uploads): every upload a page of the realm receives, and —
@@ -187,8 +188,8 @@ public final class TransferLimit {
         StringBuilder text = new StringBuilder();
         limits.forEach((realmId, bytes) -> text.append(realmId).append('=').append(bytes).append('\n'));
         try {
-            LocalFiles.writeTextAtomically(folder().resolve(FILE), text.toString());
-        } catch (IOException e) {
+            ProjectFiles.writeText(folder().resolve(FILE), text.toString());
+        } catch (UncheckedIOException e) {
             throw new IllegalStateException("[T10] Transfer limit not saved: " + e.getMessage(), e);
         }
     }

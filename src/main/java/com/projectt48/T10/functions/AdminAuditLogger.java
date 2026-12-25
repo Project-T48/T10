@@ -3,9 +3,13 @@ package com.projectt48.T10.functions;
 import com.google.gson.Gson;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.T10.security.CurrentHttpRequest;
+import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,7 +43,16 @@ public final class AdminAuditLogger {
                 action,
                 details
         );
-        LocalFiles.appendLine(CommonDir.adminAuditLog, LOG_NAME, GSON.toJson(entry));
+        // One line per entry, not a file per object: written by gson, as it is read back.
+        try {
+            ProjectFiles.appendLine(file(), GSON.toJson(entry));
+        } catch (UncheckedIOException e) {
+            LogAPI.error("AdminAuditLogger", "[T10] Audit entry not written (" + action + "): " + e.getMessage(), e);
+        }
+    }
+
+    private static Path file() {
+        return T10Instance.files().path(CommonDir.adminAuditLog, LOG_NAME + ".log");
     }
 
     /**
@@ -90,7 +103,14 @@ public final class AdminAuditLogger {
     /** All recorded entries, oldest first — empty if nothing has been logged yet. */
     public static List<Entry> readAll() {
         List<Entry> entries = new ArrayList<>();
-        for (String line : LocalFiles.readLines(CommonDir.adminAuditLog, LOG_NAME)) {
+        List<String> lines;
+        try {
+            lines = ProjectFiles.readLines(file());
+        } catch (UncheckedIOException e) {
+            LogAPI.error("AdminAuditLogger", "[T10] Audit trail unreadable: " + e.getMessage(), e);
+            return entries;
+        }
+        for (String line : lines) {
             if (line != null && !line.isBlank()) {
                 try {
                     entries.add(GSON.fromJson(line, Entry.class));

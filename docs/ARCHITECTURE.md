@@ -159,7 +159,7 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 | `confOidcProvider` (clientId/clientSecret) | Base de configuration, `clientSecret` chiffré (clé au coffre) | Liée à un environnement (redirect_uri déclarée chez l'IdP) |
 | `confCaptchaConfig` (site/secret key) | Base de configuration, `secretKey` chiffré (clé au coffre) | Liée à un environnement (clé enregistrée pour un domaine) |
 | `RealmConfigOverride` (appName, thème, etc.), règle de mot de passe ajoutée | Base de configuration, table `confRealmSetting` (JSON) | Intrinsèque au realm : vit dans la base de configuration, séparée des comptes et du coffre |
-| Structure des bases (où se connecter) | `DB/structure.json` (`DbStructureStore`), mots de passe scellés (`SecretCipher`), cibles bornées (`DbTargetRules`) ; le déplacement en attente dans `dbTargetConfig/move.json` | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
+| Structure des bases (où se connecter) | `DB/structure.xml` (`DbStructureStore`), mots de passe scellés (`SecretCipher`), cibles bornées (`DbTargetRules`) ; le déplacement en attente dans `dbTargetConfig/move.xml` | Doit exister **avant** toute connexion DB — problème de l'œuf et la poule |
 | Journal d'audit admin | Fichier `.log` local, append-only | Doit rester lisible même si l'action loguée a cassé la connexion DB |
 
 Règle de décision : *"si je perds cette donnée en changeant de base, est-ce une vraie perte (config du realm) ou juste un retour à 'non configuré' (identifiants d'un service externe) ?"* — le second cas reste en DB.
@@ -434,8 +434,8 @@ Points de sécurité à retenir :
 - **`DbSeparation`** — avant d'ouvrir une base, la compare aux autres du même ensemble (`DbIdentity` : serveur, base, schéma, compte, mot de passe) : même endroit, même compte sur le même serveur ou même mot de passe → refus. H2 local compris (fichier et compte générés par base).
 - **`DbConfig`** — record de config (type, host, port, user, password, pool, paramètres, `database`, `schema`).
 - **`DbStructure`**, **`DbPlace`** — la structure : une place par base (cible `DbConfig`, ou pool fourni par l'application), qui l'a décidée (`DEFAULT`, `HOST`, `SCREEN`), et le sceau qu'elle attend.
-- **`StructureBoot`** — décide la structure une fois, à la première utilisation d'une base : la graine de l'hôte au premier démarrage (connexions, séparation et contenu vérifiés avant d'enregistrer), la structure enregistrée ensuite (écarts du code de l'hôte signalés, jamais appliqués), le déplacement en attente vérifié puis appliqué — et défait si le démarrage échoue (`settle`, `structure.previous.json`).
-- **`DbStructureStore`** — les fichiers : `structure.json`, `structure.previous.json`, `move.json`, `refused/`. Changement effectif **au redémarrage suivant**, jamais à chaud.
+- **`StructureBoot`** — décide la structure une fois, à la première utilisation d'une base : la graine de l'hôte au premier démarrage (connexions, séparation et contenu vérifiés avant d'enregistrer), la structure enregistrée ensuite (écarts du code de l'hôte signalés, jamais appliqués), le déplacement en attente vérifié puis appliqué — et défait si le démarrage échoue (`settle`, `structure.previous.xml`).
+- **`DbStructureStore`** — les fichiers : `structure.xml`, `structure.previous.xml`, `move.xml`, `refused/`. Changement effectif **au redémarrage suivant**, jamais à chaud.
 - **`InstallationIdentity`** — la ligne `confInstallation` de chaque base : vérifiée au démarrage (`establish` : cette instance seule ; une autre seulement prise par le déplacement appliqué ; une installation d'avant les instances reprise si ses sceaux sont attendus) et par `VaultOrphanSweep` avant chaque passe.
 - **`StructureMoves`** — ce que l'écran fait : lire une cible (`inspect`), faire un déplacement de ses choix (`plan`, décisions 33, 36 et 42 : un jeu importé dans les trois bases, une autre instance prise sur demande), écrire l'archive de sauvegarde et déposer le jeu (`prepare`), armer (`arm`).
 - **`DbMove`** — un déplacement : par base déplacée, sa place et son contenu (`KEEP`, `IMPORT`, `EMPTY`), l'instance des bases qu'il garde et celle sur laquelle il a été validé, le jeu qu'il importe, et s'il prend les bases d'une autre instance.
@@ -480,7 +480,7 @@ l'API ou le cœur, quel que soit le front qui l'a demandé — une vue ou une se
 pas. Les fronts (T10-vaadin, T10-rest) ne journalisent que ce qui n'existe que chez eux : garde des
 onglets, servlets captcha, enregistrement d'une servlet, erreur d'écran non gérée.
 
-Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `LocalFiles.appendLine`),
+Le **journal d'audit admin** est un dispositif séparé (`AdminAuditLogger` + `ProjectFiles.appendLine`),
 volontairement hors base et hors logFacility : il doit rester lisible même si l'action journalisée
 a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas garantir.
 

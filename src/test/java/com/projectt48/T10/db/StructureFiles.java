@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * The structure files of the test data folder (DbStructureStore), set aside for a test that writes
@@ -26,11 +26,11 @@ final class StructureFiles {
     }
 
     static Path structureFile() {
-        return structureDir().resolve("structure.json");
+        return structureDir().resolve("structure.xml");
     }
 
     static Path moveFile() {
-        return moveDir().resolve("move.json");
+        return moveDir().resolve("move.xml");
     }
 
     private static Path structureDir() {
@@ -70,7 +70,7 @@ final class StructureFiles {
 
     private static List<Path> files() {
         List<Path> files = new java.util.ArrayList<>();
-        for (String name : new String[]{"structure.json", "structure.previous.json", "left.json"}) {
+        for (String name : new String[]{"structure.xml", "structure.previous.xml", "left.xml"}) {
             Path file = structureDir().resolve(name);
             if (Files.isRegularFile(file)) {
                 files.add(file);
@@ -88,9 +88,9 @@ final class StructureFiles {
 
     private static void clear() {
         try {
-            Files.deleteIfExists(structureDir().resolve("structure.json"));
-            Files.deleteIfExists(structureDir().resolve("structure.previous.json"));
-            Files.deleteIfExists(structureDir().resolve("left.json"));
+            Files.deleteIfExists(structureDir().resolve("structure.xml"));
+            Files.deleteIfExists(structureDir().resolve("structure.previous.xml"));
+            Files.deleteIfExists(structureDir().resolve("left.xml"));
             if (Files.isDirectory(moveDir())) {
                 try (Stream<Path> paths = Files.walk(moveDir())) {
                     for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {

@@ -437,7 +437,7 @@ l'`DbConfig` décrite, sinon le H2 local chiffré. T10 teste d'abord les trois c
 séparation et ce que les cibles contiennent (rien, ou les trois bases d'une même installation) ; un
 échec refuse le démarrage **sans rien enregistrer**, et le démarrage suivant relit le code corrigé.
 
-Ensuite, la **structure enregistrée** prévaut (`DB/structure.json`, mots de passe scellés), et seul
+Ensuite, la **structure enregistrée** prévaut (`DB/structure.xml`, mots de passe scellés), et seul
 l'écran *Structure des bases* la change, au redémarrage suivant. Une valeur modifiée dans le code de
 l'application ne déplace plus aucune base : T10 le dit (journal, et *Système actuel des bases*) et
 garde la structure. Comme pour la classe d'un realm, les valeurs du code amorcent ; à la différence
@@ -457,7 +457,7 @@ Ces réglages ne sont pas éditables depuis le panel — c'est le point.
 
 | Réglage | Type | Effet |
 |---|---|---|
-| `T10_DATA_DIR` | variable d'env. | répertoire de données. Défaut : `%ProgramData%\T10` (Windows), `/var/lib/t10` (Unix) |
+| `T10_DATA_DIR` | variable d'env. | répertoire de données. Défaut : `%ProgramData%\project-t48\T10` (Windows), `/var/lib/project-t48/T10` (Unix) |
 | `-Dt10.disabled=<raison>` | propriété | **coupe-circuit exploitant** : refuse toute authentification. Voir [Exploitation](04-EXPLOITATION.md#couper-linstallation) |
 | `-Dt10.cfg.*` | propriétés | usage interne : restauration des realms après un rechargement à chaud de Quarkus (mode dev). À ne pas poser à la main |
 

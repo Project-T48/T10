@@ -101,7 +101,7 @@ T10 ne démarre pas — et un seul realm le porte ; les autres n'en donnent aucu
 
 - **Son dossier** : `<racine T10>/shop/` tient tout ce qui est propre à l'instance (structure et
   fichiers H2 des bases, clé maîtresse, compte administrateur, audit). La racine reste
-  `T10_DATA_DIR`, sinon `%ProgramData%\T10` ou `/var/lib/t10`.
+  `T10_DATA_DIR`, sinon `%ProgramData%\project-t48\T10` ou `/var/lib/project-t48/T10`.
 - **Ses bases** portent l'identifiant ; celles d'une autre instance sont refusées, en nommant les
   deux. Sur un serveur, **leur nom commence par l'identifiant, obligatoirement** — le schéma sur
   PostgreSQL (la base reste libre, `t10` par défaut), la base sur un serveur H2 : `accounts` donné

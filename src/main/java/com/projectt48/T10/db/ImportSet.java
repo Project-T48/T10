@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.functions.FilePermissions;
+import com.projectt48.T10.projectfiles.FilePermissions;
 import jakarta.annotation.Nullable;
 
 import java.io.IOException;

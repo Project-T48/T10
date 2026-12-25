@@ -1,15 +1,16 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.functions.LocalFiles;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * Whether T10 repairs the rows naming a secret the vault lost (LostSecrets): off until the
@@ -75,8 +76,8 @@ public final class LostSecretRepair {
     public static synchronized void set(boolean enabled) {
         Path file = file();
         try {
-            LocalFiles.writeTextAtomically(file, enabled ? ON : OFF);
-        } catch (IOException e) {
+            ProjectFiles.writeText(file, enabled ? ON : OFF);
+        } catch (UncheckedIOException e) {
             throw new IllegalStateException("[T10] Lost secret repair setting not saved: " + e.getMessage(), e);
         }
         LogAPI.info("LostSecretRepair", "[T10] Lost secret repair " + (enabled ? "on" : "off") + ".");

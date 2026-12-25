@@ -1,6 +1,9 @@
 package com.projectt48.T10.enums;
 
-public enum CommonDir {
+import com.projectt48.T10.projectfiles.ProjectFiles;
+
+/** The folders of an instance (T10Instance). */
+public enum CommonDir implements ProjectFiles.Folder {
 
     i8nDir("I18N"),
     dbConf("DB"),
@@ -17,6 +20,7 @@ public enum CommonDir {
         this.value = i;
     }
 
+    @Override
     public String getValue() {
         return value;
     }

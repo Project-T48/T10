@@ -317,8 +317,8 @@ réponse résolue une fois se rejouait auparavant dans autant de sessions qu'un 
 > laisse une clé orpheline, irrécupérable. Un secret TOTP remplacé ou retiré emporte aussi sa clé.
 
 **Les mots de passe des bases** ne peuvent pas vivre en base : ce sont eux qui y mènent. Ils sont
-**scellés** dans la structure (`DB/structure.json`) et dans le déplacement en attente
-(`dbTargetConfig/move.json`) — `SecretCipher`, AES-GCM, clé dans son propre fichier du répertoire de
+**scellés** dans la structure (`DB/structure.xml`) et dans le déplacement en attente
+(`dbTargetConfig/move.xml`) — `SecretCipher`, AES-GCM, clé dans son propre fichier du répertoire de
 données. Un fichier modifié à la main n'est pas cru davantage : chaque cible relue est revérifiée
 comme une cible saisie à l'écran.
 

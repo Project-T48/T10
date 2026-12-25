@@ -1,7 +1,7 @@
 package com.projectt48.T10.policy;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.functions.LocalFiles;
+import com.projectt48.T10.functions.DbCredentialFile;
 import com.projectt48.T10.records.DbCredentials;
 
 import javax.crypto.Cipher;
@@ -119,7 +119,7 @@ public final class SecretCipher {
             synchronized (SecretCipher.class) {
                 key = cachedKey;
                 if (key == null) {
-                    DbCredentials credentials = LocalFiles.generatePasswordBase(CommonDir.configurationT10, KEY_FILE_NAME, null);
+                    DbCredentials credentials = DbCredentialFile.ensure(CommonDir.configurationT10, KEY_FILE_NAME, null);
                     MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
                     byte[] keyBytes = sha256.digest(
                             (credentials.filePasswordHex() + credentials.userPassword()).getBytes(StandardCharsets.UTF_8));

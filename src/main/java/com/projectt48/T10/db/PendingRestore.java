@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.functions.FilePermissions;
+import com.projectt48.T10.projectfiles.FilePermissions;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.globalEncryptVector.api.file.fileLock;
 import com.projectt48.globalEncryptVector.api.file.fileLockException;
@@ -24,7 +24,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * What a move imports (docs/PLAN-STRUCTURE-BASES.md, decision 33): the three files of one set,

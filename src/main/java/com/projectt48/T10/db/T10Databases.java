@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 import static com.projectt48.T10.enums.CommonDir.dbConf;
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * T10's three databases (docs/PLAN-TROIS-BASES.md): who exists and where ({@code accounts}), what

@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -81,7 +81,7 @@ class DbStructureStoreTest {
     void missingParametersReadBackEmpty() throws IOException {
         DbStructureStore.record(mixed());
         String onDisk = Files.readString(StructureFiles.structureFile(), StandardCharsets.UTF_8);
-        String withoutParameters = onDisk.replaceAll(",?\\s*\"parameters\": \\{}", "");
+        String withoutParameters = onDisk.replaceAll("\\s*<entry key=\"parameters\"/>", "");
         assertFalse(withoutParameters.contains("parameters"), withoutParameters);
         Files.writeString(StructureFiles.structureFile(), withoutParameters, StandardCharsets.UTF_8);
 

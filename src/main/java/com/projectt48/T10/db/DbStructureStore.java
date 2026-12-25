@@ -1,29 +1,26 @@
 package com.projectt48.T10.db;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParseException;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.functions.DbTargetRules;
-import com.projectt48.T10.functions.FilePermissions;
-import com.projectt48.T10.functions.LocalFiles;
+import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.policy.SecretCipher;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.logFacility.LogAPI;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * The files the structure lives in, on the application's machine (docs/PLAN-STRUCTURE-BASES.md): the
@@ -32,13 +29,12 @@ import static com.projectt48.T10.functions.I18n.getPath;
  */
 public final class DbStructureStore {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final String STRUCTURE = "structure.json";
+    private static final String STRUCTURE = "structure";
     /** The structure a move replaced, kept until the start that applies it has succeeded. */
-    private static final String PREVIOUS = "structure.previous.json";
-    private static final String MOVE = "move.json";
+    private static final String PREVIOUS = "structure.previous";
+    private static final String MOVE = "move";
     /** What moves left behind, until deleted from the screen (LeftDatabases). */
-    private static final String LEFT = "left.json";
+    private static final String LEFT = "left";
     private static final String REFUSED_DIR = "refused";
     private static final String REFUSED_REASON = "raison.txt";
 
@@ -46,13 +42,9 @@ public final class DbStructureStore {
         // utility class
     }
 
-    private static Path structureDir() {
-        return Path.of(getPath(CommonDir.dbConf, null));
-    }
-
     /** The recorded structure's file — named in a refusal that asks for it to go. */
     static Path structureFile() {
-        return structureDir().resolve(STRUCTURE);
+        return fileOf(CommonDir.dbConf, STRUCTURE);
     }
 
     private static Path moveDir() {
@@ -66,7 +58,7 @@ public final class DbStructureStore {
      * @throws IllegalStateException if the file does not read, or holds a target T10 refuses
      */
     public static synchronized Optional<DbStructure> recorded() {
-        return read(structureDir().resolve(STRUCTURE), DbStructure.class).map(DbStructureStore::unsealed);
+        return read(CommonDir.dbConf, STRUCTURE, DbStructure.class).map(DbStructureStore::unsealed);
     }
 
     /**
@@ -75,17 +67,17 @@ public final class DbStructureStore {
      * @throws IllegalStateException if it cannot be written
      */
     public static synchronized void record(DbStructure structure) {
-        write(structureDir().resolve(STRUCTURE), sealed(structure));
+        write(CommonDir.dbConf, STRUCTURE, sealed(structure));
     }
 
     /** Keeps the structure a move is about to replace, until the start that applies it succeeds. */
     static synchronized void keepPrevious(DbStructure previous) {
-        write(structureDir().resolve(PREVIOUS), sealed(previous));
+        write(CommonDir.dbConf, PREVIOUS, sealed(previous));
     }
 
     /** Whether a move's start left the structure it replaced behind — it did not complete. */
     static synchronized boolean hasPrevious() {
-        return Files.isRegularFile(structureDir().resolve(PREVIOUS));
+        return T10Instance.files().exists(CommonDir.dbConf, PREVIOUS);
     }
 
     /**
@@ -93,27 +85,29 @@ public final class DbStructureStore {
      * the next start.
      */
     static synchronized void restorePrevious() {
-        Path previous = structureDir().resolve(PREVIOUS);
-        if (!Files.isRegularFile(previous)) {
+        Optional<DbStructure> previous = read(CommonDir.dbConf, PREVIOUS, DbStructure.class);
+        if (previous.isEmpty()) {
             return;
         }
         try {
-            Files.move(previous, structureDir().resolve(STRUCTURE), StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
+            // In this order: cut short in between, the next start does it again.
+            write(CommonDir.dbConf, STRUCTURE, previous.get());
+            T10Instance.files().delete(CommonDir.dbConf, PREVIOUS);
+        } catch (UncheckedIOException | IllegalStateException e) {
             throw new IllegalStateException("[T10] The structure before the move could not be put back: "
-                    + e.getMessage() + " Rename " + previous + " to " + STRUCTURE + " before the next start.", e);
+                    + e.getMessage() + " Put " + fileOf(CommonDir.dbConf, PREVIOUS) + " in place of "
+                    + structureFile() + " before the next start.", e);
         }
     }
 
     /** The start that applied a move succeeded: the structure it replaced is no longer needed. */
     static synchronized void forgetPrevious() {
-        deleteQuietly(structureDir().resolve(PREVIOUS));
+        deleteQuietly(CommonDir.dbConf, PREVIOUS);
     }
 
     /** The move validated from the screen and waiting for the next start — empty when none. */
     public static synchronized Optional<DbMove> pendingMove() {
-        return read(moveDir().resolve(MOVE), DbMove.class).map(move -> move.withStoreMoves(DbStructureStore::unsealed));
+        return read(CommonDir.dbTargetConf, MOVE, DbMove.class).map(move -> move.withStoreMoves(DbStructureStore::unsealed));
     }
 
     /**
@@ -121,34 +115,32 @@ public final class DbStructureStore {
      * forgetting the refusal of an older one.
      */
     public static synchronized void saveMove(DbMove move) {
-        Path dir = moveDir();
-        deleteTree(dir.resolve(REFUSED_DIR));
-        write(dir.resolve(MOVE), move.withStoreMoves(DbStructureStore::sealed));
+        deleteTree(moveDir().resolve(REFUSED_DIR));
+        write(CommonDir.dbTargetConf, MOVE, move.withStoreMoves(DbStructureStore::sealed));
     }
 
     /** Withdraws the move that waited, and forgets a refused one. */
     public static synchronized void cancelMove() {
-        deleteQuietly(moveDir().resolve(MOVE));
+        deleteQuietly(CommonDir.dbTargetConf, MOVE);
         deleteTree(moveDir().resolve(REFUSED_DIR));
     }
 
     /** The move that waited no longer applies: set aside beside its reason, never retried. */
     static synchronized void setMoveAside(String reason) {
-        Path dir = moveDir();
-        Path refused = dir.resolve(REFUSED_DIR);
+        Path refused = moveDir().resolve(REFUSED_DIR);
         try {
             deleteTree(refused);
-            Files.createDirectories(refused);
-            FilePermissions.restrictToOwner(refused);
-            Path move = dir.resolve(MOVE);
+            ProjectFiles.createFolder(refused);
+            // Moved as it is: it may be there because it does not read.
+            Path move = fileOf(CommonDir.dbTargetConf, MOVE);
             if (Files.isRegularFile(move)) {
-                Files.move(move, refused.resolve(MOVE), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(move, refused.resolve(move.getFileName()), StandardCopyOption.REPLACE_EXISTING);
             }
-            Files.writeString(refused.resolve(REFUSED_REASON), reason, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+            ProjectFiles.writeText(refused.resolve(REFUSED_REASON), reason);
+        } catch (IOException | UncheckedIOException e) {
             // Not set aside: removed, rather than replayed at every start.
             LogAPI.error("DbStructureStore", "[T10] Refused move not set aside, deleted: " + e.getMessage(), e);
-            deleteQuietly(dir.resolve(MOVE));
+            deleteQuietly(CommonDir.dbTargetConf, MOVE);
         }
     }
 
@@ -187,10 +179,17 @@ public final class DbStructureStore {
         return moveDir().resolve(REFUSED_DIR).resolve(REFUSED_REASON);
     }
 
+    /** What the file of the databases left behind holds. */
+    record LeftList(List<LeftDatabases.Left> left) {
+        LeftList {
+            left = left == null ? List.of() : List.copyOf(left);
+        }
+    }
+
     /** The databases moves left behind, their passwords in clear — empty when none. */
     static synchronized List<LeftDatabases.Left> left() {
-        return read(structureDir().resolve(LEFT), LeftDatabases.Left[].class)
-                .map(left -> Arrays.stream(left)
+        return read(CommonDir.dbConf, LEFT, LeftList.class)
+                .map(list -> list.left().stream()
                         .map(one -> new LeftDatabases.Left(one.id(), one.storeName(), unsealed(one.place()), one.leftAt()))
                         .toList())
                 .orElse(List.of());
@@ -198,14 +197,13 @@ public final class DbStructureStore {
 
     /** Records them, their passwords sealed — the file removed when none is left. */
     static synchronized void recordLeft(List<LeftDatabases.Left> left) {
-        Path file = structureDir().resolve(LEFT);
         if (left.isEmpty()) {
-            deleteQuietly(file);
+            deleteQuietly(CommonDir.dbConf, LEFT);
             return;
         }
-        write(file, left.stream()
+        write(CommonDir.dbConf, LEFT, new LeftList(left.stream()
                 .map(one -> new LeftDatabases.Left(one.id(), one.storeName(), sealed(one.place()), one.leftAt()))
-                .toArray(LeftDatabases.Left[]::new));
+                .toList()));
     }
 
     // ===== Passwords =====
@@ -254,27 +252,32 @@ public final class DbStructureStore {
 
     // ===== Files =====
 
-    private static <T> Optional<T> read(Path file, Class<T> type) {
-        if (!Files.isRegularFile(file)) {
-            return Optional.empty();
-        }
-        try {
-            T value = GSON.fromJson(Files.readString(file, StandardCharsets.UTF_8), type);
-            if (value == null) {
-                throw new JsonParseException("empty file");
+    /** The object's file, in the format it was written — where it would be if there is none. */
+    private static Path fileOf(CommonDir dir, String name) {
+        ProjectFiles files = T10Instance.files();
+        for (ProjectFiles.Format format : ProjectFiles.Format.values()) {
+            Path file = files.path(dir, name + format.extension());
+            if (Files.isRegularFile(file)) {
+                return file;
             }
-            return Optional.of(value);
-        } catch (IOException | JsonParseException | IllegalArgumentException | NullPointerException e) {
-            throw new IllegalStateException("[T10] " + file + " unreadable: " + e.getMessage()
+        }
+        return files.path(dir, name + ProjectFiles.defaultFormat().extension());
+    }
+
+    private static <T> Optional<T> read(CommonDir dir, String name, Class<T> type) {
+        try {
+            return Optional.ofNullable(T10Instance.files().read(dir, name, type));
+        } catch (UncheckedIOException | IllegalStateException e) {
+            throw new IllegalStateException("[T10] " + fileOf(dir, name) + " unreadable: " + e.getMessage()
                     + ". T10 does not guess where its databases are: put the file back as it was.", e);
         }
     }
 
-    private static void write(Path file, Object value) {
+    private static void write(CommonDir dir, String name, Object value) {
         try {
-            LocalFiles.writeTextAtomically(file, GSON.toJson(value));
-        } catch (IOException e) {
-            throw new IllegalStateException("[T10] " + file + " could not be written: " + e.getMessage(), e);
+            T10Instance.files().write(dir, name, value);
+        } catch (UncheckedIOException | IllegalStateException e) {
+            throw new IllegalStateException("[T10] " + fileOf(dir, name) + " could not be written: " + e.getMessage(), e);
         }
     }
 
@@ -291,11 +294,11 @@ public final class DbStructureStore {
         }
     }
 
-    private static void deleteQuietly(Path path) {
+    private static void deleteQuietly(CommonDir dir, String name) {
         try {
-            Files.deleteIfExists(path);
-        } catch (IOException e) {
-            LogAPI.warn("DbStructureStore", "[T10] " + path + " not deleted: " + e.getMessage());
+            T10Instance.files().delete(dir, name);
+        } catch (UncheckedIOException e) {
+            LogAPI.warn("DbStructureStore", "[T10] " + fileOf(dir, name) + " not deleted: " + e.getMessage());
         }
     }
 }

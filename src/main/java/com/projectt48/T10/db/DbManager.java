@@ -2,8 +2,10 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
+import com.projectt48.T10.functions.DbCredentialFile;
 import com.projectt48.T10.functions.DbTargetRules;
 import com.projectt48.T10.functions.T10Instance;
+import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbCredentials;
 import com.projectt48.T10.records.DbTarget;
@@ -15,6 +17,7 @@ import org.flywaydb.core.Flyway;
 
 import javax.sql.DataSource;
 import java.io.File;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -33,8 +36,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.projectt48.T10.enums.CommonDir.*;
-import static com.projectt48.T10.functions.I18n.getPath;
-import static com.projectt48.T10.functions.LocalFiles.generatePasswordBase;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * One database of T10 ({@link DbStore} — which one, and the migrations that build it): a pool T10
@@ -611,14 +613,11 @@ public class DbManager {
             hikariConfig.setPassword(config.password());
             checkSeparation(identityOf(store, config));
         } else {
-            File directory = new File(dbDir);
-            if (!directory.exists()) {
-                directory.mkdirs();
-            }
+            ProjectFiles.createFolder(Path.of(dbDir));
 
             // Encrypted credentials generated/fetched once, at pool construction (not per
             // connection).
-            DbCredentials credentials = generatePasswordBase(configurationT10, dbName,config);
+            DbCredentials credentials = DbCredentialFile.ensure(configurationT10, dbName, config);
 
             try {
                 Class.forName("org.h2.Driver");
@@ -788,7 +787,7 @@ public class DbManager {
             if (!new File(dir, store.name() + ".mv.db").isFile()) {
                 return Optional.empty();
             }
-            DbCredentials credentials = generatePasswordBase(configurationT10, store.name(), config);
+            DbCredentials credentials = DbCredentialFile.ensure(configurationT10, store.name(), config);
             properties.setProperty("user", "t10_" + store.name());
             properties.setProperty("password", credentials.filePasswordHex() + " " + credentials.userPassword());
             // Not left open in this JVM after a look, unless it is open anyway.

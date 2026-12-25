@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.functions.FilePermissions;
+import com.projectt48.T10.projectfiles.FilePermissions;
 import com.projectt48.T10.functions.T10Version;
 
 import java.io.IOException;

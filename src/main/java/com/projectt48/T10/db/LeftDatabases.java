@@ -20,7 +20,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static com.projectt48.T10.enums.CommonDir.dbConf;
-import static com.projectt48.T10.functions.I18n.getPath;
+import static com.projectt48.T10.functions.T10Instance.getPath;
 
 /**
  * What a move leaves behind (decisions 48 to 51 of docs/PLAN-STRUCTURE-BASES.md): the databases it

@@ -42,7 +42,7 @@ public abstract class DatabaseTestBase {
         if (dataDir == null || dataDir.isBlank()) {
             throw new IllegalStateException(
                     "T10_DATA_DIR is not defined: the tests would write into the real T10 installation "
-                            + "(%ProgramData%\\T10 or /var/lib/t10). Run them through Maven — surefire "
+                            + "(project-t48/T10). Run them through Maven — surefire "
                             + "sets it to target/t10-test-data (see pom.xml).");
         }
     }

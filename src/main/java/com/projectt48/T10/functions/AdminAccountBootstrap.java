@@ -14,6 +14,7 @@ import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.service.BootstrapAdminService;
 import com.projectt48.logFacility.LogAPI;
 
+import java.io.UncheckedIOException;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -135,8 +136,8 @@ public final class AdminAccountBootstrap {
         AppContext.get().getUserService().changeEmail(idUser, newEmail);
         AppContext.get().getBootstrapAdminService().keep(newEmail);
         for (String realmId : AppContext.get().getAllConfigs().keySet()) {
-            if (LocalFiles.readObjectFromModelXML(CommonDir.adminAccountConf, realmId, BootstrapAdminInfo.class)
-                    instanceof BootstrapAdminInfo info && Objects.equals(info.idUser(), idUser)) {
+            BootstrapAdminInfo info = adminAccountInfo(realmId);
+            if (info != null && Objects.equals(info.idUser(), idUser)) {
                 persistAdminAccountInfo(realmId, idUser, newEmail, info.password());
             }
         }
@@ -266,12 +267,28 @@ public final class AdminAccountBootstrap {
     }
 
     /**
-     * Persists the bootstrap admin account info in plaintext JSON (atomic write via LocalFiles).
+     * Persists the bootstrap admin account info in plaintext. A failure is logged, not thrown: the account exists,
+     * and its password is printed as well.
      */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword) {
         BootstrapAdminInfo info = new BootstrapAdminInfo(idUser, realmId, adminEmail, initialPassword);
-        LocalFiles.writeObjectFormatXML(CommonDir.adminAccountConf, realmId, info);
+        try {
+            T10Instance.files().write(CommonDir.adminAccountConf, realmId, info);
+        } catch (UncheckedIOException | IllegalStateException e) {
+            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId
+                    + " not saved to its file: " + e.getMessage(), e);
+        }
+    }
+
+    private static BootstrapAdminInfo adminAccountInfo(String realmId) {
+        try {
+            return T10Instance.files().read(CommonDir.adminAccountConf, realmId, BootstrapAdminInfo.class);
+        } catch (UncheckedIOException | IllegalStateException e) {
+            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account file of realm " + realmId
+                    + " unreadable: " + e.getMessage(), e);
+            return null;
+        }
     }
 
     private static void printInitialCredentials(String realmId, String adminEmail, String initialPassword) {

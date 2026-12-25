@@ -223,7 +223,7 @@ Réalisé autrement, à la demande : **une seule version (0.0.144)**, de l'API �
     l'instance, et les inscrit à son nom — l'autre est alors refusée à son démarrage suivant, jamais
     servie en silence.
 43. **Un dossier par instance** : `<racine T10>/<id>/` (la racine reste `T10_DATA_DIR`, sinon
-    `%ProgramData%\T10` ou `/var/lib/t10`) tient tout ce qui est propre à l'instance — `DB` (structure,
+    `%ProgramData%\project-t48\T10` ou `/var/lib/project-t48/T10` depuis la 0.0.187) tient tout ce qui est propre à l'instance — `DB` (structure,
     fichiers H2 locaux, taille maximale), `dbTargetConfig`, `dbRestorePending`, `configuration-file`
     (la clé maîtresse : chaque instance a la sienne), `configAccountAdmin`, `adminAudit`. Rien ne reste
     commun.

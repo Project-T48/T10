@@ -1,6 +1,4 @@
-package com.projectt48.T10.functions;
-
-import com.projectt48.logFacility.LogAPI;
+package com.projectt48.T10.projectfiles;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,7 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Restricts a file or directory to the account that owns it, so that nothing T10 writes under its
+ * Restricts a file or directory to the account that owns it, so that nothing the project writes under its
  * data directory is readable by other accounts on the machine.
  */
 public final class FilePermissions {
@@ -50,7 +48,7 @@ public final class FilePermissions {
             applyAcl(path);
         } catch (IOException | UnsupportedOperationException | SecurityException e) {
             // Never fatal: see the class javadoc.
-            LogAPI.warn("FilePermissions", "[T10] Restrictive permissions not applied to " + path
+            ProjectFiles.warn("Restrictive permissions not applied to " + path
                     + ": " + e.getMessage() + ". Protect the data directory at the system level.");
         }
     }

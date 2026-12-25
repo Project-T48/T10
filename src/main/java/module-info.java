@@ -33,6 +33,8 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.exceptions;
     exports com.projectt48.T10.enums;
     exports com.projectt48.T10.realm;
+    // CommonDir names its folders
+    exports com.projectt48.T10.projectfiles;
     exports com.projectt48.T10.functions to com.google.gson, com.projectt48.T10.vaadin, com.projectt48.T10.rest;
 
     // The front end (T10-vaadin): T10's own pages are drawn there, on the same internals — and the
@@ -44,9 +46,9 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.security to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.service to com.projectt48.T10.vaadin;
 
-    opens com.projectt48.T10.records to com.google.gson;
+    opens com.projectt48.T10.records to com.google.gson, com.projectt48.globalModel;
     // The structure files (DbStructureStore)
-    opens com.projectt48.T10.db to com.google.gson;
+    opens com.projectt48.T10.db to com.google.gson, com.projectt48.globalModel;
 
     // Found through ServiceLoader (Extensions): without them, no page, no captcha and no REST
     uses com.projectt48.T10.spi.FrontEnd;
