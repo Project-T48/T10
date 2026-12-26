@@ -1,0 +1,92 @@
+# Plan — T10 envoie des messages (jakarta-mail)
+
+État : **décidé le 26 décembre 2026, rien n'est codé.**
+
+## En bref
+
+- Un realm qui a un serveur d'envoi (SMTP) peut confirmer les adresses, renforcer « mot de passe oublié » et prévenir ses comptes.
+- Facultatif : sans serveur réglé, T10 fonctionne exactement comme aujourd'hui.
+- Une panne d'envoi ne bloque ni une connexion ni un écran de réparation.
+
+## Décidé par l'utilisateur
+
+1. **Messages :** confirmer l'adresse, mot de passe oublié, alertes de sécurité. Les messages sur les demandes de compte ne sont pas dans cette version.
+2. **Mot de passe oublié :** le message reçu **et** une clé de secours. La boîte mail seule ne suffit jamais.
+3. **La clé seule suffit encore** si l'envoi est en panne ou si l'adresse n'a jamais été confirmée ; c'est écrit au journal.
+4. **Serveur SMTP :** une configuration est portée par les realms que le développeur choisit à l'écran, dans un assistant (`DynamicPanel`).
+5. **Application hôte :** elle peut envoyer ses messages par T10. Elle ne remplace pas l'envoi de T10.
+6. **Code seul par défaut.** Si le développeur le configure, le message porte aussi un simple lien vers la page publique où taper le code.
+7. **Adresse non confirmée :** réglage par realm, désactivé par défaut. Si le realm l'exige, un nouveau compte confirme avant d'être créé et un compte existant confirme à sa prochaine connexion. Si l'envoi est en panne, le compte existant entre quand même.
+8. **Alertes :** toujours envoyées, personne ne peut les couper : un voleur de compte ne doit pas pouvoir les faire taire.
+9. **Réglage :** dans l'espace développeur seulement, puisqu'une configuration peut servir plusieurs realms.
+
+## Le serveur d'envoi
+
+L'assistant a quatre étapes :
+
+1. **Serveur :** adresse, port, chiffrement (STARTTLS ou TLS), identifiant, mot de passe.
+2. **Expéditeur :** adresse et nom affiché.
+3. **Essai :** un message envoyé à l'adresse de son choix. Rien n'est enregistré si le serveur refuse.
+4. **Realms :** cases à cocher des realms qui portent cette configuration.
+
+- Un realm porte **une** configuration au plus. Cocher un realm déjà servi par une autre le déplace, après l'avoir dit.
+- La configuration vit dans `configurationT10` ; le mot de passe SMTP est scellé par le coffre, donc protégé par Prism si la protection est active. L'écran ne le remontre jamais.
+- Chiffrement obligatoire et certificat vérifié. L'envoi en clair n'est accepté que vers la machine locale, pour les essais.
+- Le code du développeur peut donner une configuration de départ ; ensuite, seul l'écran la change, comme pour le serveur de clés.
+- Chaque changement est écrit au journal d'audit, sans le mot de passe.
+
+## Le code reçu
+
+- 8 chiffres, valable 10 minutes, utilisable une fois, 5 essais.
+- Lié au realm, au compte, à l'action demandée et à la session qui l'a demandé : un code d'inscription n'ouvre pas une récupération.
+- T10 n'en garde que l'empreinte. Il n'est jamais écrit dans un journal.
+- Demander un nouveau code annule le précédent.
+- Envois limités par compte, par adresse IP et par realm, pour qu'on ne puisse pas inonder une boîte. **Une limite atteinte n'est pas une panne :** elle n'ouvre pas le chemin de la clé seule, sinon il suffirait de demander trop de codes pour se passer du message.
+- Le lien facultatif mène à la page et ne contient ni le code ni le compte. Son adresse est déclarée par le développeur, jamais déduite de la requête.
+
+## Mot de passe oublié
+
+Aujourd'hui, la clé de secours est vérifiée par l'écran Vaadin, qui change ensuite le mot de passe. La règle « message et clé » doit être tenue par le cœur : une seule opération, qui demande le code et la clé et change le mot de passe. L'écran, puis REST s'il en a besoin un jour, passent par elle.
+
+- La page répond la même chose, dans le même délai, que le compte existe ou non.
+- La double authentification reste en place et sera demandée à la connexion.
+- Un changement réussi coupe toutes les connexions du compte et envoie une alerte.
+- Clé perdue : seul un administrateur peut débloquer le compte, comme aujourd'hui.
+
+**Qu'est-ce qu'une panne ?** Le serveur ne répond pas, refuse l'identifiant ou refuse le message. Un message accepté puis perdu en route n'est pas visible de T10 : dans ce cas, l'administrateur reste le recours.
+
+## Adresse confirmée
+
+- La confirmation est propre à chaque realm et rangée dans `confUserRealm.blobAccount`, sans nouvelle colonne.
+- Après la mise à jour, aucun compte existant n'est confirmé : tous gardent donc le chemin de la clé seule jusqu'à leur confirmation.
+- Chacun peut confirmer son adresse depuis « Mon compte ».
+- Un fournisseur OIDC qui dit l'adresse vérifiée ne vaut pas confirmation ici.
+- T10 n'a pas de changement d'adresse pour un compte ordinaire, seulement pour l'administrateur initial : c'est le seul changement que cette version ferait confirmer.
+
+## Alertes de sécurité
+
+Nouvel appareil, mot de passe changé, double authentification ajoutée ou retirée, clés de secours renouvelées, compte bloqué, verrou d'urgence.
+
+- Envoyées après l'action, en arrière-plan : une panne d'envoi n'annule rien et ne ralentit rien.
+- Dans la langue du compte, sans lien et sans secret.
+- Les échecs de connexion sont regroupés, pour qu'une attaque ne remplisse pas la boîte de la victime.
+
+## Pour l'application hôte
+
+`Mail.send(realmId, destinataire, sujet, texte, html)`, par le serveur que porte le realm, et `Mail.isAvailable(realmId)`. L'appel rend un résultat clair : accepté, pas de serveur, refusé, injoignable. Une adresse ou un sujet contenant un retour à la ligne est refusé.
+
+## Bibliothèques
+
+`org.eclipse.angus:jakarta.mail` (API et implémentation réunies), comme dans HiF, dans le `pom.xml` du cœur. À vérifier dès l'étape 1 sous Tomcat et sous Quarkus. Les tests utilisent un petit serveur SMTP écrit pour eux, sans dépendance de plus.
+
+## Étapes
+
+Une seule version, l'écran en dernier :
+
+1. Envoi, configuration, mot de passe dans le coffre, faux serveur SMTP des tests.
+2. Codes : création, vérification, limites.
+3. Confirmation d'adresse, puis récupération « message et clé ».
+4. Alertes de sécurité.
+5. `Mail` pour l'application hôte, REST pour confirmer une adresse.
+6. Écrans : assistant SMTP, page du code, « Mon compte », page de récupération.
+7. Textes en cinq langues, documentation, essai dans un navigateur.
