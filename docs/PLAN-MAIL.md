@@ -1,6 +1,6 @@
 # Plan — T10 envoie des messages (jakarta-mail)
 
-État : **décidé le 26 décembre 2026, rien n'est codé.**
+État : **décidé le 26 décembre 2026, rien n'est codé.** Reste un point [à décider](#à-décider).
 
 ## En bref
 
@@ -19,6 +19,7 @@
 7. **Adresse non confirmée :** réglage par realm, désactivé par défaut. Si le realm l'exige, un nouveau compte confirme avant d'être créé et un compte existant confirme à sa prochaine connexion. Si l'envoi est en panne, le compte existant entre quand même.
 8. **Alertes :** toujours envoyées, personne ne peut les couper : un voleur de compte ne doit pas pouvoir les faire taire.
 9. **Réglage :** dans l'espace développeur seulement, puisqu'une configuration peut servir plusieurs realms.
+10. **Mails du développeur :** il peut écrire sa propre version de chaque message de T10, comme HiF le fait pour les siens.
 
 ## Le serveur d'envoi
 
@@ -71,6 +72,22 @@ Nouvel appareil, mot de passe changé, double authentification ajoutée ou retir
 - Dans la langue du compte, sans lien et sans secret.
 - Les échecs de connexion sont regroupés, pour qu'une attaque ne remplisse pas la boîte de la victime.
 
+## Les mails du développeur
+
+Une interface facultative, `MailSupport`, sur la classe du realm. Pour chaque message (confirmation d'adresse, mot de passe oublié, chaque alerte), T10 lui donne le type du message, la langue du destinataire, son nom, le nom du realm et, selon le cas, le code, sa durée, le lien, la date ou l'appareil. Elle rend :
+
+- **rien** : le message de T10 part tel quel ;
+- **un habillage** : les textes de T10 dans la présentation du développeur (logo, couleurs, pied de page) ;
+- **un message entier** : son sujet, son texte et son HTML.
+
+Chaque realm a ainsi ses propres mails, même quand plusieurs realms portent le même serveur SMTP.
+
+- **Jamais de message inutilisable :** si la version du développeur échoue, est vide ou oublie le code, T10 envoie la sienne et l'écrit au journal. Une erreur de modèle ne doit enfermer personne dehors.
+- **Texte seul :** si le développeur ne donne que du HTML, T10 en tire une version texte.
+- **Valeurs venues des utilisateurs** (nom, appareil) : T10 les donne déjà échappées pour le HTML, pour que personne ne puisse glisser du contenu dans un mail du realm.
+- **Aperçu :** l'espace développeur montre chaque message avec des valeurs d'exemple, dans chaque langue, et peut l'envoyer à une adresse d'essai.
+- L'habillage sert aussi aux messages propres à l'application, envoyés par `Mail.send`.
+
 ## Pour l'application hôte
 
 `Mail.send(realmId, destinataire, sujet, texte, html)`, par le serveur que porte le realm, et `Mail.isAvailable(realmId)`. L'appel rend un résultat clair : accepté, pas de serveur, refusé, injoignable. Une adresse ou un sujet contenant un retour à la ligne est refusé.
@@ -84,9 +101,14 @@ Nouvel appareil, mot de passe changé, double authentification ajoutée ou retir
 Une seule version, l'écran en dernier :
 
 1. Envoi, configuration, mot de passe dans le coffre, faux serveur SMTP des tests.
-2. Codes : création, vérification, limites.
+2. Codes : création, vérification, limites ; messages de T10 et `MailSupport`.
 3. Confirmation d'adresse, puis récupération « message et clé ».
 4. Alertes de sécurité.
 5. `Mail` pour l'application hôte, REST pour confirmer une adresse.
-6. Écrans : assistant SMTP, page du code, « Mon compte », page de récupération.
+6. Écrans : assistant SMTP, aperçu des messages, page du code, « Mon compte », page de récupération.
 7. Textes en cinq langues, documentation, essai dans un navigateur.
+
+## À décider
+
+**Les textes se changent-ils aussi à l'écran ?** HiF le permet à son administration : texte simple, sans balise, avec retour au texte livré.
+*Proposé :* oui, par realm et par langue, avec les mêmes limites. Le modèle reste dans le code du développeur.
