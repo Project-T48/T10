@@ -58,6 +58,11 @@ public class OidcProviderDataBase {
                 + "clientSecretAlgo = ?, authorizationEndpoint = ?, tokenEndpoint = ?, jwksUri = ?, issuer = ?, scopes = ?, userinfoEndpoint = ?, requireEmailVerified = ?, prompt = ?, "
                 + "tokenEndpointAuthMethod = ?, idTokenSigningAlgs = ?, endSessionEndpoint = ?, logoutAtProvider = ? "
                 + "WHERE realmId = ? AND providerId = ?";
+        if (config.clientSecret() == null
+                && find(realmId, config.providerId()).filter(Stored::secretUnavailable).isPresent()) {
+            // Read as none for now: written back, it would be erased.
+            throw GlobalEncryptCipher.unavailable("The client secret of provider " + config.providerId());
+        }
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.clientSecret(), secretLevel, secretAlgo);
         OidcDiscovery discovery = config.discovery();
         executeUpdate(dbManager, sql, "Error updating the OIDC provider: " + config.providerId(),
@@ -99,8 +104,16 @@ public class OidcProviderDataBase {
         rawSecret.ifPresent(secret -> GlobalEncryptCipher.deleteVaultEntry(vault, secret));
     }
 
-    /** A provider as stored, and whether the vault lost its client secret (read as null then). */
-    public record Stored(OidcProviderConfig config, boolean secretLost) {
+    /**
+     * A provider as stored, and whether the vault lost its client secret, or cannot open it for now
+     * (read as null in both cases).
+     */
+    public record Stored(OidcProviderConfig config, boolean secretLost, boolean secretUnavailable) {
+
+        /** Whether it may sign somebody in. */
+        public boolean usable() {
+            return !secretLost && !secretUnavailable;
+        }
     }
 
     private static final String COLUMNS = "SELECT providerId, displayName, clientId, clientSecret, authorizationEndpoint, "
@@ -150,7 +163,7 @@ public class OidcProviderDataBase {
                 rs.getString("issuer"), parseScopes(rs.getString("scopes")), rs.getString("userinfoEndpoint"),
                 rs.getBoolean("requireEmailVerified"), OidcPrompt.fromStoredName(rs.getString("prompt")),
                 null, null, null, storedDiscovery(rs), rs.getBoolean("logoutAtProvider")),
-                secret.state() == SecretState.LOST);
+                secret.state() == SecretState.LOST, secret.state() == SecretState.UNAVAILABLE);
     }
 
     /** Null for a provider registered before these columns: it is discovered again at first use. */

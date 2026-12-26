@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.exceptions.SecretUnavailableException;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.policy.SecretCipher;
@@ -100,10 +101,19 @@ public class UserDataBase {
         return Optional.of(new UserCredentials(idUser, row.get()[0], rawPassword, null));
     }
 
-    /** The second factor's secret — empty when there is none, and when the vault lost it. */
+    /**
+     * The second factor's secret — empty when there is none, and when the vault lost it.
+     *
+     * @throws SecretUnavailableException when the vault cannot open it for now: no code may be judged
+     */
     public Optional<String> findTwoFactorByIdUser(String realmId, String idUser) {
         return readTwoFactor(realmId, idUser)
-                .filter(read -> read.state() == SecretState.PRESENT)
+                .filter(read -> {
+                    if (read.state() == SecretState.UNAVAILABLE) {
+                        throw GlobalEncryptCipher.unavailable("The second factor of this account");
+                    }
+                    return read.state() == SecretState.PRESENT;
+                })
                 .map(GlobalEncryptCipher.Read::value);
     }
 
@@ -124,7 +134,7 @@ public class UserDataBase {
      */
     public boolean isUseOtp(String realmId, String idUser) {
         return readTwoFactor(realmId, idUser)
-                .map(read -> read.state() == SecretState.LOST
+                .map(read -> read.state() == SecretState.LOST || read.state() == SecretState.UNAVAILABLE
                         || (read.value() != null && !read.value().isBlank()))
                 .orElse(false);
     }

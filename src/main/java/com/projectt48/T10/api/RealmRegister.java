@@ -6,8 +6,11 @@ import com.projectt48.T10.context.AppLifecycleObserver;
 import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.interfaces.KeyServerSupport;
 import com.projectt48.T10.realm.T10;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.KeyServerHealth;
+import com.projectt48.T10.records.KeyServerSettings;
 import com.projectt48.T10.records.T10DbTargets;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.Definitions;
@@ -35,6 +38,7 @@ public class RealmRegister {
     private static volatile T10DbTargets dbTargets = null;
     private static volatile Boolean lostSecretRepairSeed = null;
     private static volatile String applicationName = null;
+    private static volatile KeyServerSupport keyServerSupport = null;
     private final List<AppConfig> declared = new ArrayList<>();
 
     // Auto-registers T10's internal realm when the class loads
@@ -123,7 +127,20 @@ public class RealmRegister {
         synchronized (RealmRegister.class) {
             RealmRegister.dbTargets = targets;
             RealmRegister.applicationName = (name == null || name.isBlank()) ? null : name.strip();
+            RealmRegister.keyServerSupport = definition instanceof KeyServerSupport support ? support : null;
         }
+    }
+
+    /** The key server the default realm gives (KeyServerSupport#keyServer), null when none. */
+    public static KeyServerSettings getKeyServerSeed() {
+        KeyServerSupport support = keyServerSupport;
+        return support == null ? null : support.keyServer();
+    }
+
+    /** What the application says of the key server it carries, null when nothing. */
+    public static KeyServerHealth getKeyServerHealth() {
+        KeyServerSupport support = keyServerSupport;
+        return support == null ? null : support.keyServerHealth();
     }
 
     /** The name the default realm gives the application (application()), null when none. */
@@ -147,6 +164,10 @@ public class RealmRegister {
             throw new IllegalStateException("[T10] Realm " + config.getRealmId() + " refused: application() and "
                     + "databases() belong to the default realm, the one giving instance() — the other realm "
                     + "classes return null.");
+        }
+        if (definition instanceof KeyServerSupport) {
+            throw new IllegalStateException("[T10] Realm " + config.getRealmId() + " refused: KeyServerSupport belongs to "
+                    + "the default realm, the one giving instance() — the vault is the whole installation's.");
         }
     }
 

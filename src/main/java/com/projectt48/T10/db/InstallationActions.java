@@ -2,14 +2,18 @@ package com.projectt48.T10.db;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
+import com.projectt48.T10.exceptions.KeyServerException;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
+import com.projectt48.T10.records.KeyServerSettings;
+import com.projectt48.T10.records.VaultProtectionState;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 
 import java.io.OutputStream;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -160,6 +164,112 @@ public final class InstallationActions {
         boolean before = LostSecretRepair.enabled();
         LostSecretRepair.set(enabled);
         ConfigHistory.recordInstallation(ConfigChanges.of().field("lostSecretRepair", before, LostSecretRepair.enabled()));
+    }
+
+    // ===== The key server and the protection of the vault (VaultProtection) =====
+
+    private static VaultProtection protection() {
+        return AppContext.get().getDatabases().vault().vaultProtection();
+    }
+
+    /** Where the protection of the vault stands. */
+    public static VaultProtectionState vaultProtection(String fromRealmId) {
+        require(fromRealmId, "Looking at the protection of the vault");
+        return protection().state();
+    }
+
+    /** The key server recorded, its secret left out — empty when none is. */
+    public static Optional<KeyServerSettings> keyServer(String fromRealmId) {
+        require(fromRealmId, "Looking at the key server");
+        return KeyServerStore.read().map(settings -> settings.withSecret(null));
+    }
+
+    /**
+     * Tries a key server on random bytes; nothing is recorded.
+     *
+     * @param settings a null secret stands for the one recorded
+     * @throws KeyServerException with why it does not serve T10
+     */
+    public static void tryKeyServer(String fromRealmId, KeyServerSettings settings) {
+        require(fromRealmId, "Trying a key server");
+        VaultProtection.tryServer(withKnownSecret(settings));
+    }
+
+    /**
+     * Records the key server once it served, and has it seal the vault's key when there is one.
+     *
+     * @param settings a null secret stands for the one recorded
+     * @throws KeyServerException with why it does not serve T10: nothing is recorded
+     */
+    public static void setKeyServer(String fromRealmId, KeyServerSettings settings) {
+        require(fromRealmId, "Changing the key server");
+        String before = describeKeyServer();
+        protection().changeServer(withKnownSecret(settings));
+        ConfigHistory.recordInstallation(ConfigChanges.of().field("keyServer", before, describeKeyServer()));
+        // The history sees the address and the names only: a secret changed alone shows here.
+        AdminAuditLogger.record(fromRealmId, "vault.keyserver.set", describeKeyServer());
+    }
+
+    private static KeyServerSettings withKnownSecret(KeyServerSettings settings) {
+        return settings.secret() != null && !settings.secret().isBlank() ? settings
+                : settings.withSecret(KeyServerStore.read().map(KeyServerSettings::secret).orElse(null));
+    }
+
+    private static String describeKeyServer() {
+        return KeyServerStore.read().map(one -> one.endpoint() + ", application=" + one.application() + ", zone="
+                + one.zone()).orElse("");
+    }
+
+    /** Forgets the key server — refused while it protects anything. */
+    public static void removeKeyServer(String fromRealmId) {
+        require(fromRealmId, "Removing the key server");
+        String before = describeKeyServer();
+        protection().removeServer();
+        ConfigHistory.recordInstallation(ConfigChanges.of().field("keyServer", before, ""));
+        AdminAuditLogger.record(fromRealmId, "vault.keyserver.remove", before);
+    }
+
+    /**
+     * Makes a key for the vault and the recovery code that opens it without the key server, to turn the
+     * protection on or to renew the key. The code is given this once; nothing changes before
+     * {@link #confirmVaultKey}.
+     */
+    public static VaultProtection.Prepared prepareVaultKey(String fromRealmId) {
+        require(fromRealmId, "Protecting the vault");
+        return protection().prepare();
+    }
+
+    /** The recovery code was noted: the key prepared seals the vault from now on. */
+    public static void confirmVaultKey(String fromRealmId, String id) {
+        require(fromRealmId, "Protecting the vault");
+        boolean renewed = protection().state().active();
+        protection().confirm(id);
+        AdminAuditLogger.record(fromRealmId, renewed ? "vault.protection.renew" : "vault.protection.on", "key=" + id);
+    }
+
+    /** Forgets a key prepared whose code was not noted. */
+    public static void abandonVaultKey(String fromRealmId) {
+        require(fromRealmId, "Protecting the vault");
+        protection().abandon();
+    }
+
+    /** Puts the vault's entries back in clear — refused while its key is not open. */
+    public static void turnOffVaultProtection(String fromRealmId) {
+        require(fromRealmId, "Turning off the protection of the vault");
+        protection().turnOff();
+        AdminAuditLogger.record(fromRealmId, "vault.protection.off", "");
+    }
+
+    /**
+     * Opens the vault with its recovery code, without the key server.
+     *
+     * @return whether the code is right; a wrong one is recorded too
+     */
+    public static boolean recoverVault(String fromRealmId, String code) {
+        require(fromRealmId, "Opening the vault with its recovery code");
+        boolean opened = protection().recover(code);
+        AdminAuditLogger.record(fromRealmId, opened ? "vault.protection.recover" : "vault.protection.recover.refused", "");
+        return opened;
     }
 
     private static String describe(DbMove move) {

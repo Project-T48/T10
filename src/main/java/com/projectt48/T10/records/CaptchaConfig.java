@@ -12,9 +12,11 @@ import java.io.Serializable;
  * @param secretLost the vault lost its secret key ({@code secretKey} is then null): the realm is
  * protected by ALTCHA with a key of T10's own until an administrator enters it again — a captcha
  * that could no longer be solved would lock out the very screen it is repaired from
+ * @param secretUnavailable the vault cannot open its secret key for now (VaultProtection): the same
+ * stand-in, until it does — nothing is to be entered again
  */
 public record CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey,
-                            boolean secretLost) implements Serializable {
+                            boolean secretLost, boolean secretUnavailable) implements Serializable {
 
     public CaptchaConfig {
         if (realmId == null || realmId.isBlank()) {
@@ -25,6 +27,11 @@ public record CaptchaConfig(String realmId, CaptchaProvider provider, String sit
 
     /** A configuration as given, its secret in hand. */
     public CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
-        this(realmId, provider, siteKey, secretKey, false);
+        this(realmId, provider, siteKey, secretKey, false, false);
+    }
+
+    /** Whether ALTCHA stands in for it: its secret cannot be used, lost or out of reach. */
+    public boolean needsStandIn() {
+        return secretLost || secretUnavailable;
     }
 }

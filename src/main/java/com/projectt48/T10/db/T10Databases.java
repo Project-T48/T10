@@ -38,6 +38,7 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "confEncryptKeyVault",
             "confHashValueVault",
             "confHashParameterVault",
+            "confVaultKey",
             "confInstallation"));
     public static final DbStore CONFIGURATION = new DbStore("configuration",
             "classpath:db/migration/T10/configuration", List.of(

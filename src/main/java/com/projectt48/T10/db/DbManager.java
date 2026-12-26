@@ -84,6 +84,8 @@ public class DbManager {
     private volatile boolean postgreSql;
     private volatile String engineDescription;
     private volatile boolean closed;
+    // The vault's alone: what seals its entries, one per open database.
+    private final VaultProtection vaultProtection = new VaultProtection(this);
 
     // The last opening that failed as an outage, and when (System.nanoTime)
     private @Nullable DatabaseAccessException lastOutage;
@@ -100,6 +102,11 @@ public class DbManager {
     /** A database the application supplies, known up front. */
     public DbManager(DbStore store, DataSource dataSource) {
         this(store, fixed(DbTarget.of(dataSource)), null);
+    }
+
+    /** What seals the entries of the vault, when this database is the vault. */
+    VaultProtection vaultProtection() {
+        return vaultProtection;
     }
 
     private DbManager(DbStore store, Supplier<DbTarget> target, @Nullable DbSeparation separation) {
@@ -302,6 +309,9 @@ public class DbManager {
             // A pool whose schema could not be brought up is never handed out
             built.close();
             throw e;
+        }
+        if (config.type() == DatabaseType.H2_LOCAL) {
+            warnIfH2LosesWrites(built);
         }
         this.postgreSql = isPostgres;
         this.engineDescription = config.type().name();
@@ -666,6 +676,26 @@ public class DbManager {
             }
             throw e;
         }
+    }
+
+    /**
+     * H2 2.5 forgets the last committed write when the process is killed after a quiet moment (seen with
+     * 2.5.250 and 2.5.252, neither before nor from 2.6.260): the application supplies H2, so it is told.
+     */
+    private void warnIfH2LosesWrites(DataSource local) {
+        try (Connection connection = local.getConnection()) {
+            String version = connection.getMetaData().getDatabaseProductVersion();
+            if (losesWrites(version)) {
+                LogAPI.error("DbManager", "[T10] Database '" + store.name() + "': H2 " + version + " can lose the last "
+                        + "committed writes when the application is killed. Move the application to H2 2.6.260 or later.");
+            }
+        } catch (SQLException unreadable) {
+            LogAPI.warn("DbManager", "[T10] H2 version unreadable: " + unreadable.getMessage());
+        }
+    }
+
+    static boolean losesWrites(@Nullable String h2Version) {
+        return h2Version != null && h2Version.startsWith("2.5.");
     }
 
     /**

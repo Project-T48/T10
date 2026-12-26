@@ -1,6 +1,8 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.interfaces.KeyServerSupport;
+import com.projectt48.T10.records.KeyServerSettings;
 import com.projectt48.T10.records.T10DbTargets;
 import com.projectt48.T10.realm.T20;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +33,13 @@ class RealmRegisterDefaultRealmTest {
         }
     }
 
+    public static final class GivesAKeyServer implements FullRealmDefinition, KeyServerSupport {
+        @Override
+        public KeyServerSettings keyServer() {
+            return new KeyServerSettings("tcp://localhost:9021", "app", "zone", "secret", "key");
+        }
+    }
+
     @AfterEach
     void forgetWhatTheseTestsDeclared() {
         RealmRegister.takeFromDefaultRealm(new T20());
@@ -50,6 +59,19 @@ class RealmRegisterDefaultRealmTest {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> new RealmRegister().realm(PlacesTheDatabases.class).register());
         assertTrue(refused.getMessage().contains("databases()"));
+    }
+
+    @Test
+    @DisplayName("A realm other than the default one cannot give the key server; the default one does")
+    void onlyTheDefaultRealmGivesTheKeyServer() {
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> new RealmRegister().realm(GivesAKeyServer.class).register());
+        assertTrue(refused.getMessage().contains("KeyServerSupport"));
+
+        assertNull(RealmRegister.getKeyServerSeed());
+        RealmRegister.takeFromDefaultRealm(new GivesAKeyServer());
+        assertEquals("app", RealmRegister.getKeyServerSeed().application());
+        assertNull(RealmRegister.getKeyServerHealth());
     }
 
     @Test

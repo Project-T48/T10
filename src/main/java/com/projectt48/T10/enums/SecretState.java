@@ -2,7 +2,7 @@ package com.projectt48.T10.enums;
 
 /**
  * What a column that names a vault entry holds (T10Databases#VAULT_REFERENCES): nothing, a secret
- * the vault still has, or one it has lost. Lost always reads as a refusal — never as nothing, which
+ * the vault still has, one it has lost, or one it cannot open for now. Lost always reads as a refusal — never as nothing, which
  * would switch a protection off (a second factor « not configured »).
  */
 public enum SecretState {
@@ -11,7 +11,12 @@ public enum SecretState {
     /** The vault answers for it. */
     PRESENT,
     /** The vault no longer has it — or the column carries {@link #MARKER}. */
-    LOST;
+    LOST,
+    /**
+     * The vault has it, sealed by a key that is not open for now (VaultProtection): refused like a lost
+     * one, but nothing is to be entered again — it reads as soon as the key server serves.
+     */
+    UNAVAILABLE;
 
     /**
      * What the repair of lost secrets (LostSecrets) writes in place of a reference to an entry the

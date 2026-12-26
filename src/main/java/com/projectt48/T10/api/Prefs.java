@@ -19,6 +19,33 @@ public final class Prefs {
                 .updateUserSettings(idUser, new UserSettings(idUser, language, darkTheme));
     }
 
+    /** The language of an account, and nothing else: its theme stays what it is, chosen or the realm's. */
+    public static void setLanguage(String idUser, Locale language) {
+        AppContext.get().getUserSettingService()
+                .saveUserSetting(idUser, UserSettings.KEY_LANGUAGE, language.toLanguageTag());
+    }
+
+    /**
+     * The visitor's theme, and nothing else: remembered for their account when they are signed in, for
+     * this session otherwise. What the page shows is the front end's (VaadinTheme in T10-vaadin).
+     */
+    public static void setDarkTheme(HttpSession session, boolean dark) {
+        PreferenceByContext.setDarkTheme(session, dark);
+    }
+
+    /**
+     * The visitor's look: plain, for work, or the usual one — remembered as {@link #setDarkTheme} does
+     * the theme, and apart from it.
+     */
+    public static void setCompactDisplay(HttpSession session, boolean compact) {
+        PreferenceByContext.setCompactDisplay(session, compact);
+    }
+
+    /** The look the visitor chose, empty when they never did: the application's own setting decides. */
+    public static Optional<Boolean> isCompactDisplay(HttpSession session) {
+        return PreferenceByContext.isCompactDisplay(session);
+    }
+
     public static Optional<UserSettings> getPreferences(String idUser) {
         return Optional.ofNullable(AppContext.get().getUserSettingService().getUserSetting(idUser));
     }

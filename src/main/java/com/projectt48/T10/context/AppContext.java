@@ -1106,9 +1106,9 @@ public class AppContext {
         return oidcProviderService.lostSecrets(realmId);
     }
 
-    /** The providers of this realm that may sign somebody in: those whose secret the vault still has. */
+    /** The providers of this realm that may sign somebody in: those whose secret the vault gives. */
     public List<OidcProviderConfig> getUsableOidcProviders(String realmId) {
-        return oidcProviderService.listStored(realmId).stream().filter(stored -> !stored.secretLost())
+        return oidcProviderService.listStored(realmId).stream().filter(OidcProviderDataBase.Stored::usable)
                 .map(OidcProviderDataBase.Stored::config).toList();
     }
 

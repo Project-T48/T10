@@ -6,6 +6,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
+import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.functions.RandomText;
@@ -338,6 +339,9 @@ final class ApiSupport {
             throw new IllegalStateException("[T10] OIDC provider '" + providerId + "' of realm " + realmId
                     + " cannot be used: its client secret was lost from the vault. Enter it again from the "
                     + "administration screen, or register the provider again.");
+        }
+        if (stored.secretUnavailable()) {
+            throw GlobalEncryptCipher.unavailable("The client secret of provider " + providerId);
         }
         return AppContext.get().completeOidcDiscovery(realmId, stored.config());
     }

@@ -46,6 +46,10 @@ public class CaptchaConfigDataBase {
     public void update(CaptchaConfig config, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
         String sql = "UPDATE confCaptchaConfig SET captchaProvider = ?, captchaSiteKey = ?, captchaSecretKey = ?, "
                 + "captchaSecretKeyLevel = ?, captchaSecretKeyAlgo = ? WHERE realmId = ?";
+        if (config.secretKey() == null && get(config.realmId()).filter(CaptchaConfig::secretUnavailable).isPresent()) {
+            // Read as none for now: written back, it would be erased.
+            throw GlobalEncryptCipher.unavailable("The captcha secret of realm " + config.realmId());
+        }
         String encryptedSecret = GlobalEncryptCipher.encrypt(vault, config.secretKey(), secretLevel, secretAlgo);
         executeUpdate(dbManager, sql, "Error updating the captcha config for realm: " + config.realmId(),
                 config.provider().name(), config.siteKey(), encryptedSecret,
@@ -89,6 +93,7 @@ public class CaptchaConfigDataBase {
     private CaptchaConfig mapRow(ResultSet rs) throws SQLException {
         GlobalEncryptCipher.Read secret = GlobalEncryptCipher.read(vault, rs.getString("captchaSecretKey"));
         return new CaptchaConfig(rs.getString("realmId"), CaptchaProvider.valueOf(rs.getString("captchaProvider")),
-                rs.getString("captchaSiteKey"), secret.value(), secret.state() == SecretState.LOST);
+                rs.getString("captchaSiteKey"), secret.value(), secret.state() == SecretState.LOST,
+                secret.state() == SecretState.UNAVAILABLE);
     }
 }

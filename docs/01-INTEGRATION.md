@@ -230,6 +230,10 @@ public class MonRealm implements FullRealmDefinition {
 
 Une cible laissée à `null` garde le H2 local de sa base.
 
+> **H2 : 2.6.260 au minimum.** Les versions 2.5.x perdent la dernière écriture validée quand le
+> programme est tué brutalement après un moment d'inactivité. Votre application fournit H2 : T10 le
+> signale au journal, en erreur, s'il trouve une 2.5.
+
 **Chaque base a sa propre place, son propre compte de connexion et son propre mot de passe.**
 Deux bases au même endroit, avec le même compte sur le même serveur, ou avec le même mot de passe,
 font refuser le démarrage : une fuite ne doit pas en ouvrir deux. Trois machines sont l'idéal ; un
@@ -246,6 +250,37 @@ enregistre la structure obtenue, et la garde. Le modifier ensuite ne déplace au
 signale et continue sur la structure enregistrée ; une base se déplace depuis l'écran *Structure des
 bases* du DevCenter, au redémarrage suivant. Seul un pool de l'application (`DbTarget.of`) est relu
 à chaque démarrage, et doit l'être (voir [Configuration](02-CONFIGURATION.md#une-graine-au-premier-démarrage-seulement)).
+
+### Protéger le coffre par un serveur de clés (0.0.189)
+
+Facultatif. Un serveur **Prism** peut sceller la clé qui protège les secrets relisibles du coffre :
+doubles authentifications, fournisseurs OIDC, captcha. Une copie des bases ne suffit alors plus
+pour les lire. T10 n'a besoin d'aucune dépendance de plus : il parle à Prism par vector, mais votre
+application doit avoir **BouncyCastle 1.85 au minimum** (T10 le dit à l'écran sinon).
+
+1. Dans Prism, créez une application **pour T10 seul, dans une zone à lui** — toutes les
+   applications d'une zone peuvent ouvrir ce qui y est scellé —, avec une clé hybride, et ouvrez le
+   port hybride.
+2. Dans T10, *Système actuel des bases* du realm par défaut : collez le fichier exporté par Prism,
+   donnez l'adresse `tcp://hôte:port`, enregistrez. T10 essaie le serveur d'abord.
+3. Activez la protection et **notez le code de récupération**, montré une seule fois : il ouvre le
+   coffre si Prism est perdu. Sans Prism ni code, les secrets protégés sont perdus.
+
+L'application peut aussi donner l'adresse et le secret, sur la classe du realm par défaut. C'est une
+graine : elle n'est lue que si rien n'a jamais été enregistré, et n'active pas la protection.
+
+```java
+public class MonRealm implements FullRealmDefinition, KeyServerSupport {
+    @Override public KeyServerSettings keyServer() {
+        return new KeyServerSettings("tcp://prism.interne:9021", applicationId, zoneId, secret, zonePublicKey);
+    }
+}
+```
+
+Prism n'est appelé qu'au démarrage, puis toutes les heures : aucune connexion d'utilisateur n'en
+dépend. S'il est en panne **au démarrage**, T10 démarre quand même ; les mots de passe marchent, et
+ce qui a besoin d'un secret protégé répond « service momentanément indisponible » (503 en REST)
+jusqu'à son retour. Rien n'est jamais déclaré perdu ni écrit en clair pendant ce temps.
 
 ---
 
@@ -540,7 +575,7 @@ switch (result) {
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `isResetAtStart` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
-| `Prefs` | `getPreferences` · `updatePreferences` · `isDarkTheme` · `getLocale` · `translate` |
+| `Prefs` | `getPreferences` · `updatePreferences` · `setDarkTheme` · `setCompactDisplay` · `setLanguage` (chacun sans toucher aux autres) · `isCompactDisplay` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
@@ -574,6 +609,26 @@ enTete.add(VaadinMenu.create());           // là où le menu doit vivre
   que dise la feuille de style. Son apparence ouverte relève de vaadinUi : classe `is-embedded` sur
   l'élément `.menuT10`, à styler dans `menuT10Rule.css`. Sans règle dédiée, le menu s'agrandit dans
   son conteneur quand on l'ouvre.
+
+### Clair ou sombre, habituel ou compact (0.0.189)
+
+Le menu de T10 porte deux interrupteurs : clair/sombre, et le **mode compact** — surfaces opaques, espacement
+serré, sans les bulles de fond (la densité `COMPACT` de vaadinUi). « Mon compte » a les mêmes. Pour en
+mettre ailleurs :
+
+```java
+enTete.add(VaadinTheme.createToggle(), VaadinTheme.createCompactToggle());
+VaadinTheme.setToggleInMenu(false);        // à côté de register(), pour les retirer du menu
+VaadinTheme.setCompactToggleInMenu(false);
+```
+
+- **Un seul état** : tous les interrupteurs, « Mon compte » et tous les onglets de la session suivent.
+- **Les choix sont retenus**, l'un sans toucher à l'autre : pour le compte s'il est connecté, pour la
+  session sinon. À la connexion, ceux du compte s'appliquent aussi aux pages de l'application.
+- **Sans choix**, le realm décide du thème (`darkTheme()`), et vaadinUi du mode compact :
+  `T48Theme.defaultDensity(…, COMPACT)` ou la propriété `vaadinui.density=compact` le donne à tous.
+- `choose(boolean)`, `chooseCompact(boolean)`, `isDark()` et `isCompact()` servent à une application qui dessine
+  les siens ; `addListener` la prévient d'un choix fait ailleurs.
 
 ### Dessiner son propre menu des comptes
 

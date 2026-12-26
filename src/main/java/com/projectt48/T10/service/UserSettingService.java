@@ -32,6 +32,14 @@ public class UserSettingService {
         return settingRepository.findThemePreference(idUser);
     }
 
+    /** Whether this user chose the compact look, empty when they never said. */
+    public Optional<Boolean> getCompactDisplay(String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return Optional.empty();
+        }
+        return settingRepository.findFlag(idUser, UserSettings.KEY_COMPACT);
+    }
+
     public void saveUserSetting(String idUser, String key, String value) {
         if (idUser != null && !idUser.isBlank() && key != null && !key.isBlank()) {
             settingRepository.saveOrUpdateSetting(idUser, key, value);

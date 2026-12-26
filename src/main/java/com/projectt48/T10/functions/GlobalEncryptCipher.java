@@ -3,6 +3,7 @@ package com.projectt48.T10.functions;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.EncryptKeyVaultDataBase;
 import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.exceptions.SecretUnavailableException;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.exception.globalEncryptException;
@@ -80,19 +81,29 @@ public final class GlobalEncryptCipher {
         if (read.state() == SecretState.LOST) {
             throw new IllegalStateException("[T10] GlobalEncrypt decryption failed: the secret is lost or unreadable.");
         }
+        if (read.state() == SecretState.UNAVAILABLE) {
+            throw unavailable("A stored secret");
+        }
         return read.value();
+    }
+
+    /** The refusal of a secret the vault cannot open for now — said as an outage. */
+    public static SecretUnavailableException unavailable(String what) {
+        return new SecretUnavailableException("[T10] " + what + " is unavailable for now: the vault is protected and its "
+                + "key is not open yet. It is not lost.", null);
     }
 
     /** A stored secret as read: what it is, and its value when the vault still has it. */
     public record Read(SecretState state, @Nullable String value) {
         static final Read NONE = new Read(SecretState.NONE, null);
         static final Read LOST = new Read(SecretState.LOST, null);
+        static final Read UNAVAILABLE = new Read(SecretState.UNAVAILABLE, null);
     }
 
     /**
      * Reads a value produced by {@link #encrypt}, without failing on a secret the vault lost: the
      * reader gets a refusal to give ({@link SecretState#LOST}), not an exception that takes every
-     * other row of its query down with it. A vault that cannot be reached still throws
+     * other row of its query down with it; the same for one it cannot open for now ({@link SecretState#UNAVAILABLE}). A vault that cannot be reached still throws
      * (DatabaseAccessException): an outage is not a loss.
      */
     public static Read read(DbManager dbManager, @Nullable String storedValue) {
@@ -108,7 +119,12 @@ public final class GlobalEncryptCipher {
             return Read.LOST;
         }
         String idTransaction = output.getIdTransactionCallEncrypt();
-        Optional<String> key = new EncryptKeyVaultDataBase(dbManager).getKey(idTransaction);
+        Optional<String> key;
+        try {
+            key = new EncryptKeyVaultDataBase(dbManager).getKey(idTransaction);
+        } catch (SecretUnavailableException notOpen) {
+            return Read.UNAVAILABLE;
+        }
         if (key.isEmpty()) {
             return Read.LOST;
         }

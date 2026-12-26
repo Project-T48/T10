@@ -74,13 +74,18 @@ public class UserSettingDataBase {
 
     /** The theme this user actually chose, empty when they never chose one. */
     public Optional<Boolean> findThemePreference(@Nonnull String idUser) {
+        return findFlag(idUser, UserSettings.KEY_THEME);
+    }
+
+    /** A yes-or-no setting this user saved, empty when they never did. */
+    public Optional<Boolean> findFlag(@Nonnull String idUser, @Nonnull String key) {
         String sql = "SELECT settingValue FROM confUserSetting WHERE idUser = ? AND settingKey = ?";
 
         try (Connection conn = dbManager.getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 
             pstmt.setString(1, idUser);
-            pstmt.setString(2, UserSettings.KEY_THEME);
+            pstmt.setString(2, key);
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
@@ -88,7 +93,7 @@ public class UserSettingDataBase {
                 }
             }
         } catch (SQLException e) {
-            throw JdbcSupport.failure("Error reading the theme for idUser: " + idUser, e);
+            throw JdbcSupport.failure("Error reading the setting " + key + " for idUser: " + idUser, e);
         }
         return Optional.empty();
     }

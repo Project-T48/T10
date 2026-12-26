@@ -9,6 +9,7 @@ import com.projectt48.T10.db.StructureBoot;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.LostSecrets;
 import com.projectt48.T10.db.VaultOrphanSweep;
+import com.projectt48.T10.db.VaultProtection;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.T10Instance;
@@ -146,6 +147,8 @@ public class AppLifecycleObserver {
         AccountRequestPurge.start();
         VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
         LostSecrets.start(() -> AppContext.get().getDatabases(), RealmRegister.getLostSecretRepairSeed());
+        // Never waited for: the key server may start after T10, in the same application.
+        VaultProtection.start(() -> AppContext.get().getDatabases(), RealmRegister.getKeyServerSeed());
     }
 
     public static void initialize() throws SQLException {
