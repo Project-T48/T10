@@ -1,11 +1,11 @@
 # Plan — T10 envoie des messages (jakarta-mail)
 
-État : **décidé le 26 décembre 2026, rien n'est codé.** Reste un point [à décider](#à-décider).
+État : **décidé le 26 décembre 2026, rien n'est codé.** Le code commence le lundi 28 décembre 2026, à la demande de l'utilisateur.
 
 ## En bref
 
 - Un realm qui a un serveur d'envoi (SMTP) peut confirmer les adresses, renforcer « mot de passe oublié » et prévenir ses comptes.
-- Facultatif : sans serveur réglé, T10 fonctionne exactement comme aujourd'hui.
+- **Totalement facultatif** : sans serveur réglé, T10 fonctionne exactement comme aujourd'hui ([détail](#totalement-facultatif)).
 - Une panne d'envoi ne bloque ni une connexion ni un écran de réparation.
 
 ## Décidé par l'utilisateur
@@ -20,6 +20,19 @@
 8. **Alertes :** toujours envoyées, personne ne peut les couper : un voleur de compte ne doit pas pouvoir les faire taire.
 9. **Réglage :** dans l'espace développeur seulement, puisqu'une configuration peut servir plusieurs realms.
 10. **Mails du développeur :** il peut écrire sa propre version de chaque message de T10, comme HiF le fait pour les siens.
+11. **Textes à l'écran :** ils se changent aussi à l'écran, par realm et par langue, en texte simple sans balise, avec retour au texte livré. Le modèle reste dans le code du développeur.
+12. **Totalement facultatif :** aucun développeur n'est obligé d'avoir un système de mail.
+
+## Totalement facultatif
+
+Pour une application qui ne veut pas de mail :
+
+- **Rien à ajouter :** la bibliothèque de mail est une dépendance facultative (`optional`) de T10. Seule une application qui envoie des mails l'ajoute à son `pom.xml` ; sans elle, T10 démarre normalement.
+- **Rien à écrire :** `MailSupport` est facultative, et aucune autre interface ne gagne de méthode obligatoire.
+- **Rien à voir :** les comptes ne voient ni « confirmer mon adresse » ni page de code, et aucun avertissement n'est écrit au démarrage. Seul l'espace développeur garde une entrée « Mail », qui dit que rien n'est réglé et, au besoin, quelle bibliothèque ajouter.
+- **Rien ne change :** la clé de secours seule suffit pour un mot de passe oublié, les inscriptions et les connexions restent les mêmes.
+
+Le choix se fait realm par realm : l'un peut avoir le mail et l'autre non. Retirer la configuration d'un realm le ramène à ce fonctionnement, même s'il exigeait des adresses confirmées ; l'écran le dit avant. Un test démarre T10 sans la bibliothèque de mail.
 
 ## Le serveur d'envoi
 
@@ -94,7 +107,7 @@ Chaque realm a ainsi ses propres mails, même quand plusieurs realms portent le 
 
 ## Bibliothèques
 
-`org.eclipse.angus:jakarta.mail` (API et implémentation réunies), comme dans HiF, dans le `pom.xml` du cœur. À vérifier dès l'étape 1 sous Tomcat et sous Quarkus. Les tests utilisent un petit serveur SMTP écrit pour eux, sans dépendance de plus.
+`org.eclipse.angus:jakarta.mail` (API et implémentation réunies), comme dans HiF, en dépendance facultative du cœur : l'application qui veut le mail l'ajoute. À vérifier dès l'étape 1 sous Tomcat et sous Quarkus. Les tests utilisent un petit serveur SMTP écrit pour eux, sans dépendance de plus.
 
 ## Étapes
 
@@ -105,10 +118,5 @@ Une seule version, l'écran en dernier :
 3. Confirmation d'adresse, puis récupération « message et clé ».
 4. Alertes de sécurité.
 5. `Mail` pour l'application hôte, REST pour confirmer une adresse.
-6. Écrans : assistant SMTP, aperçu des messages, page du code, « Mon compte », page de récupération.
+6. Écrans : assistant SMTP, aperçu et textes des messages, page du code, « Mon compte », page de récupération.
 7. Textes en cinq langues, documentation, essai dans un navigateur.
-
-## À décider
-
-**Les textes se changent-ils aussi à l'écran ?** HiF le permet à son administration : texte simple, sans balise, avec retour au texte livré.
-*Proposé :* oui, par realm et par langue, avec les mêmes limites. Le modèle reste dans le code du développeur.
