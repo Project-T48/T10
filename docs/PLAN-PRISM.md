@@ -153,7 +153,7 @@ Une interface facultative, `KeyServerSupport`, sur la classe du **realm par déf
 
 Écrits par la session Prism le 26 décembre 2026 (branche `feature/health-card`), ni fusionnés ni publiés :
 
-- **Carte de santé** : `remoteKeyClient.healthCard()` → `remoteHealthCard` (`cause`, `detail`, `observedAt`, `key`, `canServe()`). À lire à l'écran et au passage horaire, jamais avant une opération. `canServe()` faux n'empêche pas de demander une ouverture ; `UNSUPPORTED` vient d'un serveur plus ancien et n'est pas une panne ; magasin muet, une connexion neuve ne reçoit que `UNAVAILABLE`.
+- **Carte de santé** : `remoteKeyClient.healthCard()` → `remoteHealthCard` (`cause`, `detail`, `observedAt`, `key`, `canServe()`). À lire à l'écran et au passage horaire, jamais avant une opération. `canServe()` faux n'empêche pas de demander une ouverture ; `UNSUPPORTED` vient d'un serveur plus ancien et n'est pas une panne ; magasin muet, une connexion neuve ne reçoit que `UNAVAILABLE`. Prism ferme une connexion inactive au bout de 30 secondes par défaut : à un rythme horaire, T10 verra donc `UNAVAILABLE`, comme pour un Prism arrêté. Même conduite dans les deux cas : attendre et réessayer, ne rien jeter, ne recréer aucune clé.
 - **Causes** `NO_KEY`, `KEY_LOST`, `KEY_REPLACED` : T10 0.0.189 les range déjà sous « clé absente ou refusée ». `KEY_REPLACED` est une présomption : ne jamais rien jeter là-dessus.
 - **Fichier d'accès** : `remoteKeyAccess.read(document, ExportFormat.JSON)`, avec l'adresse (`host`, `hybridPort`) en plus : elle n'aura plus à être saisie.
 - **Application hybride en un geste** : case « Clé hybride » dans Prism.
