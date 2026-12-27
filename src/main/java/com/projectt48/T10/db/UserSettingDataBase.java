@@ -9,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 public class UserSettingDataBase {
@@ -79,6 +80,11 @@ public class UserSettingDataBase {
 
     /** A yes-or-no setting this user saved, empty when they never did. */
     public Optional<Boolean> findFlag(@Nonnull String idUser, @Nonnull String key) {
+        return findSetting(idUser, key).map(Boolean::parseBoolean);
+    }
+
+    /** A setting this user saved, empty when they never did. */
+    public Optional<String> findSetting(@Nonnull String idUser, @Nonnull String key) {
         String sql = "SELECT settingValue FROM confUserSetting WHERE idUser = ? AND settingKey = ?";
 
         try (Connection conn = dbManager.getConnection();
@@ -89,7 +95,8 @@ public class UserSettingDataBase {
 
             try (ResultSet rs = pstmt.executeQuery()) {
                 if (rs.next()) {
-                    return Optional.of(Boolean.parseBoolean(rs.getString("settingValue")));
+                    // Oracle gives an empty text back as null.
+                    return Optional.of(Objects.requireNonNullElse(rs.getString("settingValue"), ""));
                 }
             }
         } catch (SQLException e) {

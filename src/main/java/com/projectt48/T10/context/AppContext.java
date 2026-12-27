@@ -33,6 +33,7 @@ import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
+import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
 import com.projectt48.T10.records.RealmIconFile;
 import com.projectt48.T10.records.RenewalPolicy;
@@ -313,6 +314,8 @@ public class AppContext {
         settings.put("appName", realm.getAppName());
         settings.put("icon", realm.getIcon());
         settings.put("darkTheme", realm.isDarkTheme());
+        settings.put("compactDisplay", realm.getDisplay().compact());
+        settings.put("accent", realm.getDisplay().accent());
         settings.put("selfRegistration", realm.isSelfRegistrationAllowed());
         settings.put("login", realm.isLoginAllowed());
         settings.put("sessionTimeout", realm.getSessionTimeout());
@@ -409,7 +412,8 @@ public class AppContext {
 
     /** config with what an administrator stored over it — nothing read or written. */
     private static AppConfig withOverride(AppConfig config, RealmConfigOverride override) {
-        AppConfig merged = config.withAppName(override.appName()).withDarkTheme(override.darkTheme());
+        AppConfig merged = config.withAppName(override.appName()).withDarkTheme(override.darkTheme())
+                .withDisplay(override.displayOver(config.getDisplay()));
         // A row written before the icon could be set here leaves the code's declaration in place.
         if (override.hasIcon()) {
             merged = merged.withIcon(override.icon());
@@ -690,11 +694,15 @@ public class AppContext {
         SessionTimeout effective = (sessionTimeout != null) ? sessionTimeout : current.getSessionTimeout();
         AutomaticDeleteVerifiedAccount maxKeep = (accountRequestMaxKeep != null)
                 ? accountRequestMaxKeep : current.getAccountRequestMaxKeep();
+        // Their own calls set the icon and the look (setRealmIcon, setRealmDisplay): kept as stored.
+        Optional<RealmConfigOverride> stored = realmConfigOverrideService.getOverride(realmId);
         realmConfigOverrideService.setOverride(new RealmConfigOverride(
                 realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, current.isDefaultRealm(),
                 effective.getMinutes(), RealmConfigOverride.accountVerificationOf(accountVerification),
                 (int) maxKeep.getMinutes(),
-                realmConfigOverrideService.getOverride(realmId).map(RealmConfigOverride::icon).orElse(null)));
+                stored.map(RealmConfigOverride::icon).orElse(null),
+                stored.map(RealmConfigOverride::compactDisplay).orElse(null),
+                stored.map(RealmConfigOverride::accent).orElse(null)));
         // Live on the registered AppConfig immediately.
         refresh(realmId);
     }
@@ -729,10 +737,23 @@ public class AppContext {
 
     /** What this realm's stored settings call its icon. */
     private void storeIcon(String realmId, String value) {
+        realmConfigOverrideService.setOverride(storedOrLive(realmId).withIcon(value));
+        refresh(realmId);
+    }
+
+    private RealmConfigOverride storedOrLive(String realmId) {
         AppConfig current = getConfig(realmId);
-        RealmConfigOverride stored = realmConfigOverrideService.getOverride(realmId)
+        return realmConfigOverrideService.getOverride(realmId)
                 .orElseGet(() -> toOverride(current, current.isDefaultRealm()));
-        realmConfigOverrideService.setOverride(stored.withIcon(value));
+    }
+
+    /**
+     * Admin-facing: how this realm's pages look to whoever chose nothing — stored over what its class
+     * declares, and live at once.
+     */
+    public synchronized void setRealmDisplay(String realmId, RealmDisplay display) {
+        applyStoredSettings();
+        realmConfigOverrideService.setOverride(storedOrLive(realmId).withDisplay(display));
         refresh(realmId);
     }
 
@@ -905,7 +926,8 @@ public class AppContext {
                 config.isSelfRegistrationAllowed(), !config.isLoginAllowed(), defaultRealm,
                 config.getSessionTimeout().getMinutes(),
                 RealmConfigOverride.accountVerificationOf(config.isAccountVerificationRequired()),
-                (int) config.getAccountRequestMaxKeep().getMinutes(), config.getIcon());
+                (int) config.getAccountRequestMaxKeep().getMinutes(), config.getIcon(),
+                config.getDisplay().compact(), config.getDisplay().accent());
     }
 
     /** T10's three databases: accounts, vault, configuration. */

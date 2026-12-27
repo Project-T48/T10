@@ -59,6 +59,7 @@ class AppConfigTest {
                 new Case("withLoginEnabled", AppConfig::withLoginEnabled, "login"),
                 new Case("withDefaultRealm", c -> c.withDefaultRealm(T10TestInstance.ID), "defaultRealm"),
                 new Case("withAppName", c -> c.withAppName("Other Name"), "appName"),
+                new Case("withDisplay", c -> c.withDisplay(new RealmDisplay(true, "PINK")), "display"),
                 new Case("withDarkTheme", c -> c.withDarkTheme(false), "darkTheme"),
                 new Case("withCaptcha", c -> c.withCaptcha(CaptchaProvider.ALTCHA, "s2", "k2"), "captcha"),
                 // withTechnicalRealm is deliberately absent: it is the one wither that changes more
@@ -80,6 +81,9 @@ class AppConfigTest {
             }
             if (!testCase.mutates().equals("darkTheme")) {
                 assertEquals(base.isDarkTheme(), result.isDarkTheme(), where + "darkTheme");
+            }
+            if (!testCase.mutates().equals("display")) {
+                assertEquals(base.getDisplay(), result.getDisplay(), where + "display");
             }
             if (!testCase.mutates().equals("translationFiles")) {
                 assertEquals(base.getTranslationFiles(), result.getTranslationFiles(), where + "translationFiles");

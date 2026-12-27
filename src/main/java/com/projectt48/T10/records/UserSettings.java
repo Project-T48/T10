@@ -17,6 +17,8 @@ public record UserSettings(
     public static final String KEY_THEME = "themeMode";
     /** The compact look, for work (Prefs#setCompactDisplay) — read apart from this record. */
     public static final String KEY_COMPACT = "compactDisplay";
+    /** The accent colour, by its name (Prefs#setAccent) — read apart from this record. */
+    public static final String KEY_ACCENT = "accentColor";
     private static final long serialVersionUID = 1L;
 
     /** Compact constructor with null-safety guards. */

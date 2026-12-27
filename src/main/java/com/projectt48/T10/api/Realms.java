@@ -10,6 +10,7 @@ import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.AppConfig;
+import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
 import com.projectt48.T10.records.RealmIconFile;
 import com.projectt48.T10.security.TargetUrlCache;
@@ -198,6 +199,14 @@ public final class Realms {
      */
     public static void setRealmIcon(String realmId, String icon) {
         ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmIcon(realmId, icon));
+    }
+
+    /**
+     * Replaces how this realm's pages look to whoever chose nothing: the compact look, the accent colour —
+     * stored over what its class declares. Its theme is set with the rest (setRealmConfigOverride).
+     */
+    public static void setRealmDisplay(String realmId, RealmDisplay display) {
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setRealmDisplay(realmId, display));
     }
 
     /**

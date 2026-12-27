@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.PreferenceByContext;
 import com.projectt48.T10.functions.I18n;
+import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.UserSettings;
 import jakarta.servlet.http.HttpSession;
 
@@ -44,6 +45,25 @@ public final class Prefs {
     /** The look the visitor chose, empty when they never did: the application's own setting decides. */
     public static Optional<Boolean> isCompactDisplay(HttpSession session) {
         return PreferenceByContext.isCompactDisplay(session);
+    }
+
+    /**
+     * The visitor's accent colour, by the name the front end gives it (vaadinUi's Accent in T10-vaadin) —
+     * remembered as {@link #setDarkTheme} does the theme, and apart from it. An empty name chooses the
+     * default colour again, the realm's or the application's.
+     */
+    public static void setAccent(HttpSession session, String accent) {
+        PreferenceByContext.setAccent(session, accent);
+    }
+
+    /** The accent colour the visitor chose, empty when they never did: the default applies. */
+    public static Optional<String> getAccent(HttpSession session) {
+        return PreferenceByContext.getAccent(session);
+    }
+
+    /** How the pages of the realm the visitor is on look, to whoever chose nothing. */
+    public static RealmDisplay getRealmDisplay(HttpSession session) {
+        return PreferenceByContext.getRealmDisplay(session);
     }
 
     public static Optional<UserSettings> getPreferences(String idUser) {

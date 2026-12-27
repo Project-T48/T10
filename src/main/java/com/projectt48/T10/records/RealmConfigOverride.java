@@ -18,11 +18,14 @@ import java.io.Serializable;
  * AutomaticDeleteVerifiedAccount minute count, or {@link #ACCOUNT_REQUEST_MAX_KEEP_UNSET}
  * @param icon what stands for the realm (RealmIcon): null when never set — the realm keeps what its
  * code declares — and {@link #NO_ICON} when an administrator removed it
+ * @param compactDisplay whether the realm starts in the compact look, null when never set
+ * @param accent the name of the realm's accent colour, empty for the application's, null when never set
  */
 public record RealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                    boolean allowSelfRegistration, boolean loginDisabled, boolean defaultRealm,
                                    int sessionTimeoutMinutes, int accountVerification,
-                                   int accountRequestMaxKeepMinutes, String icon)
+                                   int accountRequestMaxKeepMinutes, String icon,
+                                   Boolean compactDisplay, String accent)
         implements Serializable {
 
     /** {@code sessionTimeoutMinutes} value meaning "the administrator never set this". */
@@ -64,6 +67,17 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
         if (icon != null && !icon.isBlank() && !RealmIcon.isStorable(icon)) {
             icon = null;
         }
+        if (!RealmDisplay.isAccentName(accent)) {
+            accent = null;
+        }
+    }
+
+    /** The settings before the look could be set here: left unset. */
+    public RealmConfigOverride(String realmId, String appName, boolean darkTheme, boolean allowSelfRegistration,
+                               boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes,
+                               int accountVerification, int accountRequestMaxKeepMinutes, String icon) {
+        this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
+                accountVerification, accountRequestMaxKeepMinutes, icon, null, null);
     }
 
     /** The settings before registration validation could be set here: both left unset. */
@@ -84,7 +98,20 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
     /** Returns a NEW instance with this icon — other fields unchanged. */
     public RealmConfigOverride withIcon(String newIcon) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
-                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon);
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon, compactDisplay, accent);
+    }
+
+    /** Returns a NEW instance with this look — other fields unchanged. */
+    public RealmConfigOverride withDisplay(RealmDisplay display) {
+        return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon,
+                display.compact(), display.accent());
+    }
+
+    /** The look set here, over the one the code declares for what never was. */
+    public RealmDisplay displayOver(RealmDisplay declared) {
+        return new RealmDisplay(compactDisplay != null ? compactDisplay : declared.compact(),
+                accent != null ? accent : declared.accent());
     }
 
     /** Whether the icon was set here rather than left to the code. */

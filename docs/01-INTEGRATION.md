@@ -575,7 +575,7 @@ switch (result) {
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `isResetAtStart` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
-| `Prefs` | `getPreferences` · `updatePreferences` · `setDarkTheme` · `setCompactDisplay` · `setLanguage` (chacun sans toucher aux autres) · `isCompactDisplay` · `isDarkTheme` · `getLocale` · `translate` |
+| `Prefs` | `getPreferences` · `updatePreferences` · `setDarkTheme` · `setCompactDisplay` · `setAccent` · `getAccent` · `getRealmDisplay` · `setLanguage` (chacun sans toucher aux autres) · `isCompactDisplay` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
@@ -610,24 +610,34 @@ enTete.add(VaadinMenu.create());           // là où le menu doit vivre
   l'élément `.menuT10`, à styler dans `menuT10Rule.css`. Sans règle dédiée, le menu s'agrandit dans
   son conteneur quand on l'ouvre.
 
-### Clair ou sombre, habituel ou compact (0.0.189)
+### Clair ou sombre, habituel ou compact, couleur d'accent
 
 Le menu de T10 porte deux interrupteurs : clair/sombre, et le **mode compact** — surfaces opaques, espacement
-serré, sans les bulles de fond (la densité `COMPACT` de vaadinUi). « Mon compte » a les mêmes. Pour en
-mettre ailleurs :
+serré, sans les bulles de fond (la densité `COMPACT` de vaadinUi). « Mon compte » a les mêmes.
+Depuis la 0.0.190, une palette y donne aussi le choix de la **couleur d'accent** : les huit de vaadinUi
+(`Accent`), ou la couleur par défaut. **T10-vaadin demande vaadinUi 3.5.1 au minimum.** Pour en mettre
+ailleurs :
 
 ```java
-enTete.add(VaadinTheme.createToggle(), VaadinTheme.createCompactToggle());
+enTete.add(VaadinTheme.createToggle(), VaadinTheme.createCompactToggle(), VaadinTheme.createAccentPicker());
 VaadinTheme.setToggleInMenu(false);        // à côté de register(), pour les retirer du menu
 VaadinTheme.setCompactToggleInMenu(false);
+VaadinTheme.setAccentPickerInMenu(false);  // une marque dont la couleur ne change pas dans le menu
 ```
 
 - **Un seul état** : tous les interrupteurs, « Mon compte » et tous les onglets de la session suivent.
 - **Les choix sont retenus**, l'un sans toucher à l'autre : pour le compte s'il est connecté, pour la
   session sinon. À la connexion, ceux du compte s'appliquent aussi aux pages de l'application.
-- **Sans choix**, le realm décide du thème (`darkTheme()`), et vaadinUi du mode compact :
-  `T48Theme.defaultDensity(…, COMPACT)` ou la propriété `vaadinui.density=compact` le donne à tous.
-- `choose(boolean)`, `chooseCompact(boolean)`, `isDark()` et `isCompact()` servent à une application qui dessine
+- **Sans choix**, le realm décide : `darkTheme()`, `compactDisplay()`, `accent()` dans sa classe, puis
+  l'écran de configuration du realm. T10 l'applique sur ses propres pages ; une vue de l'application le
+  fait avec `VaadinTheme.apply(session)`.
+- **Si le realm ne dit rien**, l'application décide du mode compact : `T48Theme.defaultDensity(…, COMPACT)`
+  ou la propriété `vaadinui.density=compact`.
+- **La couleur de l'application** se donne au démarrage, dans un `VaadinServiceInitListener` :
+  `T48Theme.defaultAccent(event.getSource().getContext(), Accent.INDIGO)`. Elle vaut quand
+  ni la personne ni le realm n'en a choisi une. « Mon compte » garde le choix, palette retirée ou non.
+- `choose(boolean)`, `chooseCompact(boolean)`, `chooseAccent(Accent)`, `isDark()`, `isCompact()` et
+  `chosenAccent()` servent à une application qui dessine
   les siens ; `addListener` la prévient d'un choix fait ailleurs.
 
 ### Dessiner son propre menu des comptes

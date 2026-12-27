@@ -13,7 +13,7 @@ qui décide quand plusieurs sources se contredisent.
 | Table | `confUserSetting`, clé `language` | `confUserSetting`, clé `themeMode` |
 | Défaut si non choisi | défaut déclaré par le realm | `AppConfig.isDarkTheme()` du realm |
 | Langues/valeurs proposées | **par realm** (`LocaleSupport`) | binaire |
-| Appliqué | à chaque navigation, dans `AccountSecurityFilter` | par la vue, via `T48Theme.apply` |
+| Appliqué | à chaque navigation, dans `AccountSecurityFilter` | par la vue, via `VaadinTheme.apply` |
 
 Les deux sont **globales à la personne, pas au realm** : un utilisateur a une langue et un thème,
 qui le suivent sur tous les realms où il est connu. Voir [Pourquoi global](#pourquoi-global-et-non-par-realm).
@@ -101,8 +101,12 @@ clé de thème (écriture partielle, ligne antérieure au réglage) répondait �
 d'un vrai choix, et le `withDarkTheme()` du realm devenait inatteignable pour cette personne, sur
 tous les realms.
 
+Le **mode compact** (clé `compactDisplay`) et la **couleur d'accent** (clé `accentColor`, depuis la
+0.0.190) suivent la même règle, chacun de son côté : le choix de la personne, sinon celui du realm
+(`AppConfig.getDisplay()`), sinon celui de l'application (`T48Theme.defaultDensity`, `defaultAccent`).
+
 Contrairement à la langue, le thème n'est pas appliqué par le filtre : chaque vue appelle
-`T48Theme.apply(...)`. Une vue de l'application hôte qui ne le fait pas garde le thème appliqué par
+`VaadinTheme.apply(session)`, qui applique les trois. Une vue de l'application hôte qui ne le fait pas garde le thème appliqué par
 la vue précédente — et c'est aussi pourquoi un **sélecteur de realm** doit réappliquer le thème
 lui-même : changer de realm sans changer de route ne repasse par le `beforeEnter` d'aucune vue
 (`AdminCenter` et `ResumeAccountView` le font après `Realms.setRequestedRealm`, dans cet ordre).

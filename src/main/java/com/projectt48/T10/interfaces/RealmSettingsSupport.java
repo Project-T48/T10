@@ -85,6 +85,22 @@ public interface RealmSettingsSupport {
         return false;
     }
 
+    /**
+     * Whether the realm's pages start in the compact look, for whoever chose none: plain, opaque, without
+     * the animated background. False (the default) leaves it to the application (T48Theme#defaultDensity).
+     */
+    default boolean compactDisplay() {
+        return false;
+    }
+
+    /**
+     * The accent colour of the realm's pages, for whoever chose none: the name of one of vaadinUi's —
+     * {@code Accent.INDIGO.name()}. Null (the default) for the application's (T48Theme#defaultAccent).
+     */
+    default String accent() {
+        return null;
+    }
+
     /** Logical key → translation file (path or URL), loaded like T10's own (Prefs#translate). */
     default Map<String, String> translationFiles() {
         return Map.of();

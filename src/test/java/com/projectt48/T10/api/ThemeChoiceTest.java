@@ -18,6 +18,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Which theme a visitor gets: their account's, else the one chosen in the session, else the realm's. */
@@ -92,6 +93,25 @@ class ThemeChoiceTest extends AppContextTestBase {
         HttpSession elsewhere = new FakeHttpSession();
         login(elsewhere);
         assertEquals(Optional.of(false), Prefs.isCompactDisplay(elsewhere));
+    }
+
+    @Test
+    @DisplayName("The accent colour is remembered like the theme, the application's own included")
+    void accentColour() {
+        HttpSession session = new FakeHttpSession();
+        assertTrue(Prefs.getAccent(session).isEmpty(), "The application decides");
+        Prefs.setAccent(session, "PINK");
+        login(session);
+        assertEquals(Optional.of("PINK"), Prefs.getAccent(session), "What the visitor sees does not jump");
+        Prefs.setAccent(session, "INDIGO");
+        HttpSession elsewhere = new FakeHttpSession();
+        login(elsewhere);
+        assertEquals(Optional.of("INDIGO"), Prefs.getAccent(elsewhere));
+
+        Prefs.setAccent(elsewhere, "");
+        assertEquals(Optional.of(""), Prefs.getAccent(session), "Back to the application's, over the session's");
+        assertThrows(IllegalArgumentException.class, () -> Prefs.setAccent(session, "red;}"));
+        assertTrue(saved().isEmpty(), "No theme chosen by the way");
     }
 
     @Test

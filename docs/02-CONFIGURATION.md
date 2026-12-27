@@ -73,6 +73,8 @@ public class MonRealm implements FullRealmDefinition {
 |---|---|---|---|
 | `appName()` | `"T10"` | nom affiché ; vide ou `null` retombe sur `"T10"` | oui |
 | `darkTheme()` | `false` | thème par défaut du realm | oui |
+| `compactDisplay()` | `false` | mode compact par défaut du realm ; `false` laisse l'application décider | oui |
+| `accent()` | `null` | couleur d'accent par défaut du realm, par son nom dans vaadinUi : `Accent.INDIGO.name()` ; `null` pour celle de l'application | oui |
 | `instance()` | `null` | non nul sur **un seul** realm : le realm par défaut, **et** l'identifiant de l'instance (son dossier, ses bases) | le realm par défaut oui (au démarrage suivant), l'instance **non** |
 | `application()` | `null` | **realm par défaut seul** : le nom de l'application dans l'historique de configuration | **non** |
 | `databases()` | `null` | **realm par défaut seul** : les trois bases au premier démarrage ([ci-dessous](#bases-de-données)) | *Structure des bases* |

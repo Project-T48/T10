@@ -40,6 +40,14 @@ public class UserSettingService {
         return settingRepository.findFlag(idUser, UserSettings.KEY_COMPACT);
     }
 
+    /** The name of the accent colour this user chose, empty when they never said. */
+    public Optional<String> getAccent(String idUser) {
+        if (idUser == null || idUser.isBlank()) {
+            return Optional.empty();
+        }
+        return settingRepository.findSetting(idUser, UserSettings.KEY_ACCENT);
+    }
+
     public void saveUserSetting(String idUser, String key, String value) {
         if (idUser != null && !idUser.isBlank() && key != null && !key.isBlank()) {
             settingRepository.saveOrUpdateSetting(idUser, key, value);

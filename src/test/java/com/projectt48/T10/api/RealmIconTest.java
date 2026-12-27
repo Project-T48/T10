@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.MenuEntry;
 import com.projectt48.T10.records.RealmConfigOverride;
+import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
 import com.projectt48.T10.records.RealmIconFile;
 import com.projectt48.T10.realm.T20;
@@ -105,13 +106,29 @@ class RealmIconTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("Saving the other settings keeps the icon")
-    void otherSettingsKeepTheIcon() {
+    @DisplayName("Saving the other settings keeps the icon and the look")
+    void otherSettingsKeepTheIconAndTheLook() {
         Realms.setRealmIcon(HOST_REALM, "house");
         AppConfig current = Realms.getRealmConfig(HOST_REALM).orElseThrow();
+        Realms.setRealmDisplay(HOST_REALM, new RealmDisplay(true, "INDIGO"));
         Realms.setRealmConfigOverride(HOST_REALM, "Renommé", current.isDarkTheme(), current.isSelfRegistrationAllowed(),
                 !current.isLoginAllowed(), current.getSessionTimeout());
         assertEquals(Optional.of(new RealmIcon("house", false)), Realms.getRealmIcon(HOST_REALM));
+        assertEquals(new RealmDisplay(true, "INDIGO"), Realms.getRealmConfig(HOST_REALM).orElseThrow().getDisplay());
+        assertEquals(new RealmDisplay(true, "INDIGO"), AppContext.get().getRealmConfigOverrideService().getOverride(HOST_REALM)
+                .orElseThrow().displayOver(RealmDisplay.NONE), "Stored, not only live");
+        Realms.setRealmDisplay(HOST_REALM, RealmDisplay.NONE);
+        assertEquals(RealmDisplay.NONE, Realms.getRealmConfig(HOST_REALM).orElseThrow().getDisplay());
+    }
+
+    @Test
+    @DisplayName("A row stored before the look existed leaves the class's in place")
+    void lookNeverStored() {
+        RealmDisplay declared = new RealmDisplay(true, "PINK");
+        RealmConfigOverride before = new RealmConfigOverride(HOST_REALM, "Realm", false, true, false, false, 30);
+        assertEquals(declared, before.displayOver(declared));
+        assertEquals(RealmDisplay.NONE, before.withDisplay(RealmDisplay.NONE).displayOver(declared), "Chosen: none");
+        assertThrows(IllegalArgumentException.class, () -> new RealmDisplay(false, "red;}"));
     }
 
     @Test

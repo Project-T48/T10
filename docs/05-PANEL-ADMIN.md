@@ -92,7 +92,7 @@ délibéré et ce qu'elle attend.
 
 ## Configuration realm
 
-Nom de l'application, **icône du realm**, thème sombre, **création de compte autorisée** (l'inscription publique),
+Nom de l'application, **icône du realm**, thème sombre, mode compact et couleur d'accent par défaut, **création de compte autorisée** (l'inscription publique),
 **inscriptions validées par un administrateur** et **conservation d'une demande en attente**,
 connexion activée, **expiration de session**, et le drapeau realm par défaut.
 

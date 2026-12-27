@@ -2,6 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.UserSettings;
 import jakarta.servlet.http.HttpSession;
 import jakarta.annotation.Nonnull;
@@ -18,6 +19,8 @@ public class PreferenceByContext {
     private static final String SESSION_THEME = "T10_CHOSEN_DARK_THEME";
     /** The look a visitor chose in this session, signed in to nothing. */
     private static final String SESSION_COMPACT = "T10_CHOSEN_COMPACT_DISPLAY";
+    /** The accent colour a visitor chose in this session, signed in to nothing. */
+    private static final String SESSION_ACCENT = "T10_CHOSEN_ACCENT";
     /** The account last told of by takeSignIn. */
     private static final String SIGN_IN_TAKEN = "T10_DISPLAY_SHOWN_FOR";
 
@@ -55,7 +58,29 @@ public class PreferenceByContext {
         remember(session, SESSION_COMPACT, UserSettings.KEY_COMPACT, compact);
     }
 
-    private static void remember(HttpSession session, String attribute, String key, boolean value) {
+    /**
+     * The name of the accent colour chosen: the account's, else the one of this session — empty when
+     * neither was made; an empty name chooses the default one again.
+     */
+    public static Optional<String> getAccent(@Nonnull HttpSession session) {
+        return AppContext.get().getUserSettingService().getAccent(idUser(session))
+                .or(() -> Optional.ofNullable((String) session.getAttribute(SESSION_ACCENT)));
+    }
+
+    /** Remembers the accent colour chosen, as {@link #setDarkTheme} the theme. */
+    public static void setAccent(@Nonnull HttpSession session, @Nonnull String accent) {
+        if (!RealmDisplay.isAccentName(accent)) {
+            throw new IllegalArgumentException("Not the name of an accent colour");
+        }
+        remember(session, SESSION_ACCENT, UserSettings.KEY_ACCENT, accent);
+    }
+
+    /** How the pages of the realm the visitor is on look, to whoever chose nothing. */
+    public static RealmDisplay getRealmDisplay(@Nonnull HttpSession session) {
+        return AppContext.get().getConfig(getSecContext(session).getRealmId()).getDisplay();
+    }
+
+    private static void remember(HttpSession session, String attribute, String key, Object value) {
         String idUser = idUser(session);
         if (idUser == null) {
             session.setAttribute(attribute, value);
