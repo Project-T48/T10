@@ -11,6 +11,8 @@ import java.io.Serializable;
  * @param oidcIssuer with oidcSubject and oidcProviderId, the provider identity that filed it, linked
  * to the account once created (OidcIdentity) — null for any other registration, and in a document
  * sealed before 0.0.156
+ * @param addressConfirmed whether a code sent to the address was typed back before this was settled: the
+ * account is then created with its address confirmed
  */
 public record PendingAccount(String realmId,
                              String email,
@@ -23,14 +25,21 @@ public record PendingAccount(String realmId,
                              boolean joinsExistingIdentity,
                              String oidcIssuer,
                              String oidcSubject,
-                             String oidcProviderId) implements Serializable {
+                             String oidcProviderId,
+                             boolean addressConfirmed) implements Serializable {
 
     /** A registration no provider filed. */
     public PendingAccount(String realmId, String email, String username, String passwordIdHash,
                           String twoFactorSecret, String twoFactorSecretLevel, String twoFactorSecretAlgo,
                           String role, boolean joinsExistingIdentity) {
         this(realmId, email, username, passwordIdHash, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo,
-                role, joinsExistingIdentity, null, null, null);
+                role, joinsExistingIdentity, null, null, null, false);
+    }
+
+    /** The same, its address proven. */
+    public PendingAccount withAddressConfirmed() {
+        return new PendingAccount(realmId, email, username, passwordIdHash, twoFactorSecret, twoFactorSecretLevel,
+                twoFactorSecretAlgo, role, joinsExistingIdentity, oidcIssuer, oidcSubject, oidcProviderId, true);
     }
 
     /** The provider identity that filed it, if one did. */

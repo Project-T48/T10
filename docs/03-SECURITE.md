@@ -294,6 +294,29 @@ Trois règles tiennent ce second bloc :
 
 ---
 
+## Ce qui passe par le mail
+
+Seulement sur un realm qui a un serveur d'envoi ([Envoyer des mails](01-INTEGRATION.md#envoyer-des-mails-00191)).
+
+- **Une boîte mail seule n'ouvre jamais un compte.** Un mot de passe oublié demande le code reçu **et** une
+  clé de secours. La clé seule suffit dans trois cas, écrits au journal : le realm n'envoie pas de mail,
+  l'envoi est en panne, l'adresse n'a jamais été confirmée. Une limite atteinte n'est **pas** une panne.
+- **Le code** : 8 chiffres, 10 minutes, un usage, 5 essais ; lié au realm, au compte, à l'action et à la
+  session qui l'a demandé. Seule son empreinte est gardée. En demander un autre annule le précédent.
+- **Limites par heure** : 5 par boîte, 20 par adresse IP, 300 par realm.
+- **Personne n'apprend si un compte existe** : même réponse, même délai, mêmes limites ; un refus ne dit pas
+  laquelle des deux preuves était fausse.
+- **Adresse confirmée exigée** (par realm, désactivé par défaut) : une panne d'envoi ne bloque pas un compte
+  existant, et qui peut changer les réglages de mail n'est jamais retenu. Un nouveau compte, lui, attend.
+- **Alertes** : nouvel appareil, mot de passe changé, double authentification ajoutée ou retirée, clés
+  renouvelées, compte bloqué, verrou d'urgence, connexions refusées en série. Personne ne peut les couper.
+  Elles ne portent ni lien ni secret. Un appareil est reconnu par un cookie `T10_BROWSER`, posé uniquement
+  sur les realms qui envoient des mails.
+- **Le mot de passe du serveur** est chiffré par le coffre, jamais réaffiché ni écrit au journal. Une
+  connexion sans chiffrement n'est acceptée que vers la machine locale, et STARTTLS ne redescend jamais en clair.
+
+---
+
 ## Réponses à usage unique
 
 Un code TOTP ouvre **une** connexion. Il reste valable pendant toute sa fenêtre de 30 secondes, et le

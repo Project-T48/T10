@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.context.AppContext;
@@ -63,6 +64,7 @@ final class ApiSupport {
     }
 
     static void fireLoginFailure(String realmId, LoginAttempt attempt) {
+        SecurityAlerts.loginFailed(realmId, attempt.idUser());
         fire(LOGIN_FAILURE_LISTENERS, "onLoginFailure", listener -> listener.onLoginFailure(realmId, attempt));
     }
 

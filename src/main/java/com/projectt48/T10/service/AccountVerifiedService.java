@@ -147,8 +147,7 @@ public class AccountVerifiedService {
                 encryptedSecret != null ? GlobalEncryptCipher.DEFAULT_ALGO.name() : null,
                 effectiveRole.name(), joinsExistingIdentity,
                 federated != null ? federated.issuer() : null, federated != null ? federated.subject() : null,
-                federated != null ? federated.providerId() : null);
-
+                federated != null ? federated.providerId() : null, false);
         // Decided now, by the rule in force now: an agreement not needed is filed as given.
         StatusAccountInVerify userApproval = joinsExistingIdentity
                 ? StatusAccountInVerify.noVerified : StatusAccountInVerify.verified;
@@ -223,6 +222,16 @@ public class AccountVerifiedService {
             return filed;
         }
         return commit(filed.idRequest(), filed.email());
+    }
+
+    /** The address of this waiting registration was proven: its account, whenever it comes, has it confirmed. */
+    public void confirmAddress(String idRequest, String email) {
+        String normalizedEmail = normalizeEmail(email);
+        StoredAccountRequest request = accountVerifiedRepository.findWithBlob(idRequest, normalizedEmail)
+                .filter(StoredAccountRequest::isPending)
+                .orElseThrow(() -> new IllegalArgumentException("Account creation request not found."));
+        accountVerifiedRepository.updateDocument(idRequest, normalizedEmail,
+                seal(unseal(request.blobAccount()).withAddressConfirmed()));
     }
 
     /**

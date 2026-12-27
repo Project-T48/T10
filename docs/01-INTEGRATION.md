@@ -282,6 +282,69 @@ dépend. S'il est en panne **au démarrage**, T10 démarre quand même ; les mot
 ce qui a besoin d'un secret protégé répond « service momentanément indisponible » (503 en REST)
 jusqu'à son retour. Rien n'est jamais déclaré perdu ni écrit en clair pendant ce temps.
 
+### Envoyer des mails (0.0.191)
+
+**Totalement facultatif.** Sans serveur d'envoi, T10 fonctionne comme avant : rien à ajouter, rien à
+écrire, rien de visible pour les comptes. Avec un serveur, un realm peut confirmer les adresses, demander
+un code **en plus** de la clé de secours pour un mot de passe oublié, et envoyer des alertes de sécurité.
+
+1. Ajoutez la bibliothèque à votre application (T10 la déclare `optional`) :
+
+```xml
+<dependency>
+    <groupId>org.eclipse.angus</groupId>
+    <artifactId>jakarta.mail</artifactId>
+    <version>2.0.5</version>
+</dependency>
+```
+
+2. Dans l'espace développeur du realm par défaut, *Envoi de mails* : serveur, expéditeur, essai, realms
+   servis. Rien n'est enregistré tant que l'essai n'a pas été accepté. Voir
+   [Panel admin](05-PANEL-ADMIN.md#envoi-de-mails).
+
+Pour vos propres messages, par le même serveur :
+
+```java
+if (Mail.isAvailable(realmId)) {
+    MailResult envoi = Mail.send(realmId, "client@example.com", "Votre commande", texte, html);
+    // envoi.outcome() : ACCEPTED, NO_SERVER, REFUSED, UNREACHABLE — jamais d'exception
+}
+```
+
+L'appel attend la réponse du serveur (25 secondes au pire) : lancez-le hors de la requête si personne
+n'attend le résultat. Échappez vous-même ce qui vient d'une personne dans `html`.
+
+La classe du realm peut implémenter `MailSupport`. Tout y est facultatif :
+
+```java
+public class MonRealm implements FullRealmDefinition, MailSupport {
+    // Graine : lue une fois, puis l'écran décide seul.
+    @Override public MailServerSettings mailServer() {
+        return new MailServerSettings("smtp.example.com", 587, MailEncryption.STARTTLS,
+                "compte", motDePasse, "noreply@example.com", null);
+    }
+    @Override public boolean confirmedAddressRequired() { return true; }
+
+    // La page publique où taper le code : ajoutée en lien au message. https seulement.
+    @Override public String codePage() { return "https://app.example.com/login"; }
+
+    // Votre version des messages : null = celle de T10.
+    @Override public MailVersion mail(MailRequest demande) {
+        return MailVersion.wrapping(ENTETE_HTML, PIED_HTML);           // les textes de T10, votre habillage
+        // ou MailVersion.message(sujet, texte, html)                  // un message entier
+    }
+}
+```
+
+`MailRequest` donne le type de message, la langue, le code et des valeurs **déjà échappées** pour le HTML
+(`name()`, `device()`…). Si votre version échoue, est vide ou oublie le code, T10 envoie la sienne et
+l'écrit au journal.
+
+**Pour vos propres pages :** `AddressConfirmation` (demander, confirmer, `isRequiredToRegister`) et
+`PasswordRecovery` (`start`, `check`, `complete`). Un realm qui exige des adresses confirmées refuse
+`Accounts.commitRegistration(…, session)` par `AddressNotConfirmedException` tant que le code n'a pas été
+rendu, et retient à l'arrivée (`HandOffStep.CONFIRM_ADDRESS`) un compte existant qui n'a pas confirmé.
+
 ---
 
 ## 3. Protéger les vues
@@ -827,6 +890,13 @@ Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel po
 | `POST session/renew` | `{renewToken}` — jamais de mot de passe | un état : `OPEN` (avec le `renewToken` suivant), `OTP_REQUIRED` si le realm exige le second facteur, ou ce qui est dû d'abord ; `RENEWAL_REFUSED` (401) pour un jeton inconnu, déjà utilisé, expiré ou révoqué |
 | `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
 | `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` ; `darkTheme` et `language` se rabattent sur le realm quand le compte n'a rien enregistré (compte créé depuis un autre système, par exemple) |
+| `GET me/address` | — (Bearer) | `{email, confirmed, available}` (0.0.191) |
+| `POST me/address/request` | — (Bearer) | `{code}` : `SENT`, `LIMITED`, `OUTAGE`, `NOT_AVAILABLE` ou `NOT_NEEDED` |
+| `POST me/address/confirm` | `{code}` (Bearer) | comme `me/address` ; `CODE_REFUSED` (403) |
+| `POST address` | `{pendingId}` | `CONFIRM_ADDRESS` à nouveau |
+| `POST address/request` | `{pendingId}` | `{code}`, comme `me/address/request` |
+| `POST address/confirm` | `{pendingId, code}` | un état ; `CODE_REFUSED` (403) |
+| `POST address/skip` | `{pendingId}` | un état, seulement si l'envoi vient d'échouer (`OUTAGE`) ; sinon `ADDRESS_NOT_CONFIRMED` (409) |
 | `POST logout` | — (Bearer) | 204 — le `renewToken` de la session est révoqué avec elle |
 
 Les états :
@@ -838,6 +908,7 @@ Les états :
 | `BROWSER` | affiche `verificationUri` et `code` (ou `verificationUriComplete`), puis interroge `handoff/poll` avec `pollId` tous les `interval` secondes |
 | `CONTINUE` | le captcha a été passé dans le navigateur : renvoie `login` avec le même `pendingId` |
 | `ORDERS` | des ordres attendent à la connexion (0.0.171) : `keys` (des clés à noter), `offered` (export, effacements proposés une fois), `pendingId` — le client les fait par les appels `orders/…`, ou dans un navigateur avec `browser` (`code`, `verificationUri`, `pollId`… comme `BROWSER`) |
+| `CONFIRM_ADDRESS` | le realm exige une adresse confirmée (0.0.191) : `pendingId`, `email`, `canSkip` — le client demande le code et le renvoie par les appels `address/…`, ou dans un navigateur avec `browser` si le realm donne une page |
 | `ERASED` | un effacement confirmé par `orders/erase` : le compte et la connexion n'existent plus |
 
 Un refus est en **RFC 9457** (`application/problem+json`) : `type` (`urn:t10:problem:…`), `code`

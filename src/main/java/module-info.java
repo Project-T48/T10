@@ -25,6 +25,8 @@ module com.projectt48.T10 {
     requires org.postgresql.jdbc;
     requires flyway.core;
     requires jakarta.validation;
+    // static: optional at run time, one class speaks to it (mail.SmtpTransport)
+    requires static jakarta.mail;
 
     exports com.projectt48.T10.api;
     exports com.projectt48.T10.models;
@@ -42,6 +44,7 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.spi to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.context to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.db to com.projectt48.T10.vaadin;
+    exports com.projectt48.T10.mail to com.projectt48.T10.vaadin;
     exports com.projectt48.T10.policy to com.projectt48.T10.vaadin;
     exports com.projectt48.T10.security to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.service to com.projectt48.T10.vaadin;

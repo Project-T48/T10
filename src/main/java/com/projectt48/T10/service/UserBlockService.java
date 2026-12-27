@@ -1,6 +1,8 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DbManager;
+import com.projectt48.T10.enums.MailType;
+import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.db.UserBlockDataBase;
 
@@ -44,6 +46,13 @@ public class UserBlockService {
         long timestampEnd = durationMillis == -1 ? -1 : now + durationMillis;
         repository.setBlock(idUser, idRealmOrNull, idUserOrderBlock, now, timestampEnd);
         changes.incrementAndGet();
+        // Set by the holder: the emergency lock (Connections#isEmergencyLock).
+        MailType alert = idUser.equals(idUserOrderBlock) ? MailType.EMERGENCY_LOCK : MailType.ACCOUNT_BLOCKED;
+        if (idRealmOrNull != null) {
+            SecurityAlerts.tell(idRealmOrNull, idUser, alert);
+        } else {
+            SecurityAlerts.tellEverywhere(idUser, alert);
+        }
     }
 
     public void clearBlock(String idUser, String idRealmOrNull) {

@@ -14,6 +14,8 @@ import com.projectt48.T10.security.T10Permissions;
 public enum AdminPageDisplay {
     dashboard("T10TitleAdminDashboardMain", Role.ADMIN, T10Permissions.MONITORING),
     realmConf("T10TitleAdminDashboardRealm", Role.DEV, T10Permissions.INSTALLATION_REALMS),
+    /** Outgoing mail, for the whole installation: servers, the realms that carry them, words. */
+    mail("T10TitleAdminDashboardMail", Role.DEV, T10Permissions.INSTALLATION_REALMS),
     userManagement("T10TitleAdminDashboardUser", Role.ADMIN, T10Permissions.ACCOUNTS_MANAGE),
     /**
      * The registrations filed on the realm: those waiting for a decision, and the refusals to lift.

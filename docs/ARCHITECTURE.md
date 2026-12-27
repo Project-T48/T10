@@ -445,6 +445,22 @@ Points de sécurité à retenir :
 
 ---
 
+## Mail (0.0.191)
+
+Paquet `mail`, facultatif de bout en bout. **`SmtpTransport`** est la seule classe qui touche
+`jakarta.mail`, chargée seulement si **`MailLibrary`** la trouve. Tables `confMailServer`, `confMailRealm`,
+`confMailText` (base configuration), mot de passe par `VaultReference`.
+
+- **`MailService`** — disponible ou non pour un realm, envoi, panne retenue 10 minutes.
+- **`MailComposer`**, `MailTexts`, `MailHtml` — le message de T10 (textes fournis, puis ceux de l'écran), et la version du realm (`MailSupport#mail`), écartée si elle est inutilisable.
+- **`MailCodes`**, `MailQuota`, `MailCodeActions` — les codes, en session, et leurs limites.
+- **`AddressRule`** — qui est retenu ; `api.AddressConfirmation` et `api.PasswordRecovery` tiennent les règles, quel que soit l'écran.
+- **`SecurityAlerts`**, `KnownDevices` — envoyées en arrière-plan : une panne n'annule jamais l'action.
+- **`MailActions`** — ce que fait l'écran, audité ; **`MailSeed`** — la graine de la classe du realm, une fois.
+- L'adresse confirmée et les appareils connus sont dans le blob du compte (`AccountBlob`).
+
+---
+
 ## Panel admin
 
 `AdminCenter` (route `/adminCenter`, ADMIN uniquement) — hub dont les onglets sont générés en

@@ -4,6 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.PendingOrderType;
+import com.projectt48.T10.mail.AddressRule;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
@@ -15,7 +16,7 @@ import java.util.stream.Stream;
 
 /**
  * What a login leaves to hand over or to ask before the application is used: rescue keys to note,
- * a password to replace, an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
+ * a password to replace, an address to confirm, an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
  * view, CompleteAccountView — rather than on whatever page the login leads to, which may be the
  * host's and cannot be relied on to show it.
  *
@@ -39,6 +40,7 @@ public final class Arrival {
     static boolean owedAtLogin(String realmId, String idUser, HttpSession session) {
         try {
             return ApiSupport.isPasswordExpired(session, realmId)
+                    || AddressConfirmation.isMarked(realmId, session)
                     || !ApiSupport.ordersReady(session, realmId).isEmpty()
                     || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
         } catch (RuntimeException failure) {
@@ -56,6 +58,9 @@ public final class Arrival {
         try {
             if (!AppContext.get().getPendingOrderService().waitingFor(realmId, idUser).isEmpty()) {
                 return Optional.of(HandOffStep.PENDING_ORDERS);
+            }
+            if (AddressRule.holds(realmId, idUser)) {
+                return Optional.of(HandOffStep.CONFIRM_ADDRESS);
             }
             return AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser)
                     ? Optional.of(HandOffStep.REGISTRATION_STEPS) : Optional.empty();
@@ -84,7 +89,7 @@ public final class Arrival {
 
     /**
      * The browser step this realm's arrival needs, for a session without a browser (T10-rest): the
-     * password first, then the orders; empty when nothing is owed.
+     * password first, then the address, then the orders; empty when nothing is owed.
      */
     public static Optional<HandOffStep> dueStep(String realmId, HttpSession session) {
         if (!isDue(realmId, session)) {
@@ -118,12 +123,27 @@ public final class Arrival {
         if (ApiSupport.isPasswordExpired(session, realmId)) {
             return HandOffStep.PASSWORD_ROTATION;
         }
+        if (AddressConfirmation.isOwed(realmId, session)) {
+            return HandOffStep.CONFIRM_ADDRESS;
+        }
         return ApiSupport.ordersReady(session, realmId).isEmpty()
                 ? HandOffStep.REGISTRATION_STEPS : HandOffStep.PENDING_ORDERS;
     }
 
-    /** Gone through: the realm becomes usable, the application is free to be used. */
+    /**
+     * Gone through: the realm becomes usable, the application is free to be used.
+     *
+     * @throws IllegalStateException the password has still to be replaced, or the address to be confirmed
+     */
     public static void done(String realmId, HttpSession session) {
+        if (isDue(realmId, session) && ApiSupport.isPasswordExpired(session, realmId)) {
+            throw new IllegalStateException("[T10] Arrival on " + realmId + " not over: the password of the account "
+                    + "is still to be replaced.");
+        }
+        if (AddressConfirmation.isOwed(realmId, session)) {
+            throw new IllegalStateException("[T10] Arrival on " + realmId + " not over: the address of the account "
+                    + "is not confirmed yet (AddressConfirmation).");
+        }
         ApiSupport.securityContext(realmId, session).completeArrival(session);
         // Gone through for a REST client (HandOff#lend): its session is free too.
         HandOff.arrivalDone(realmId, session);

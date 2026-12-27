@@ -152,6 +152,12 @@ public class AccountVerifiedDataBase {
     }
 
     /** The full row, document included — see the class javadoc for who may call this. */
+    /** Replaces the document of a request still holding one. */
+    public void updateDocument(String idRequest, String email, String blob) {
+        executeUpdate(dbManager, "UPDATE confAccountBlobVerif SET blobAccount = ? WHERE idRequest = ? AND email = ? AND "
+                + WAITING, "Error updating the document of a request", blob, idRequest, email);
+    }
+
     public Optional<StoredAccountRequest> findWithBlob(String idRequest, String email) {
         return querySingle(dbManager, COLUMNS_WITH_BLOB + " WHERE idRequest = ? AND email = ?",
                 AccountVerifiedDataBase::toInfoWithBlob, idRequest, email);

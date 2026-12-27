@@ -15,6 +15,11 @@ public enum HandOffStep {
     OIDC,
     /** A password that has to go, replaced at the login (PasswordPolicySupport#passwordRotation). */
     PASSWORD_ROTATION,
+    /**
+     * An address the realm asks to have confirmed (MailSupport): a client may do it itself as well, the code
+     * read in the mailbox (T10-rest, address/request and address/confirm).
+     */
+    CONFIRM_ADDRESS,
     /** A step of the realm's registration the account still owes (RegistrationStepsSupport). */
     REGISTRATION_STEPS,
     /** An order waiting for its holder at the login: rescue keys, an export, an erasure. */

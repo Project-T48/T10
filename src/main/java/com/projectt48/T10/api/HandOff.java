@@ -35,8 +35,7 @@ public final class HandOff {
 
     /** The steps done in the browser on the client's account rather than for its session. */
     private static final Set<HandOffStep> ARRIVAL = Set.of(HandOffStep.PASSWORD_ROTATION,
-            HandOffStep.REGISTRATION_STEPS, HandOffStep.PENDING_ORDERS);
-
+            HandOffStep.REGISTRATION_STEPS, HandOffStep.PENDING_ORDERS, HandOffStep.CONFIRM_ADDRESS);
     /** What a browser going through an arrival for a client holds. */
     private record Lent(String code, boolean signedInHere) implements Serializable {
     }
@@ -193,6 +192,7 @@ public final class HandOff {
         // What the client's login found waiting, found again for this browser: the arrival view
         // reads it from the session it runs in.
         ApiSupport.markPasswordExpired(browser, realmId, ApiSupport.isPasswordExpired(handOff.get().target(), realmId));
+        AddressConfirmation.markOwed(realmId, browser, AddressConfirmation.isOwed(realmId, handOff.get().target()));
         Auth.notePendingAccountRequests(realmId, account.idUser(), browser);
         if (signedInHere) {
             // Signed in for the arrival only: held there, as the client is, until it is gone through.
@@ -227,6 +227,7 @@ public final class HandOff {
         HandOffRegistry.byCode(lent.code()).ifPresent(handOff -> {
             ApiSupport.securityContext(realmId, handOff.target()).completeArrival(handOff.target());
             ApiSupport.markPasswordExpired(handOff.target(), realmId, false);
+            AddressConfirmation.markOwed(realmId, handOff.target(), false);
             HandOffRegistry.done(handOff);
         });
         browser.setAttribute(ATTR_FINISHED, Boolean.TRUE);

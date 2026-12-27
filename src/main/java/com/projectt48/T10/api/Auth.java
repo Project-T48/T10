@@ -10,6 +10,8 @@ import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
 import jakarta.annotation.Nullable;
 import com.projectt48.T10.policy.PasswordHasher;
+import com.projectt48.T10.mail.AddressRule;
+import com.projectt48.T10.mail.KnownDevices;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.LoginAttempt;
@@ -262,8 +264,10 @@ public final class Auth {
                                 HttpSession session) {
         ApiSupport.markPasswordExpired(session, realmId, passwordExpired);
         notePendingAccountRequests(realmId, idUser, session);
+        AddressConfirmation.markOwed(realmId, session, addressOwed(realmId, idUser));
         boolean owed = Arrival.owedAtLogin(realmId, idUser, session);
         ApiSupport.securityContext(realmId, session).login(new UserId(idUser), session, owed);
+        KnownDevices.loggedIn(realmId, idUser, session);
         ApiSupport.fireLoginSuccess(realmId, idUser);
         if (!owed) {
             return new AuthResult.Success(idUser, deviceToken);
@@ -272,6 +276,17 @@ public final class Auth {
         LogAPI.info("Auth", "[T10] Login of identity " + idUser + " on " + realmId
                 + " held at its arrival: " + step + " owed first.");
         return new AuthResult.ArrivalRequired(idUser, step, deviceToken);
+    }
+
+    /** Not known is not owed: only a rule that can be read holds anybody. */
+    private static boolean addressOwed(String realmId, String idUser) {
+        try {
+            return AddressRule.holds(realmId, idUser);
+        } catch (RuntimeException failure) {
+            LogAPI.warn("Auth", "[T10] Whether the address of " + idUser + " is confirmed on " + realmId
+                    + " could not be read: " + failure.getMessage());
+            return false;
+        }
     }
 
     static Optional<AuthResult.Blocked> blockedResult(String realmId, String idUser) {

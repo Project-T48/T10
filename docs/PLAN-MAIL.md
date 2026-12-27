@@ -1,6 +1,6 @@
 # Plan — T10 envoie des messages (jakarta-mail)
 
-État : **décidé le 26 décembre 2026, rien n'est codé.** Le code commence le lundi 28 décembre 2026, à la demande de l'utilisateur.
+État : **décidé le 26 décembre 2026, codé dans la 0.0.191** (27 décembre 2026, plus tôt que prévu à la demande de l'utilisateur).
 
 ## En bref
 

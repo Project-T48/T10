@@ -1,5 +1,10 @@
 package com.projectt48.T10.api;
 
+import jakarta.annotation.Nullable;
+import com.projectt48.T10.security.CurrentHttpRequest;
+import com.projectt48.T10.mail.MailCodes;
+import com.projectt48.T10.mail.MailCodeActions;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.context.StartupWindow;
@@ -49,16 +54,24 @@ public final class Admin {
         return secContext.isSignedIn() && AdminAccountBootstrap.mayReplaceEmail(realmId, secContext.getUserId());
     }
 
+    /** The same, no code given: enough where this realm sends no mail. */
+    public static AdminEmailChange changeInitialAdminEmail(String realmId, String newEmail, String currentPassword,
+                                                           HttpSession session) {
+        return changeInitialAdminEmail(realmId, newEmail, currentPassword, null, session);
+    }
+
     /**
      * Replaces the derived address of the installation's administrator with a real one, confirmed by
-     * the password of this realm's account. T10 sends no mail: the address is taken as typed. The
+     * the password of this realm's account — and, on a realm that sends mail, by a code sent to the new
+     * address: the first call sends it, the same call with the code makes the change. Without mail, or when
+     * the message cannot be sent, the address is taken as typed. The
      * identity is the same on every realm, so the address changes on all of them, and it stays the
      * installation's administrator — the new address is kept as the installation's.
      *
      * @throws com.projectt48.T10.exceptions.TooManyAttemptsException too many wrong passwords
      */
     public static AdminEmailChange changeInitialAdminEmail(String realmId, String newEmail, String currentPassword,
-                                                           HttpSession session) {
+                                                           @Nullable String code, HttpSession session) {
         if (!canChangeInitialAdminEmail(realmId, session)) {
             return AdminEmailChange.NOT_ALLOWED;
         }
@@ -79,7 +92,31 @@ public final class Admin {
         if (requests.getAllRecordsNoBlobForEmail(current).stream().anyMatch(StoredAccountRequest::isPending)) {
             return AdminEmailChange.REQUEST_WAITING;
         }
+        boolean confirmed = false;
+        if (AppContext.get().getMailService().isAvailable(realmId)) {
+            if (code == null || code.isBlank()) {
+                switch (MailCodeActions.send(session, realmId, MailCodes.Purpose.ADMIN_ADDRESS, email, email,
+                        AppContext.get().getUserService().username(realmId, idUser), I18n.getLocale(realmId, idUser),
+                        CurrentHttpRequest.remoteAddress())) {
+                    case SENT -> {
+                        return AdminEmailChange.CODE_SENT;
+                    }
+                    case LIMITED -> {
+                        return AdminEmailChange.CODE_LIMITED;
+                    }
+                    default -> LogAPI.warn("Admin", "[T10] Address of the installation's administrator taken as typed "
+                            + "on " + realmId + ": the message could not be sent.");
+                }
+            } else if (MailCodeActions.spend(session, realmId, MailCodes.Purpose.ADMIN_ADDRESS, email, code)) {
+                confirmed = true;
+            } else {
+                return AdminEmailChange.WRONG_CODE;
+            }
+        }
         AdminAccountBootstrap.replaceEmail(idUser, email);
+        if (confirmed) {
+            AppContext.get().getUserService().updateAccountBlob(realmId, idUser, blob -> blob.withConfirmedAddress(email));
+        }
         AdminAuditLogger.record(realmId, "admin.email", "from=" + current + " to=" + email);
         return AdminEmailChange.CHANGED;
     }

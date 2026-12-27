@@ -47,6 +47,9 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             "confRealmSetting",
             "confRealmIcon",
             "confConfigHistory",
+            "confMailServer",
+            "confMailRealm",
+            "confMailText",
             "confInstallation"));
 
     /** T10's databases, in the order they are shown. */
@@ -78,7 +81,9 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
             new VaultReference(CONFIGURATION, "confOidcProvider", "clientSecret", VaultReference.Kind.ENCRYPTED,
                     VaultReference.OnLost.MARK, "realmId", "providerId"),
             new VaultReference(CONFIGURATION, "confCaptchaConfig", "captchaSecretKey", VaultReference.Kind.ENCRYPTED,
-                    VaultReference.OnLost.MARK, "realmId", null));
+                    VaultReference.OnLost.MARK, "realmId", null),
+            new VaultReference(CONFIGURATION, "confMailServer", "smtpPassword", VaultReference.Kind.ENCRYPTED,
+                    VaultReference.OnLost.MARK, "realmId", "serverId"));
 
     /**
      * What T10 kept in its database directory before its three databases: the single local H2 file,

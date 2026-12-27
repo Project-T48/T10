@@ -67,6 +67,7 @@ public class ServletSecurityFilter implements Filter {
         // Held for the thread while the request runs: renewing the session id at login takes the
         // request, and login code only has the session (CurrentHttpRequest).
         HttpServletRequest previous = CurrentHttpRequest.set(req);
+        CurrentHttpRequest.answerWith(req, resp);
         // The realm the navigation guard records for the thread (UserSessionContext) is this
         // request's only: without clearing it, a pooled thread handed the previous request's realm
         UserSessionContext.clearCurrentRealm();

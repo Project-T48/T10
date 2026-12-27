@@ -163,8 +163,8 @@ administrateur à l'ancienne adresse `admin-<realm>@t10.local`, garde celle-là.
 Cette adresse est provisoire : personne ne la reçoit. À la connexion, T10 propose à cet
 administrateur deux étapes à lui, par le système d'étapes supplémentaires des realms
 (`RegistrationStepService#stepsFor`), facultatives et proposées une fois par realm : donner sa
-vraie adresse (`Admin.changeInitialAdminEmail`, mot de passe du compte demandé — T10 n'envoie pas
-de message pour la vérifier) et mettre en place sa double authentification. La vraie adresse
+vraie adresse (`Admin.changeInitialAdminEmail`, mot de passe du compte demandé — un code envoyé
+à la nouvelle adresse est demandé en plus si le realm envoie des mails) et mettre en place sa double authentification. La vraie adresse
 remplace la provisoire sur tous les realms, devient celle de l'installation (le compte reste
 reconnu comme l'administrateur initial), s'inscrit dans `configAccountAdmin` et dans l'audit
 (`admin.email`) ; elle ne se change qu'**une fois**. Le changement est refusé tant qu'une demande de

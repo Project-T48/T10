@@ -88,6 +88,7 @@ public class AppContext {
     private final DefaultRealmService defaultRealmService;
     private final BootstrapAdminService bootstrapAdminService;
     private final ConfigHistoryService configHistoryService;
+    private final com.projectt48.T10.mail.MailService mailService;
     /**
      * Whether the settings stored in the configuration database have been applied to the realms
      * (applyStoredSettings).
@@ -127,6 +128,7 @@ public class AppContext {
         this.defaultRealmService = new DefaultRealmService(configuration);
         this.bootstrapAdminService = new BootstrapAdminService(configuration);
         this.configHistoryService = new ConfigHistoryService(configuration);
+        this.mailService = new com.projectt48.T10.mail.MailService(configuration, vault);
         this.userService = new UserService(accounts, vault);
         this.userSetting = new UserSettingService(accounts);
         this.userVerifiedService = new AccountVerifiedService(accounts, vault);
@@ -189,6 +191,11 @@ public class AppContext {
             throw new IllegalStateException("AppContext is not initialized. Check your application startup.");
         }
         return instance;
+    }
+
+    /** The mail of the realms that send some — always there, answering that nothing is available without a server. */
+    public com.projectt48.T10.mail.MailService getMailService() {
+        return mailService;
     }
 
     public static boolean isInitialized() {

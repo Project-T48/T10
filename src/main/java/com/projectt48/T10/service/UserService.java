@@ -13,6 +13,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.UserDataBase;
 import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.MailType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.RandomText;
@@ -21,6 +22,7 @@ import com.projectt48.T10.exceptions.AddressHasIdentityException;
 import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.exceptions.SelfRegistrationDisabledException;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
+import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
@@ -149,9 +151,14 @@ public class UserService {
     public boolean update2FaActivation(String realmId, @Nonnull UserUpdateAccount updateAccount) {
         AppConfig config = getConfig(realmId);
         if (updateAccount.getIdUser() == null || updateAccount.getIdUser().isBlank()) return false;
-
+        boolean hadOne = userRepository.isUseOtp(config.getRealmId(), updateAccount.getIdUser());
         userRepository.updateTwoFactorSecret(config.getRealmId(), updateAccount.getIdUser(), updateAccount.getTwoFactorSecret(),
                 GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
+        if (updateAccount.getTwoFactorSecret() != null) {
+            SecurityAlerts.tell(config.getRealmId(), updateAccount.getIdUser(), MailType.SECOND_FACTOR_ADDED);
+        } else if (hadOne) {
+            SecurityAlerts.tell(config.getRealmId(), updateAccount.getIdUser(), MailType.SECOND_FACTOR_REMOVED);
+        }
         return true;
     }
 
@@ -236,6 +243,16 @@ public class UserService {
             }
             return result;
         }
+    }
+
+    /** What is remembered about this account beyond its columns. */
+    public AccountBlob accountBlob(String realmId, String idUser) {
+        return userRepository.findAccountBlob(realmId, idUser);
+    }
+
+    /** Changes what is remembered about this account, from what it is now. */
+    public void updateAccountBlob(String realmId, String idUser, java.util.function.UnaryOperator<AccountBlob> change) {
+        userRepository.updateAccountBlob(realmId, idUser, change);
     }
 
     public UserId idUser(String realmId, String username) {
@@ -444,6 +461,9 @@ public class UserService {
         userRepository.linkUserToRealmPrepared(config.getRealmId(), idUser, pending.username(),
                 pending.passwordIdHash(), pending.twoFactorSecret(),
                 pending.twoFactorSecretLevel(), pending.twoFactorSecretAlgo());
+        if (pending.addressConfirmed()) {
+            userRepository.updateAccountBlob(config.getRealmId(), idUser, blob -> blob.withConfirmedAddress(pending.email()));
+        }
         AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role);
         firstKeysAtFirstConnection(config.getRealmId(), idUser);
         return idUser;
@@ -480,6 +500,7 @@ public class UserService {
             // Always: whoever held a connection with the old password loses it.
             AppContext.get().getConnectionCutService().cutAll(idUser, config.getRealmId(), keep,
                     CLOSED_BY_PASSWORD_CHANGE);
+            SecurityAlerts.tell(config.getRealmId(), idUser, MailType.PASSWORD_CHANGED);
             return true;
         }
         return false;
@@ -506,7 +527,7 @@ public class UserService {
         }
         long now = System.currentTimeMillis();
         if (!blob.knowsPasswordAge()) {
-            userRepository.storeAccountBlob(realmId, idUser, blob.withPasswordChangedAt(now));
+            userRepository.updateAccountBlob(realmId, idUser, current -> current.withPasswordChangedAt(now));
             return false;
         }
         return rotation.hasExpired(blob.passwordChangedAt(), now);
@@ -527,8 +548,8 @@ public class UserService {
         if (idUser == null || !userRepository.isRegisteredOnRealm(realmId, idUser)) {
             return false;
         }
-        userRepository.storeAccountBlob(realmId, idUser,
-                userRepository.findAccountBlob(realmId, idUser).withPasswordChangeDemandedAt(System.currentTimeMillis()));
+        userRepository.updateAccountBlob(realmId, idUser,
+                blob -> blob.withPasswordChangeDemandedAt(System.currentTimeMillis()));
         AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_PASSWORD_DEMAND);
         return true;
     }

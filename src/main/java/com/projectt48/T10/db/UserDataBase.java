@@ -221,8 +221,15 @@ public class UserDataBase {
         Optional<String> previousIdHash = findPasswordIdHash(realmId, idUser);
         String newIdHash = PasswordHasher.hash(vault, password, level, typeHash);
         String sql = "UPDATE confUserRealm SET password = ?, blobAccount = ? WHERE realmId = ? AND idUser = ?";
-        int updated = executeUpdate(dbManager, sql, "Error updating the password", newIdHash,
-                seal(findAccountBlob(realmId, idUser).withPasswordChangedAt(System.currentTimeMillis())), realmId, idUser);
+        java.util.concurrent.locks.ReentrantLock lock = blobLock(realmId, idUser);
+        lock.lock();
+        int updated;
+        try {
+            updated = executeUpdate(dbManager, sql, "Error updating the password", newIdHash,
+                    seal(findAccountBlob(realmId, idUser).withPasswordChangedAt(System.currentTimeMillis())), realmId, idUser);
+        } finally {
+            lock.unlock();
+        }
 
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         if (updated == 0) {
@@ -248,6 +255,26 @@ public class UserDataBase {
     public void storeAccountBlob(String realmId, String idUser, AccountBlob blob) {
         String sql = "UPDATE confUserRealm SET blobAccount = ? WHERE realmId = ? AND idUser = ?";
         executeUpdate(dbManager, sql, "Error saving the account document", seal(blob), realmId, idUser);
+    }
+
+    /** One change at a time to the documents, or two of them at once would lose one. */
+    private static final java.util.concurrent.locks.ReentrantLock[] BLOB_LOCKS =
+            java.util.stream.Stream.generate(java.util.concurrent.locks.ReentrantLock::new).limit(64)
+                    .toArray(java.util.concurrent.locks.ReentrantLock[]::new);
+
+    private static java.util.concurrent.locks.ReentrantLock blobLock(String realmId, String idUser) {
+        return BLOB_LOCKS[Math.floorMod((realmId + ":" + idUser).hashCode(), BLOB_LOCKS.length)];
+    }
+
+    /** Changes what is remembered about this account, from what it is now. */
+    public void updateAccountBlob(String realmId, String idUser, java.util.function.UnaryOperator<AccountBlob> change) {
+        java.util.concurrent.locks.ReentrantLock lock = blobLock(realmId, idUser);
+        lock.lock();
+        try {
+            storeAccountBlob(realmId, idUser, change.apply(findAccountBlob(realmId, idUser)));
+        } finally {
+            lock.unlock();
+        }
     }
 
     private static AccountBlob readBlob(String realmId, String idUser, String sealed) {

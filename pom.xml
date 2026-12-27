@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.190</version>
+    <version>0.0.191</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -43,6 +43,7 @@
         <snackeyaml.version>2.7</snackeyaml.version>
         <commonCompress.version>1.28.0</commonCompress.version>
         <bcprov.version>1.87</bcprov.version>
+        <jakarta.mail.version>2.0.5</jakarta.mail.version>
 
         <plugin.compiler.version>3.16.0</plugin.compiler.version>
         <plugin.surefire.version>3.7.0</plugin.surefire.version>
@@ -250,6 +251,15 @@
             <artifactId>commons-net</artifactId>
             <version>${commons-net.version}</version>
             <scope>provided</scope>
+        </dependency>
+
+        <!-- Sending mail (docs/02-CONFIGURATION.md): optional. Only an application that sends mail adds it
+             to its own pom.xml; without it T10 starts and works the same (MailLibrary). -->
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>jakarta.mail</artifactId>
+            <version>${jakarta.mail.version}</version>
+            <optional>true</optional>
         </dependency>
 
         <!-- Tests -->

@@ -5,7 +5,7 @@
 | Route | Entrée | Écrans, chacun avec sa permission |
 |---|---|---|
 | `/adminCenter` | `t10.surveillance` (modérateur, administrateur) | tableau de bord et surveillance sécurité (`t10.surveillance`), demandes d'inscription (`t10.demandes.valider`), journal d'audit (`t10.journal.lire`), utilisateurs (`t10.comptes.gerer`), politique de mot de passe, captcha, OIDC (`t10.realm.securite`) |
-| `/devCenter` | `t10.installation.doc` (exploitant, realm par défaut seulement) | configuration realm (`t10.installation.realms`), système actuel des bases (`t10.installation.bases`), structure des bases (`t10.installation.structure`), documentation (`t10.installation.doc`) |
+| `/devCenter` | `t10.installation.doc` (exploitant, realm par défaut seulement) | configuration realm et envoi de mails (`t10.installation.realms`), système actuel des bases (`t10.installation.bases`), structure des bases (`t10.installation.structure`), documentation (`t10.installation.doc`) |
 
 Un onglet n'apparaît que si sa permission est détenue sur le realm affiché ; elle est redemandée à
 chaque ouverture d'onglet. Un modérateur voit donc le tableau de bord, les demandes et le journal,
@@ -55,8 +55,8 @@ prévisible, et un compte qui l'aurait prise après la suppression de l'original
 installation qui n'en veut aucun désactive le compte de bootstrap — décision prise dans le code, là
 où ce genre de décision appartient.
 
-Un sélecteur de realm est présent sur tous les écrans **sauf** *Système actuel des bases* et *Structure
-des bases*, qui portent sur l'instance entière et non sur un realm. Il ne propose que **les realms
+Un sélecteur de realm est présent sur tous les écrans **sauf** *Envoi de mails*, *Système actuel des bases* et
+*Structure des bases*, qui portent sur l'instance entière et non sur un realm. Il ne propose que **les realms
 où le compte connecté détient le rôle du panel** : être connecté à un realm ne suffit pas à
 l'administrer, et le panel s'ouvre toujours sur l'un de ces realms.
 
@@ -217,6 +217,23 @@ déplacement est scellé sur le disque.
 
 Voir [Exploitation](04-EXPLOITATION.md#déplacer-importer) pour ce qui se passe au redémarrage, et
 [Les jeux et l'archive](04-EXPLOITATION.md#les-jeux-et-larchive) pour leur contenu.
+
+---
+
+## Envoi de mails
+
+Pour toute l'installation, depuis le realm par défaut seulement (0.0.191). Facultatif : l'écran dit quand rien
+n'est réglé et, au besoin, quelle bibliothèque ajouter.
+
+- **Ajouter ou modifier un serveur**, en quatre étapes : le serveur, l'expéditeur, l'essai, les realms.
+  Sans essai accepté, rien n'est enregistré. Un mot de passe laissé vide garde l'actuel.
+- **Un realm n'a qu'un serveur** : coché ici, il quitte le précédent ; l'écran le demande avant.
+- **Exiger une adresse confirmée**, realm par realm.
+- **Les textes des messages**, par realm et par langue, en texte simple avec `{realm}`, `{name}`,
+  `{minutes}`, `{date}`, `{device}`, `{count}` ; retour aux textes fournis ; aperçu, et envoi de l'aperçu.
+- **Retirer un serveur** ramène ses realms au fonctionnement sans mail ; l'écran le dit avant.
+
+Chaque changement va au journal d'audit et à l'historique de configuration, sans le mot de passe.
 
 ---
 

@@ -3,6 +3,8 @@ package com.projectt48.T10.service;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.KeyDataBase;
 import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.enums.MailType;
+import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.security.BruteForceGuard;
@@ -51,6 +53,7 @@ public class KeyService {
 
         ReentrantLock lock = lockFor(idUser, idRealm);
         lock.lock();
+        boolean first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
         try {
             if (removeAllKey) {
                 keyDataBase.deleteAllKey(idUser, idRealm);
@@ -64,6 +67,7 @@ public class KeyService {
         } finally {
             lock.unlock();
         }
+        tellRenewed(idUser, idRealm, first || keys.isEmpty());
         return keys;
     }
 
@@ -102,6 +106,7 @@ public class KeyService {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty() || values == null) return false;
         ReentrantLock lock = lockFor(idUser, idRealm);
         lock.lock();
+        boolean first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
         try {
             if (removeAllKey) {
                 if (values.size() != getEnumLength().getValue()) {
@@ -114,9 +119,17 @@ public class KeyService {
             if (!values.isEmpty()) {
                 storeInParallel(idUser, idRealm, values);
             }
+            tellRenewed(idUser, idRealm, first || values.isEmpty());
             return true;
         } finally {
             lock.unlock();
+        }
+    }
+
+    /** The holder is told of keys added or replaced — not of the first ones, handed over at the first login. */
+    private static void tellRenewed(String idUser, String idRealm, boolean notNews) {
+        if (!notNews) {
+            SecurityAlerts.tell(idRealm, idUser, MailType.RESCUE_KEYS_RENEWED);
         }
     }
 

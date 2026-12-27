@@ -5,6 +5,7 @@ import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PasswordRotation;
 import com.projectt48.T10.functions.BrowserContext;
+import com.projectt48.T10.exceptions.AddressNotConfirmedException;
 import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.models.UserUpdateAccount;
@@ -260,11 +261,20 @@ public final class Accounts {
 
     /**
      * Makes the document real, and lets this session sign the new account in without asking again
-     * for what was just typed (see signInAfterRegistration).
+     * for what was just typed (see signInAfterRegistration). On a realm that asks for confirmed addresses,
+     * only once this session has confirmed this one (AddressConfirmation#confirmForRegistration).
+     *
+     * @throws AddressNotConfirmedException it has not: the document stays filed
      */
     public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email,
                                                               HttpSession session) {
+        if (AddressConfirmation.isProvenForRegistration(realmId, email, session)) {
+            AppContext.get().getAccountVerifiedService().confirmAddress(idRequest, email);
+        } else if (AddressConfirmation.isRequiredToRegister(realmId)) {
+            throw new AddressNotConfirmedException(realmId);
+        }
         Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
+        AddressConfirmation.forgetProven(realmId, session);
         settled.filter(AccountRequest::isCreated).ifPresent(created ->
                 ApiSupport.rememberJustRegistered(session, realmId, created.idUser()));
         return settled;

@@ -13,5 +13,11 @@ public enum AdminEmailChange {
     /** Another identity holds that address, or a request waits on it. */
     ADDRESS_TAKEN,
     /** A request waits on the current address: settled first, or it would wait for nobody. */
-    REQUEST_WAITING
+    REQUEST_WAITING,
+    /** This realm sends mail: a code went to the new address, to be given back with the same call. */
+    CODE_SENT,
+    /** Too many codes asked for within the hour: the last one still stands. */
+    CODE_LIMITED,
+    /** Not the code sent to that address, or no longer good. */
+    WRONG_CODE
 }

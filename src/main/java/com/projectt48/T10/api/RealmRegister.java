@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.mail.MailSeed;
 import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.AppLifecycleObserver;
@@ -263,6 +264,7 @@ public class RealmRegister {
             // The default realm has said where the databases are by now: what administrators stored
             // may be read (AppContext#applyStoredSettings).
             AppLifecycleObserver.databasesKnown();
+            MailSeed.settle();
             ServletRealmScanner.scanIfReady();
             RealmConfigValidator.validateRealms();
         } catch (SQLException e) {

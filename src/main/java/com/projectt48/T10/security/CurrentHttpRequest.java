@@ -5,6 +5,7 @@ import jakarta.annotation.Nullable;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -41,6 +42,50 @@ public final class CurrentHttpRequest {
     public static @Nullable String header(String name) {
         HttpServletRequest request = CURRENT.get();
         return (request != null) ? request.getHeader(name) : null;
+    }
+
+    /** Request attribute: the response of the request, set by ServletSecurityFilter. */
+    private static final String ATTR_RESPONSE = CurrentHttpRequest.class.getName() + ".response";
+
+    /** Records what answers {@code request}, for {@link #setCookie}. */
+    static void answerWith(HttpServletRequest request, HttpServletResponse response) {
+        request.setAttribute(ATTR_RESPONSE, response);
+    }
+
+    /** The value of a cookie of the current request, or null outside one or when absent. */
+    public static @Nullable String cookie(String name) {
+        HttpServletRequest request = CURRENT.get();
+        Cookie[] cookies = request == null ? null : request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (cookie.getName().equals(name)) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sets a cookie of T10's own on the current answer, out of the reach of scripts and of other sites.
+     *
+     * @return false when there is no answer to put it on, or it is on its way already
+     */
+    public static boolean setCookie(String name, String value, int maxAgeSeconds) {
+        HttpServletRequest request = CURRENT.get();
+        if (request == null || !(request.getAttribute(ATTR_RESPONSE) instanceof HttpServletResponse response)
+                || response.isCommitted()) {
+            return false;
+        }
+        Cookie cookie = new Cookie(name, value);
+        String path = request.getContextPath();
+        cookie.setPath(path == null || path.isEmpty() ? "/" : path);
+        cookie.setMaxAge(maxAgeSeconds);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(request.isSecure());
+        cookie.setAttribute("SameSite", "Lax");
+        response.addCookie(cookie);
+        return true;
     }
 
     /** The address the request the current thread is serving comes from, or null outside one. */

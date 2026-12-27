@@ -1,6 +1,10 @@
 package com.projectt48.T10.records;
 
+import jakarta.annotation.Nullable;
+
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * What T10 remembers about an account beyond its columns, sealed in confUserRealm.blobAccount: one
@@ -11,18 +15,27 @@ import java.io.Serializable;
  * {@link #UNKNOWN} for an account older than this memory
  * @param passwordChangeDemandedAt when an administrator last demanded a new password, epoch
  * milliseconds, {@link #UNKNOWN} when none did: a password older than that has to go
+ * @param confirmedAddress the address this account proved to be its own, by a code sent to it — null
+ * when it never did; the identity's address changed since, it proves nothing any more
+ * @param knownDevices digests of what the account signed in with, the latest last — null for an account
+ * nothing was recorded of yet, whose first one is not news
  */
-public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt) implements Serializable {
+public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt, @Nullable String confirmedAddress,
+                          @Nullable List<String> knownDevices) implements Serializable {
 
     /** A date nothing was recorded for. */
     public static final long UNKNOWN = 0L;
 
+    /** Devices remembered per account and realm; past it, the oldest are forgotten. */
+    private static final int MAX_DEVICES = 20;
+
     /** An account nothing is remembered about yet. */
-    public static final AccountBlob EMPTY = new AccountBlob(UNKNOWN, UNKNOWN);
+    public static final AccountBlob EMPTY = new AccountBlob(UNKNOWN, UNKNOWN, null, null);
 
     public AccountBlob {
         passwordChangedAt = Math.max(passwordChangedAt, UNKNOWN);
         passwordChangeDemandedAt = Math.max(passwordChangeDemandedAt, UNKNOWN);
+        knownDevices = knownDevices == null ? null : List.copyOf(knownDevices);
     }
 
     public boolean knowsPasswordAge() {
@@ -30,10 +43,31 @@ public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt)
     }
 
     public AccountBlob withPasswordChangedAt(long at) {
-        return new AccountBlob(at, passwordChangeDemandedAt);
+        return new AccountBlob(at, passwordChangeDemandedAt, confirmedAddress, knownDevices);
     }
 
     public AccountBlob withPasswordChangeDemandedAt(long at) {
-        return new AccountBlob(passwordChangedAt, at);
+        return new AccountBlob(passwordChangedAt, at, confirmedAddress, knownDevices);
+    }
+
+    public AccountBlob withConfirmedAddress(@Nullable String address) {
+        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, address, knownDevices);
+    }
+
+    /** Whether this address is the one the account proved to be its own. */
+    public boolean hasConfirmed(@Nullable String address) {
+        return address != null && address.equalsIgnoreCase(confirmedAddress);
+    }
+
+    public boolean knowsDevice(String digest) {
+        return knownDevices != null && knownDevices.contains(digest);
+    }
+
+    public AccountBlob withDevice(String digest) {
+        List<String> devices = new ArrayList<>(knownDevices == null ? List.of() : knownDevices);
+        devices.remove(digest);
+        devices.add(digest);
+        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, confirmedAddress,
+                devices.subList(Math.max(0, devices.size() - MAX_DEVICES), devices.size()));
     }
 }
