@@ -1,13 +1,13 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.T10.exceptions.SecretUnavailableException;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.records.UserId;
-import com.projectt48.T10.records.UserCredentials;
+import com.projectt48.T10.internal.UserCredentials;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;

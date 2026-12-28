@@ -19,7 +19,7 @@ import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.SessionTokenAccess;
+import com.projectt48.T10.internal.SessionTokenAccess;
 import com.projectt48.T10.spi.Extensions;
 import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.T10.spi.RestFront;

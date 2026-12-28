@@ -1,4 +1,4 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
 /**
  * A step T10 itself asks, beside the ones a realm declares (RegistrationStepsSupport): shown the

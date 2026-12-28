@@ -3,7 +3,6 @@ package com.projectt48.T10.context;
 import com.google.gson.Gson;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.service.KeyService;
-import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DbStore;
 import com.projectt48.T10.db.StructureBoot;
@@ -35,16 +34,12 @@ public class AppLifecycleObserver {
 
     /**
      * Writes the registered realms to system properties, so {@link #initialize()} can rebuild them
-     * from there rather than from the in-memory PENDING list.
+     * from there rather than from what is in memory (HostDeclarations).
      */
-    public static void persistRealmConfigs(List<RealmRegister> pending) {
-        List<AppConfig> allPendingConfigs = pending.stream()
-                .flatMap(module -> module.getRealmConfigs().values().stream())
-                .toList();
-
-        System.setProperty("t10.cfg.realmCount", String.valueOf(allPendingConfigs.size()));
-        for (int i = 0; i < allPendingConfigs.size(); i++) {
-            AppConfig cfg = allPendingConfigs.get(i);
+    public static void persistRealmConfigs(List<AppConfig> realms) {
+        System.setProperty("t10.cfg.realmCount", String.valueOf(realms.size()));
+        for (int i = 0; i < realms.size(); i++) {
+            AppConfig cfg = realms.get(i);
             System.setProperty("t10.cfg.initialiseApp." + i, GSON.toJson(sealed(cfg)));
         }
     }
@@ -84,7 +79,7 @@ public class AppLifecycleObserver {
      * gives RealmSettingsSupport#databases is a seed, used at the first start only — the structure recorded
      * then is changed by the DevCenter's structure screen alone.
      */
-    private static final StructureBoot STRUCTURE = new StructureBoot(store -> RealmRegister.getDbTargets().get(store));
+    private static final StructureBoot STRUCTURE = new StructureBoot(store -> store.givenBy(HostDeclarations.dbTargets()));
 
     /** This start's structure: its databases, a move it applied, what the application's code says. */
     public static StructureBoot structure() {
@@ -155,9 +150,9 @@ public class AppLifecycleObserver {
         // Each sweep reads what each realm allows and what each database holds.
         AccountRequestPurge.start();
         VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
-        LostSecrets.start(() -> AppContext.get().getDatabases(), RealmRegister.getLostSecretRepairSeed());
+        LostSecrets.start(() -> AppContext.get().getDatabases(), HostDeclarations.repairLostSecretsSeed());
         // Never waited for: the key server may start after T10, in the same application.
-        VaultProtection.start(() -> AppContext.get().getDatabases(), RealmRegister.getKeyServerSeed());
+        VaultProtection.start(() -> AppContext.get().getDatabases(), HostDeclarations.keyServerSeed());
     }
 
     public static void initialize() throws SQLException {
@@ -190,12 +185,12 @@ public class AppLifecycleObserver {
                 + T10Version.name() + " version " + T10Version.version());
         KillSwitch.announceIfEngaged();
 
-        List<RealmRegister> configs = RealmRegister.getPending();
+        List<AppConfig> configs = HostDeclarations.realms();
 
-        // 1. System Properties: the restore path of a Quarkus dev-mode reload, where PENDING comes
+        // 1. System Properties: the restore path of a Quarkus dev-mode reload, where the declarations come
         // back holding T10's own realm only.
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
-        if (realmCount > 0 && !hostRealmPending(configs)) {
+        if (realmCount > 0 && !HostDeclarations.hasHostRealm()) {
             LogAPI.info("AppLifecycleObserver", "[T10] Retrieving " + realmCount + " T10 realm(s) via System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 return;
@@ -205,25 +200,19 @@ public class AppLifecycleObserver {
         }
 
         // 2. Direct in-memory registrations.
-        if (configs.isEmpty()) {
-            LogAPI.warn("AppLifecycleObserver", "[T10] No T10 configuration found.");
-            return;
-        }
         // Which databases are decided the first time each is used, not now
         T10Databases databases = T10Databases.decidedAtFirstUse(AppLifecycleObserver::effectiveDbTarget);
         KeyService keyService = new KeyService(databases.accounts(), databases.vault());
 
-        for (RealmRegister cfg : configs) {
-            for (AppConfig realmConfig : cfg.getRealmConfigs().values()) {
-                try {
-                    AppContext.registerRealm(realmConfig, databases, keyService);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                }
+        for (AppConfig realmConfig : configs) {
+            try {
+                AppContext.registerRealm(realmConfig, databases, keyService);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
             }
         }
 
-        LogAPI.info("AppLifecycleObserver", "[T10] " + configs.size() + " module(s), " + AppContext.get().getAllConfigs().size() + " active realm(s).");
+        LogAPI.info("AppLifecycleObserver", "[T10] " + AppContext.get().getAllConfigs().size() + " active realm(s).");
         // No administrator created here: the databases are not settled yet (whenDatabasesKnown).
     }
 
@@ -240,7 +229,7 @@ public class AppLifecycleObserver {
      */
     private static boolean restoreInstance() {
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
-        if (realmCount == 0 || hostRealmPending(RealmRegister.getPending())) {
+        if (realmCount == 0 || HostDeclarations.hasHostRealm()) {
             return false;
         }
         for (int i = 0; i < realmCount; i++) {
@@ -261,16 +250,6 @@ public class AppLifecycleObserver {
             }
         }
         return false;
-    }
-
-    /**
-     * Whether a realm of the host — not T10's own technical one — is among the pending
-     * registrations.
-     */
-    private static boolean hostRealmPending(List<RealmRegister> pending) {
-        return pending.stream()
-                .flatMap(module -> module.getRealmConfigs().values().stream())
-                .anyMatch(config -> config != null && !config.isTechnicalRealm());
     }
 
     /**
@@ -326,7 +305,7 @@ public class AppLifecycleObserver {
 
             if (restored == 0) {
                 // Nothing usable in the properties: say so, and let the caller fall through to the
-                // in-memory PENDING branch rather than come up with no realms at all.
+                // in-memory branch rather than come up with no realms at all.
                 LogAPI.warn("AppLifecycleObserver", "[T10] No realm restored from System Properties out of "
                         + realmCount + " announced — falling back to the host's registration.");
                 return false;

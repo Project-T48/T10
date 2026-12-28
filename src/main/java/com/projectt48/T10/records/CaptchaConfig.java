@@ -35,6 +35,11 @@ public record CaptchaConfig(String realmId, CaptchaProvider provider, String sit
         this(realmId, provider, siteKey, secretKey, false, false);
     }
 
+    /** This one without its secret: what api.Captcha hands over. */
+    public CaptchaConfig withoutSecret() {
+        return new CaptchaConfig(realmId, provider, siteKey, null, secretLost, secretUnavailable);
+    }
+
     /** Whether ALTCHA stands in for it: its secret cannot be used, lost or out of reach. */
     public boolean needsStandIn() {
         return secretLost || secretUnavailable;

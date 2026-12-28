@@ -1,4 +1,4 @@
-package com.projectt48.T10.records;
+package com.projectt48.T10.internal;
 
 import com.projectt48.T10.enums.KeyServerProblem;
 import jakarta.annotation.Nullable;

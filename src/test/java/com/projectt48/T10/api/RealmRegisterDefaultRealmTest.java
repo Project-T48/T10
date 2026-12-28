@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.context.HostDeclarations;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 import com.projectt48.T10.interfaces.KeyServerSupport;
 import com.projectt48.T10.records.KeyServerSettings;
@@ -42,7 +43,7 @@ class RealmRegisterDefaultRealmTest {
 
     @AfterEach
     void forgetWhatTheseTestsDeclared() {
-        RealmRegister.takeFromDefaultRealm(new T20());
+        HostDeclarations.takeFromDefaultRealm(new T20());
     }
 
     @Test
@@ -68,17 +69,17 @@ class RealmRegisterDefaultRealmTest {
                 () -> new RealmRegister().realm(GivesAKeyServer.class).register());
         assertTrue(refused.getMessage().contains("KeyServerSupport"));
 
-        assertNull(RealmRegister.getKeyServerSeed());
-        RealmRegister.takeFromDefaultRealm(new GivesAKeyServer());
-        assertEquals("app", RealmRegister.getKeyServerSeed().application());
-        assertNull(RealmRegister.getKeyServerHealth());
+        assertNull(HostDeclarations.keyServerSeed());
+        HostDeclarations.takeFromDefaultRealm(new GivesAKeyServer());
+        assertEquals("app", HostDeclarations.keyServerSeed().application());
+        assertNull(HostDeclarations.keyServerHealth());
     }
 
     @Test
     @DisplayName("What the default realm declares is what T10 reads, a blank name being none")
     void defaultRealmDeclarationsAreTaken() {
         T10DbTargets targets = new T10DbTargets(null, null, null);
-        RealmRegister.takeFromDefaultRealm(new T20() {
+        HostDeclarations.takeFromDefaultRealm(new T20() {
             @Override
             public String application() {
                 return "  boutique ";
@@ -89,10 +90,10 @@ class RealmRegisterDefaultRealmTest {
                 return targets;
             }
         });
-        assertEquals("boutique", RealmRegister.getApplicationName());
-        assertEquals(targets, RealmRegister.getDbTargets());
+        assertEquals("boutique", HostDeclarations.applicationName());
+        assertEquals(targets, HostDeclarations.dbTargets());
 
         RealmRegisterTesting.application("  ");
-        assertNull(RealmRegister.getApplicationName());
+        assertNull(HostDeclarations.applicationName());
     }
 }

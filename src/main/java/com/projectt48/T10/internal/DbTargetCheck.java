@@ -1,4 +1,4 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
 /** What the trial of a database's place found (functions.DbConnectivityTester). */
 public enum DbTargetCheck {

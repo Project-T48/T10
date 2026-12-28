@@ -32,16 +32,16 @@ class TokensTest extends AppContextTestBase {
     @DisplayName("A blocked account's token is refused, and works again once the block is lifted")
     void blockedAccountTokenIsRefused() {
         String idUser = register();
-        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
         assertTrue(Tokens.verify(token).isPresent());
 
-        Admin.blockAccount(HOST_REALM, idUser, "tokens-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "tokens-test", MINUTE);
         try {
             // Found on the runtime walkthrough: sessions and logins honoured the block, tokens did
             // not.
             assertTrue(Tokens.verify(token).isEmpty(), "A blocked account must open nothing any more with its tokens");
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
 
         assertTrue(Tokens.verify(token).isPresent());
@@ -51,11 +51,11 @@ class TokensTest extends AppContextTestBase {
     @DisplayName("A blocked account is told so only with the token's right secret")
     void blockIsToldOnlyWithTheSecret() {
         String idUser = register();
-        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
         String wrongSecret = token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A");
         assertEquals(ApiTokenCheck.Status.INVALID, Tokens.check(wrongSecret).status());
 
-        Admin.blockAccount(HOST_REALM, idUser, "tokens-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "tokens-test", MINUTE);
         try {
             // Code review 0.0.155, the owner's choice: told before the secret, "blocked" named the
             // account behind a public id to whoever held it.
@@ -65,7 +65,7 @@ class TokensTest extends AppContextTestBase {
             assertEquals(ApiTokenCheck.Status.BLOCKED, check.status());
             assertEquals(HOST_REALM, check.info().realmId());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
 
         assertEquals(ApiTokenCheck.Status.VALID, Tokens.check(token).status());
@@ -75,14 +75,14 @@ class TokensTest extends AppContextTestBase {
     @DisplayName("A revoked token names nothing, its account blocked or not")
     void revokedTokenOfBlockedAccountIsInvalid() {
         String idUser = register();
-        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
-        Tokens.revokeAll(HOST_REALM, idUser);
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
+        Tokens.revokeAllWithoutProof(HOST_REALM, idUser);
 
-        Admin.blockAccount(HOST_REALM, idUser, "tokens-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "tokens-test", MINUTE);
         try {
             assertEquals(ApiTokenCheck.Status.INVALID, Tokens.check(token).status());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 }

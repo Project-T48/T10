@@ -224,7 +224,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     void blockedAccountBasicCallIsTold() throws Exception {
         String email = registerOnHost();
         String idUser = Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser();
-        Admin.blockAccount(HOST_REALM, idUser, "filter-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
         try {
             FakeHttp.Response rightPassword = new FakeHttp.Response();
             RecordingChain chain = run(basic(email, PASSWORD), rightPassword);
@@ -243,7 +243,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
             assertEquals(401, wrongPassword.status());
             assertTrue(wrongPassword.body().contains("\"invalid_credentials\""), wrongPassword.body());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
@@ -262,8 +262,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     @DisplayName("A blocked account's token is told 403 only with its right secret")
     void blockedAccountTokenWithAWrongSecretIsInvalid() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
-        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
-        Admin.blockAccount(HOST_REALM, idUser, "filter-test", MINUTE);
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
         try {
             String forged = token.substring(0, token.lastIndexOf('_') + 1) + "x".repeat(32);
             FakeHttp.Response response = new FakeHttp.Response();
@@ -274,7 +274,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
             assertEquals(401, response.status());
             assertTrue(response.body().contains("\"invalid_credentials\""), response.body());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
@@ -282,8 +282,8 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     @DisplayName("A blocked account's token is told 403 account_blocked")
     void blockedAccountTokenIsTold() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
-        String token = Tokens.issue(HOST_REALM, idUser, "ci", null, null).token();
-        Admin.blockAccount(HOST_REALM, idUser, "filter-test", MINUTE);
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
         try {
             FakeHttp.Response response = new FakeHttp.Response();
 
@@ -294,7 +294,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
             assertEquals(403, response.status());
             assertTrue(response.body().contains("\"account_blocked\""), response.body());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
@@ -451,7 +451,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     void adminTokenOpensAUserEndpoint() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
         AppContext.get().getRoleService().setRoles(HOST_REALM, idUser, Set.of(Role.ADMIN));
-        String token = Tokens.issue(HOST_REALM, idUser, "admin-seul",
+        String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "admin-seul",
                 com.projectt48.T10.security.T10Permissions.permissionsOfShipped(Role.ADMIN.id()), null).token();
 
         // PrivateServlet asks the default, USER.

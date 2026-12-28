@@ -122,7 +122,11 @@ public final class Passkeys {
      * Revokes a passkey, for code acting on its own authority: the key stays on the device, T10
      * refuses it.
      */
-    public static void revokePasskey(String realmId, String idUser, String credentialIdBase64) {
+    /**
+     * For the application's own code: nobody is asked anything — see {@link #revokePasskey} for the
+     * holder of the account.
+     */
+    public static void revokePasskeyWithoutProof(String realmId, String idUser, String credentialIdBase64) {
         AppContext.get().getWebAuthnService().revokeCredential(realmId, idUser, credentialIdBase64);
     }
 
@@ -145,6 +149,6 @@ public final class Passkeys {
                                      HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Revoking a passkey");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Revoking a passkey");
-        revokePasskey(realmId, idUser, credentialIdBase64);
+        revokePasskeyWithoutProof(realmId, idUser, credentialIdBase64);
     }
 }

@@ -79,7 +79,7 @@ class AccountVerificationSettingTest extends AppContextTestBase {
         setValidation(false, AutomaticDeleteVerifiedAccount.DEFAULT);
 
         assertFalse(AppContext.get().getConfig(REALM).isAccountVerificationRequired());
-        assertTrue(Accounts.getAccountRequest(waiting.email(), waiting.idRequest()).orElseThrow().awaitsAdmin(),
+        assertTrue(Accounts.getAccountRequest(waiting.realmId(), waiting.email(), waiting.idRequest()).orElseThrow().awaitsAdmin(),
                 "A request already filed keeps the rule it was filed under");
         assertTrue(register().isCreated());
     }

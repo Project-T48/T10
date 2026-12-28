@@ -1,7 +1,7 @@
 package com.projectt48.T10.spi;
 
 import com.projectt48.T10.enums.ServletDenial;
-import com.projectt48.T10.records.SessionTokenAccess;
+import com.projectt48.T10.internal.SessionTokenAccess;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.CaptchaProvider;
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.CaptchaConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;

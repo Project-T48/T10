@@ -2,7 +2,7 @@ package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.KeyDataBase;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.enums.MailType;
 import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.T10.functions.RandomText;

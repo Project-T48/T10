@@ -4,13 +4,13 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.records.PermissionDefinition;
 import com.projectt48.T10.records.RoleDefinition;
-import com.projectt48.T10.security.RoleCatalog;
 import com.projectt48.T10.security.RoleCatalogs;
 import com.projectt48.T10.service.RoleService;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -64,9 +64,14 @@ public final class Permissions {
         return !realmsWith(session, permission).isEmpty();
     }
 
-    /** What this realm knows: T10's permissions and roles, plus its own in the expert mode. */
-    public static RoleCatalog catalog(String realmId) {
-        return RoleCatalogs.forRealm(realmId);
+    /** What this realm knows, by id: T10's permissions, plus its own in the expert mode. */
+    public static Map<String, PermissionDefinition> permissions(String realmId) {
+        return RoleCatalogs.forRealm(realmId).permissions();
+    }
+
+    /** The same for the roles. */
+    public static Map<String, RoleDefinition> roles(String realmId) {
+        return RoleCatalogs.forRealm(realmId).roles();
     }
 
     /**
@@ -87,13 +92,13 @@ public final class Permissions {
      * {@code account} otherwise; its id when the realm does not know it or no file names it.
      */
     public static String roleLabel(String realmId, String roleId, HttpSession session) {
-        RoleDefinition role = catalog(realmId).roles().get(roleId);
+        RoleDefinition role = roles(realmId).get(roleId);
         return role == null ? roleId : label(realmId, roleId, role.labelKey(), session);
     }
 
     /** A permission's name for this session, the same way as {@link #roleLabel}. */
     public static String permissionLabel(String realmId, String permission, HttpSession session) {
-        PermissionDefinition definition = catalog(realmId).permissions().get(permission);
+        PermissionDefinition definition = permissions(realmId).get(permission);
         return definition == null ? permission : label(realmId, permission, definition.labelKey(), session);
     }
 

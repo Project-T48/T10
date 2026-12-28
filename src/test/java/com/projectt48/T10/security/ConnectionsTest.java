@@ -157,7 +157,7 @@ class ConnectionsTest extends AppContextTestBase {
             assertInstanceOf(AuthResult.Blocked.class,
                     Auth.login(HOST_REALM, account.email(), PASSWORD, null, null, new FakeHttpSession()));
         } finally {
-            Admin.unblockAccount(HOST_REALM, account.idUser());
+            Admin.unblockAccountWithoutProof(HOST_REALM, account.idUser());
         }
         // Lifted by an administrator: the account logs in again.
         accepted(Auth.login(HOST_REALM, account.email(), PASSWORD, null, null, new FakeHttpSession()));

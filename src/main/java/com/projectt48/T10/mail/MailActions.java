@@ -11,7 +11,7 @@ import com.projectt48.T10.functions.MailAddress;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.MailResult;
 import com.projectt48.T10.records.MailServerSettings;
-import com.projectt48.T10.records.MailServerView;
+import com.projectt48.T10.internal.MailServerView;
 import jakarta.annotation.Nullable;
 
 import java.nio.charset.StandardCharsets;

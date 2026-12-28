@@ -1,6 +1,7 @@
-package com.projectt48.T10.records;
+package com.projectt48.T10.internal;
 
 
+import com.projectt48.T10.records.ApiTokenInfo;
 import java.io.Serializable;
 import java.util.Set;
 

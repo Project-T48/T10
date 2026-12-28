@@ -2,11 +2,11 @@ package com.projectt48.T10.security;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.records.ConnectionInfo;
 import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.logFacility.LogAPI;

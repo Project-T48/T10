@@ -1,6 +1,8 @@
-package com.projectt48.T10.records;
+package com.projectt48.T10.internal;
 
 import com.projectt48.T10.enums.RgpdCategory;
+import com.projectt48.T10.records.OidcLink;
+import com.projectt48.T10.records.UserSettings;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 

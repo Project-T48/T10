@@ -1,4 +1,4 @@
-package com.projectt48.T10.records;
+package com.projectt48.T10.internal;
 
 public record UserCredentials(String idUser, String username, String password, String twoFactorSecret) {
     @Override

@@ -327,7 +327,7 @@ La case **global** bloque sur *tous* les realms ; décochée, le blocage ne vaut
 courant. Elle n'est proposée qu'à une session **administratrice de chacun des realms du compte** : un
 administrateur d'un seul realm coupait sinon le compte de realms sur lesquels il n'a aucune autorité.
 Le serveur refuse de même un blocage ou un déblocage hors de ces droits (`Admin.blockAccount` et
-`Admin.unblockAccount` avec session).
+`Admin.unblockAccount`).
 
 Un compte bloqué l'apprend à sa connexion, **une fois le bon mot de passe donné** : avant, la réponse est
 celle de n'importe quel échec.

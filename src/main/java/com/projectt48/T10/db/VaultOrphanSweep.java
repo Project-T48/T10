@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.logFacility.LogAPI;

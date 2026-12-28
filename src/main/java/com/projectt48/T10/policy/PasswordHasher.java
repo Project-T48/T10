@@ -2,7 +2,7 @@ package com.projectt48.T10.policy;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.HashVaultDataBase;
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;
 import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
 import com.projectt48.globalEncryptCore.model.hashOutput;

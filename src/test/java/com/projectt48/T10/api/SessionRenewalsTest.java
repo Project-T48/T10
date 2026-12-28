@@ -136,11 +136,11 @@ class SessionRenewalsTest extends AppContextTestBase {
     @DisplayName("A blocked account is refused, and the token spent all the same")
     void blockedSpendsTheToken() {
         String token = token(login());
-        Admin.blockAccount(HOST_REALM, idUser, "admin-test", BlockDuration.ONE_DAY.getMillis());
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "admin-test", BlockDuration.ONE_DAY.getMillis());
         try {
             assertInstanceOf(AuthResult.Blocked.class, renew(token, new FakeHttpSession()));
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
         assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()));
     }

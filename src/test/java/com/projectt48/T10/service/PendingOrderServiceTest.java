@@ -3,7 +3,7 @@ package com.projectt48.T10.service;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.PendingOrderType;
-import com.projectt48.T10.records.PendingOrder;
+import com.projectt48.T10.internal.PendingOrder;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

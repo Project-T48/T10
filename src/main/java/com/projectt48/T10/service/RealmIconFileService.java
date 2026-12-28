@@ -1,7 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DbManager;
-import com.projectt48.T10.records.RealmIconFile;
+import com.projectt48.T10.internal.RealmIconFile;
 
 import java.util.Map;
 import java.util.Objects;

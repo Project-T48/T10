@@ -1,5 +1,8 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.records.DbTarget;
+import com.projectt48.T10.records.T10DbTargets;
+import jakarta.annotation.Nullable;
 import java.util.List;
 
 /**
@@ -78,6 +81,15 @@ public enum DbStore {
      */
     public String markerTable() {
         return tables.getFirst();
+    }
+
+    /** What the host gave for this database, null when nothing. */
+    public @Nullable DbTarget givenBy(T10DbTargets targets) {
+        return switch (this) {
+            case ACCOUNTS -> targets.accounts();
+            case VAULT -> targets.vault();
+            case CONFIGURATION -> targets.configuration();
+        };
     }
 
     @Override

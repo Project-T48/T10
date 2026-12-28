@@ -48,9 +48,9 @@ class AccountErasureTest extends AppContextTestBase {
         String passwordHash = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
         RescueKeys.regenerateRescueKeys(HOST_REALM, idUser);
         List<String> rescueKeyHashes = list(dbManager, "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?", idUser, HOST_REALM);
-        String publicId = Tokens.issue(HOST_REALM, idUser, "ci", null, null).info().publicId();
+        String publicId = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).info().publicId();
         String tokenHash = single("SELECT secretHash FROM userApiToken WHERE publicId = ?", publicId);
-        Admin.blockAccount(HOST_REALM, idUser, "effacement", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "effacement", MINUTE);
         long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
         assertFalse(rescueKeyHashes.isEmpty(), "preparation: rescue keys");
 

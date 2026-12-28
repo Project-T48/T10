@@ -131,14 +131,14 @@ class AddressConfirmationTest extends MailTestBase {
         AccountRequest filed = Accounts.fileRegistration(MAIL_REALM, email, "named" + System.nanoTime(), GOOD_PASSWORD, null)
                 .orElseThrow();
         assertThrows(AddressNotConfirmedException.class,
-                () -> Accounts.commitRegistration(MAIL_REALM, filed.idRequest(), email, session));
+                () -> Accounts.commitRegistration(MAIL_REALM, email, filed.idRequest(), session));
         assertEquals(MailCodeState.SENT,
                 AddressConfirmation.requestForRegistration(MAIL_REALM, email, "10.1.0.4", session));
         String code = smtp.awaitTo(email, 1).code();
         assertFalse(AddressConfirmation.confirmForRegistration(MAIL_REALM, freshAddress(), code, session),
                 "Another address than the one written to");
         assertTrue(AddressConfirmation.confirmForRegistration(MAIL_REALM, email, code, session));
-        String idUser = Accounts.commitRegistration(MAIL_REALM, filed.idRequest(), email, session).orElseThrow().idUser();
+        String idUser = Accounts.commitRegistration(MAIL_REALM, email, filed.idRequest(), session).orElseThrow().idUser();
         assertTrue(AddressConfirmation.isConfirmed(MAIL_REALM, idUser));
     }
 }

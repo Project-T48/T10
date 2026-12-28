@@ -2,7 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.EncryptKeyVaultDataBase;
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.T10.exceptions.SecretUnavailableException;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import com.projectt48.globalEncryptCore.enumClass.enumLevel;

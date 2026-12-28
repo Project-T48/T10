@@ -59,14 +59,14 @@ class SessionRulesTest extends AppContextTestBase {
     void blockedAccountIsLoggedOut() {
         HttpSession session = new FakeHttpSession();
         String idUser = loginOnHost(session);
-        Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
             assertFalse(Auth.isAuthenticated(HOST_REALM, session));
             assertTrue(Auth.consumeAccountBlocked(HOST_REALM, session));
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
@@ -79,12 +79,12 @@ class SessionRulesTest extends AppContextTestBase {
 
         // The cached "not blocked" must not stand for its minute: the block moved the change count
         // the cache is tied to.
-        Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
             assertFalse(Auth.isAuthenticated(HOST_REALM, session));
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
@@ -96,10 +96,10 @@ class SessionRulesTest extends AppContextTestBase {
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
-        Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
-        Admin.unblockAccount(HOST_REALM, idUser);
+        Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
 
         // Without the change count, the cached "blocked" closed the fresh login again for a minute.
@@ -112,7 +112,7 @@ class SessionRulesTest extends AppContextTestBase {
     void cachedBlockDoesNotCloseTheNextAccount() {
         HttpSession session = new FakeHttpSession();
         String blockedAccount = loginOnHost(session);
-        Admin.blockAccount(HOST_REALM, blockedAccount, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, blockedAccount, "session-rules-test", MINUTE);
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
@@ -120,7 +120,7 @@ class SessionRulesTest extends AppContextTestBase {
             assertEquals(Set.of(), SessionRules.closeBlockedRealms(session));
             assertTrue(Auth.isAuthenticated(HOST_REALM, session));
         } finally {
-            Admin.unblockAccount(HOST_REALM, blockedAccount);
+            Admin.unblockAccountWithoutProof(HOST_REALM, blockedAccount);
         }
     }
 
@@ -178,7 +178,7 @@ class SessionRulesTest extends AppContextTestBase {
         HttpSession session = new FakeHttpSession();
         String idUser = loginOnHost(session);
         openTechnicalRealm(session);
-        Admin.blockAccount(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
         try {
             SessionRules.enforce(session, System.currentTimeMillis());
 
@@ -187,7 +187,7 @@ class SessionRulesTest extends AppContextTestBase {
             assertEquals(List.of(TECHNICAL_REALM), Auth.getAuthenticatedRealms(session));
             assertEquals(5 * 60, session.getMaxInactiveInterval());
         } finally {
-            Admin.unblockAccount(HOST_REALM, idUser);
+            Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.T10.db.OidcProviderDataBase;

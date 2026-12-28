@@ -17,7 +17,6 @@ import com.projectt48.T10.db.OidcProviderDataBase;
 import com.projectt48.T10.db.T10Databases;
 import com.projectt48.T10.db.TransferLimit;
 import com.projectt48.T10.enums.CaptchaProvider;
-import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
@@ -37,7 +36,7 @@ import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.T10.records.RealmConfigOverride;
 import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
-import com.projectt48.T10.records.RealmIconFile;
+import com.projectt48.T10.internal.RealmIconFile;
 import com.projectt48.T10.records.RenewalPolicy;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
@@ -275,7 +274,7 @@ public class AppContext {
         }
         String realmId = declared.getRealmId();
         String configId = declared.getConfigId();
-        String application = RealmRegister.getApplicationName();
+        String application = HostDeclarations.applicationName();
         if (!configHistoryService.hasHistory(realmId)) {
             configHistoryService.recordCode(realmId, null, application,
                     ConfigChanges.between(Map.of(), settingsInForce(declared)).list());
@@ -672,6 +671,22 @@ public class AppContext {
     /** Whether a captcha component is installed: without it, no realm's captcha applies. */
     public boolean hasCaptchaComponent() {
         return captchaRules.isPresent();
+    }
+
+    /** The captcha in front of this realm, its secret in hand — empty for an unknown realm. */
+    public Optional<AppConfig> effectiveCaptcha(String realmId) {
+        return findConfig(realmId).map(config -> resolveCaptchaConfig(config, false));
+    }
+
+    /** The secret this realm has for this provider, recorded or declared by its class — empty when lost or none. */
+    public Optional<String> keptCaptchaSecret(String realmId, CaptchaProvider provider) {
+        Optional<CaptchaConfig> stored = getCaptchaConfigOverride(realmId);
+        if (stored.isPresent()) {
+            return stored.filter(config -> config.provider() == provider).map(CaptchaConfig::secretKey)
+                    .filter(secret -> !secret.isBlank());
+        }
+        return findConfig(realmId).filter(config -> config.getCaptchaProvider() == provider)
+                .map(AppConfig::getCaptchaSecretKey).filter(secret -> !secret.isBlank());
     }
 
     /**
@@ -1093,45 +1108,6 @@ public class AppContext {
         } else {
             oidcProviderService.addProvider(realmId, config);
         }
-    }
-
-    /**
-     * Generic OIDC connector: resolves authorization_endpoint/token_endpoint/jwks_uri via
-     * issuerUrl's /.well-known/openid-configuration (see OidcService#discoverProvider) instead of
-     * requiring them typed by hand, then registers the result exactly like registerOidcProvider().
-     *
-     * @throws OidcVerificationException if discovery fails (see
-     * OidcService#discoverProvider)
-     */
-    public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
-                                                 String clientId, String clientSecret, List<String> scopes,
-                                                 boolean requireEmailVerified) {
-        registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
-                requireEmailVerified, OidcPrompt.DEFAULT);
-    }
-
-    /**
-     * Same as the overload without prompt, with what the provider is asked at each sign-in
-     * (OidcPrompt).
-     */
-    public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
-                                                 String clientId, String clientSecret, List<String> scopes,
-                                                 boolean requireEmailVerified, OidcPrompt prompt) {
-        registerOidcProviderByDiscovery(realmId, providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
-                requireEmailVerified, prompt, false);
-    }
-
-    /**
-     * Same, saying whether signing out of T10 also ends the provider's own session (see
-     * OidcProviderConfig#withLogoutAtProvider).
-     */
-    public void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName, String issuerUrl,
-                                                 String clientId, String clientSecret, List<String> scopes,
-                                                 boolean requireEmailVerified, OidcPrompt prompt,
-                                                 boolean logoutAtProvider) {
-        OidcProviderConfig config = getOidcService().discoverProvider(providerId, displayName, issuerUrl, clientId,
-                clientSecret, scopes, requireEmailVerified, prompt);
-        registerOidcProvider(realmId, config.withLogoutAtProvider(logoutAtProvider));
     }
 
     /** Providers already asked again in this run — see completeOidcDiscovery. */

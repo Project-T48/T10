@@ -8,6 +8,9 @@ import java.util.List;
  * document, so that remembering something more is a new component here, not a new column. A
  * component a document written before it does not carry reads as its empty value.
  *
+ * <p>Internal, and in this package for good: globalModel writes its class name in what T10 stores, and refuses a
+ * document naming another.
+ *
  * @param keysShown the rescue keys a key order showed and that are not noted yet — shown again, the
  * same, until they are
  */

@@ -1,4 +1,4 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
 /**
  * What a column that names a vault entry holds (T10Databases#VAULT_REFERENCES): nothing, a secret

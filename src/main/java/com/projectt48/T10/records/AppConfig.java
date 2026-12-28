@@ -553,6 +553,11 @@ public final class AppConfig {
         return captchaSiteKey;
     }
 
+    /** This configuration without its captcha secret: what api.Realms and api.Captcha hand over. */
+    public AppConfig withoutSecrets() {
+        return captchaSecretKey == null ? this : copy(draft -> draft.captchaSecretKey = null);
+    }
+
     /**
      * Private key used server-side only (CaptchaVerifier#forConfig) — never sent to the browser,
      * null if no captcha is configured.

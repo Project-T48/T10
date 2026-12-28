@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.PendingOrderType;
-import com.projectt48.T10.records.PendingOrder;
+import com.projectt48.T10.internal.PendingOrder;
 
 import java.util.List;
 import java.util.Optional;

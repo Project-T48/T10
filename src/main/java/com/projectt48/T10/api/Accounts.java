@@ -233,9 +233,11 @@ public final class Accounts {
 
     /**
      * Makes the filed document real: the account exists when this answers {@code verified}, and the
-     * request stays waiting when the realm asks somebody to confirm it.
+     * request stays waiting when the realm asks somebody to confirm it. For the application's own code: a
+     * realm asking for confirmed addresses is not listened to here — see {@link #commitRegistration}.
      */
-    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email) {
+    public static Optional<AccountRequest> commitRegistrationWithoutProof(String realmId, String email, String idRequest) {
+        requireOrder(email, idRequest);
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
@@ -250,7 +252,10 @@ public final class Accounts {
     /**
      * Throws away a document nobody committed — what going back in a multi-step registration means.
      */
-    public static void discardRegistration(String idRequest, String email) {
+    public static void discardRegistration(String realmId, String email, String idRequest) {
+        if (getAccountRequest(realmId, email, idRequest).isEmpty()) {
+            return;
+        }
         try {
             AppContext.get().getAccountVerifiedService().delete(idRequest, email);
         } catch (RuntimeException failure) {
@@ -267,14 +272,15 @@ public final class Accounts {
      *
      * @throws AddressNotConfirmedException it has not: the document stays filed
      */
-    public static Optional<AccountRequest> commitRegistration(String realmId, String idRequest, String email,
+    public static Optional<AccountRequest> commitRegistration(String realmId, String email, String idRequest,
                                                               HttpSession session) {
+        requireOrder(email, idRequest);
         if (AddressConfirmation.isProvenForRegistration(realmId, email, session)) {
             AppContext.get().getAccountVerifiedService().confirmAddress(idRequest, email);
         } else if (AddressConfirmation.isRequiredToRegister(realmId)) {
             throw new AddressNotConfirmedException(realmId);
         }
-        Optional<AccountRequest> settled = commitRegistration(realmId, idRequest, email);
+        Optional<AccountRequest> settled = commitRegistrationWithoutProof(realmId, email, idRequest);
         AddressConfirmation.forgetProven(realmId, session);
         settled.filter(AccountRequest::isCreated).ifPresent(created ->
                 ApiSupport.rememberJustRegistered(session, realmId, created.idUser()));
@@ -406,14 +412,31 @@ public final class Accounts {
      * @throws IllegalArgumentException no such request, one already handled, or one that does not
      * wait for the realm
      */
-    public static void rejectAccountRequest(String idRequest, String email) {
+    public static void rejectAccountRequest(String realmId, String email, String idRequest) {
+        requireRequestOf(realmId, email, idRequest);
         AppContext.get().getAccountVerifiedService().refuseByAdmin(idRequest, email);
     }
 
-    /** One request as it stands, empty once its delay has passed (it no longer exists). */
-    public static Optional<AccountRequest> getAccountRequest(String email, String idRequest) {
+    /** One request filed on this realm, as it stands — empty once its delay has passed (it no longer exists). */
+    public static Optional<AccountRequest> getAccountRequest(String realmId, String email, String idRequest) {
+        requireOrder(email, idRequest);
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
+                .filter(request -> request.realmId().equals(realmId))
                 .map(Accounts::describe);
+    }
+
+    /** The request, provided it was filed on this realm. */
+    private static void requireRequestOf(String realmId, String email, String idRequest) {
+        if (getAccountRequest(realmId, email, idRequest).isEmpty()) {
+            throw new IllegalArgumentException("[T10] Account creation request not found on this realm.");
+        }
+    }
+
+    /** Two texts in the wrong order would compile, and find nothing: an address in place of the request's id. */
+    private static void requireOrder(String email, String idRequest) {
+        if (idRequest != null && idRequest.contains("@")) {
+            throw new IllegalArgumentException("[T10] The address comes before the request's id.");
+        }
     }
 
     /** Every request still waiting on this realm, oldest first — for the host's own screens. */
@@ -441,7 +464,8 @@ public final class Accounts {
     }
 
     /** Lifts a refusal the realm wrote: the address may register there again. */
-    static void reopenAccountRequest(String idRequest, String email) {
+    static void reopenAccountRequest(String realmId, String email, String idRequest) {
+        requireRequestOf(realmId, email, idRequest);
         AppContext.get().getAccountVerifiedService().reopenByAdmin(idRequest, email);
     }
 
@@ -684,7 +708,7 @@ public final class Accounts {
             throw new IllegalArgumentException("[T10] The user name is already used in this realm.");
         }
         requireRescueKey(realmId, session, rescueKey);
-        return updateUsername(realmId, idUser, newUsername);
+        return updateUsernameWithoutProof(realmId, idUser, newUsername);
     }
 
     /** The request, provided it was filed on this address — nobody settles somebody else's. */
@@ -814,7 +838,8 @@ public final class Accounts {
         }
     }
 
-    public static boolean updateUsername(String realmId, String idUser, String newUsername) {
+    /** For the application's own code: nobody is asked anything — see {@link #updateUsername} for the holder of the account. */
+    public static boolean updateUsernameWithoutProof(String realmId, String idUser, String newUsername) {
         UserUpdateAccount update = new UserUpdateAccount();
         update.setIdUser(idUser);
         update.setUsername(newUsername);

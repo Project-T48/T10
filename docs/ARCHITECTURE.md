@@ -383,7 +383,7 @@ sequenceDiagram
     IdP-->>OC: invalid_client (creds faux) ou autre (creds OK)
     OC->>A: Active "Connect" si OK
     A->>OC: Clic "Connect"
-    OC->>AppContext: registerOidcProviderByDiscovery()
+    OC->>AppContext: discoverProvider() puis registerOidcProvider()
     Note over AppContext: persiste (confOidcProvider),<br/>clientSecret chiffré
 ```
 
@@ -467,6 +467,18 @@ Un code donné par un client sans navigateur n'ouvre rien à lui seul : `HandOff
 client l'a demandé et quand (`HandOffInfo.client`, `openedAt`), et demande « est-ce bien vous ? ». « Ce
 n'est pas moi » (`HandOff.refuse`) ferme le code, et le client reçoit un refus. Sans cela, il suffisait
 d'envoyer son propre code à quelqu'un pour lui faire ouvrir sa session à soi.
+
+## Ce qu'une application voit
+
+`module-info.java` exporte `api`, `interfaces`, `records`, `enums`, `exceptions`, `models`, `realm` et
+`projectfiles` à tous. Le paquet `internal` (0.0.193) tient ce que T10, T10-vaadin et T10-rest partagent et
+dont personne d'autre n'a besoin. `PublicApiTest` refuse qu'une méthode de `api` rende ou demande un type
+qui n'est pas exporté.
+
+**Onze classes de `records` sont internes et y restent** (`HashParameters`, `StoredPasskey`, `AccountBlob`…) :
+globalModel écrit leur nom de classe dans ce que T10 enregistre, et refuse un document qui en nomme une
+autre. C'est une protection — et la raison pour laquelle en déplacer une rendrait illisibles les mots de
+passe et les passkeys déjà enregistrés. Le même test l'interdit.
 
 ## Panel admin
 

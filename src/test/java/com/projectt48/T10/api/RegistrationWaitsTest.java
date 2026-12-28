@@ -95,7 +95,7 @@ class RegistrationWaitsTest extends AppContextTestBase {
         assertThrows(AddressHasIdentityException.class,
                 () -> Accounts.validateAccountRequest(SECOND_HOST_REALM, email, join.idRequest()));
         assertTrue(Accounts.idUserForRescue(SECOND_HOST_REALM, email).isEmpty());
-        assertTrue(Accounts.getAccountRequest(email, join.idRequest()).orElseThrow().isPending(),
+        assertTrue(Accounts.getAccountRequest(join.realmId(), email, join.idRequest()).orElseThrow().isPending(),
                 "The request must still wait for its holder");
     }
 

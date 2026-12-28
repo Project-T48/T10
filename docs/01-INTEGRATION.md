@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.192</version>
+    <version>0.0.193</version>
 </dependency>
 ```
 
@@ -464,6 +464,20 @@ switch (result) {
 
 `AuthResult` est une **interface scellée** : ajouter un cas casse la compilation de tous les
 `switch`, ce qui est exactement l'effet recherché sur un type qui décide d'accorder une session.
+**Une version 1.x pourra en ajouter un**, annoncé dans ses notes : votre `switch` ne compilera plus tant
+que vous n'aurez pas dit quoi en faire. Pour ne pas en dépendre, finissez-le par un `default` qui refuse la
+connexion — jamais par un qui l'accorde.
+
+> **Avec ou sans preuve (0.0.193).** Quand un geste existe des deux façons, le nom simple est celui qui
+> **demande une preuve** — une clé de secours et la session du titulaire, ou les droits de l'administrateur
+> qui agit. L'autre finit par `WithoutProof` : `Tokens.revokeWithoutProof`, `Admin.blockAccountWithoutProof`…
+> Il est fait pour le code de votre application, qui a déjà vérifié qui demande.
+
+> **Un seul ordre.** Une demande d'inscription se nomme toujours par `(realmId, email, idRequest)`.
+
+> **Aucun secret n'est rendu.** `Realms.getRealmConfig`, `Captcha.resolveConfig` et `storedConfig`,
+> `Oidc.getOidcProvider` et ses listes viennent sans la clé du captcha ni le secret du fournisseur.
+> `Captcha.hasSecret` et `Oidc.hasClientSecret` disent s'il y en a un.
 
 > **`ArrivalRequired`, depuis 0.0.170 — `Success` veut dire « rien n'est dû ».** Quand la connexion
 > laisse quelque chose à faire avant d'utiliser le compte (mot de passe à remplacer, clés de secours
@@ -604,7 +618,7 @@ switch (result) {
 > `prompt=select_account`). `/logout` le garde dans la nouvelle session du navigateur, sans le jeton.
 >
 > **Déconnexion chez le fournisseur** — réglage par fournisseur, **désactivé** par défaut
-> (`registerOidcProviderByDiscovery(..., prompt, logoutAtProvider)`). Activé, `/logout` termine
+> (`OidcProviderRequest.withLogoutAtProvider(true)`). Activé, `/logout` termine
 > T10 puis envoie le navigateur à l'`end_session_endpoint` du fournisseur, avec `id_token_hint`, et
 > le fournisseur le renvoie sur `/login`. Déclarez cette adresse de retour chez lui d'abord.
 
@@ -632,22 +646,22 @@ switch (result) {
 | Groupe | Ce qu'on y trouve |
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumeSessionExpired` · `consumeAccountBlocked` · `consumePendingAccountRequestsNotice` |
-| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
+| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `commitRegistrationWithoutProof` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updateUsernameWithoutProof` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
 | `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` — à refaire : `demandRenewal` · `demandRenewalOfRealm` · `demandRenewalEverywhere` · `isRenewalDue` · `renew` |
 | `Connections` | `list` · `listFor` · `close` · `emergencyLock` · `emergencyLockDuration` · `isEmergencyLock` — les connexions ouvertes d'un compte (*Mon compte* → *Connexions*) : les voir, en fermer une, tout verrouiller en urgence |
 | `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
-| `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
-| `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
+| `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` · `revokePasskeyWithoutProof` |
+| `Oidc` | `listOidcProviders` · `getOidcProvider` · `hasClientSecret` · `discoverOidcProvider` · `registerOidcProvider` · `tryProvider` (les trois avec un `OidcProviderRequest`) · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `getRoleIds` · `setRoleIds` · `addRoleId` · `removeRoleId` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
-| `Permissions` | `has` · `of` · `realmsWith` · `hasOnAnyRealm` · `catalog` · `canGrant` · `roleLabel` · `permissionLabel` |
+| `Permissions` | `has` · `of` · `realmsWith` · `hasOnAnyRealm` · `roles` · `permissions` · `canGrant` · `roleLabel` · `permissionLabel` |
 | `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
-| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
+| `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `blockAccountWithoutProof` · `unblockAccountWithoutProof` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `setDarkTheme` · `setCompactDisplay` · `setAccent` · `getAccent` · `getRealmDisplay` · `setLanguage` (chacun sans toucher aux autres) · `isCompactDisplay` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
 | `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
-| `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
-| `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
+| `Captcha` | `isEnabled` · `resolveConfig` · `storedConfig` · `hasSecret` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
+| `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` — par le code de l'application : `issueWithoutProof` · `revokeWithoutProof` · `revokeAllWithoutProof` |
 | `SessionRenewals` | `issue` · `renew` · `revoke` · `touch` · `isRenewalToken` · `policy` · `setPolicy` — le renouvellement des sessions sans navigateur, par jeton jamais par mot de passe (T10-rest l'appelle) |
 | `Events` | les sept écouteurs — voir la section suivante |
 | `T10Menu` | `accountMenu` — le menu des comptes en données, pour tout front-end ; le dessiner et agir : `VaadinMenu` de T10-vaadin, voir ci-dessous |
@@ -838,7 +852,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.192</version>
+    <version>0.0.193</version>
 </dependency>
 ```
 

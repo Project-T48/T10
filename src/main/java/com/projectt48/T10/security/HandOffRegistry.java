@@ -1,11 +1,11 @@
 package com.projectt48.T10.security;
 
 import com.projectt48.T10.enums.HandOffStep;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;

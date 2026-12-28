@@ -1,7 +1,7 @@
 package com.projectt48.T10.functions;
 
 import com.projectt48.T10.enums.CommonDir;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.projectfiles.ProjectFiles;
 import com.projectt48.T10.projectfiles.ProjectFilesException;
 import com.projectt48.T10.records.DbConfig;

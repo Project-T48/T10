@@ -3,6 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.enums.CredentialCheck;
 import com.projectt48.T10.enums.OidcProbeVerdict;
 import com.projectt48.T10.exceptions.SecretRequiredException;
+import com.projectt48.T10.records.OidcProviderRequest;
 import com.projectt48.T10.service.OidcConnectivityTester;
 import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.service.OidcLinkService;
@@ -26,7 +27,6 @@ import com.projectt48.T10.records.OidcSignIn;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
-import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -40,8 +40,9 @@ public final class Oidc {
     private Oidc() {
     }
 
+    /** The providers of this realm — each without its client secret, as everywhere here ({@link #hasClientSecret}). */
     public static List<OidcProviderConfig> listOidcProviders(String realmId) {
-        return AppContext.get().getOidcProviders(realmId);
+        return withoutSecrets(AppContext.get().getOidcProviders(realmId));
     }
 
     /**
@@ -49,7 +50,7 @@ public final class Oidc {
      * from the vault left out (see {@link #lostSecretProviders}).
      */
     public static List<OidcProviderConfig> listUsableOidcProviders(String realmId) {
-        return AppContext.get().getUsableOidcProviders(realmId);
+        return withoutSecrets(AppContext.get().getUsableOidcProviders(realmId));
     }
 
     /**
@@ -62,53 +63,44 @@ public final class Oidc {
 
     /** One registered provider by id, empty if this realm has no such provider. */
     public static Optional<OidcProviderConfig> getOidcProvider(String realmId, String providerId) {
+        return stored(realmId, providerId).map(OidcProviderConfig::withoutSecret);
+    }
+
+    /** Whether T10 keeps a client secret for this provider — false when the vault lost it. */
+    public static boolean hasClientSecret(String realmId, String providerId) {
+        return stored(realmId, providerId).map(OidcProviderConfig::clientSecret)
+                .filter(secret -> !secret.isBlank()).isPresent();
+    }
+
+    /** With its secret: never handed over. */
+    private static Optional<OidcProviderConfig> stored(String realmId, String providerId) {
         return AppContext.get().getOidcProvider(realmId, providerId);
     }
 
-    public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
-                                                          String clientId, String clientSecret, List<String> scopes,
-                                                          boolean requireEmailVerified) {
-        return AppContext.get().getOidcService()
-                .discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified);
-    }
-
-    public static OidcProviderConfig discoverOidcProvider(String providerId, String displayName, String issuerUrl,
-                                                          String clientId, String clientSecret, List<String> scopes,
-                                                          boolean requireEmailVerified, OidcPrompt prompt) {
-        return AppContext.get().getOidcService()
-                .discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified,
-                        prompt);
-    }
-
-    public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
-                                                        String issuerUrl, String clientId, String clientSecret,
-                                                        List<String> scopes, boolean requireEmailVerified) {
-        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
-        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified));
-    }
-
-    public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
-                                                        String issuerUrl, String clientId, String clientSecret,
-                                                        List<String> scopes, boolean requireEmailVerified,
-                                                        OidcPrompt prompt) {
-        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
-        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified, prompt));
+    private static List<OidcProviderConfig> withoutSecrets(List<OidcProviderConfig> providers) {
+        return providers.stream().map(OidcProviderConfig::withoutSecret).toList();
     }
 
     /**
-     * Same, saying whether signing out of T10 also ends the provider's own session — only once
-     * T10's login address is declared at the provider as an address to come back to after sign-out.
+     * What this provider says of itself (its discovery document), nothing being kept.
+     *
+     * @throws OidcVerificationException its address does not answer as a provider's does
      */
-    public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
-                                                        String issuerUrl, String clientId, String clientSecret,
-                                                        List<String> scopes, boolean requireEmailVerified,
-                                                        OidcPrompt prompt, boolean logoutAtProvider) {
-        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
-        changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified, prompt,
-                logoutAtProvider));
+    public static OidcProviderConfig discoverOidcProvider(OidcProviderRequest request) {
+        return AppContext.get().getOidcService().discoverProvider(request).withoutSecret();
+    }
+
+    /**
+     * Registers this provider on this realm, or replaces the one of the same id — its endpoints are
+     * read from its discovery document. A secret left empty is the one kept for it at this address.
+     *
+     * @throws OidcVerificationException its address does not answer as a provider's does
+     * @throws SecretRequiredException no secret, and none kept for this address
+     */
+    public static void registerOidcProvider(String realmId, OidcProviderRequest request) {
+        OidcProviderRequest complete = withKeptSecret(realmId, request);
+        changeProvider(realmId, request.providerId(), () -> AppContext.get().registerOidcProvider(realmId,
+                AppContext.get().getOidcService().discoverProvider(complete)));
     }
 
     /**
@@ -119,25 +111,24 @@ public final class Oidc {
      * @throws OidcVerificationException its address does not answer as a provider's does
      * @throws SecretRequiredException no secret, and none kept for this address
      */
-    public static CredentialCheck tryProvider(String realmId, String providerId, String issuerUrl, String clientId,
-                                              @Nullable String clientSecret) {
-        String secret = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
-        return OidcConnectivityTester.testClientCredentials(discoverOidcProvider(providerId, providerId, issuerUrl,
-                clientId, secret, null, true));
+    public static CredentialCheck tryProvider(String realmId, OidcProviderRequest request) {
+        return OidcConnectivityTester.testClientCredentials(AppContext.get().getOidcService()
+                .discoverProvider(withKeptSecret(realmId, request)));
     }
 
     /** The secret typed, or the one kept — given to nobody but the provider it was entered for. */
-    private static String secretOrKept(String realmId, String providerId, String issuerUrl, @Nullable String typed) {
-        if (typed != null && !typed.isBlank()) {
-            return typed;
+    private static OidcProviderRequest withKeptSecret(String realmId, OidcProviderRequest request) {
+        if (request.clientSecret() != null && !request.clientSecret().isBlank()) {
+            return request;
         }
-        return getOidcProvider(realmId, providerId)
-                .filter(known -> known.issuer() != null && issuerUrl != null
-                        && withoutSlash(known.issuer()).equals(withoutSlash(issuerUrl)))
+        return stored(realmId, request.providerId())
+                .filter(known -> known.issuer() != null && request.issuerUrl() != null
+                        && withoutSlash(known.issuer()).equals(withoutSlash(request.issuerUrl())))
                 .map(OidcProviderConfig::clientSecret)
                 .filter(secret -> !secret.isBlank())
-                .orElseThrow(() -> new SecretRequiredException("[T10] OIDC provider " + realmId + "/" + providerId
-                        + ": its secret must be entered, none being kept for this address."));
+                .map(request::withClientSecret)
+                .orElseThrow(() -> new SecretRequiredException("[T10] OIDC provider " + realmId + "/"
+                        + request.providerId() + ": its secret must be entered, none being kept for this address."));
     }
 
     private static String withoutSlash(String url) {
@@ -151,9 +142,9 @@ public final class Oidc {
 
     /** A provider of this realm, changed — in its configuration history, the client secret without its value. */
     private static void changeProvider(String realmId, String providerId, Runnable change) {
-        OidcProviderConfig before = getOidcProvider(realmId, providerId).orElse(null);
+        OidcProviderConfig before = stored(realmId, providerId).orElse(null);
         change.run();
-        OidcProviderConfig after = getOidcProvider(realmId, providerId).orElse(null);
+        OidcProviderConfig after = stored(realmId, providerId).orElse(null);
         String field = "oidc." + providerId + ".";
         ConfigChanges changes = ConfigChanges.of();
         changes.field(field + "displayName", value(before, OidcProviderConfig::displayName), value(after, OidcProviderConfig::displayName))

@@ -1,5 +1,6 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
+import com.projectt48.T10.enums.Role;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;

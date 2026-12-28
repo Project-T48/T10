@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.records.OidcProviderRequest;
 import com.projectt48.T10.security.ClientAddress;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
 import com.projectt48.globalEncryptVector.api.certificate.joseException;
@@ -105,20 +106,9 @@ public class OidcService {
      * @throws OidcVerificationException if the discovery document can't be fetched/parsed, is
      * missing a required endpoint, or its issuer doesn't match issuerUrl
      */
-    public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
-                                               String clientId, String clientSecret, List<String> scopes,
-                                               boolean requireEmailVerified) {
-        return discoverProvider(providerId, displayName, issuerUrl, clientId, clientSecret, scopes,
-                requireEmailVerified, OidcPrompt.DEFAULT);
-    }
-
-    /**
-     * Same as the overload without prompt, with what the provider is asked at each sign-in
-     * (OidcPrompt).
-     */
-    public OidcProviderConfig discoverProvider(String providerId, String displayName, String issuerUrl,
-                                               String clientId, String clientSecret, List<String> scopes,
-                                               boolean requireEmailVerified, OidcPrompt prompt) {
+    public OidcProviderConfig discoverProvider(OidcProviderRequest request) {
+        String providerId = request.providerId();
+        String issuerUrl = request.issuerUrl();
         if (issuerUrl == null || issuerUrl.isBlank()) {
             throw new OidcVerificationException("[T10] issuerUrl is required for the OIDC discovery of provider " + providerId);
         }
@@ -147,9 +137,10 @@ public class OidcService {
         // itself omits email/email_verified (see fetchUserInfoClaims + Oidc#handleOidcCallback).
         String userinfoEndpoint = optString(document, "userinfo_endpoint");
 
-        return new OidcProviderConfig(providerId, displayName, clientId, clientSecret,
-                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, scopes, userinfoEndpoint, requireEmailVerified,
-                prompt).withDiscovery(discoveryOf(document, providerId));
+        return new OidcProviderConfig(providerId, request.displayName(), request.clientId(), request.clientSecret(),
+                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, request.scopes(), userinfoEndpoint, request.requireEmailVerified(),
+                request.prompt()).withDiscovery(discoveryOf(document, providerId))
+                .withLogoutAtProvider(request.logoutAtProvider());
     }
 
     /**

@@ -8,7 +8,7 @@ import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.records.KeyServerSettings;
-import com.projectt48.T10.records.VaultProtectionState;
+import com.projectt48.T10.internal.VaultProtectionState;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 

@@ -6,6 +6,9 @@ import java.io.Serializable;
  * The account a validated request will create — the content of confAccountBlobVerif.blobAccount,
  * serialized as JSON via GlobalModel then sealed (see SecretCipher#seal) before it is stored.
  *
+ * <p>Internal, and in this package for good: globalModel writes its class name in what T10 stores, and refuses a
+ * document naming another.
+ *
  * @param joinsExistingIdentity whether, when the request was filed, the address already belonged to
  * an identity on another realm
  * @param oidcIssuer with oidcSubject and oidcProviderId, the provider identity that filed it, linked

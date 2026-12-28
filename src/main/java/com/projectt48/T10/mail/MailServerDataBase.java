@@ -2,7 +2,7 @@ package com.projectt48.T10.mail;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.enums.MailEncryption;
-import com.projectt48.T10.enums.SecretState;
+import com.projectt48.T10.internal.SecretState;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.records.MailServerSettings;
 

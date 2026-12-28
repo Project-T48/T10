@@ -4,7 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.SessionRenewalDataBase.Row;
 import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.T10.interfaces.AuthResult;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.records.RenewalPolicy;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.RenewalToken;

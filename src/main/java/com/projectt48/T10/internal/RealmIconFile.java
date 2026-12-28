@@ -1,5 +1,6 @@
-package com.projectt48.T10.records;
+package com.projectt48.T10.internal;
 
+import com.projectt48.T10.records.RealmIcon;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

@@ -3,7 +3,7 @@ package com.projectt48.T10.service;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.projectt48.T10.records.RgpdPasskey;
+import com.projectt48.T10.internal.RgpdPasskey;
 import com.webauthn4j.WebAuthnManager;
 import com.webauthn4j.converter.AttestedCredentialDataConverter;
 import com.webauthn4j.converter.util.ObjectConverter;

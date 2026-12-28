@@ -1,4 +1,4 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
 /** The documentation pages served by the admin panel's Documentation screen, in reading order. */
 public enum DocPage {

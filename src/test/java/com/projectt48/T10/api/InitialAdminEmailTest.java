@@ -2,7 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.AdminEmailChange;
-import com.projectt48.T10.enums.T10Step;
+import com.projectt48.T10.internal.T10Step;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.interfaces.AuthResult;

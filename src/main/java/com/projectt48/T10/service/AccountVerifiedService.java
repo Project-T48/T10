@@ -5,7 +5,7 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.AccountVerifiedDataBase;
 import com.projectt48.T10.db.HashVaultDataBase;
 import com.projectt48.T10.db.UserDataBase;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.GlobalEncryptCipher;

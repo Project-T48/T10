@@ -4,7 +4,7 @@ import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.RegistrationStepDataBase;
 import com.projectt48.T10.enums.I18nName;
-import com.projectt48.T10.enums.T10Step;
+import com.projectt48.T10.internal.T10Step;
 import com.projectt48.T10.functions.AdminAccountBootstrap;
 import com.projectt48.T10.spi.Extensions;
 import com.projectt48.T10.spi.FrontEnd;

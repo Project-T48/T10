@@ -80,7 +80,7 @@ class AccountVerificationTest extends AppContextTestBase {
         assertEquals(idUser, success.idUser());
         assertEquals(username, Accounts.getUsername(VERIFYING_REALM, idUser));
         assertEquals(StatusAccountInVerify.verified,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status());
     }
 
     @Test

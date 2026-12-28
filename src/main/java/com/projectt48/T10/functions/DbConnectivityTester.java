@@ -2,7 +2,7 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.PostgresDatabases;
-import com.projectt48.T10.enums.DbTargetCheck;
+import com.projectt48.T10.internal.DbTargetCheck;
 import com.projectt48.logFacility.LogAPI;
 
 import java.sql.Connection;

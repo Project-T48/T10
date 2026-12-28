@@ -12,6 +12,9 @@ import java.io.Serializable;
  * allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes, accountVerification,
  * accountRequestMaxKeepMinutes.
  *
+ * <p>Internal, and in this package for good: globalModel writes its class name in what T10 stores, and refuses a
+ * document naming another.
+ *
  * @param accountVerification whether a registration waits for an administrator of the realm
  * (RealmSettingsSupport#accountVerificationRequired): {@link #ACCOUNT_VERIFICATION_REQUIRED},
  * {@link #ACCOUNT_VERIFICATION_NOT_REQUIRED}, or {@link #ACCOUNT_VERIFICATION_UNSET}

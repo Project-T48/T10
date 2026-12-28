@@ -9,6 +9,7 @@ import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.records.OidcProviderRequest;
 import com.projectt48.T10.records.OidcSignIn;
 import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.service.RgpdService;
@@ -77,8 +78,8 @@ class OidcFederationTest extends AppContextTestBase {
         serve("/token", () -> "{\"access_token\": \"access\", \"id_token\": \"" + idToken() + "\"}");
         providerId = "p" + UUID.randomUUID().toString().substring(0, 8);
         // Silence on verification is accepted for a new account: only an existing one needs it said.
-        AppContext.get().registerOidcProviderByDiscovery(HOST_REALM, providerId, "Essai", issuer, "client-id",
-                "client-secret", null, false);
+        Oidc.registerOidcProvider(HOST_REALM, OidcProviderRequest.of(providerId, issuer, "client-id", "client-secret")
+                .withDisplayName("Essai").withRequireEmailVerified(false));
     }
 
     @AfterEach
@@ -292,8 +293,8 @@ class OidcFederationTest extends AppContextTestBase {
         List<OidcSignIn> signIns = Oidc.signInsOf(session);
         assertTrue(Oidc.endSessions(signIns, "https://localhost/login").isEmpty(), "Off by default");
 
-        AppContext.get().registerOidcProviderByDiscovery(HOST_REALM, providerId, "Essai", issuer, "client-id",
-                "client-secret", null, false, null, true);
+        Oidc.registerOidcProvider(HOST_REALM, OidcProviderRequest.of(providerId, issuer, "client-id", "client-secret")
+                .withDisplayName("Essai").withRequireEmailVerified(false).withLogoutAtProvider(true));
         Oidc.EndSession end = Oidc.endSessions(signIns, "https://localhost/login").orElseThrow();
         assertTrue(end.url().startsWith(issuer + "/logout?client_id=client-id"));
         assertTrue(end.url().contains("id_token_hint=" + signIn.idToken()));
@@ -334,17 +335,19 @@ class OidcFederationTest extends AppContextTestBase {
     @Test
     @DisplayName("A secret left empty is the one kept for this provider's address — never sent to another")
     void emptySecretIsTheOneKept() {
-        Oidc.registerOidcProviderByDiscovery(HOST_REALM, providerId, "Renamed", issuer, "client-id", "", null, true);
+        Oidc.registerOidcProvider(HOST_REALM, OidcProviderRequest.of(providerId, issuer, "client-id", "").withDisplayName("Renamed"));
 
         OidcProviderConfig kept = Oidc.getOidcProvider(HOST_REALM, providerId).orElseThrow();
         assertEquals("Renamed", kept.displayName());
-        assertFalse(kept.clientSecret().isBlank());
+        assertNull(kept.clientSecret());
+        assertTrue(Oidc.hasClientSecret(HOST_REALM, providerId));
+        assertEquals("client-secret", AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow().clientSecret());
         person.set(Map.of("sub", "nobody"));
         nonce.set("unused");
-        assertEquals(CredentialCheck.ACCEPTED, Oidc.tryProvider(HOST_REALM, providerId, issuer, "client-id", ""));
+        assertEquals(CredentialCheck.ACCEPTED, Oidc.tryProvider(HOST_REALM, OidcProviderRequest.of(providerId, issuer, "client-id", "")));
         assertThrows(SecretRequiredException.class,
-                () -> Oidc.tryProvider(HOST_REALM, providerId, "http://127.0.0.1:1/other", "client-id", ""));
+                () -> Oidc.tryProvider(HOST_REALM, OidcProviderRequest.of(providerId, "http://127.0.0.1:1/other", "client-id", "")));
         assertThrows(SecretRequiredException.class,
-                () -> Oidc.tryProvider(HOST_REALM, "never-registered", issuer, "client-id", null));
+                () -> Oidc.tryProvider(HOST_REALM, OidcProviderRequest.of("never-registered", issuer, "client-id", null)));
     }
 }

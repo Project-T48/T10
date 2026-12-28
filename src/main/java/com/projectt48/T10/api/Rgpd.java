@@ -3,7 +3,7 @@ package com.projectt48.T10.api;
 import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.RgpdCategory;
-import com.projectt48.T10.records.RgpdRealmData;
+import com.projectt48.T10.internal.RgpdRealmData;
 import com.projectt48.globalModel.api.GlobalModel;
 import com.projectt48.globalModel.enums.ExportFormat;
 import com.projectt48.globalModel.enums.XmlKeyStyle;

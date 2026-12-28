@@ -107,13 +107,13 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
     void tokenCarriesPermissions() {
         Account chief = register(EXPERT_REALM);
         Roles.setRoleIds(EXPERT_REALM, chief.idUser(), Set.of(T21.CHIEF));
-        String token = Tokens.issue(EXPERT_REALM, chief.idUser(), "moderation", Set.of(T21.DELETE_MESSAGE), null).token();
+        String token = Tokens.issueWithoutProof(EXPERT_REALM, chief.idUser(), "moderation", Set.of(T21.DELETE_MESSAGE), null).token();
         assertEquals(Set.of(T21.DELETE_MESSAGE), Tokens.verify(token).orElseThrow().permissions());
 
         Roles.setRoleIds(EXPERT_REALM, chief.idUser(), Set.of());
         assertEquals(Set.of(), Tokens.verify(token).orElseThrow().permissions(), "Taken away with the role");
         assertThrows(IllegalArgumentException.class,
-                () -> Tokens.issue(EXPERT_REALM, chief.idUser(), "trop", Set.of(T21.WARN_ACCOUNT), null));
+                () -> Tokens.issueWithoutProof(EXPERT_REALM, chief.idUser(), "trop", Set.of(T21.WARN_ACCOUNT), null));
     }
 
     @Test
@@ -124,7 +124,7 @@ class ExpertRealmPermissionsTest extends AppContextTestBase {
         Roles.setRoles(EXPERT_REALM, admin.idUser(), Set.of(Role.ADMIN));
         Account target = register(EXPERT_REALM);
         Roles.setRoleIds(EXPERT_REALM, target.idUser(), Set.of(T10Permissions.ROLE_MEMBER, removed));
-        assertFalse(Permissions.catalog(EXPERT_REALM).isKnownRole(removed));
+        assertFalse(Permissions.roles(EXPERT_REALM).containsKey(removed));
         assertTrue(Roles.getRoleIds(EXPERT_REALM, target.idUser()).contains(removed), "Still stored");
 
         HttpSession session = logIn(EXPERT_REALM, admin);

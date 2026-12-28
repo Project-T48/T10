@@ -13,7 +13,7 @@ import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
-import com.projectt48.T10.records.RealmIconFile;
+import com.projectt48.T10.internal.RealmIconFile;
 import com.projectt48.T10.security.TargetUrlCache;
 import com.projectt48.T10.spi.Extensions;
 import jakarta.servlet.http.HttpSession;
@@ -27,11 +27,12 @@ public final class Realms {
     private Realms() {
     }
 
+    /** This realm's configuration as it applies — without the captcha's secret. */
     public static Optional<AppConfig> getRealmConfig(String realmId) {
         if (realmId == null || realmId.isBlank()) {
             return Optional.empty();
         }
-        return AppContext.get().findConfig(realmId);
+        return AppContext.get().findConfig(realmId).map(AppConfig::withoutSecrets);
     }
 
     public static List<String> getAllRealmIds() {
@@ -51,7 +52,7 @@ public final class Realms {
     }
 
     public static AppConfig getCurrentRealmConfig(HttpSession session) {
-        return TargetUrlCache.displayRequestRealmConfig(session);
+        return TargetUrlCache.displayRequestRealmConfig(session).withoutSecrets();
     }
 
     public static String getCurrentRealmId(HttpSession session) {

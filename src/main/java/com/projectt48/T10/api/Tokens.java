@@ -29,7 +29,7 @@ public final class Tokens {
 
     public static final long DEFAULT_LIFETIME_DAYS = ApiTokenService.DEFAULT_LIFETIME_DAYS;
 
-    public static ApiTokenIssued issue(String realmId, String idUser, String label,
+    public static ApiTokenIssued issueWithoutProof(String realmId, String idUser, String label,
                                        Set<String> permissions, Duration lifetime) {
         if (KillSwitch.isEngaged()) {
             // A switch that only blocked login would still let an installation hand out durable
@@ -83,10 +83,11 @@ public final class Tokens {
                                        String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token issuance");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token issuance");
-        return issue(realmId, idUser, label, permissions, lifetime);
+        return issueWithoutProof(realmId, idUser, label, permissions, lifetime);
     }
 
-    public static boolean revoke(String realmId, String idUser, String publicId) {
+    /** For the application's own code: nobody is asked anything — see {@link #revoke} for the holder of the account. */
+    public static boolean revokeWithoutProof(String realmId, String idUser, String publicId) {
         return AppContext.get().getApiTokenService().revoke(realmId, idUser, publicId);
     }
 
@@ -94,17 +95,18 @@ public final class Tokens {
     public static boolean revoke(String realmId, String publicId, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token revocation");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token revocation");
-        return revoke(realmId, idUser, publicId);
+        return revokeWithoutProof(realmId, idUser, publicId);
     }
 
     /** Revokes every token of the account this session holds — one rescue key, once. */
     public static int revokeAll(String realmId, String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Revocation of all tokens");
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Revocation of all tokens");
-        return revokeAll(realmId, idUser);
+        return revokeAllWithoutProof(realmId, idUser);
     }
 
-    public static int revokeAll(String realmId, String idUser) {
+    /** For the application's own code: nobody is asked anything — see {@link #revokeAll} for the holder of the account. */
+    public static int revokeAllWithoutProof(String realmId, String idUser) {
         return AppContext.get().getApiTokenService().revokeAll(realmId, idUser);
     }
 }

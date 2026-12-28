@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
-import com.projectt48.T10.enums.DbTargetCheck;
+import com.projectt48.T10.internal.DbTargetCheck;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.T10Instance;

@@ -1,7 +1,5 @@
 package com.projectt48.T10.records;
 
-import com.projectt48.T10.db.DbStore;
-import com.projectt48.T10.db.T10Databases;
 import jakarta.annotation.Nullable;
 
 /**
@@ -16,14 +14,5 @@ public record T10DbTargets(@Nullable DbTarget accounts, @Nullable DbTarget vault
     /** None given: each database is T10's choice. */
     public static T10DbTargets none() {
         return new T10DbTargets(null, null, null);
-    }
-
-    /** What the host gave for this database, null when nothing. */
-    public @Nullable DbTarget get(DbStore store) {
-        return switch (store) {
-            case ACCOUNTS -> accounts;
-            case VAULT -> vault;
-            case CONFIGURATION -> configuration;
-        };
     }
 }

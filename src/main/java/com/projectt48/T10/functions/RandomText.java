@@ -1,6 +1,6 @@
 package com.projectt48.T10.functions;
 
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.interfaces.PasswordPolicySupport;
 import com.projectt48.T10.policy.Password;
 

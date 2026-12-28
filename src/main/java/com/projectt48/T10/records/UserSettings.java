@@ -1,6 +1,6 @@
 package com.projectt48.T10.records;
 
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.functions.RandomText;
 import org.jetbrains.annotations.Contract;
 

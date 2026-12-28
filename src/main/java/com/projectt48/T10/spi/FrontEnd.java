@@ -1,6 +1,6 @@
 package com.projectt48.T10.spi;
 
-import com.projectt48.T10.enums.T10Step;
+import com.projectt48.T10.internal.T10Step;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

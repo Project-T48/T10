@@ -107,8 +107,8 @@ class T10ApiLoginTest extends AppContextTestBase {
         String line = ApiSupport.refusalLine(HOST_REALM, "password", refused, "identity " + idUser, session);
         assertEquals("[T10] Login refused on " + HOST_REALM + " (password, browser): invalid credentials — identity "
                 + idUser + ".", line);
-        session.setAttribute(com.projectt48.T10.records.ConnectionChannel.ATTRIBUTE,
-                new com.projectt48.T10.records.ConnectionChannel("REST", "cli"));
+        session.setAttribute(com.projectt48.T10.internal.ConnectionChannel.ATTRIBUTE,
+                new com.projectt48.T10.internal.ConnectionChannel("REST", "cli"));
         assertTrue(ApiSupport.refusalLine(HOST_REALM, "password", new AuthResult.Blocked(0), null, session)
                 .contains("(password, REST — cli): account blocked"));
         assertEquals(null, ApiSupport.refusalLine(HOST_REALM, "password", new AuthResult.AwaitingOtp(idUser), null,

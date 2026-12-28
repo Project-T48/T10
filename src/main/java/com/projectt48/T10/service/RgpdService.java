@@ -4,10 +4,10 @@ import com.projectt48.T10.api.Connections;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.mail.AddressRule;
-import com.projectt48.T10.records.ApiTokenExport;
-import com.projectt48.T10.records.RgpdAccountRequest;
-import com.projectt48.T10.records.RgpdActivity;
-import com.projectt48.T10.records.RgpdRealmData;
+import com.projectt48.T10.internal.ApiTokenExport;
+import com.projectt48.T10.internal.RgpdAccountRequest;
+import com.projectt48.T10.internal.RgpdActivity;
+import com.projectt48.T10.internal.RgpdRealmData;
 
 import java.util.ArrayList;
 import java.util.Collection;

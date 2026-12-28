@@ -197,12 +197,18 @@ public final class Admin {
         return AppContext.get().getUserBlockService().getActiveBlocks(idUsers, realmId);
     }
 
-    public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis) {
+    /**
+     * For the application's own code: no administrator is checked — see {@link #blockAccount} for one.
+     *
+     * @param realmId null for every realm of the account
+     */
+    public static void blockAccountWithoutProof(String realmId, String idUser, String orderedBy, long durationMillis) {
         AppContext.get().getUserBlockService().setBlock(idUser, realmId, orderedBy, durationMillis);
         auditBlock(realmId, idUser, "user.block", ", duration=" + java.time.Duration.ofMillis(durationMillis));
     }
 
-    public static void unblockAccount(String realmId, String idUser) {
+    /** For the application's own code: no administrator is checked — see {@link #unblockAccount} for one. */
+    public static void unblockAccountWithoutProof(String realmId, String idUser) {
         AppContext.get().getUserBlockService().clearBlock(idUser, realmId);
         auditBlock(realmId, idUser, "user.unblock", "");
     }
@@ -219,12 +225,12 @@ public final class Admin {
     public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis,
                                     HttpSession session) {
         requireBlockingRight(realmId, idUser, session);
-        blockAccount(realmId, idUser, orderedBy, durationMillis);
+        blockAccountWithoutProof(realmId, idUser, orderedBy, durationMillis);
     }
 
     public static void unblockAccount(String realmId, String idUser, HttpSession session) {
         requireBlockingRight(realmId, idUser, session);
-        unblockAccount(realmId, idUser);
+        unblockAccountWithoutProof(realmId, idUser);
     }
 
     public static boolean canBlockGlobally(String idUser, HttpSession session) {
@@ -294,7 +300,7 @@ public final class Admin {
     public static void rejectAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Refusing an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
-        Accounts.rejectAccountRequest(idRequest, email);
+        Accounts.rejectAccountRequest(realmId, email, idRequest);
         auditRequest(session, realmId, "account.request.refuse", idRequest);
     }
 
@@ -316,7 +322,7 @@ public final class Admin {
     public static void reopenAccountRequest(String realmId, String email, String idRequest, HttpSession session) {
         requirePermission(realmId, session, T10Permissions.REQUESTS_VALIDATE, "Lifting the refusal of an account creation request");
         requireRequestOnRealm(realmId, email, idRequest);
-        Accounts.reopenAccountRequest(idRequest, email);
+        Accounts.reopenAccountRequest(realmId, email, idRequest);
         auditRequest(session, realmId, "account.request.reopen", idRequest);
     }
 
@@ -325,12 +331,10 @@ public final class Admin {
      * and the only one it is administrator of.
      */
     private static void requireRequestOnRealm(String realmId, String email, String idRequest) {
-        AccountRequest request = Accounts.getAccountRequest(email, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("[T10] Account creation request not found."));
-        if (!request.realmId().equals(realmId)) {
-            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + ": request " + idRequest
-                    + " was filed on " + request.realmId() + ".");
-            throw new IllegalArgumentException("[T10] This request was not filed on this realm.");
+        if (Accounts.getAccountRequest(realmId, email, idRequest).isEmpty()) {
+            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + ": no request " + idRequest
+                    + " filed there on this address.");
+            throw new IllegalArgumentException("[T10] Account creation request not found on this realm.");
         }
     }
 
@@ -512,7 +516,7 @@ public final class Admin {
             roleIds.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).forEach(requested::add);
         }
         Set<String> current = Roles.getRoleIds(realmId, idUser);
-        var catalog = Permissions.catalog(realmId);
+        var catalog = RoleCatalogs.forRealm(realmId);
         for (String roleId : requested) {
             if (!current.contains(roleId) && !catalog.isKnownRole(roleId)) {
                 throw new IllegalArgumentException("[T10] Role [" + roleId + "] unknown on realm " + realmId + ".");

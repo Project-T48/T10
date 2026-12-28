@@ -1,6 +1,6 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.enums.AdminPageDisplay;
+import com.projectt48.T10.internal.AdminPageDisplay;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;

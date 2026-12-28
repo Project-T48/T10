@@ -6,7 +6,7 @@ import com.projectt48.T10.records.MenuEntry;
 import com.projectt48.T10.records.RealmConfigOverride;
 import com.projectt48.T10.records.RealmDisplay;
 import com.projectt48.T10.records.RealmIcon;
-import com.projectt48.T10.records.RealmIconFile;
+import com.projectt48.T10.internal.RealmIconFile;
 import com.projectt48.T10.realm.T20;
 import com.projectt48.T10.testing.AppContextTestBase;
 import org.junit.jupiter.api.AfterEach;

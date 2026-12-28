@@ -11,6 +11,9 @@ import java.util.List;
  * document, so that remembering something more is a new component here, not a new column. A
  * component a document written before it does not carry reads as its empty value.
  *
+ * <p>Internal, and in this package for good: globalModel writes its class name in what T10 stores, and refuses a
+ * document naming another.
+ *
  * @param passwordChangedAt when the password was last written, epoch milliseconds;
  * {@link #UNKNOWN} for an account older than this memory
  * @param passwordChangeDemandedAt when an administrator last demanded a new password, epoch

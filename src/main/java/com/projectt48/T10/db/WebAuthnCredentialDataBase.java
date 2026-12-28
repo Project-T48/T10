@@ -1,6 +1,6 @@
 package com.projectt48.T10.db;
 
-import com.projectt48.T10.records.RgpdPasskey;
+import com.projectt48.T10.internal.RgpdPasskey;
 import java.util.List;
 import java.util.Optional;
 

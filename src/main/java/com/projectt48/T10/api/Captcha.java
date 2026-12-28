@@ -21,9 +21,13 @@ public final class Captcha {
     private Captcha() {
     }
 
+    /** The captcha that applies to this realm: its provider and its site key — never its secret. */
     public static Optional<AppConfig> resolveConfig(String realmId) {
-        return Realms.getRealmConfig(realmId)
-                .map(config -> AppContext.get().resolveCaptchaConfig(config, false));
+        return effective(realmId).map(AppConfig::withoutSecrets);
+    }
+
+    private static Optional<AppConfig> effective(String realmId) {
+        return realmId == null || realmId.isBlank() ? Optional.empty() : AppContext.get().effectiveCaptcha(realmId);
     }
 
     /** Whether a captcha actually stands in front of this realm — provider set and not NONE. */
@@ -36,31 +40,26 @@ public final class Captcha {
     /**
      * What the administration screen recorded for this realm, empty when nothing was — its
      * {@link CaptchaConfig#secretLost()} says the vault lost the key, ALTCHA standing in meanwhile.
+     * Without its secret ({@link #hasSecret}).
      */
     public static Optional<CaptchaConfig> storedConfig(String realmId) {
-        return AppContext.get().getCaptchaConfigOverride(realmId);
+        return AppContext.get().getCaptchaConfigOverride(realmId).map(CaptchaConfig::withoutSecret);
     }
 
     /**
      * Records this realm's captcha. An ALTCHA key is held to the realm's password rule. A secret left
-     * empty is the one kept for this provider (see {@link #keptSecret}).
+     * empty is the one kept for this provider (see {@link #hasSecret}).
      *
      * @throws IllegalArgumentException if an ALTCHA key falls short of that rule
      */
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
-        String secret = secretKey == null || secretKey.isBlank() ? keptSecret(realmId, provider).orElse(null) : secretKey;
+        String secret = secretKey == null || secretKey.isBlank() ? AppContext.get().keptCaptchaSecret(realmId, provider).orElse(null) : secretKey;
         changeConfig(realmId, () -> AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secret));
     }
 
-    /** The secret this realm has for this provider, recorded or declared by its class — empty when lost or none. */
-    public static Optional<String> keptSecret(String realmId, CaptchaProvider provider) {
-        Optional<CaptchaConfig> stored = storedConfig(realmId);
-        if (stored.isPresent()) {
-            return stored.filter(config -> config.provider() == provider).map(CaptchaConfig::secretKey)
-                    .filter(secret -> !secret.isBlank());
-        }
-        return Realms.getRealmConfig(realmId).filter(config -> config.getCaptchaProvider() == provider)
-                .map(AppConfig::getCaptchaSecretKey).filter(secret -> !secret.isBlank());
+    /** Whether this realm has a secret for this provider, recorded or declared by its class — false when lost. */
+    public static boolean hasSecret(String realmId, CaptchaProvider provider) {
+        return AppContext.get().keptCaptchaSecret(realmId, provider).isPresent();
     }
 
     /**
@@ -79,9 +78,9 @@ public final class Captcha {
 
     /** The captcha in front of this realm, changed — in its configuration history, the key without its value. */
     private static void changeConfig(String realmId, Runnable change) {
-        Optional<AppConfig> before = resolveConfig(realmId);
+        Optional<AppConfig> before = effective(realmId);
         change.run();
-        Optional<AppConfig> after = resolveConfig(realmId);
+        Optional<AppConfig> after = effective(realmId);
         ConfigHistory.record(realmId, ConfigChanges.of()
                 .field("captcha.provider", before.map(AppConfig::getCaptchaProvider).orElse(null),
                         after.map(AppConfig::getCaptchaProvider).orElse(null))

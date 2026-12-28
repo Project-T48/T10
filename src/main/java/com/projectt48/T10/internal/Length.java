@@ -1,4 +1,4 @@
-package com.projectt48.T10.enums;
+package com.projectt48.T10.internal;
 
 public enum Length {
 

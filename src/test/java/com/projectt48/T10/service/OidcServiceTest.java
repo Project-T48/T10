@@ -4,6 +4,7 @@ import com.projectt48.T10.enums.OidcPrompt;
 import com.projectt48.T10.enums.OidcWellKnownProvider;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.records.OidcProviderRequest;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
 import com.projectt48.globalEncryptVector.api.certificate.jsonWebKeySet;
 import com.projectt48.globalEncryptVector.api.certificate.jwsSigner;
@@ -120,8 +121,8 @@ class OidcServiceTest {
     }
 
     private OidcProviderConfig discover() {
-        return oidcService.discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client-id", "client-secret", null, true);
+        return oidcService.discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "client-secret")
+                .withDisplayName("Provider 1"));
     }
 
     @Test
@@ -171,8 +172,8 @@ class OidcServiceTest {
     void authorizationUrlCarriesThePrompt() {
         serveDiscovery(baseUrl);
         OidcProviderConfig singleSignOn = discover();
-        OidcProviderConfig askingAgain = oidcService.discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client-id", "client-secret", null, true, OidcPrompt.LOGIN);
+        OidcProviderConfig askingAgain = oidcService.discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "client-secret")
+                .withDisplayName("Provider 1").withPrompt(OidcPrompt.LOGIN));
 
         // By default the provider's own session decides: sending nothing keeps single sign-on.
         assertFalse(oidcService.buildAuthorizationUrl(singleSignOn, "https://app.example.com/oidc-callback")
@@ -185,7 +186,8 @@ class OidcServiceTest {
     @DisplayName("A blank issuer URL is refused before any network call")
     void blankIssuerIsRefused() {
         assertThrows(OidcVerificationException.class,
-                () -> oidcService.discoverProvider("p", "P", "  ", "id", "secret", null, true));
+                () -> oidcService.discoverProvider(OidcProviderRequest.of("p", "  ", "id", "secret")
+                .withDisplayName("P")));
     }
 
     @Test
@@ -398,7 +400,8 @@ class OidcServiceTest {
 
         serveDiscovery(baseUrl, "\"id_token_signing_alg_values_supported\": [\"HS256\"],");
         assertEquals(Set.of(enumJwsAlgorithm.RS256), OidcService.acceptedAlgorithms(
-                new OidcService().discoverProvider("provider-1", "Provider 1", baseUrl, "client-id", "secret", null, true)));
+                new OidcService().discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "secret")
+                .withDisplayName("Provider 1"))));
     }
 
     @Test
@@ -411,8 +414,8 @@ class OidcServiceTest {
         AtomicReference<String> published = new AtomicReference<>(jwks(before));
         serveJwks(published);
         OidcService service = new OidcService(Duration.ZERO);
-        OidcProviderConfig config = service.discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client-id", "client-secret", null, true);
+        OidcProviderConfig config = service.discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "client-secret")
+                .withDisplayName("Provider 1"));
 
         service.verifyIdToken(config, idToken(before), NONCE);
         published.set(jwks(after));
@@ -448,8 +451,8 @@ class OidcServiceTest {
         assertTrue(discover().effectiveDiscovery().secretInHeader(), "Silence means client_secret_basic");
 
         serveDiscovery(baseUrl, "\"token_endpoint_auth_methods_supported\": [\"client_secret_post\", \"private_key_jwt\"],");
-        OidcProviderConfig postOnly = new OidcService().discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client-id", "client-secret", null, true);
+        OidcProviderConfig postOnly = new OidcService().discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "client-secret")
+                .withDisplayName("Provider 1"));
         assertFalse(postOnly.effectiveDiscovery().secretInHeader());
     }
 
@@ -467,8 +470,8 @@ class OidcServiceTest {
         AtomicReference<String> authorization = new AtomicReference<>();
         AtomicReference<String> body = new AtomicReference<>();
         serveToken(authorization, body);
-        OidcProviderConfig config = oidcService.discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client id", "s3cr:t&", null, true);
+        OidcProviderConfig config = oidcService.discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client id", "s3cr:t&")
+                .withDisplayName("Provider 1"));
 
         OidcService.TokenResponse tokens = oidcService.exchangeCodeForTokens(config, "the-code",
                 "https://app.example.com/oidc-callback", "verifier");
@@ -514,8 +517,8 @@ class OidcServiceTest {
         assertTrue(url.contains("&id_token_hint=id-token"));
 
         serveDiscovery(baseUrl);
-        OidcProviderConfig withoutEndpoint = new OidcService().discoverProvider("provider-1", "Provider 1", baseUrl,
-                "client-id", "client-secret", null, true).withLogoutAtProvider(true);
+        OidcProviderConfig withoutEndpoint = new OidcService().discoverProvider(OidcProviderRequest.of("provider-1", baseUrl, "client-id", "client-secret")
+                .withDisplayName("Provider 1")).withLogoutAtProvider(true);
         assertNull(oidcService.buildEndSessionUrl(withoutEndpoint, "id-token", "https://app.example.com/login"));
     }
 

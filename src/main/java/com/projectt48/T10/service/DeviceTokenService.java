@@ -2,9 +2,9 @@ package com.projectt48.T10.service;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DeviceTokenDataBase;
-import com.projectt48.T10.enums.Length;
+import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.functions.RandomText;
-import com.projectt48.T10.records.RgpdActivity;
+import com.projectt48.T10.internal.RgpdActivity;
 import java.util.List;
 import java.util.Optional;
 

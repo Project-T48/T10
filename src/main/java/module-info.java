@@ -37,6 +37,8 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.realm;
     // CommonDir names its folders
     exports com.projectt48.T10.projectfiles;
+    // What T10's own projects share and no application needs
+    exports com.projectt48.T10.internal to com.projectt48.T10.vaadin, com.projectt48.T10.rest;
     exports com.projectt48.T10.functions to com.google.gson, com.projectt48.T10.vaadin, com.projectt48.T10.rest;
 
     // The front end (T10-vaadin): T10's own pages are drawn there, on the same internals — and the
@@ -50,6 +52,7 @@ module com.projectt48.T10 {
     exports com.projectt48.T10.service to com.projectt48.T10.vaadin;
 
     opens com.projectt48.T10.records to com.google.gson, com.projectt48.globalModel;
+    opens com.projectt48.T10.internal to com.google.gson, com.projectt48.globalModel;
     // The structure files (DbStructureStore)
     opens com.projectt48.T10.db to com.google.gson, com.projectt48.globalModel;
 

@@ -3,7 +3,7 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.policy.PasswordHasher;
-import com.projectt48.T10.records.UserCredentials;
+import com.projectt48.T10.internal.UserCredentials;
 import com.projectt48.globalEncryptCore.enumClass.enumAlgoSymmetric;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeAll;

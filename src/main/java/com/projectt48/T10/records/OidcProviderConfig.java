@@ -100,6 +100,13 @@ public record OidcProviderConfig(
                 emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
     }
 
+    /** Returns a NEW config without its client secret: what api.Oidc hands over. */
+    public OidcProviderConfig withoutSecret() {
+        return new OidcProviderConfig(providerId, displayName, clientId, null, authorizationEndpoint,
+                tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt,
+                emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
+    }
+
     /** What discovery said, or what a provider not yet discovered again is used with. */
     public OidcDiscovery effectiveDiscovery() {
         return discovery != null ? discovery : OidcDiscovery.LEGACY;

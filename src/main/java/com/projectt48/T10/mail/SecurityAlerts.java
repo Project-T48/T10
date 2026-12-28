@@ -6,7 +6,7 @@ import com.projectt48.T10.functions.BrowserContext;
 import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.functions.MailAddress;
 import com.projectt48.T10.functions.PeriodicTask;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;

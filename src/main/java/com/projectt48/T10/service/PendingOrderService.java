@@ -5,7 +5,7 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.PendingOrderDataBase;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.PendingOrder;
+import com.projectt48.T10.internal.PendingOrder;
 import com.projectt48.T10.records.PendingOrderBlob;
 import com.projectt48.logFacility.LogAPI;
 import com.projectt48.globalModel.api.GlobalModel;

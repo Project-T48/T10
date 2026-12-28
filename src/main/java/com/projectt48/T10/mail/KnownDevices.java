@@ -3,7 +3,7 @@ package com.projectt48.T10.mail;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.MailType;
 import com.projectt48.T10.records.AccountBlob;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;

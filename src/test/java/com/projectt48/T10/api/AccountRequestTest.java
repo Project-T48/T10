@@ -83,7 +83,7 @@ class AccountRequestTest extends AppContextTestBase {
     }
 
     private AccountRequest current(AccountRequest request) {
-        return Accounts.getAccountRequest(request.email(), request.idRequest()).orElseThrow();
+        return Accounts.getAccountRequest(request.realmId(), request.email(), request.idRequest()).orElseThrow();
     }
 
     @Test
@@ -170,7 +170,7 @@ class AccountRequestTest extends AppContextTestBase {
         ConsumedRequest consumed = Accounts.consumeAccountRequestDetails(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session);
 
         assertEquals(StatusAccountInVerify.rejected,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status(),
                 "The request is refused before anyone asked anything");
         assertEquals(SECOND_HOST_REALM, consumed.realmId());
         assertEquals(List.of(HOST_REALM), realms(), "Nothing is created by reading the details");
@@ -201,7 +201,7 @@ class AccountRequestTest extends AppContextTestBase {
 
         assertEquals(username, Accounts.getUsername(SECOND_HOST_REALM, idUser));
         assertEquals(StatusAccountInVerify.verified,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status());
     }
 
     @Test
@@ -363,7 +363,7 @@ class AccountRequestTest extends AppContextTestBase {
                 () -> Accounts.approveAccountRequest(HOST_REALM, request.idRequest(), rescueKeyOf(HOST_REALM, session), session));
         assertEquals(List.of(HOST_REALM), realms());
         assertEquals(StatusAccountInVerify.rejected,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status());
     }
 
     @Test
@@ -426,7 +426,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertThrows(IllegalArgumentException.class,
                 () -> Admin.rejectAccountRequest(HOST_REALM, unknown, filed.idRequest(), session));
         assertEquals(StatusAccountInVerify.noVerified,
-                Accounts.getAccountRequest(unknown, filed.idRequest()).orElseThrow().status(),
+                Accounts.getAccountRequest(filed.realmId(), unknown, filed.idRequest()).orElseThrow().status(),
                 "A refusal must not write anything");
         assertTrue(AppContext.get().getUserService().idUserByEmail(unknown).isEmpty(),
                 "No account must exist for this address");
@@ -461,7 +461,7 @@ class AccountRequestTest extends AppContextTestBase {
         Roles.addRole(HOST_REALM, idUser, Role.ADMIN);
         IllegalArgumentException elsewhere = assertThrows(IllegalArgumentException.class,
                 () -> Admin.reopenAccountRequest(HOST_REALM, unknown, filed.idRequest(), session));
-        assertTrue(elsewhere.getMessage().contains("was not filed on this realm"), elsewhere.getMessage());
+        assertTrue(elsewhere.getMessage().contains("not found on this realm"), elsewhere.getMessage());
 
         Admin.reopenAccountRequest(VERIFYING_REALM, unknown, filed.idRequest(), session);
 
@@ -504,7 +504,7 @@ class AccountRequestTest extends AppContextTestBase {
         AccountRequest filed = Accounts.fileRegistration(HOST_REALM, email, "u-" + UUID.randomUUID(),
                 PASSWORD, null).orElseThrow();
 
-        AccountRequest created = Accounts.commitRegistration(HOST_REALM, filed.idRequest(), email, browser)
+        AccountRequest created = Accounts.commitRegistration(HOST_REALM, email, filed.idRequest(), browser)
                 .orElseThrow();
         assertTrue(created.isCreated());
         assertFalse(Auth.isAuthenticated(HOST_REALM, browser), "The summary signs nobody in by itself");
@@ -560,7 +560,7 @@ class AccountRequestTest extends AppContextTestBase {
 
         // Kept, not deleted: what was filed and refused there stays readable.
         assertEquals(StatusAccountInVerify.reopened,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status());
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status());
 
         // And the address may file again
         AccountRequest fresh = registerOnSecondRealm("u-" + UUID.randomUUID());
@@ -581,7 +581,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertThrows(IdentityProofRefusedException.class,
                 () -> Accounts.reopenRefusedRequest(HOST_REALM, request.idRequest(), "wrong-key", session));
         assertEquals(StatusAccountInVerify.rejected,
-                Accounts.getAccountRequest(email, request.idRequest()).orElseThrow().status(),
+                Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow().status(),
                 "A refused key lifts nothing");
     }
 
@@ -637,20 +637,20 @@ class AccountRequestTest extends AppContextTestBase {
 
         assertTrue(current(byOwner).refusedByUser());
         assertFalse(current(byOwner).refusedByAdmin());
-        assertThrows(IllegalArgumentException.class, () -> Accounts.reopenAccountRequest(byOwner.idRequest(), email),
+        assertThrows(IllegalArgumentException.class, () -> Accounts.reopenAccountRequest(byOwner.realmId(), email, byOwner.idRequest()),
                 "The realm does not lift the holder's refusal");
         Accounts.reopenRefusedRequest(HOST_REALM, byOwner.idRequest(), rescueKeyOf(HOST_REALM, session), session);
         assertEquals(StatusAccountInVerify.reopened, current(byOwner).status());
 
         AccountRequest byRealm = Accounts.registerAccount(VERIFYING_REALM, email, "u-" + UUID.randomUUID(), OTHER_PASSWORD)
                 .orElseThrow();
-        Accounts.rejectAccountRequest(byRealm.idRequest(), email);
+        Accounts.rejectAccountRequest(byRealm.realmId(), email, byRealm.idRequest());
 
         assertTrue(current(byRealm).refusedByAdmin());
         assertFalse(current(byRealm).refusedByUser());
         assertThrows(IllegalArgumentException.class, () -> Accounts.reopenRefusedRequest(HOST_REALM,
                 byRealm.idRequest(), rescueKeyOf(HOST_REALM, session), session), "The holder does not lift the realm's refusal");
-        Accounts.reopenAccountRequest(byRealm.idRequest(), email);
+        Accounts.reopenAccountRequest(byRealm.realmId(), email, byRealm.idRequest());
         assertEquals(StatusAccountInVerify.reopened, current(byRealm).status());
     }
 
@@ -664,7 +664,7 @@ class AccountRequestTest extends AppContextTestBase {
 
         assertThrows(AddressHasIdentityException.class,
                 () -> Accounts.validateAccountRequest(SECOND_HOST_REALM, email, request.idRequest()));
-        assertThrows(IllegalArgumentException.class, () -> Accounts.rejectAccountRequest(request.idRequest(), email));
+        assertThrows(IllegalArgumentException.class, () -> Accounts.rejectAccountRequest(request.realmId(), email, request.idRequest()));
         assertTrue(current(request).isPending(), "Nothing was written");
     }
 
@@ -680,7 +680,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertFalse(realms().contains(VERIFYING_REALM));
         AccountRequest filed = AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(VERIFYING_REALM)
                 .stream().filter(request -> request.email().equals(email)).findFirst()
-                .map(request -> Accounts.getAccountRequest(email, request.idRequest()).orElseThrow())
+                .map(request -> Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow())
                 .orElseThrow();
         assertFalse(filed.awaitsUser(), "The holder has already given their agreement by asking for it");
 
@@ -730,7 +730,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertEquals(StatusAccountInVerify.rejected, current(intruder).status());
         List<AccountRequest> own = AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(VERIFYING_REALM)
                 .stream().filter(request -> request.email().equals(email))
-                .map(request -> Accounts.getAccountRequest(email, request.idRequest()).orElseThrow())
+                .map(request -> Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).orElseThrow())
                 .toList();
         assertEquals(1, own.size(), "A request for oneself, waiting only for the realm");
         assertEquals(username, own.getFirst().usernameRequested());
@@ -750,7 +750,7 @@ class AccountRequestTest extends AppContextTestBase {
         assertThrows(IllegalArgumentException.class, () -> Accounts.approveAccountRequest(HOST_REALM,
                 request.idRequest(), rescueKeyOf(HOST_REALM, session), session));
 
-        assertTrue(Accounts.getAccountRequest(email, request.idRequest()).isEmpty(), "Deleted, not refused");
+        assertTrue(Accounts.getAccountRequest(request.realmId(), email, request.idRequest()).isEmpty(), "Deleted, not refused");
         assertTrue(registerOnSecondRealm("u-" + UUID.randomUUID()).isPending(), "The address can file again");
     }
 

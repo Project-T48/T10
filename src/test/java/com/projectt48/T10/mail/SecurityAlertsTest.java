@@ -7,7 +7,7 @@ import com.projectt48.T10.api.RescueKeys;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.MailType;
 import com.projectt48.T10.functions.I18n;
-import com.projectt48.T10.records.ConnectionChannel;
+import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +52,7 @@ class SecurityAlertsTest extends MailTestBase {
         assertEquals(1, told(email, MailType.SECOND_FACTOR_REMOVED));
         Otp.updateTwoFactorSecret(MAIL_REALM, idUser, null);
         assertEquals(1, told(email, MailType.SECOND_FACTOR_REMOVED), "There was none left to remove");
-        Admin.blockAccount(MAIL_REALM, idUser, "somebody-else", 60_000);
+        Admin.blockAccountWithoutProof(MAIL_REALM, idUser, "somebody-else", 60_000);
         assertEquals(1, told(email, MailType.ACCOUNT_BLOCKED));
         AppContext.get().getUserBlockService().setBlock(idUser, null, idUser, 60_000);
         assertEquals(1, told(email, MailType.EMERGENCY_LOCK));
