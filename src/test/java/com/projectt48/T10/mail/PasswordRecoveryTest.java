@@ -33,7 +33,7 @@ class PasswordRecoveryTest extends MailTestBase {
     }
 
     private static List<String> keys(String idUser) {
-        return RescueKeys.regenerateRescueKeys(MAIL_REALM, idUser);
+        return RescueKeys.regenerateRescueKeysWithoutProof(MAIL_REALM, idUser);
     }
 
     /** Waits for the background to have settled what this session may do without a code. */

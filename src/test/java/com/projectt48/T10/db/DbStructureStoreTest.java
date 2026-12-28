@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbStructureStoreTest {
 
     private static final String PASSWORD = "mot-de-passe-en-clair";
-    private static final DbConfig POSTGRES = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+    private static final DbConfig POSTGRES = DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE,
             "db.test", 5432, "t10", PASSWORD, 2, 10, 30_000L);
 
     private StructureFiles before;

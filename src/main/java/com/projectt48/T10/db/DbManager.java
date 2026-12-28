@@ -384,7 +384,7 @@ public class DbManager {
     }
 
     /**
-     * The database could not be opened: said as an outage (DatabaseAccessException) — answered 500
+     * The database could not be opened: said as an outage (DatabaseAccessException) — answered 503
      * by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
      */
     private static DatabaseAccessException unreachable(DbStore store, Throwable failure) {

@@ -87,13 +87,13 @@ class AccountVerificationSettingTest extends AppContextTestBase {
     @Test
     @DisplayName("Settings saved before these existed leave them to the code")
     void anOlderSaveLeavesThemUnset() {
-        RealmConfigOverride older = new RealmConfigOverride(REALM, "App", false, true, false, false, 0);
+        RealmConfigOverride older = new RealmConfigOverride(REALM, "App", false, true, false, false, 0, 0, 0, null, null, null, null);
 
         assertFalse(older.hasAccountVerification());
         assertFalse(older.hasAccountRequestMaxKeep());
         // A value no version wrote reads as unset too.
-        assertFalse(new RealmConfigOverride(REALM, "App", false, true, false, false, 0, 7, 0).hasAccountVerification());
+        assertFalse(new RealmConfigOverride(REALM, "App", false, true, false, false, 0, 7, 0, null, null, null, null).hasAccountVerification());
         assertEquals(AutomaticDeleteVerifiedAccount.DEFAULT,
-                new RealmConfigOverride(REALM, "App", false, true, false, false, 0, 1, 42).accountRequestMaxKeep());
+                new RealmConfigOverride(REALM, "App", false, true, false, false, 0, 1, 42, null, null, null, null).accountRequestMaxKeep());
     }
 }

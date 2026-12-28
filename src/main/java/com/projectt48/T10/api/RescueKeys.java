@@ -20,13 +20,22 @@ public final class RescueKeys {
     private RescueKeys() {
     }
 
-    /** A fresh set of rescue keys, asking nothing of whoever calls. */
-    public static List<String> regenerateRescueKeys(String realmId, String idUser) {
-        return regenerateRescueKeys(realmId, idUser, true);
+    /**
+     * A fresh set of rescue keys, the old ones good no longer. For the application's own code: nobody is
+     * asked anything — see {@link Orders#ask} for the holder of the account.
+     *
+     * @return the new keys in clear, this once
+     */
+    public static List<String> regenerateRescueKeysWithoutProof(String realmId, String idUser) {
+        return regenerateRescueKeysWithoutProof(realmId, idUser, true);
     }
 
-    /** See {@link #regenerateRescueKeys(String, String)} — same rule about who may call it. */
-    public static List<String> regenerateRescueKeys(String realmId, String idUser, boolean removeOldKeys) {
+    /**
+     * The same, or with {@code removeOldKeys} false only what is missing from a full set.
+     *
+     * @return the new keys in clear, this once — empty when the set was already full
+     */
+    public static List<String> regenerateRescueKeysWithoutProof(String realmId, String idUser, boolean removeOldKeys) {
         return AppContext.get().getKeyService().setKeys(idUser, realmId, removeOldKeys);
     }
 

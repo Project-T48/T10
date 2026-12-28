@@ -33,13 +33,6 @@ public record PasswordPolicyOverride(String realmId, int minLength, boolean requ
         rotationDays = PasswordRotation.fromDays(rotationDays).getDays();
     }
 
-    /** The rule before a rotation could be set here: none. */
-    public PasswordPolicyOverride(String realmId, int minLength, boolean requireUppercase, boolean requireLowercase,
-                                  boolean requireDigit, String hashLevelName) {
-        this(realmId, minLength, requireUppercase, requireLowercase, requireDigit, hashLevelName,
-                PasswordRotation.NONE.getDays());
-    }
-
     /** The stored day count as its constant — never null. */
     public PasswordRotation rotation() {
         return PasswordRotation.fromDays(rotationDays);

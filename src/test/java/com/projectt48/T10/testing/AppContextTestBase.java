@@ -138,7 +138,7 @@ public abstract class AppContextTestBase extends DatabaseTestBase {
         String idUser = Accounts.getCurrentUser(realmId, session)
                 .orElseThrow(() -> new AssertionError("The session is not logged in to " + realmId))
                 .idUser();
-        return RescueKeys.regenerateRescueKeys(realmId, idUser, false).getFirst();
+        return RescueKeys.regenerateRescueKeysWithoutProof(realmId, idUser, false).getFirst();
     }
 
     /**

@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Deque;
 import java.util.HashMap;
@@ -17,9 +18,13 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * How many codes may be sent within the hour: per mailbox, per mailbox and IP
- * address, per IP address, per realm — so that nobody's
- * mailbox can be flooded from a T10 page. In memory, and only digests of what is counted.
+ * How many codes may be sent within the hour: per mailbox, per mailbox and IP address, per IP address, per
+ * realm — so that nobody's mailbox can be flooded from a T10 page. In memory, and only digests of what is
+ * counted.
+ *
+ * <p>Several addresses together can use up what a mailbox may receive, and keep its holder waiting for the
+ * next hour: the price of a mailbox nobody can flood. What the holder asks for once signed in is counted
+ * apart, out of a stranger's reach.
  */
 final class MailQuota {
 
@@ -49,17 +54,21 @@ final class MailQuota {
     private record Limit(String key, int max) {
     }
 
-    /** Counts one more code, all the limits together — false, nothing counted, when one is reached. */
-    static boolean take(String realmId, String address, @Nullable String clientIp) {
+    /**
+     * Counts one more code, all the limits together — false, nothing counted, when one is reached.
+     *
+     * @param signedIn asked for by the holder of the account this address is of
+     */
+    static boolean take(String realmId, String address, @Nullable String clientIp, boolean signedIn) {
         long now = System.currentTimeMillis();
-        List<Limit> limits = clientIp == null || clientIp.isBlank()
-                ? List.of(new Limit(digest("mailbox", realmId, MailAddress.mailbox(address)), PER_MAILBOX),
-                        new Limit(digest("realm", realmId, ""), PER_REALM))
-                : List.of(new Limit(digest("mailbox", realmId, MailAddress.mailbox(address)), PER_MAILBOX),
-                        new Limit(digest("mailbox-ip", realmId, MailAddress.mailbox(address) + "\n" + clientIp),
-                                PER_MAILBOX_AND_IP),
-                        new Limit(digest("ip", realmId, clientIp), PER_IP),
-                        new Limit(digest("realm", realmId, ""), PER_REALM));
+        String mailbox = MailAddress.mailbox(address);
+        List<Limit> limits = new ArrayList<>();
+        limits.add(new Limit(digest(signedIn ? "mailbox-holder" : "mailbox", realmId, mailbox), PER_MAILBOX));
+        limits.add(new Limit(digest("realm", realmId, ""), PER_REALM));
+        if (clientIp != null && !clientIp.isBlank()) {
+            limits.add(new Limit(digest("mailbox-ip", realmId, mailbox + "\n" + clientIp), PER_MAILBOX_AND_IP));
+            limits.add(new Limit(digest("ip", realmId, clientIp), PER_IP));
+        }
         synchronized (SENT) {
             for (Limit limit : limits) {
                 Deque<Long> times = SENT.get(limit.key());

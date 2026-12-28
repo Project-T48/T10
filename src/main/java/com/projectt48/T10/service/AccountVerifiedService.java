@@ -5,6 +5,8 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.AccountVerifiedDataBase;
 import com.projectt48.T10.db.HashVaultDataBase;
 import com.projectt48.T10.db.UserDataBase;
+import com.projectt48.T10.db.JdbcSupport;
+import com.projectt48.T10.internal.ConsumedDocument;
 import com.projectt48.T10.internal.Length;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
@@ -15,10 +17,9 @@ import com.projectt48.T10.exceptions.SelfRegistrationDisabledException;
 import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.StoredAccountRequest;
+import com.projectt48.T10.internal.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.AppConfig;
-import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.logFacility.LogAPI;
@@ -31,6 +32,7 @@ import jakarta.annotation.Nullable;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Accounts on their way to existing (confAccountBlobVerif). */
 public class AccountVerifiedService {
@@ -58,8 +60,12 @@ public class AccountVerifiedService {
         return AppContext.get().getConfig(realmId);
     }
 
-    // ===== Filing =====
+    /** The delays that apply to rows already there: their realm may no longer be declared. */
+    private static AppConfig configOfRows(String realmId) {
+        return AppContext.get().getConfigOfRows(realmId);
+    }
 
+    // ===== Filing =====
     /**
      * Writes the document a registration becomes, and stops there: no account, whatever the realm's
      * rules — that decision belongs to {@link #commit}.
@@ -256,7 +262,9 @@ public class AccountVerifiedService {
                     expiryOf(request), false);
         }
 
-        String idUser = createFrom(idRequest, normalizedEmail);
+        requireNotExpired(request);
+        String idUser = settle(idRequest, normalizedEmail, () -> Optional.of(takeDocument(idRequest, normalizedEmail)))
+                .orElseThrow();
         return new AccountRequest(idRequest, request.realmId(), normalizedEmail,
                 StatusAccountInVerify.verified, StatusAccountInVerify.verified, StatusAccountInVerify.verified,
                 idUser, request.usernameRequested(), request.browserContext(), request.createdAt(),
@@ -302,16 +310,18 @@ public class AccountVerifiedService {
     public Optional<String> approveByHost(String idRequest, String email, boolean ownerAgreed) {
         String normalizedEmail = normalizeEmail(email);
         StoredAccountRequest request = requireNotExpired(requirePending(idRequest, normalizedEmail));
-        if (request.awaitsAdmin()) {
-            accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.verified);
-        }
-        if (request.awaitsUser()) {
-            if (!ownerAgreed) {
-                return Optional.empty();
+        return settle(idRequest, normalizedEmail, () -> {
+            if (request.awaitsAdmin()) {
+                accountVerifiedRepository.agree(idRequest, normalizedEmail, false);
             }
-            accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.verified);
-        }
-        return Optional.of(createFrom(idRequest, normalizedEmail));
+            if (request.awaitsUser()) {
+                if (!ownerAgreed) {
+                    return Optional.empty();
+                }
+                accountVerifiedRepository.agree(idRequest, normalizedEmail, true);
+            }
+            return Optional.of(takeDocument(idRequest, normalizedEmail));
+        });
     }
 
     private Optional<String> approve(String idRequest, String email, boolean byUser) {
@@ -322,45 +332,89 @@ public class AccountVerifiedService {
                     ? "This request is not waiting for the agreement of the address holder."
                     : "This request is not waiting for the agreement of a realm administrator.");
         }
-        if (byUser) {
-            accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.verified);
-        } else {
-            accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.verified);
-        }
-
-        // Read again: the other agreement may have been given at the same moment.
-        StoredAccountRequest now = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("Account creation request not found."));
-        if (now.awaitsUser() || now.awaitsAdmin()) {
-            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + ": approval by "
-                    + (byUser ? "the identity owner" : "a realm administrator")
-                    + " recorded, waiting for the approval of "
-                    + (now.awaitsUser() ? "the identity owner." : "a realm administrator."));
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(createFrom(idRequest, normalizedEmail));
-        } catch (IllegalArgumentException alreadySettled) {
-            // Both agreed at the same moment and the other one created the account: it is there.
-            Optional<StoredAccountRequest> settled = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest);
-            if (settled.isPresent() && settled.get().statusRequest() == StatusAccountInVerify.verified) {
-                return new UserDataBase(dbManager, vault).findIdUserByEmail(normalizedEmail);
+        return settle(idRequest, normalizedEmail, () -> {
+            if (!accountVerifiedRepository.agree(idRequest, normalizedEmail, byUser)) {
+                throw alreadyProcessed();
             }
-            throw alreadySettled;
+            // Read after the agreement, which holds the row: the other one is either written, or waits
+            // for this transaction and will find both.
+            StoredAccountRequest now = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
+                    .orElseThrow(AccountVerifiedService::alreadyProcessed);
+            if (now.awaitsUser() || now.awaitsAdmin()) {
+                LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + ": approval by "
+                        + (byUser ? "the identity owner" : "a realm administrator")
+                        + " recorded, waiting for the approval of "
+                        + (now.awaitsUser() ? "the identity owner." : "a realm administrator."));
+                return Optional.empty();
+            }
+            return Optional.of(takeDocument(idRequest, normalizedEmail));
+        });
+    }
+
+    /** What a refusal of the account carries out of the transaction, once nothing of it was kept. */
+    private static final class AccountRefused extends RuntimeException {
+        private final transient PendingAccount pending;
+        private final RuntimeException reason;
+
+        private AccountRefused(PendingAccount pending, RuntimeException reason) {
+            super(reason);
+            this.pending = pending;
+            this.reason = reason;
         }
     }
 
+    private record Created(PendingAccount pending, String idUser) {
+    }
+
     /**
-     * Turns a request every agreement was given to into the account it describes, and returns the
-     * identity that account belongs to.
+     * Settles a request in one transaction: what {@code agreed} writes on its row, the account its document
+     * describes, and the row forgetting the vault entries that are that account's from then on. Stopped
+     * anywhere, nothing of it happened and the request is as it was.
      *
-     * @throws IllegalArgumentException no such request, one already handled, or one that expired
+     * @param agreed writes the agreement and takes the document — empty when another agreement is awaited
+     * @return the identity the account belongs to, or empty while another agreement is awaited
+     * @throws IllegalArgumentException the account can no longer be created (its identifier was taken
+     * while the request waited): the request is then deleted
      */
-    private String createFrom(String idRequest, String normalizedEmail) {
-        StoredAccountRequest request = requireNotExpired(requirePending(idRequest, normalizedEmail));
-        String blob = accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
-                .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
-        return create(new ConsumedRequest(request, unseal(blob)));
+    private Optional<String> settle(String idRequest, String email, Supplier<Optional<PendingAccount>> agreed) {
+        Optional<Created> created;
+        try {
+            created = JdbcSupport.inTransaction(dbManager, () -> agreed.get().map(pending -> {
+                try {
+                    String idUser = AppContext.get().getUserService().createAccountFromRequest(pending);
+                    accountVerifiedRepository.clearVaultRefs(idRequest, email);
+                    return new Created(pending, idUser);
+                } catch (IllegalArgumentException | SelfRegistrationDisabledException refused) {
+                    throw new AccountRefused(pending, refused);
+                }
+            }));
+        } catch (AccountRefused refused) {
+            // Nobody refused the person: the account cannot be, and the request with it.
+            accountVerifiedRepository.findRecordNoBlob(email, idRequest)
+                    .filter(row -> refused.pending.passwordIdHash().equals(row.passwordHashRef()))
+                    .filter(accountVerifiedRepository::deleteAsRead)
+                    .ifPresent(row -> releaseVaultEntries(refused.pending));
+            LogAPI.warn("AccountVerifiedService", "[T10] Request " + idRequest + " deleted: the account could not be"
+                    + " created on " + refused.pending.realmId() + " (" + refused.reason.getMessage() + ").");
+            throw refused.reason;
+        }
+        created.ifPresent(account -> {
+            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + " validated: account created on "
+                    + account.pending().realmId() + " for identity " + account.idUser() + ".");
+            linkFederatedIdentity(account.pending(), account.idUser());
+        });
+        return created.map(Created::idUser);
+    }
+
+    /** The document of a waiting request, which leaves the table — for one caller only. */
+    private PendingAccount takeDocument(String idRequest, String normalizedEmail) {
+        return accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
+                .map(this::unseal)
+                .orElseThrow(AccountVerifiedService::alreadyProcessed);
+    }
+
+    private static IllegalArgumentException alreadyProcessed() {
+        return new IllegalArgumentException("This account creation request has already been processed.");
     }
 
     /**
@@ -382,7 +436,7 @@ public class AccountVerifiedService {
      * @throws IllegalArgumentException no such request, one already settled, or one that does not
      * wait for its owner
      */
-    public ConsumedRequest consumeDetails(String idRequest, String email) {
+    public ConsumedDocument consumeDetails(String idRequest, String email) {
         String normalizedEmail = normalizeEmail(email);
         StoredAccountRequest request = requirePending(idRequest, normalizedEmail);
         if (!request.awaitsUser()) {
@@ -393,7 +447,7 @@ public class AccountVerifiedService {
                 .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
         LogAPI.info("AccountVerifiedService", "[T10] Details of request " + idRequest
                 + " handed to its recipient: request refused until it is explicitly validated.");
-        return new ConsumedRequest(request, unseal(blob));
+        return new ConsumedDocument(request, unseal(blob));
     }
 
     /**
@@ -404,21 +458,28 @@ public class AccountVerifiedService {
      * agree
      * @throws IllegalArgumentException the request is no longer the one the detail was read from
      */
-    public Optional<String> approveConsumed(ConsumedRequest consumed) {
-        StoredAccountRequest row = accountVerifiedRepository.findRecordNoBlob(consumed.email(), consumed.idRequest())
-                .filter(StoredAccountRequest::refusedByUser)
-                .filter(request -> !request.isPending())
-                .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
+    public Optional<String> approveConsumed(ConsumedDocument consumed) {
+        String idRequest = consumed.idRequest();
+        String email = consumed.email();
+        String passwordHashRef = consumed.document().passwordIdHash();
+        StoredAccountRequest row = accountVerifiedRepository.findRecordNoBlob(email, idRequest)
+                .orElseThrow(AccountVerifiedService::alreadyProcessed);
         if (row.requestApprovalAdmin() == StatusAccountInVerify.noVerified) {
-            accountVerifiedRepository.restoreApprovedByUser(consumed.idRequest(), consumed.email(),
-                    seal(consumed.document()));
-            LogAPI.info("AccountVerifiedService", "[T10] Request " + consumed.idRequest()
+            if (!accountVerifiedRepository.restoreApprovedByUser(idRequest, email, seal(consumed.document()),
+                    passwordHashRef)) {
+                throw alreadyProcessed();
+            }
+            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest
                     + ": approval by the identity owner recorded after the details were read, waiting for"
                     + " the approval of a realm administrator.");
             return Optional.empty();
         }
-        accountVerifiedRepository.updateApprovalUser(consumed.idRequest(), consumed.email(), StatusAccountInVerify.verified);
-        return Optional.of(create(consumed));
+        return settle(idRequest, email, () -> {
+            if (!accountVerifiedRepository.agreeAfterReading(idRequest, email, passwordHashRef)) {
+                throw alreadyProcessed();
+            }
+            return Optional.of(consumed.document());
+        });
     }
 
     /**
@@ -451,15 +512,17 @@ public class AccountVerifiedService {
                     ? "This request is not waiting for the agreement of the address holder."
                     : "This request is not waiting for the agreement of a realm administrator.");
         }
-        accountVerifiedRepository.selectAndDeleteBlob(idRequest, normalizedEmail)
-                .map(this::unseal)
-                .ifPresent(this::releaseVaultEntries);
-        accountVerifiedRepository.clearVaultRefs(idRequest, normalizedEmail);
-        if (byUser) {
-            accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
-        } else {
-            accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
-        }
+        PendingAccount refused = JdbcSupport.inTransaction(dbManager, () -> {
+            PendingAccount pending = takeDocument(idRequest, normalizedEmail);
+            accountVerifiedRepository.clearVaultRefs(idRequest, normalizedEmail);
+            if (byUser) {
+                accountVerifiedRepository.updateApprovalUser(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
+            } else {
+                accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.rejected);
+            }
+            return pending;
+        });
+        releaseVaultEntries(refused);
         LogAPI.info("AccountVerifiedService", "[T10] Account creation request " + idRequest + " refused by "
                 + (byUser ? "the identity owner." : "a realm administrator."));
     }
@@ -469,33 +532,10 @@ public class AccountVerifiedService {
      * with the copy it held, so the material that copy named is deleted now rather than by the
      * sweep.
      */
-    public void rejectConsumed(ConsumedRequest consumed) {
-        releaseVaultEntries(consumed.document());
-        accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
-    }
-
-    /**
-     * The account a consumed request describes, plus the bookkeeping that follows from it — every
-     * agreement it needed is already {@code verified} on its row.
-     */
-    private String create(ConsumedRequest consumed) {
-        PendingAccount pending = consumed.document();
-        try {
-            String idUser = AppContext.get().getUserService().createAccountFromRequest(pending);
-            // The vault material is the account's now: forgotten here, never deleted.
-            accountVerifiedRepository.clearVaultRefs(consumed.idRequest(), consumed.email());
-            LogAPI.info("AccountVerifiedService", "[T10] Request " + consumed.idRequest()
-                    + " validated: account created on " + pending.realmId() + " for identity " + idUser + ".");
-            linkFederatedIdentity(pending, idUser);
-            return idUser;
-        } catch (RuntimeException failure) {
-            // Nobody refused: the account can no longer be created (its identifier was taken while
-            // it waited).
-            releaseVaultEntries(pending);
-            accountVerifiedRepository.deleteOneEntry(consumed.idRequest(), consumed.email());
-            LogAPI.warn("AccountVerifiedService", "[T10] Request " + consumed.idRequest() + " deleted: the account"
-                    + " could not be created on " + pending.realmId() + " (" + failure.getMessage() + ").");
-            throw failure;
+    public void rejectConsumed(ConsumedDocument consumed) {
+        if (accountVerifiedRepository.takeVaultRefsOfRefused(consumed.idRequest(), consumed.email(),
+                consumed.document().passwordIdHash())) {
+            releaseVaultEntries(consumed.document());
         }
     }
 
@@ -577,17 +617,32 @@ public class AccountVerifiedService {
     /** Every request filed for this address — part of erasing what belongs to it (see Rgpd). */
     public void deleteAllVerificationRequestsForEmail(String email) {
         String normalizedEmail = normalizeEmail(email);
-        for (StoredAccountRequest request : accountVerifiedRepository.findAllWithBlobForEmail(normalizedEmail)) {
-            deleteRow(request);
+        // Again when one was settled meanwhile: its row is no longer as it was read.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            List<StoredAccountRequest> requests = accountVerifiedRepository.findAllWithBlobForEmail(normalizedEmail);
+            if (requests.isEmpty()) {
+                return;
+            }
+            requests.forEach(this::deleteRow);
         }
     }
 
-    /** The row and its vault material, whatever its status — the callers above decide who may. */
-    private void deleteRow(StoredAccountRequest row) {
+    /**
+     * The row and its vault material, whatever its status — the callers above decide who may.
+     *
+     * @return whether it was deleted: not when it changed since it was read
+     */
+    private boolean deleteRow(StoredAccountRequest row) {
         Optional<PendingAccount> document = Optional.ofNullable(row.blobAccount()).map(this::unseal);
         // The row first, then what it named in the vault (read above): a failure between the two
         // leaves orphans there, which VaultOrphanSweep removes
-        accountVerifiedRepository.deleteOneEntry(row.idRequest(), row.email());
+        if (!accountVerifiedRepository.deleteAsRead(row)) {
+            return false;
+        }
+        if (row.statusRequest() == StatusAccountInVerify.verified) {
+            // It became an account: whatever the row still named is that account's.
+            return true;
+        }
         document.ifPresent(account -> GlobalEncryptCipher.deleteVaultEntry(vault, account.twoFactorSecret()));
         if (document.isEmpty() && row.secretVaultRef() != null) {
             // Document already consumed: the reference on the row is what is left to find the key
@@ -598,6 +653,7 @@ public class AccountVerifiedService {
         if (idHash != null) {
             new HashVaultDataBase(vault).delete(idHash);
         }
+        return true;
     }
 
     /**
@@ -605,18 +661,18 @@ public class AccountVerifiedService {
      * vault entries included — what makes that delay a maximum rather than a wish.
      */
     public int deleteExpired(String realmId) {
-        AppConfig config = config(realmId);
-        long threshold = System.currentTimeMillis() - config.getAccountRequestMaxKeep().getMillis();
-        List<StoredAccountRequest> expired = accountVerifiedRepository.findExpiredPending(config.getRealmId(), threshold);
-        for (StoredAccountRequest request : expired) {
-            deleteRow(request);
+        long threshold = System.currentTimeMillis() - configOfRows(realmId).getAccountRequestMaxKeep().getMillis();
+        int deleted = 0;
+        for (StoredAccountRequest request : accountVerifiedRepository.findExpiredPending(realmId, threshold)) {
+            if (deleteRow(request)) {
+                deleted++;
+            }
         }
-        if (!expired.isEmpty()) {
-            LogAPI.info("AccountVerifiedService", "[T10] " + expired.size()
-                    + " account creation request(s) deleted on " + config.getRealmId()
-                    + ": maximum retention period reached.");
+        if (deleted > 0) {
+            LogAPI.info("AccountVerifiedService", "[T10] " + deleted + " account creation request(s) deleted on "
+                    + realmId + ": maximum retention period reached.");
         }
-        return expired.size();
+        return deleted;
     }
 
     /**
@@ -624,26 +680,27 @@ public class AccountVerifiedService {
      * abandoned, whose only copy died with its session.
      */
     public int releaseAbandonedVaultMaterial(String realmId) {
-        AppConfig config = config(realmId);
-        long threshold = System.currentTimeMillis() - config.getSessionTimeout().getMillis();
-        List<StoredAccountRequest> abandoned = accountVerifiedRepository
-                .findAbandonedVaultMaterial(config.getRealmId(), threshold);
-        for (StoredAccountRequest request : abandoned) {
+        long threshold = System.currentTimeMillis() - configOfRows(realmId).getSessionTimeout().getMillis();
+        int released = 0;
+        for (StoredAccountRequest request : accountVerifiedRepository.findAbandonedVaultMaterial(realmId, threshold)) {
             // The references first, then the entries: never a row naming an entry that is gone.
-            accountVerifiedRepository.clearVaultRefs(request.idRequest(), request.email());
+            if (!accountVerifiedRepository.takeVaultRefsOfRefused(request.idRequest(), request.email(),
+                    request.passwordHashRef())) {
+                continue;
+            }
             if (request.passwordHashRef() != null) {
                 new HashVaultDataBase(vault).delete(request.passwordHashRef());
             }
             if (request.secretVaultRef() != null) {
                 GlobalEncryptCipher.deleteVaultKey(vault, request.secretVaultRef());
             }
+            released++;
         }
-        if (!abandoned.isEmpty()) {
-            LogAPI.info("AccountVerifiedService", "[T10] " + abandoned.size()
-                    + " request(s) settled on " + config.getRealmId()
+        if (released > 0) {
+            LogAPI.info("AccountVerifiedService", "[T10] " + released + " request(s) settled on " + realmId
                     + ": abandoned vault material deleted.");
         }
-        return abandoned.size();
+        return released;
     }
 
     // ===== Reading =====
@@ -720,7 +777,7 @@ public class AccountVerifiedService {
 
     /** When a waiting request is deleted — epoch millis. */
     public long expiryOf(StoredAccountRequest request) {
-        return expiryOf(config(request.realmId()), request.createdAt());
+        return expiryOf(configOfRows(request.realmId()), request.createdAt());
     }
 
     /**

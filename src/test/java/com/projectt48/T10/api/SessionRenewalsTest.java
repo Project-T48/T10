@@ -10,6 +10,7 @@ import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -136,7 +137,7 @@ class SessionRenewalsTest extends AppContextTestBase {
     @DisplayName("A blocked account is refused, and the token spent all the same")
     void blockedSpendsTheToken() {
         String token = token(login());
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "admin-test", BlockDuration.ONE_DAY.getMillis());
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "admin-test", Duration.ofDays(1));
         try {
             assertInstanceOf(AuthResult.Blocked.class, renew(token, new FakeHttpSession()));
         } finally {
@@ -176,7 +177,7 @@ class SessionRenewalsTest extends AppContextTestBase {
         String dormant = Connections.list(HOST_REALM, mine).stream().filter(ConnectionInfo::dormant)
                 .map(ConnectionInfo::connectionId).findFirst().orElseThrow();
 
-        String key = RescueKeys.regenerateRescueKeys(HOST_REALM, idUser).getFirst();
+        String key = RescueKeys.regenerateRescueKeysWithoutProof(HOST_REALM, idUser).getFirst();
         assertTrue(Connections.close(HOST_REALM, dormant, key, mine));
 
         assertInstanceOf(AuthResult.InvalidCredentials.class, renew(token, new FakeHttpSession()));
@@ -207,7 +208,7 @@ class SessionRenewalsTest extends AppContextTestBase {
     @DisplayName("Second factor asked: the token is spent at once, the code opens the session")
     void secondFactorAtRenewal() {
         String token = token(login());
-        assertTrue(Otp.updateTwoFactorSecret(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
+        assertTrue(Otp.updateTwoFactorSecretWithoutProof(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
 
         HttpSession renewing = new FakeHttpSession();
         assertInstanceOf(AuthResult.AwaitingOtp.class, renew(token, renewing));

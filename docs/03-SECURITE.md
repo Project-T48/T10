@@ -180,7 +180,8 @@ au captcha et l'émission des défis ALTCHA.
 Un formulaire ou un script d'un autre site peut faire envoyer au navigateur du visiteur une requête avec
 sa session. Le filtre HTTP la refuse (`ServletDenial.CROSS_SITE`, 403) pour tout servlet gardé : il lit
 `Sec-Fetch-Site`, ou `Origin` pour un navigateur ancien. Les lectures (GET, HEAD) passent : un servlet ne
-doit rien changer sur un GET. Un appel qui porte `Authorization` n'est pas concerné.
+doit rien changer sur un GET. Un appel qui porte un jeton (`Authorization: Bearer`) n'est pas
+concerné ; un mot de passe Basic, qu'un navigateur peut rejouer seul, l'est.
 
 Un servlet fait pour être appelé d'ailleurs le déclare :
 `@AccountRealm(allowCrossSite = true)`. `/logout` suit la même règle : un autre site ne peut pas
@@ -251,7 +252,7 @@ appareil déclaré (« Firefox · Windows · fr-FR »), ouverture, dernière act
   fin. Pendant ce temps, le compte est refusé partout : mot de passe, second facteur, OIDC,
   passkeys, jetons d'API. Ce realm seulement : le verrou se pose realm par realm.
 - **Changer de mot de passe coupe toutes les autres connexions** du compte à ce realm, toujours,
-  sans réglage — par la récupération (clé de secours) comme par `Accounts.updatePassword`. La
+  sans réglage — par la récupération (clé de secours) comme par `Accounts.updatePasswordWithoutProof`. La
   session qui fait le changement, s'il y en a une, reste ouverte.
 
 Le registre des connexions est **en mémoire, par serveur** : le tableau ne montre que les
@@ -264,6 +265,10 @@ sessions.
 > Un administrateur qui pose un verrou d'urgence sur son propre compte s'enferme dehors comme
 > n'importe qui : si c'est le seul administrateur du realm, rien ne lève le verrou avant sa fin —
 > et rien du tout si le développeur a choisi `PERMANENT`.
+>
+> De même pour un compte plus fort que tous les autres, comme l'administrateur initial : un simple
+> administrateur ne lève pas le blocage de plus fort que lui. Il reste la fin du verrou, ou le code de
+> l'application : `Admin.unblockAccountWithoutProof(realm, idUser)`.
 
 **Push : le WebSocket pur est refusé.** Avec `@Push(transport = Transport.WEBSOCKET)`, les
 messages du navigateur passent par le websocket et échapperaient au filtre HTTP. Déclaré sur
@@ -330,7 +335,10 @@ Seulement sur un realm qui a un serveur d'envoi ([Envoyer des mails](01-INTEGRAT
   l'envoi est en panne, l'adresse n'a jamais été confirmée. Une limite atteinte n'est **pas** une panne.
 - **Le code** : 8 chiffres, 10 minutes, un usage, 5 essais ; lié au realm, au compte, à l'action et à la
   session qui l'a demandé. Seule son empreinte est gardée. En demander un autre annule le précédent.
-- **Limites par heure** : 5 par boîte, 20 par adresse IP, 300 par realm.
+- **Limites par heure** : 15 par boîte dont 5 depuis une même adresse IP, 20 par adresse IP, 300 par realm. Ce
+  que le titulaire demande une fois connecté compte à part. Trois adresses IP suffisent donc à épuiser les
+  codes d'une boîte pour l'heure : c'est le prix d'une boîte que personne ne peut inonder. Le mot de passe
+  oublié attend alors l'heure suivante, sans rien ouvrir d'autre.
 - **Personne n'apprend si un compte existe** : même réponse, même délai, mêmes limites ; un refus ne dit pas
   laquelle des deux preuves était fausse.
 - **Adresse confirmée exigée** (par realm, désactivé par défaut) : une panne d'envoi ne bloque pas un compte
@@ -549,7 +557,7 @@ est remis à la connexion suivante, jamais dans la session qui l'a demandé. San
 actions gardées par une clé ne tenaient à rien : qui s'assied devant une session laissée ouverte
 fabriquait un jeu neuf, le lisait à l'écran, et détenait exactement ce que ces clés protègent.
 
-Le code de l'hôte, lui, garde une variante sans preuve (`regenerateRescueKeys(realm, idUser)`), pour
+Le code de l'hôte, lui, garde une variante sans preuve (`regenerateRescueKeysWithoutProof(realm, idUser)`), pour
 agir de sa propre autorité. Aucun écran ne doit l'utiliser, et T10 ne l'utilise plus nulle part :
 un compte, quelle que soit sa création, reçoit ses premières clés à sa première connexion.
 
@@ -591,7 +599,7 @@ activé.
 
 ### Ce que T10 ne maîtrise pas chez un fournisseur
 
-Trois choses relèvent du fournisseur et d'aucun réglage de T10. Les connaître évite de chercher un
+Quatre choses relèvent du fournisseur et d'aucun réglage de T10. Les connaître évite de chercher un
 bug là où il n'y en a pas.
 
 **Un mot de passe refusé ne revient jamais à l'application.** Le formulaire de connexion appartient
@@ -600,6 +608,11 @@ l'application reçoit, c'est un retour réussi, ou un retour d'erreur si la pers
 (`error=access_denied`). Il n'existe donc aucun compteur T10, aucun blocage T10 et aucun message T10
 sur un mot de passe de fournisseur — la politique de tentatives est la sienne. T10 ne compte que ce
 qu'il voit : le retour, réussi ou refusé.
+
+**L'adresse n'est pas toujours dite vérifiée.** Microsoft, d'ordinaire, n'envoie pas `email_verified` : avec
+le réglage par défaut (« Exiger un email vérifié »), une première connexion y est refusée. Pour le locataire
+de votre organisation, dont vous connaissez les comptes, décochez-le ; un compte T10 déjà ouvert à cette
+adresse n'est pas repris pour autant, son titulaire le lie depuis *Mon compte*.
 
 **`prompt` est une demande, pas un ordre.** « Redemande les identifiants », « choisis un compte »,
 « redemande le consentement » (voir `OidcPrompt`) sont transmis dans l'adresse d'autorisation, et la
@@ -690,6 +703,10 @@ Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
 - **L'administrateur de bootstrap n'est pas forcé de changer son mot de passe** tant que personne ne le
   demande : *Gestion des utilisateurs* le fait pour un compte ou pour tout le realm. Voir ci-dessus.
 - **Pas de rotation du fichier admin.** Il n'est jamais supprimé après la première connexion.
+- **Ce qui n'est pas un servlet.** Une ressource JAX-RS ou une route du serveur de Quarkus ne passe pas par le
+  filtre de T10 : `@AccountRealm` n'y protège rien. Voir
+  [Intégration](01-INTEGRATION.md#3-protéger-les-vues).
+- **Un seul serveur par jeu de bases.** Voir [Exploitation](04-EXPLOITATION.md#un-seul-serveur-par-jeu-de-bases).
 - **Pas de révocation distante, jamais.** Aucun mécanisme ne permet de désactiver une installation
   depuis l'extérieur. Le seul coupe-circuit est local, et c'est un refus de conception : un
   interrupteur distant ferait dépendre chaque installation d'un point de défaillance unique et

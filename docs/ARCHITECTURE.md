@@ -185,7 +185,7 @@ d'accorder une session.
 
 1. Le coupe-circuit est consulté **en premier**, avant toute lecture de secret ou de base.
 2. Le blocage utilisateur est consulté **avant** le secret là où un secret se devine — mot de passe,
-   code TOTP, jeton d'API — et annoncé quel que soit ce secret, le hachage dépensé quand même ;
+   code TOTP, jeton d'API —, le hachage dépensé quand même, et **annoncé seulement si le secret est juste** ;
    après la cérémonie pour la passkey et OIDC, qui n'ont rien à deviner ; toujours avant la session.
 3. Le compte admin de bootstrap désactivé est refusé — sur les quatre, pas seulement le mot de
    passe : une identité fédérée portant son adresse ne doit pas être une porte de retour.
@@ -265,7 +265,7 @@ naît à la validation (`AccountVerifiedService`).
 | `AccountVerifiedService` | ce que déposer, valider, refuser et supprimer veut dire — jamais **qui** en a le droit, ce qui appartient à `api.Accounts`/`api.Admin`, qui voient la session |
 | `AccountVerifiedDataBase` | les lignes ; deux familles de lecture, avec et sans le document (`findWithBlob` n'est appelé qu'aux deux endroits qui en ont besoin) |
 | `PendingAccount` | le document : realm, adresse, identifiant, `idHash` du mot de passe, second facteur chiffré, rôle |
-| `ConsumedRequest` | la copie volatile rendue quand le détail est lu — ce qui rend le refus déjà écrit encore retournable, et seulement tant que l'écran vit |
+| `ConsumedDocument` | la copie volatile rendue quand le détail est lu — ce qui rend le refus déjà écrit encore retournable, et seulement tant que l'écran vit ; l'écran la reçoit dans un `api.ConsumedRequest`, qui n'en montre que ce qui s'affiche |
 | `AccountRequestPurge` | balayage toutes les 5 min, tous realms, démon ; supprime les demandes en attente expirées, et libère le matériel de coffre des demandes réglées jamais reprises. Une base indisponible reporte la passe suivante |
 | `BrowserContext` | la ligne « Firefox · Windows · fr-FR » relevée dans les en-têtes au dépôt : une indication pour le titulaire de l'adresse, jamais une preuve, et aucune adresse IP conservée |
 | `view.part.AccountRequestTable` | le tableau de *Mon compte* → *Mes realms* : comptes présents et demandes, quatre issues, une clé de secours par ordre — quel qu'il soit |
@@ -279,7 +279,7 @@ Règles tenues ici :
   (`blobAccount = NULL`) au moment exact où il devient un compte **ou** où son détail est remis à son
   destinataire : un document quitte cette table une fois.
 - **Le refus est écrit d'abord.** `consumeDetails` passe la ligne en `rejected` et rend la seule
-  copie restante (`ConsumedRequest`), que l'écran garde en session. Ce qui rend le retour en arrière
+  copie restante (`ConsumedDocument`), que l'écran garde en session. Ce qui rend le retour en arrière
   possible n'est donc pas un état en base mais une copie volatile : tout ce qui interrompt laisse le
   refus, sans rien à finaliser plus tard.
 - Les colonnes `passwordHashRef` / `secretVaultRef` gardent la trace du matériel de coffre qu'un

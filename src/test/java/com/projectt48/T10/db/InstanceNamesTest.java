@@ -28,9 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("platform")
 class InstanceNamesTest {
 
-    private static final DbConfig POSTGRES = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432,
+    private static final DbConfig POSTGRES = DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432,
             "t10_user", "secret", 1, 5, 30_000L);
-    private static final DbConfig H2_SERVER = DbConfig.update(DatabaseType.H2_REMOTE, "db.test", 9092,
+    private static final DbConfig H2_SERVER = DbConfig.remote(DatabaseType.H2_REMOTE, "db.test", 9092,
             "t10_user", "secret", 1, 5, 30_000L);
 
     @Test

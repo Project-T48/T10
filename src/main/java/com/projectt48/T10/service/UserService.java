@@ -88,6 +88,14 @@ public class UserService {
         return AppContext.get().getConfig(realmId);
     }
 
+    /**
+     * The realm rows are read or deleted by: the one named, even when the application no longer declares it —
+     * its accounts are still there, for their holder's list, their export and their erasure.
+     */
+    private String realmOfRows(String realmId) {
+        return realmId == null || realmId.isBlank() ? getConfig(null).getRealmId() : realmId;
+    }
+
     /** A secret for the applications of every kind: SHA-1. */
     public String generateNew2FaSecret() {
         return TotpSecret.generate(OtpAlgorithm.SHA1).text();
@@ -260,8 +268,7 @@ public class UserService {
 
     public String username(String realmId, String idUser) {
         if (realmId == null || idUser == null || idUser.isBlank()) return idUser;
-        AppConfig config = getConfig(realmId);
-        Optional<String> usernameByIdUser = userRepository.findUsernameByIdUser(config.getRealmId(), idUser);
+        Optional<String> usernameByIdUser = userRepository.findUsernameByIdUser(realmOfRows(realmId), idUser);
         return usernameByIdUser.orElse(idUser);
     }
 
@@ -280,6 +287,10 @@ public class UserService {
         userRepository.updateGlobalEmail(idUser, email);
     }
 
+    /**
+     * The identity this address belongs to, on any realm — empty for an address nobody has
+     * registered with.
+     */
     public Optional<String> idUserByEmail(String email) {
         if (email == null || email.isBlank()) return Optional.empty();
         return userRepository.findIdUserByEmail(email.trim().toLowerCase(Locale.ROOT));
@@ -343,10 +354,11 @@ public class UserService {
                     + "be attached to it through a request validated by its holder, or by the holder in person.");
         }
         String idUser = RandomText.generate(Length.idLong);
+        UserDataBase.Prepared secrets = prepare(config, rawPassword, verifiedSecret);
         // Whole or not at all: an identity without an account, or an account without a role, is nobody's.
         return JdbcSupport.inTransaction(accounts, () -> {
             userRepository.createGlobalUser(idUser, email);
-            return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+            return linkToRealm(config, idUser, username, secrets, role);
         });
     }
 
@@ -368,8 +380,8 @@ public class UserService {
         if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
             throw new IllegalArgumentException("This identity already has an account on this realm.");
         }
-        return JdbcSupport.inTransaction(accounts,
-                () -> linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role));
+        UserDataBase.Prepared secrets = prepare(config, rawPassword, verifiedSecret);
+        return JdbcSupport.inTransaction(accounts, () -> linkToRealm(config, idUser, username, secrets, role));
     }
 
     /**
@@ -422,19 +434,23 @@ public class UserService {
         return config;
     }
 
-    private String linkToRealm(AppConfig config, String idUser, String username, String rawPassword,
-                               @Nullable String verifiedSecret, @Nullable Role role) {
-        if (role == null) role = Role.USER;
+    /**
+     * What the vault keeps of an account to come. Slow by design, so before its transaction: a connection
+     * held meanwhile would be one less for everybody. Left unused, the sweep collects it.
+     */
+    private UserDataBase.Prepared prepare(AppConfig config, String rawPassword, @Nullable String verifiedSecret) {
         // Hash parameters from the realm's own policy, not T10's constants: every stored hash
         // carries the level and algorithm it was made with, so a realm can raise them without
         // invalidating a single existing password (see PasswordPolicySupport).
         PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
-        UserCredentials newLink = new UserCredentials(idUser, username, rawPassword, verifiedSecret);
-        userRepository.linkUserToRealm(config.getRealmId(), newLink,
-                policy.passwordHashLevel(), policy.passwordHashType(),
-                GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
+        return userRepository.prepare(rawPassword, policy.passwordHashLevel(), policy.passwordHashType(),
+                verifiedSecret, GlobalEncryptCipher.DEFAULT_LEVEL, GlobalEncryptCipher.DEFAULT_ALGO);
+    }
 
-        AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role);
+    private String linkToRealm(AppConfig config, String idUser, String username, UserDataBase.Prepared secrets,
+                               @Nullable Role role) {
+        userRepository.linkUserToRealmPrepared(config.getRealmId(), idUser, username, secrets);
+        AppContext.get().getRoleService().addRole(config.getRealmId(), idUser, role != null ? role : Role.USER);
         firstKeysAtFirstConnection(config.getRealmId(), idUser);
         return idUser;
     }
@@ -478,8 +494,8 @@ public class UserService {
         }
 
         userRepository.linkUserToRealmPrepared(config.getRealmId(), idUser, pending.username(),
-                pending.passwordIdHash(), pending.twoFactorSecret(),
-                pending.twoFactorSecretLevel(), pending.twoFactorSecretAlgo());
+                new UserDataBase.Prepared(pending.passwordIdHash(), pending.twoFactorSecret(),
+                        pending.twoFactorSecretLevel(), pending.twoFactorSecretAlgo()));
         if (pending.addressConfirmed()) {
             userRepository.updateAccountBlob(config.getRealmId(), idUser, blob -> blob.withConfirmedAddress(pending.email()));
         }
@@ -595,8 +611,7 @@ public class UserService {
      */
     public void deleteAccount(String realmId, String idUser) {
         if (idUser == null || idUser.isBlank()) return;
-        AppConfig config = getConfig(realmId);
-        userRepository.deleteRealmLink(config.getRealmId(), idUser);
+        userRepository.deleteRealmLink(realmOfRows(realmId), idUser);
     }
 
     public boolean updateUsername(String realmId, @Nonnull UserUpdateAccount updateAccount) {
@@ -622,9 +637,8 @@ public class UserService {
     }
 
     public boolean isUseOtp(String realmId, @Nullable String idUser) {
-        AppConfig config = getConfig(realmId);
         if (idUser == null || idUser.isBlank()) return false;
-        return userRepository.isUseOtp(config.getRealmId(), idUser);
+        return userRepository.isUseOtp(realmOfRows(realmId), idUser);
     }
 
     /** Admin user-management search — see UserDataBase#searchUsers. */

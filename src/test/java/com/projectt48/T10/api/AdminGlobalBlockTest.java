@@ -1,7 +1,9 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.exceptions.StrongerAccountException;
+import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdminGlobalBlockTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
-    private static final long MINUTE = 60_000L;
 
     private record Account(String email, String idUser) {
     }
@@ -73,11 +75,11 @@ class AdminGlobalBlockTest extends AppContextTestBase {
 
         assertFalse(Admin.canBlockGlobally(target, session));
         assertThrows(IllegalArgumentException.class,
-                () -> Admin.blockAccount(null, target, hostAdministrator.idUser(), MINUTE, session));
+                () -> Admin.blockAccount(null, target, BlockDuration.ONE_HOUR, session));
         assertTrue(Admin.getActiveBlock(SECOND_HOST_REALM, target).isEmpty(), "A refusal must not write anything");
 
         // Its own realm, it administers.
-        Admin.blockAccount(HOST_REALM, target, hostAdministrator.idUser(), MINUTE, session);
+        Admin.blockAccount(HOST_REALM, target, BlockDuration.ONE_HOUR, session);
         try {
             assertTrue(Admin.getActiveBlock(HOST_REALM, target).isPresent());
             assertTrue(Admin.getActiveBlock(SECOND_HOST_REALM, target).isEmpty());
@@ -95,7 +97,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         logIn(session, SECOND_HOST_REALM, administrator(SECOND_HOST_REALM));
 
         assertTrue(Admin.canBlockGlobally(target, session));
-        Admin.blockAccount(null, target, "blocage-global", MINUTE, session);
+        Admin.blockAccount(null, target, BlockDuration.ONE_HOUR, session);
         try {
             assertNull(Admin.getActiveBlock(SECOND_HOST_REALM, target).orElseThrow().idRealm(), "A global block");
         } finally {
@@ -115,7 +117,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         logIn(session, HOST_REALM, administrator);
 
         assertThrows(StrongerAccountException.class,
-                () -> Admin.blockAccount(HOST_REALM, strong.idUser(), administrator.idUser(), MINUTE, session));
+                () -> Admin.blockAccount(HOST_REALM, strong.idUser(), BlockDuration.ONE_HOUR, session));
         assertThrows(StrongerAccountException.class,
                 () -> Admin.demandPasswordRotation(HOST_REALM, strong.idUser(), session));
         assertThrows(StrongerAccountException.class,
@@ -124,7 +126,7 @@ class AdminGlobalBlockTest extends AppContextTestBase {
 
         // As strong as they are: theirs to block.
         Account equal = administrator(HOST_REALM);
-        Admin.blockAccount(HOST_REALM, equal.idUser(), administrator.idUser(), MINUTE, session);
+        Admin.blockAccount(HOST_REALM, equal.idUser(), BlockDuration.ONE_HOUR, session);
         Admin.unblockAccount(HOST_REALM, equal.idUser(), session);
     }
 
@@ -155,7 +157,29 @@ class AdminGlobalBlockTest extends AppContextTestBase {
         logIn(session, HOST_REALM, hostAdministrator);
 
         assertThrows(IllegalArgumentException.class,
-                () -> Admin.blockAccount(SECOND_HOST_REALM, target, hostAdministrator.idUser(), MINUTE, session));
+                () -> Admin.blockAccount(SECOND_HOST_REALM, target, BlockDuration.ONE_HOUR, session));
         assertThrows(IllegalArgumentException.class, () -> Admin.unblockAccount(SECOND_HOST_REALM, target, session));
+    }
+
+    @Test
+    @DisplayName("The author of a block is the session's account on that realm, whichever realm is displayed")
+    void theAuthorIsTheOneOfTheRealm() {
+        String target = register(HOST_REALM).idUser();
+        Account here = administrator(HOST_REALM);
+        HttpSession session = new FakeHttpSession();
+        logIn(session, HOST_REALM, here);
+        logIn(session, SECOND_HOST_REALM, administrator(SECOND_HOST_REALM));
+
+        assertEquals(here.idUser(), AdminAuditLogger.actorOf(session, HOST_REALM));
+        Admin.blockAccount(HOST_REALM, target, BlockDuration.PERMANENT, session);
+        try {
+            assertEquals(here.idUser(), Admin.getActiveBlock(HOST_REALM, target).orElseThrow().idUserOrderBlock());
+        } finally {
+            Admin.unblockAccount(HOST_REALM, target, session);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.blockAccount(HOST_REALM, target, BlockDuration.UNBLOCK, session));
+        assertThrows(IllegalArgumentException.class,
+                () -> Admin.blockAccount(HOST_REALM, here.idUser(), BlockDuration.ONE_DAY, session), "Oneself");
     }
 }

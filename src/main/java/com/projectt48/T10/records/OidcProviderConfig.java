@@ -43,32 +43,23 @@ public record OidcProviderConfig(
     /** Same, for the name to derive an identifier from. */
     public static final List<String> DEFAULT_USERNAME_CLAIMS = List.of("preferred_username");
 
-    /** Without a prompt: the provider's own session decides (OidcPrompt#DEFAULT). */
+    /**
+     * What a provider cannot do without: its own session decides who signs in (OidcPrompt#DEFAULT), the
+     * claims bear their standard names, nothing is discovered beyond the endpoints, and signing out of T10
+     * leaves the provider's session alone. Each has its {@code with…}.
+     */
     public OidcProviderConfig(String providerId, String displayName, String clientId, String clientSecret,
                               String authorizationEndpoint, String tokenEndpoint, String jwksUri, String issuer,
                               List<String> scopes, String userinfoEndpoint, boolean requireEmailVerified) {
         this(providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, jwksUri,
-                issuer, scopes, userinfoEndpoint, requireEmailVerified, OidcPrompt.DEFAULT);
+                issuer, scopes, userinfoEndpoint, requireEmailVerified, OidcPrompt.DEFAULT, null, null, null, null, false);
     }
 
-    /** With a prompt, and the standard claim names. */
-    public OidcProviderConfig(String providerId, String displayName, String clientId, String clientSecret,
-                              String authorizationEndpoint, String tokenEndpoint, String jwksUri, String issuer,
-                              List<String> scopes, String userinfoEndpoint, boolean requireEmailVerified,
-                              OidcPrompt prompt) {
-        this(providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, jwksUri,
-                issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, null, null, null);
-    }
-
-    /** With claim names, nothing discovered beyond the endpoints, no sign-out at the provider. */
-    public OidcProviderConfig(String providerId, String displayName, String clientId, String clientSecret,
-                              String authorizationEndpoint, String tokenEndpoint, String jwksUri, String issuer,
-                              List<String> scopes, String userinfoEndpoint, boolean requireEmailVerified,
-                              OidcPrompt prompt, List<String> emailClaims, List<String> emailVerifiedClaims,
-                              List<String> usernameClaims) {
-        this(providerId, displayName, clientId, clientSecret, authorizationEndpoint, tokenEndpoint, jwksUri,
-                issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt, emailClaims, emailVerifiedClaims,
-                usernameClaims, null, false);
+    /** Returns a NEW config asking the provider this at each sign-in — other fields unchanged. */
+    public OidcProviderConfig withPrompt(OidcPrompt prompt) {
+        return new OidcProviderConfig(providerId, displayName, clientId, clientSecret, authorizationEndpoint,
+                tokenEndpoint, jwksUri, issuer, scopes, userinfoEndpoint, requireEmailVerified, prompt,
+                emailClaims, emailVerifiedClaims, usernameClaims, discovery, logoutAtProvider);
     }
 
     /**

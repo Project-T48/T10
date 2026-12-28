@@ -86,7 +86,7 @@ class MailOptionalTest {
             String idUser = Accounts.registerAccount("Asking", "a@example.com", "a", "Password-for-tests-1").orElseThrow().idUser();
             check(!Auth.login("Asking", "a@example.com", "Password-for-tests-1", "10.0.0.1", null, new FakeHttpSession())
                     .toString().contains("CONFIRM_ADDRESS"), "held for an address nothing can confirm");
-            String key = RescueKeys.regenerateRescueKeys("Asking", idUser).getFirst();
+            String key = RescueKeys.regenerateRescueKeysWithoutProof("Asking", idUser).getFirst();
             FakeHttpSession session = new FakeHttpSession();
             check(PasswordRecovery.start("Asking", "a@example.com", "10.0.0.1", session), "start");
             check(PasswordRecovery.complete("Asking", null, key, "Password-for-tests-2", "Password-for-tests-2", session)

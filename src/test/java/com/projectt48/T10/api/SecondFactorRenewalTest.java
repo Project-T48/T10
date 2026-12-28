@@ -5,6 +5,7 @@ import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.functions.TotpSecret;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.security.HandOffRegistry;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -138,7 +139,7 @@ class SecondFactorRenewalTest extends AppContextTestBase {
         HttpSession session = new FakeHttpSession();
         accepted(login(holder, holder.secret(), 0, session));
         assertTrue(Otp.isRenewalDue(HOST_REALM, session));
-        Otp.updateTwoFactorSecret(HOST_REALM, holder.idUser(), null);
+        Otp.updateTwoFactorSecretWithoutProof(HOST_REALM, holder.idUser(), null);
         assertFalse(Otp.isRenewalDue(HOST_REALM, session));
     }
 
@@ -187,5 +188,24 @@ class SecondFactorRenewalTest extends AppContextTestBase {
 
         accepted(login(before, before.secret(), 0, new FakeHttpSession()));
         accepted(login(since, since.secret(), 0, new FakeHttpSession()));
+    }
+
+    @Test
+    @DisplayName("Gone through in a browser for another client, the renewal is owed there too, and done for both")
+    void renewedInABrowserForAnotherClient() {
+        Holder holder = holder(HOST_REALM, weakSecret());
+        HttpSession client = new FakeHttpSession();
+        accepted(login(holder, holder.secret(), 0, client));
+        HandOffRegistry.HandOff handOff = HandOffRegistry.open(HOST_REALM, client, HandOffStep.SECOND_FACTOR_RENEWAL);
+        HttpSession browser = new FakeHttpSession();
+
+        assertEquals(HandOff.Lending.LENT, HandOff.lend(handOff.code(), browser));
+        assertTrue(Otp.isRenewalDue(HOST_REALM, browser), "What the client owes, the browser is asked");
+        assertThrows(IllegalStateException.class, () -> Arrival.done(HOST_REALM, browser));
+        assertTrue(Otp.renew(HOST_REALM, Otp.generateNewOtpSecret(HOST_REALM), browser));
+        Arrival.done(HOST_REALM, browser);
+
+        assertFalse(Otp.isRenewalDue(HOST_REALM, client));
+        assertTrue(Auth.isAuthenticated(HOST_REALM, client));
     }
 }

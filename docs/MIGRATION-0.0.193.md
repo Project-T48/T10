@@ -5,7 +5,8 @@ change** : ni base, ni fichier, ni migration. Tout se voit à la compilation.
 
 ## Méthodes renommées
 
-Le nom simple est maintenant toujours celui qui demande une preuve.
+Le nom simple est celui qui demande une preuve (les quatre derniers noms suivent en
+[0.0.196](MIGRATION-0.0.196.md)).
 
 | Avant | Maintenant |
 |---|---|

@@ -151,14 +151,7 @@ public final class StructureBoot {
             }
             Map<DbStore, String> seals = establish(databases, structure);
             if (seals != null) {
-                DbStructure sealed = structure;
-                for (DbStore store : T10Databases.STORES) {
-                    sealed = sealed.with(store, sealed.get(store).withSeal(seals.get(store)));
-                }
-                if (!sealed.equals(structure)) {
-                    DbStructureStore.record(sealed);
-                    resolved = sealed;
-                }
+                record(seals, structure);
             }
             if (applied != null) {
                 DbStructureStore.forgetPrevious();
@@ -178,6 +171,45 @@ public final class StructureBoot {
             refusal = new IllegalStateException("[T10] Start refused — " + reason, e);
             LogAPI.error("StructureBoot", refusal.getMessage(), e);
             throw refusal;
+        }
+    }
+
+    /**
+     * Checks again the three that could not all be read when this start was settled — their database is back.
+     *
+     * @return whether they go together, as {@link #isEstablished}
+     * @throws IllegalStateException if they do not: this start is refused from now on, as it would have been
+     */
+    public synchronized boolean establishAgain(T10Databases databases) {
+        if (refusal != null) {
+            throw refusal;
+        }
+        if (established || !settled) {
+            return established;
+        }
+        try {
+            Map<DbStore, String> seals = establish(databases, resolved);
+            if (seals != null) {
+                record(seals, resolved);
+                established = true;
+            }
+            return established;
+        } catch (RuntimeException mismatch) {
+            refusal = new IllegalStateException("[T10] Start refused — " + mismatch.getMessage(), mismatch);
+            LogAPI.error("StructureBoot", refusal.getMessage(), mismatch);
+            throw refusal;
+        }
+    }
+
+    /** The seals read on the databases, written in the structure this start runs on. */
+    private void record(Map<DbStore, String> seals, DbStructure structure) {
+        DbStructure sealed = structure;
+        for (DbStore store : T10Databases.STORES) {
+            sealed = sealed.with(store, sealed.get(store).withSeal(seals.get(store)));
+        }
+        if (!sealed.equals(structure)) {
+            DbStructureStore.record(sealed);
+            resolved = sealed;
         }
     }
 

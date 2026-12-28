@@ -5,6 +5,13 @@ import com.projectt48.T10.enums.DatabaseType;
 import com.projectt48.T10.functions.T10Instance;
 import com.projectt48.T10.records.DbConfig;
 import com.projectt48.T10.records.DbTarget;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.Statement;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
 import org.h2.jdbcx.JdbcDataSource;
 import org.h2.tools.Server;
 import org.junit.jupiter.api.AfterEach;
@@ -123,7 +130,7 @@ class StructureBootTest {
     }
 
     private static DbConfig h2Remote(Server server, String user, String password) {
-        return DbConfig.update(DatabaseType.H2_REMOTE, "127.0.0.1", server.getPort(), user, password, 1, 5, 10_000L);
+        return DbConfig.remote(DatabaseType.H2_REMOTE, "127.0.0.1", server.getPort(), user, password, 1, 5, 10_000L);
     }
 
     private static boolean hasUser(T10Databases databases, String idUser) throws SQLException {
@@ -334,7 +341,7 @@ class StructureBootTest {
                 DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.DEFAULT),
                 DbPlace.internal(DbConfig.h2Local(), DbPlace.Origin.DEFAULT));
         DbStructureStore.record(recorded);
-        given.put(T10Databases.ACCOUNTS, new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432,
+        given.put(T10Databases.ACCOUNTS, new DbTarget(DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432,
                 "t10", "secret", 1, 5, 10_000L)));
         given.put(T10Databases.VAULT, DbTarget.of(IsolatedDatabases.newSources().get(T10Databases.VAULT)));
         StructureBoot boot = boot();
@@ -701,7 +708,7 @@ class StructureBootTest {
     void sameDatabaseElsewhereIsNeverLeft() throws Exception {
         Server server = h2Server();
         Running running = runningOn(server);
-        DbConfig sameByName = DbManager.withInstanceNames(T10Databases.ACCOUNTS, DbConfig.update(DatabaseType.H2_REMOTE,
+        DbConfig sameByName = DbManager.withInstanceNames(T10Databases.ACCOUNTS, DbConfig.remote(DatabaseType.H2_REMOTE,
                 "localhost", server.getPort(), "comptes", "Pw-Comptes-2026", 1, 5, 10_000L));
         StructureMoves.Inspection found = StructureMoves.inspect(T10Databases.ACCOUNTS, sameByName,
                 running.boot().structure());
@@ -885,5 +892,70 @@ class StructureBootTest {
         assertTrue(InstallationIdentity.consistent(databases));
         assertTrue(hasUser(databases, running.idUser()), "The set's content");
         assertFalse(hasUser(databases, thereUser), "Replaced, not completed");
+    }
+
+    // ===== A database out of reach =====
+
+    private static DataSource switchable(DataSource real, AtomicBoolean down) {
+        return (DataSource) Proxy.newProxyInstance(StructureBootTest.class.getClassLoader(), new Class<?>[]{DataSource.class},
+                (self, method, args) -> {
+                    if (method.getName().equals("getConnection") && down.get()) {
+                        throw new SQLException("Connection refused (trial: vault cut)", "08001");
+                    }
+                    try {
+                        return method.invoke(real, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+    }
+
+    /** The second start of an installation whose vault answers again a moment later. */
+    private StructureBoot startedWithoutTheVault(Map<DbStore, JdbcDataSource> sources, AtomicBoolean down) {
+        giveAll(sources);
+        given.put(T10Databases.VAULT, DbTarget.of(switchable(sources.get(T10Databases.VAULT), down)));
+        start(boot());
+        down.set(true);
+        return boot();
+    }
+
+    @Test
+    @DisplayName("A database out of reach at the start is checked once it is back, without a restart")
+    void checkedOnceBack() throws InterruptedException {
+        AtomicBoolean down = new AtomicBoolean();
+        StructureBoot boot = startedWithoutTheVault(IsolatedDatabases.newSources(), down);
+        T10Databases databases = start(boot);
+
+        assertFalse(boot.isEstablished());
+        assertFalse(boot.establishAgain(databases), "Still down");
+        down.set(false);
+        // As T10 does: a database just found down is not tried again at once (DbManager).
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        while (!boot.establishAgain(databases) && System.nanoTime() < deadline) {
+            Thread.sleep(200);
+        }
+        assertTrue(boot.isEstablished());
+    }
+
+    @Test
+    @DisplayName("Back, but not of this installation: refused from then on, as the start would have been")
+    void refusedOnceBack() throws SQLException {
+        AtomicBoolean down = new AtomicBoolean();
+        Map<DbStore, JdbcDataSource> sources = IsolatedDatabases.newSources();
+        StructureBoot boot = startedWithoutTheVault(sources, down);
+        T10Databases databases = start(boot);
+        try (Connection vault = sources.get(T10Databases.VAULT).getConnection();
+             Statement statement = vault.createStatement()) {
+            statement.executeUpdate("UPDATE confInstallation SET installationId = 'another-instance'");
+        }
+        down.set(false);
+
+        assertThrows(IllegalStateException.class, () -> {
+            for (int attempt = 0; attempt < 150 && !boot.establishAgain(databases); attempt++) {
+                Thread.sleep(200);
+            }
+        });
+        assertThrows(IllegalStateException.class, () -> boot.establishAgain(databases), "For good");
+        assertFalse(boot.isEstablished());
     }
 }

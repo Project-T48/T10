@@ -581,4 +581,17 @@ class OidcServiceTest {
         });
         return fetches;
     }
+
+    @Test
+    @DisplayName("An address in clear is refused where the token goes, and left out where the browser signs out")
+    void otherAddressesInClear() {
+        serve("/.well-known/openid-configuration", """
+                {"issuer": "%s", "authorization_endpoint": "%s/authorize", "token_endpoint": "%s/token",
+                 "jwks_uri": "%s/jwks", "userinfo_endpoint": "http://idp.example.com/userinfo"}
+                """.formatted(baseUrl, baseUrl, baseUrl, baseUrl));
+        assertThrows(OidcVerificationException.class, this::discover);
+
+        serveDiscovery(baseUrl, "\"end_session_endpoint\": \"http://idp.example.com/logout\",");
+        assertNull(discover().effectiveDiscovery().endSessionEndpoint());
+    }
 }

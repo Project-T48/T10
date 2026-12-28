@@ -34,7 +34,11 @@ public final class Passkeys {
         return challenge;
     }
 
-    public static boolean finishPasskeyRegistration(
+    /**
+     * Registers the passkey a browser answers {@link #startPasskeyRegistration} with. For the application's
+     * own code: nobody is asked anything — see {@link #registerPasskey} for the holder of the account.
+     */
+    public static boolean finishPasskeyRegistrationWithoutProof(
             String realmId, String idUser, String label, String origin, String rpId,
             String registrationResponseJSON, HttpSession session) {
         return finish(realmId, idUser, label, origin, rpId, registrationResponseJSON, session, () -> { });
@@ -119,12 +123,8 @@ public final class Passkeys {
     }
 
     /**
-     * Revokes a passkey, for code acting on its own authority: the key stays on the device, T10
-     * refuses it.
-     */
-    /**
-     * For the application's own code: nobody is asked anything — see {@link #revokePasskey} for the
-     * holder of the account.
+     * Revokes a passkey: the key stays on the device, T10 refuses it. For the application's own code:
+     * nobody is asked anything — see {@link #revokePasskey} for the holder of the account.
      */
     public static void revokePasskeyWithoutProof(String realmId, String idUser, String credentialIdBase64) {
         AppContext.get().getWebAuthnService().revokeCredential(realmId, idUser, credentialIdBase64);

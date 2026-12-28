@@ -48,7 +48,7 @@ class RemoteDatabaseCreationTest {
     }
 
     private static DbConfig h2Remote(Server server) {
-        return DbConfig.update(DatabaseType.H2_REMOTE, "127.0.0.1", server.getPort(), "sa", "", 1, 5, 10_000L);
+        return DbConfig.remote(DatabaseType.H2_REMOTE, "127.0.0.1", server.getPort(), "sa", "", 1, 5, 10_000L);
     }
 
     private static boolean schemaHasTable(DbManager manager, String schema, String table) throws SQLException {

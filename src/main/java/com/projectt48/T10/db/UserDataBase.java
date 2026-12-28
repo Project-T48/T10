@@ -199,35 +199,44 @@ public class UserDataBase {
     }
 
     /**
+     * What the vault keeps of an account: its password's hash, and its second factor encrypted.
+     *
+     * @param secretLevel level the secret was encrypted with, {@code null} when there is none
+     */
+    public record Prepared(String passwordIdHash, @Nullable String encryptedSecret, @Nullable String secretLevel,
+                           @Nullable String secretAlgo) {
+    }
+
+    /** Puts a password and a second factor in the vault, for {@link #linkUserToRealmPrepared}. */
+    public Prepared prepare(String password, enumLevel passwordLevel, enumTypeHash passwordTypeHash,
+                            @Nullable String twoFactorSecret, enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
+        String passwordIdHash = PasswordHasher.hash(vault, password, passwordLevel, passwordTypeHash);
+        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, twoFactorSecret, secretLevel, secretAlgo);
+        return encryptedSecret == null ? new Prepared(passwordIdHash, null, null, null)
+                : new Prepared(passwordIdHash, encryptedSecret, secretLevel.name(), secretAlgo.name());
+    }
+
+    /**
      * Registers a new realm link for an idUser (freshly created, or an existing identity the caller
      * was entitled to link — see UserService#registerNewAccount and #createAccountFromRequest).
      */
     public void linkUserToRealm(String realmId, UserCredentials user,
                                  enumLevel passwordLevel, enumTypeHash passwordTypeHash,
                                  enumLevel secretLevel, enumAlgoSymmetric secretAlgo) {
-        String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo, blobAccount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        String passwordIdHash = PasswordHasher.hash(vault, user.password(), passwordLevel, passwordTypeHash);
-        String encryptedSecret = GlobalEncryptCipher.encrypt(vault, user.twoFactorSecret(), secretLevel, secretAlgo);
-        executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + user.idUser(),
-                realmId, user.idUser(), user.username(), passwordIdHash,
-                encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
-                seal(newAccountBlob()));
+        linkUserToRealmPrepared(realmId, user.idUser(), user.username(),
+                prepare(user.password(), passwordLevel, passwordTypeHash, user.twoFactorSecret(), secretLevel, secretAlgo));
     }
 
     /**
-     * The same row as {@link #linkUserToRealm}, from material hashed and encrypted earlier — what a
-     * validated account request is made of (see AccountVerifiedService/PendingAccount).
-     *
-     * @param secretLevel level/algo the secret was encrypted with, {@code null} when there is none
+     * The same, from what was hashed and encrypted earlier — before the transaction this is part of, or when
+     * an account request was filed (see AccountVerifiedService/PendingAccount).
      */
-    public void linkUserToRealmPrepared(String realmId, String idUser, String username, String passwordIdHash,
-                                        @Nullable String encryptedSecret, @Nullable String secretLevel,
-                                        @Nullable String secretAlgo) {
+    public void linkUserToRealmPrepared(String realmId, String idUser, String username, Prepared secrets) {
         String sql = "INSERT INTO confUserRealm (realmId, idUser, username, password, twoFactorSecret, twoFactorSecretLevel, twoFactorSecretAlgo, blobAccount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + idUser,
-                realmId, idUser, username, passwordIdHash,
-                encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null,
-                seal(newAccountBlob()));
+                realmId, idUser, username, secrets.passwordIdHash(), secrets.encryptedSecret(),
+                secrets.encryptedSecret() != null ? secrets.secretLevel() : null,
+                secrets.encryptedSecret() != null ? secrets.secretAlgo() : null, seal(newAccountBlob()));
     }
 
     /** password is stored as an idHash — see PasswordHasher/HashVaultDataBase. */

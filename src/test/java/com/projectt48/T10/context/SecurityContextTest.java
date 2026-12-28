@@ -283,4 +283,16 @@ class SecurityContextTest {
         assertEquals("user-2", context.getUserId());
         assertEquals("user-2", SecurityContext.getSharedUserId(session));
     }
+
+    @Test
+    @DisplayName("Of two people in one session, the one who leaves is no longer its shared identity")
+    void theOneWhoLeavesIsForgotten() {
+        ctx(realmA).login(new UserId("user-1"), session);
+        ctx(realmB).login(new UserId("user-2"), session);
+        assertEquals("user-2", SecurityContext.getSharedUserId(session));
+
+        ctx(realmB).logout(session);
+
+        assertEquals("user-1", SecurityContext.getSharedUserId(session), "Whoever is still there");
+    }
 }

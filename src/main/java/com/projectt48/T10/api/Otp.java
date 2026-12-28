@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.exceptions.UnknownRealmException;
 import com.projectt48.T10.functions.TotpSecret;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.logFacility.LogAPI;
@@ -12,11 +13,22 @@ public final class Otp {
     private Otp() {
     }
 
+    /**
+     * Whether this account has a second factor on this realm.
+     *
+     * @throws UnknownRealmException no realm bears this name
+     */
     public static boolean isUseOtp(String realmId, String idUser) {
+        AppContext.get().getConfig(realmId);
         return AppContext.get().getUserService().isUseOtp(realmId, idUser);
     }
 
-    public static boolean updateTwoFactorSecret(String realmId, String idUser, String twoFactorSecret) {
+    /**
+     * Gives the account this second factor, or takes the one it has away with {@code null}. For the
+     * application's own code: nobody is asked anything — check a code first ({@link #verifyTemporaryOtp});
+     * see {@link #renew} for the holder of an account that has to change it.
+     */
+    public static boolean updateTwoFactorSecretWithoutProof(String realmId, String idUser, String twoFactorSecret) {
         UserUpdateAccount update = new UserUpdateAccount();
         update.setIdUser(idUser);
         update.setTwoFactorSecret(twoFactorSecret);
@@ -31,7 +43,7 @@ public final class Otp {
     /**
      * A new secret for this realm, its algorithm the one the realm chose (OtpAlgorithm). The text
      * holds both: give it as it is to {@link #generateOtpQrCode}, {@link #verifyTemporaryOtp} and
-     * {@link #updateTwoFactorSecret}.
+     * {@link #updateTwoFactorSecretWithoutProof}.
      */
     public static String generateNewOtpSecret(String realmId) {
         return AppContext.get().getSecondFactorRenewalService().generate(realmId).text();
@@ -118,7 +130,7 @@ public final class Otp {
             return false;
         }
         String idUser = ApiSupport.securityContext(realmId, session).getUserId();
-        if (!updateTwoFactorSecret(realmId, idUser, twoFactorSecret)) {
+        if (!updateTwoFactorSecretWithoutProof(realmId, idUser, twoFactorSecret)) {
             return false;
         }
         ApiSupport.markSecondFactorDue(session, realmId, false);

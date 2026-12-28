@@ -77,7 +77,7 @@ class OidcProviderRegistryTest extends AppContextTestBase {
         OidcProviderConfig choosingAccount = new OidcProviderConfig(providerId, "IdP", "client-id", "secret",
                 "https://idp.example.com/authorize", "https://idp.example.com/token",
                 "https://idp.example.com/jwks", "https://idp.example.com",
-                List.of("openid", "email"), "https://idp.example.com/userinfo", true, OidcPrompt.SELECT_ACCOUNT);
+                List.of("openid", "email"), "https://idp.example.com/userinfo", true).withPrompt(OidcPrompt.SELECT_ACCOUNT);
 
         AppContext.get().registerOidcProvider(HOST_REALM, choosingAccount);
         assertEquals(OidcPrompt.SELECT_ACCOUNT,

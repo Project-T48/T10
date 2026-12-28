@@ -56,14 +56,9 @@ public class KeyService {
         lock.lock();
         try {
             first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
-            if (removeAllKey) {
-                keyDataBase.deleteAllKey(idUser, idRealm);
-            }
-            int countKey = getCountKey(idUser, idRealm);
-
-            int missing = getEnumLength().getValue() - countKey;
+            int missing = getEnumLength().getValue() - (removeAllKey ? 0 : getCountKey(idUser, idRealm));
             if (missing > 0) {
-                keys.addAll(storeInParallel(idUser, idRealm, freshValues(missing)));
+                keys.addAll(store(idUser, idRealm, freshValues(missing), removeAllKey));
             }
         } finally {
             lock.unlock();
@@ -113,12 +108,11 @@ public class KeyService {
                 if (values.size() != getEnumLength().getValue()) {
                     return false;
                 }
-                keyDataBase.deleteAllKey(idUser, idRealm);
             } else if (values.size() > getEnumLength().getValue() - getCountKey(idUser, idRealm)) {
                 return false;
             }
             if (!values.isEmpty()) {
-                storeInParallel(idUser, idRealm, values);
+                store(idUser, idRealm, values, removeAllKey);
             }
             tellRenewed(idUser, idRealm, first || values.isEmpty());
             return true;
@@ -147,29 +141,25 @@ public class KeyService {
         return values;
     }
 
-    /** Hashes and stores {@code values}, several at a time. */
-    private List<String> storeInParallel(String idUser, String idRealm, List<String> values) {
-        int missing = values.size();
+    /**
+     * Hashes {@code values}, several at a time, then stores them whole or not at all — in place of the keys
+     * the account had when {@code replacing}: stopped anywhere, it still has a set that works.
+     */
+    private List<String> store(String idUser, String idRealm, List<String> values, boolean replacing) {
+        List<String> hashes = new ArrayList<>(values.size());
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_HASHES);
-        if (parallelism == 1 || missing == 1) {
-            values.forEach(value -> keyDataBase.generateKey(idUser, idRealm, value,
-                    PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH));
-            return values;
-        }
-
-        try (ExecutorService pool = Executors.newFixedThreadPool(parallelism)) {
-            List<Future<?>> pending = new ArrayList<>(missing);
+        try (ExecutorService pool = Executors.newFixedThreadPool(Math.min(parallelism, values.size()))) {
+            List<Future<String>> pending = new ArrayList<>(values.size());
             for (String value : values) {
-                pending.add(pool.submit(() -> keyDataBase.generateKey(idUser, idRealm, value,
+                pending.add(pool.submit(() -> keyDataBase.hash(value,
                         PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH)));
             }
-            for (Future<?> task : pending) {
+            for (Future<String> task : pending) {
                 try {
-                    task.get();
+                    hashes.add(task.get());
                 } catch (ExecutionException e) {
-                    // One key that failed to store must not leave the caller believing it holds a
-                    // usable set: a rescue key the user was shown but that was never persisted is
-                    // worse than a failed regeneration.
+                    // One key that failed must not leave the caller believing it holds a usable set: a
+                    // rescue key shown but never kept is worse than a failed regeneration.
                     throw new IllegalStateException("[T10] Failed to generate a rescue key", e.getCause());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -177,6 +167,7 @@ public class KeyService {
                 }
             }
         }
+        keyDataBase.storeKeys(idUser, idRealm, hashes, replacing);
         return values;
     }
 

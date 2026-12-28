@@ -80,29 +80,6 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
         }
     }
 
-    /** The settings before the look could be set here: left unset. */
-    public RealmConfigOverride(String realmId, String appName, boolean darkTheme, boolean allowSelfRegistration,
-                               boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes,
-                               int accountVerification, int accountRequestMaxKeepMinutes, String icon) {
-        this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
-                accountVerification, accountRequestMaxKeepMinutes, icon, null, null, null);
-    }
-
-    /** The settings before registration validation could be set here: both left unset. */
-    public RealmConfigOverride(String realmId, String appName, boolean darkTheme, boolean allowSelfRegistration,
-                               boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes) {
-        this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
-                ACCOUNT_VERIFICATION_UNSET, ACCOUNT_REQUEST_MAX_KEEP_UNSET);
-    }
-
-    /** The settings before an icon could be set here: left unset. */
-    public RealmConfigOverride(String realmId, String appName, boolean darkTheme, boolean allowSelfRegistration,
-                               boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes,
-                               int accountVerification, int accountRequestMaxKeepMinutes) {
-        this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
-                accountVerification, accountRequestMaxKeepMinutes, null);
-    }
-
     /** Returns a NEW instance with this icon — other fields unchanged. */
     public RealmConfigOverride withIcon(String newIcon) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,

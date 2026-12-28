@@ -4,6 +4,7 @@ import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.enums.RgpdCategory;
 import com.projectt48.T10.internal.RgpdRealmData;
 import com.projectt48.T10.testing.AppContextTestBase;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,7 +63,7 @@ class RgpdSelectionTest extends AppContextTestBase {
     @DisplayName("Activity tells of the devices, the connections and the blocks")
     void activityIsExported() {
         com.projectt48.T10.context.AppContext.get().getDeviceTokenService().verifyAndRotate(idUser, HOST_REALM, "");
-        com.projectt48.T10.api.Admin.blockAccountWithoutProof(HOST_REALM, idUser, "somebody", 60_000L);
+        com.projectt48.T10.api.Admin.blockAccountWithoutProof(HOST_REALM, idUser, "somebody", Duration.ofMinutes(1));
 
         com.projectt48.T10.internal.RgpdActivity activity = exportWith(EnumSet.of(RgpdCategory.ACTIVITY)).activity();
 

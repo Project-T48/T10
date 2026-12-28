@@ -210,7 +210,7 @@ class UserServiceTest extends AppContextTestBase {
         String idUser = register();
         String newPassword = "NouveauMotDePasse2024!";
 
-        assertTrue(Accounts.updatePassword(HOST_REALM, idUser, newPassword, newPassword));
+        assertTrue(Accounts.updatePasswordWithoutProof(HOST_REALM, idUser, newPassword, newPassword));
 
         assertTrue(userService.authenticate(HOST_REALM, email, newPassword).isPresent(),
                 "The new password must work");
@@ -223,7 +223,7 @@ class UserServiceTest extends AppContextTestBase {
     void passwordChangeRequiresMatchingConfirmation() {
         String idUser = register();
 
-        assertFalse(Accounts.updatePassword(HOST_REALM, idUser, "NouveauMotDePasse2024!", "AutreMotDePasse2024!"));
+        assertFalse(Accounts.updatePasswordWithoutProof(HOST_REALM, idUser, "NouveauMotDePasse2024!", "AutreMotDePasse2024!"));
         assertTrue(userService.authenticate(HOST_REALM, email, PASSWORD).isPresent(),
                 "The original password must remain valid after a refusal");
     }

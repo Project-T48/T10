@@ -7,15 +7,24 @@ import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.exceptions.AccountAwaitingValidationException;
 import com.projectt48.T10.exceptions.AddressHasIdentityException;
+import com.projectt48.T10.exceptions.UnknownRealmException;
+import com.projectt48.T10.security.T10Permissions;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.policy.SecretCipher;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.service.AccountVerifiedService;
-import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -675,8 +684,7 @@ class AccountRequestTest extends AppContextTestBase {
         logInOnHost();
         String username = "moi-" + UUID.randomUUID();
 
-        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.createAccountOnRealm(VERIFYING_REALM,
-                username, OTHER_PASSWORD, null, HOST_REALM, rescueKeyOf(HOST_REALM, session), session));
+        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.joinRealm(HOST_REALM, VERIFYING_REALM, username, OTHER_PASSWORD, null, rescueKeyOf(HOST_REALM, session), session));
         assertFalse(realms().contains(VERIFYING_REALM));
         AccountRequest filed = AppContext.get().getAccountVerifiedService().getAwaitingAdminForRealm(VERIFYING_REALM)
                 .stream().filter(request -> request.email().equals(email)).findFirst()
@@ -723,8 +731,8 @@ class AccountRequestTest extends AppContextTestBase {
         Accounts.dismissConsumedAccountRequest(consumed);
         String username = "moi-" + UUID.randomUUID();
 
-        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.createAccountForConsumedRequest(
-                consumed, username, OTHER_PASSWORD, HOST_REALM, session));
+        assertThrows(AccountAwaitingValidationException.class, () -> Accounts.createAccountForConsumedRequest(HOST_REALM, consumed, username,
+                                OTHER_PASSWORD, session));
 
         assertTrue(current(intruder).refusedByUser(), "The refusal written against the intruder holds: nobody lifted it");
         assertEquals(StatusAccountInVerify.rejected, current(intruder).status());
@@ -764,5 +772,99 @@ class AccountRequestTest extends AppContextTestBase {
                 () -> Accounts.reopenRefusedRequest(HOST_REALM, waiting.idRequest(),
                         rescueKeyOf(HOST_REALM, session), session),
                 "A waiting request is settled, not reopened");
+    }
+
+    /** Two callers at the same instant: what each of them got, a refusal as its exception. */
+    private static List<Object> together(Callable<?> one, Callable<?> other) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService both = Executors.newFixedThreadPool(2)) {
+            List<Future<Object>> answers = Stream.of(one, other).map(caller -> both.submit(() -> {
+                start.await();
+                try {
+                    return (Object) caller.call();
+                } catch (IllegalArgumentException refused) {
+                    return refused;
+                }
+            })).toList();
+            return List.of(answers.get(0).get(), answers.get(1).get());
+        }
+    }
+
+    @Test
+    @DisplayName("The holder and the realm agreeing at the same instant make one account, never a request left behind")
+    void bothAgreementsTogether() throws Exception {
+        registerVerifyingHostRealm();
+        AccountVerifiedService service = AppContext.get().getAccountVerifiedService();
+        for (int round = 0; round < 3; round++) {
+            String address = "ensemble-" + UUID.randomUUID() + "@example.com";
+            String holder = Accounts.registerAccount(HOST_REALM, address, "u-" + UUID.randomUUID(), PASSWORD)
+                    .orElseThrow().idUser();
+            AccountRequest request = Accounts.registerAccount(VERIFYING_REALM, address, "u-" + UUID.randomUUID(),
+                    OTHER_PASSWORD).orElseThrow();
+
+            List<Object> answers = together(() -> service.approveByUser(request.idRequest(), address),
+                    () -> service.approveByAdmin(request.idRequest(), address));
+
+            assertEquals(1, answers.stream().filter(Optional.of(holder)::equals).count(), answers.toString());
+            accepted(Auth.login(VERIFYING_REALM, address, OTHER_PASSWORD, null, null, new FakeHttpSession()));
+        }
+    }
+
+    @Test
+    @DisplayName("Settled twice at the same instant, a request makes one account and one refusal")
+    void theSameAgreementTwice() throws Exception {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        AccountVerifiedService service = AppContext.get().getAccountVerifiedService();
+
+        List<Object> answers = together(() -> service.approveByUser(request.idRequest(), email),
+                () -> service.approveByUser(request.idRequest(), email));
+
+        assertEquals(1, answers.stream().filter(Optional.of(idUser)::equals).count(), answers.toString());
+        assertEquals(1, answers.stream().filter(IllegalArgumentException.class::isInstance).count(), answers.toString());
+        accepted(Auth.login(SECOND_HOST_REALM, email, OTHER_PASSWORD, null, null, new FakeHttpSession()));
+    }
+
+    @Test
+    @DisplayName("Once an account, a request takes nothing with it: neither refused, nor read, nor deleted")
+    void aSettledRequestLeavesTheAccountItsPassword() {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+        AccountVerifiedService service = AppContext.get().getAccountVerifiedService();
+        service.approveByUser(request.idRequest(), email);
+
+        assertThrows(IllegalArgumentException.class, () -> service.refuseByUser(request.idRequest(), email));
+        assertThrows(IllegalArgumentException.class, () -> service.consumeDetails(request.idRequest(), email));
+        assertThrows(IllegalArgumentException.class, () -> service.delete(request.idRequest(), email));
+        service.releaseAbandonedVaultMaterial(SECOND_HOST_REALM);
+        service.deleteExpired(SECOND_HOST_REALM);
+
+        accepted(Auth.login(SECOND_HOST_REALM, email, OTHER_PASSWORD, null, null, new FakeHttpSession()));
+    }
+
+    @Test
+    @DisplayName("A request is settled on the realm it was filed for, and on no other")
+    void aRequestOfAnotherRealm() {
+        AccountRequest request = registerOnSecondRealm("u-" + UUID.randomUUID());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.validateAccountRequest(HOST_REALM, email, request.idRequest()));
+        assertThrows(IllegalArgumentException.class,
+                () -> Accounts.commitRegistrationWithoutProof(HOST_REALM, email, request.idRequest()));
+        assertTrue(current(request).isPending());
+    }
+
+    @Test
+    @DisplayName("A rescue key is spent for what can be done, not for a slip")
+    void aKeyIsNotSpentForNothing() {
+        logInOnHost();
+        String key = rescueKeyOf(HOST_REALM, session);
+
+        assertThrows(UnknownRealmException.class, () -> Accounts.joinRealm(HOST_REALM, "NoSuchRealm",
+                "u-" + UUID.randomUUID(), OTHER_PASSWORD, null, key, session));
+        assertThrows(IllegalArgumentException.class, () -> Accounts.joinRealm(HOST_REALM, HOST_REALM,
+                "u-" + UUID.randomUUID(), OTHER_PASSWORD, null, key, session), "Already there");
+        assertThrows(IllegalArgumentException.class, () -> Tokens.issue(HOST_REALM, "ci",
+                Set.of(T10Permissions.ACCOUNTS_MANAGE), null, key, session), "Not held");
+
+        assertTrue(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, true), "Still good");
     }
 }

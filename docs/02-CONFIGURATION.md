@@ -318,7 +318,7 @@ configuration)` : une `DbTarget` par base, `null` pour le H2 local par défaut) 
 
 ```java
 DbConfig.h2Local();   // défaut : un fichier H2 local chiffré par base
-DbConfig.update(type, host, port, user, password,
+DbConfig.remote(type, host, port, user, password,
                        poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs);
 ```
 
@@ -375,7 +375,7 @@ panne : [Sécurité](03-SECURITE.md#base-de-données-indisponible).
 ### Exiger une connexion TLS vérifiée
 
 ```java
-DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.interne", 5432, "t10", motDePasse, 2, 10, 30_000L)
+DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, "db.interne", 5432, "t10", motDePasse, 2, 10, 30_000L)
         .withParameter("sslmode", "verify-full")
         .withParameter("sslrootcert", "/etc/t10/root.crt");
 ```

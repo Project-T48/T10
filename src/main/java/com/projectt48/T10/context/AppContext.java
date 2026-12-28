@@ -5,6 +5,7 @@ import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
+import com.projectt48.T10.exceptions.UnknownRealmException;
 import com.projectt48.T10.service.*;
 import com.projectt48.T10.enums.OidcPrompt;
 
@@ -538,33 +539,30 @@ public class AppContext {
     }
 
     /**
-     * Gets a realm's config, falling back to the default realm if the requested key is null, blank,
-     * or unknown.
+     * This realm's configuration — the default realm's when none is named.
+     *
+     * @throws UnknownRealmException no realm bears this name: another one's settings are never given for it
+     * @throws IllegalStateException none is named, and there is no default realm
      */
     public @Nonnull AppConfig getConfig(String realmId) {
-        AppConfig config = null;
-        boolean requestedRealmMissing = false;
-
         if (realmId != null && !realmId.isBlank()) {
-            config = realmConfigs.get(realmId);
-            requestedRealmMissing = (config == null);
-        }
-        if (config == null) {
-            AppConfig fallback = resolveDefaultRealm().orElse(null);
-            if (fallback != null && requestedRealmMissing) {
-                LogAPI.warn("AppContext", "[T10] Unknown realm requested: '" + realmId + "' — falling back to the default realm '" + fallback.getRealmId() + "'.");
+            AppConfig config = realmConfigs.get(realmId);
+            if (config == null) {
+                throw new UnknownRealmException(realmId);
             }
-            config = fallback;
+            return config;
         }
-
-        if (config == null) {
-            throw new IllegalStateException("No AppConfig registered for realm: " + realmId
-                    + " — and no default realm declared (a realm class giving an instance()).");
-        }
-
-        return config;
+        return resolveDefaultRealm().orElseThrow(() -> new IllegalStateException(
+                "[T10] No default realm declared (a realm class giving an instance())."));
     }
 
+    /**
+     * What applies to rows of a realm the application may no longer declare — how long they are kept,
+     * nothing else: the default realm's rule stands in for one that is gone.
+     */
+    public @Nonnull AppConfig getConfigOfRows(String realmId) {
+        return findConfig(realmId).orElseGet(() -> getConfig(null));
+    }
     /**
      * Resolves {@link DefaultRealm} — what {@code @AccountRealm} means when it names no realm — to
      * the application's default realm.
@@ -613,7 +611,7 @@ public class AppContext {
 
     /** One realm's config, read without copying the map — empty when it is not registered. */
     public Optional<AppConfig> findConfig(String realmId) {
-        return Optional.ofNullable(realmConfigs.get(realmId));
+        return realmId == null ? Optional.empty() : Optional.ofNullable(realmConfigs.get(realmId));
     }
 
     /**

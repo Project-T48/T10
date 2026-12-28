@@ -125,7 +125,7 @@ class RealmIconTest extends AppContextTestBase {
     @DisplayName("A row stored before the look existed leaves the class's in place")
     void lookNeverStored() {
         RealmDisplay declared = new RealmDisplay(true, "PINK");
-        RealmConfigOverride before = new RealmConfigOverride(HOST_REALM, "Realm", false, true, false, false, 30);
+        RealmConfigOverride before = new RealmConfigOverride(HOST_REALM, "Realm", false, true, false, false, 30, 0, 0, null, null, null, null);
         assertEquals(declared, before.displayOver(declared));
         assertEquals(RealmDisplay.NONE, before.withDisplay(RealmDisplay.NONE).displayOver(declared), "Chosen: none");
         assertThrows(IllegalArgumentException.class, () -> new RealmDisplay(false, "red;}"));
@@ -178,7 +178,7 @@ class RealmIconTest extends AppContextTestBase {
     @DisplayName("A stored icon no version wrote reads as never set: the realm starts anyway")
     void unreadableStoredIcon() {
         RealmConfigOverride stored = new RealmConfigOverride(HOST_REALM, "App", false, true, false, false, 30, 0, 0,
-                "javascript:alert(1)");
+                "javascript:alert(1)", null, null, null);
         assertNull(stored.icon());
         assertFalse(stored.hasIcon());
         assertTrue(stored.withIcon(RealmConfigOverride.NO_ICON).hasIcon());

@@ -41,57 +41,27 @@ public record DbConfig(
         parameters = normalizeParameters(parameters);
     }
 
-    /** Default constructor: encrypted local H2 (managed automatically by DbManager). */
-    public DbConfig() {
-        this(DatabaseType.H2_LOCAL, null, 0, null, null);
-    }
-
-    /**
-     * Legacy 5-arg constructor (no explicit pool config, no h2Path override), kept for backward
-     * compatibility — the pool and H2 location use the defaults above.
-     */
-    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password) {
-        this(type, host, port, user, password, DEFAULT_POOL_MINIMUM_IDLE, DEFAULT_POOL_MAXIMUM_SIZE, DEFAULT_POOL_CONNECTION_TIMEOUT_MS);
-    }
-
-    /**
-     * Pool settings and no connection parameters — the shape this record had before parameters
-     * existed, kept so no existing call changes.
-     */
-    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password,
-                           int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs) {
-        this(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, Map.of());
-    }
-
-    /**
-     * The shape this record had before a database and a schema could be named: T10's defaults for
-     * both (DbManager).
-     */
-    public DbConfig(DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password,
-                    int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs, Map<String, String> parameters) {
-        this(type, host, port, user, password, poolMinimumIdle, poolMaximumSize, poolConnectionTimeoutMs, parameters,
-                null, null);
-    }
-
     // =========================================================================
     // PUBLIC FACTORY METHODS
     // =========================================================================
 
-    /** Configuration for the default encrypted local H2 database. */
+    /** Configuration for the default encrypted local H2 database, which DbManager manages by itself. */
     public static DbConfig h2Local() {
-        return new DbConfig();
+        return new DbConfig(DatabaseType.H2_LOCAL, null, 0, null, null, DEFAULT_POOL_MINIMUM_IDLE,
+                DEFAULT_POOL_MAXIMUM_SIZE, DEFAULT_POOL_CONNECTION_TIMEOUT_MS, Map.of(), null, null);
     }
 
-    /** Configuration for a remote PostgreSQL database. */
-    public static DbConfig update(@Nonnull DatabaseType type, @Nullable String host, int port, @Nullable String user, @Nullable String password , int poolMinimumIdle, int poolMaximumSize, long poolConnectionTimeoutMs) {
-        return new DbConfig(
-                type,
-                host,
-                port,
-                user,
-                password,poolMinimumIdle,poolMaximumSize,poolConnectionTimeoutMs
-        );
+    /**
+     * Configuration for a database on a server of its own: PostgreSQL, or an H2 server — in T10's default
+     * database and schema there ({@link #withDatabase}, {@link #withSchema}).
+     */
+    public static DbConfig remote(@Nonnull DatabaseType type, @Nullable String host, int port, @Nullable String user,
+                                  @Nullable String password, int poolMinimumIdle, int poolMaximumSize,
+                                  long poolConnectionTimeoutMs) {
+        return new DbConfig(type, host, port, user, password, poolMinimumIdle, poolMaximumSize,
+                poolConnectionTimeoutMs, Map.of(), null, null);
     }
+
     /** Returns a new instance with custom pool parameters (other fields unchanged). */
     @Contract(pure = true)
     public DbConfig withPool(int minimumIdle, int maximumSize, long connectionTimeoutMs) {

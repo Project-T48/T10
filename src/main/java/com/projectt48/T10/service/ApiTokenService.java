@@ -64,18 +64,7 @@ public class ApiTokenService {
         if (idUser == null || idUser.isBlank()) {
             throw new IllegalArgumentException("[T10] An API token requires an idUser.");
         }
-        Set<String> held = roleService.getPermissions(realmId, idUser);
-        Set<String> granted = new LinkedHashSet<>((permissions == null) ? held : permissions);
-        Set<String> notHeld = new LinkedHashSet<>(granted);
-        notHeld.removeAll(held);
-        if (!notHeld.isEmpty()) {
-            // Refused, not quietly narrowed: an account must not be able to declare a right it does
-            // not have, even one that would have been dropped from the token.
-            LogAPI.warn("ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
-                    + "] on realm [" + realmId + "]: permissions requested but not held: " + notHeld + ".");
-            throw new IllegalArgumentException("[T10] API token refused: the account does not hold the permissions "
-                    + notHeld + " on realm " + realmId + ".");
-        }
+        Set<String> granted = requireHeld(realmId, idUser, permissions);
 
         String publicId = globalEncrypt.generateToken(PUBLIC_ID_SHAPE);
         String secret = globalEncrypt.generateToken(SECRET_SHAPE);
@@ -90,6 +79,27 @@ public class ApiTokenService {
                 + (expiresAt == -1 ? ", no expiry." : "."));
 
         return new ApiTokenIssued(TOKEN_PREFIX + publicId + PART_SEPARATOR + secret, info);
+    }
+
+    /**
+     * The permissions a token of this account would carry — all it holds when none is named.
+     *
+     * @throws IllegalArgumentException if permissions names one the account does not hold on this realm
+     */
+    public Set<String> requireHeld(String realmId, String idUser, Set<String> permissions) {
+        Set<String> held = roleService.getPermissions(realmId, idUser);
+        Set<String> granted = new LinkedHashSet<>((permissions == null) ? held : permissions);
+        Set<String> notHeld = new LinkedHashSet<>(granted);
+        notHeld.removeAll(held);
+        if (!notHeld.isEmpty()) {
+            // Refused, not quietly narrowed: an account must not be able to declare a right it does
+            // not have, even one that would have been dropped from the token.
+            LogAPI.warn("ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
+                    + "] on realm [" + realmId + "]: permissions requested but not held: " + notHeld + ".");
+            throw new IllegalArgumentException("[T10] API token refused: the account does not hold the permissions "
+                    + notHeld + " on realm " + realmId + ".");
+        }
+        return granted;
     }
 
     /**

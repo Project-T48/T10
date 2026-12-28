@@ -1,12 +1,15 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.policy.PasswordHasher;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Tag;
 
 import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -31,11 +34,14 @@ class KeyDataBaseTest extends DatabaseTestBase {
         idUser = "user-" + UUID.randomUUID();
     }
 
+    private void store(String key) {
+        keyDataBase.storeKeys(idUser, REALM, List.of(keyDataBase.hash(key, PasswordHasher.DEFAULT_LEVEL,
+                PasswordHasher.DEFAULT_TYPE_HASH)), false);
+    }
     @Test
     @DisplayName("A generated key verifies and returns its row id")
     void generatedKeyVerifies() {
-        keyDataBase.generateKey(idUser, REALM, "RESCUE-KEY-1",
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        store("RESCUE-KEY-1");
 
         assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "RESCUE-KEY-1"),
                 "The generated key must be recognised");
@@ -44,8 +50,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
     @Test
     @DisplayName("A wrong key is rejected")
     void wrongKeyIsRejected() {
-        keyDataBase.generateKey(idUser, REALM, "RESCUE-KEY-1",
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        store("RESCUE-KEY-1");
 
         assertNull(keyDataBase.verifyKeyByUser(idUser, REALM, "WRONG-KEY"));
     }
@@ -55,8 +60,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
     void correctKeyIsFoundAmongSeveral() {
         // The realistic case: a user holds a batch of rescue keys and presents one of them.
         for (int i = 1; i <= 5; i++) {
-            keyDataBase.generateKey(idUser, REALM, "KEY-" + i,
-                    PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+            store("KEY-" + i);
         }
 
         assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-1"), "first key");
@@ -68,8 +72,7 @@ class KeyDataBaseTest extends DatabaseTestBase {
     @DisplayName("Keys are scoped to their user and realm")
     void keysAreScopedToUserAndRealm() {
         String T10User = "user-" + UUID.randomUUID();
-        keyDataBase.generateKey(idUser, REALM, "SHARED-KEY",
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        store("SHARED-KEY");
 
         assertNull(keyDataBase.verifyKeyByUser(T10User, REALM, "SHARED-KEY"),
                 "A user's key must not open another user's account");
@@ -80,10 +83,8 @@ class KeyDataBaseTest extends DatabaseTestBase {
     @Test
     @DisplayName("Consuming a key removes exactly that one")
     void deletingOneKeyLeavesTheOthers() {
-        keyDataBase.generateKey(idUser, REALM, "KEY-A",
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
-        keyDataBase.generateKey(idUser, REALM, "KEY-B",
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        store("KEY-A");
+        store("KEY-B");
 
         String idKeyA = keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-A");
         keyDataBase.deleteKey(idUser, REALM, idKeyA);
@@ -99,12 +100,25 @@ class KeyDataBaseTest extends DatabaseTestBase {
         assertEquals(0, keyDataBase.countKeysByUser(idUser, REALM));
 
         for (int i = 1; i <= 3; i++) {
-            keyDataBase.generateKey(idUser, REALM, "KEY-" + i,
-                    PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+            store("KEY-" + i);
         }
         assertEquals(3, keyDataBase.countKeysByUser(idUser, REALM));
 
         keyDataBase.deleteAllKey(idUser, REALM);
         assertEquals(0, keyDataBase.countKeysByUser(idUser, REALM));
+    }
+
+    @Test
+    @DisplayName("A set that cannot be stored whole leaves the former one good")
+    void aFailedReplacementKeepsTheFormerKeys() {
+        store("KEY-A");
+        List<String> broken = new ArrayList<>();
+        broken.add(keyDataBase.hash("KEY-B", PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH));
+        broken.add(null);
+
+        assertThrows(RuntimeException.class, () -> keyDataBase.storeKeys(idUser, REALM, broken, true));
+
+        assertNotNull(keyDataBase.verifyKeyByUser(idUser, REALM, "KEY-A"), "The one its holder has written down");
+        assertEquals(1, keyDataBase.countKeysByUser(idUser, REALM));
     }
 }

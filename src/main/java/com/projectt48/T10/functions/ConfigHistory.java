@@ -19,14 +19,13 @@ public final class ConfigHistory {
     }
 
     public static void record(String realmId, ConfigChanges changes) {
-        String actor = AdminAuditLogger.currentAdminIdUser();
         AppContext.get().getConfigHistoryService()
-                .recordAdmin(realmId, actor != null ? actor : AdminAuditLogger.CODE, changes.list());
+                .recordAdmin(realmId, AdminAuditLogger.actorOf(null, realmId), changes.list());
     }
 
     /** The same, the actor read from this session — the one the API call was given. */
     public static void record(HttpSession session, String realmId, ConfigChanges changes) {
-        String actor = AdminAuditLogger.actorOf(session);
+        String actor = AdminAuditLogger.actorOf(session, realmId);
         AppContext.get().getConfigHistoryService().recordAdmin(realmId, actor, changes.list());
     }
 

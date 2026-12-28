@@ -374,7 +374,7 @@ class T10ApiLoginTest extends AppContextTestBase {
     @Test
     @DisplayName("Rescue keys authenticate once and are then consumed")
     void rescueKeysAreSingleUse() {
-        List<String> keys = RescueKeys.regenerateRescueKeys(HOST_REALM, idUser);
+        List<String> keys = RescueKeys.regenerateRescueKeysWithoutProof(HOST_REALM, idUser);
         assertFalse(keys.isEmpty(), "Regeneration must produce keys");
 
         String key = keys.getFirst();
@@ -390,7 +390,7 @@ class T10ApiLoginTest extends AppContextTestBase {
         String otherIdUser = Accounts.registerAccount(HOST_REALM,
                         "autre-" + UUID.randomUUID() + "@example.com", "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow().idUser();
-        String key = RescueKeys.regenerateRescueKeys(HOST_REALM, otherIdUser).getFirst();
+        String key = RescueKeys.regenerateRescueKeysWithoutProof(HOST_REALM, otherIdUser).getFirst();
 
         assertFalse(RescueKeys.verifyRescueKey(HOST_REALM, idUser, key, false),
                 "One account's key must never unlock another account");

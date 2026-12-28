@@ -163,7 +163,7 @@ public final class MailCodes {
         if (!mail.isAvailable(realmId)) {
             return MailCodeState.NOT_AVAILABLE;
         }
-        if (!MailQuota.take(realmId, address, clientIp)) {
+        if (!MailQuota.take(realmId, address, clientIp, purpose == Purpose.CONFIRM_ADDRESS)) {
             LogAPI.warn("MailCodes", "[T10] Code not sent on " + realmId + " (" + purpose + "): too many asked for "
                     + "within the hour.");
             // The code sent before still stands — if it was for the same one.

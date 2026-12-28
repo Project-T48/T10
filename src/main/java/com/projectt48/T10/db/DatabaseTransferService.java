@@ -574,6 +574,9 @@ public class DatabaseTransferService {
             // PostgreSQL hands rows over a few at a time only inside a transaction: whole tables in memory
             // otherwise.
             boolean autoCommit = connection.getAutoCommit();
+            int isolation = connection.getTransactionIsolation();
+            // One picture of every table, taken now: what is written meanwhile is in none of them.
+            connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
             connection.setAutoCommit(false);
             List<String> tablesWithId = new ArrayList<>();
             for (String table : exportOrder) {
@@ -589,6 +592,7 @@ public class DatabaseTransferService {
             writeSequenceResets(tablesWithId, writer);
             connection.rollback();
             connection.setAutoCommit(autoCommit);
+            connection.setTransactionIsolation(isolation);
 
             writer.write("\nCOMMIT;\n");
             LogAPI.info("DatabaseTransferService", "[T10] Export of database '" + store().id() + "' written to "

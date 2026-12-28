@@ -122,23 +122,55 @@ public class AppLifecycleObserver {
         }
     }
 
+    /** Between two attempts at what a database out of reach left undone. */
+    private static final long RETRY_MS = 5_000;
+
     private static void whenDatabasesKnown() {
         // A move's restore, then the three checked as going together, before anything reads them. A
         // refusal is thrown from here: the start fails, and every request after it is refused.
-        if (STRUCTURE.settle(AppContext.get().getDatabases(), AppContext.get()::getDatabaseTransferService)) {
-            AppContext.get().reloadStoredSettings();
-        } else {
-            AppContext.get().applyStoredSettings();
+        boolean restored = STRUCTURE.settle(AppContext.get().getDatabases(), AppContext.get()::getDatabaseTransferService);
+        startBackgroundTasks();
+        if (!completeStart(restored)) {
+            LogAPI.warn("AppLifecycleObserver", "[T10] A database is out of reach at this start: the settings, the "
+                    + "check of the three databases and the administrator accounts wait for it, and are seen to as "
+                    + "soon as it answers.");
+            Thread waiting = new Thread(() -> completeStartWhenBack(restored), "t10-start-completion");
+            waiting.setDaemon(true);
+            waiting.start();
         }
-        // Only now may an empty accounts database mean a realm without users: before, it may be the
-        // target of a move whose import has not run, or out of step with the others.
-        if (STRUCTURE.isEstablished()) {
-            AdminAccountBootstrap.ensureAdminAccounts();
-        } else {
-            LogAPI.warn("AppLifecycleObserver", "[T10] Administrator accounts not checked at this start: the three "
-                    + "databases could not all be read. A realm without users gets its administrator at the next "
-                    + "start that reads them.");
+    }
+
+    /** Each waits for the databases by itself, and none of them for a realm's settings. */
+    private static void startBackgroundTasks() {
+        VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
+        LostSecrets.start(() -> AppContext.get().getDatabases(), HostDeclarations.repairLostSecretsSeed());
+        // Never waited for: the key server may start after T10, in the same application.
+        VaultProtection.start(() -> AppContext.get().getDatabases(), HostDeclarations.keyServerSeed());
+    }
+
+    /**
+     * What a start reads from its databases, once they answer.
+     *
+     * @return whether it was all seen to — not while one of them is out of reach
+     */
+    static boolean completeStart(boolean restored) {
+        try {
+            if (restored) {
+                AppContext.get().reloadStoredSettings();
+            } else {
+                AppContext.get().applyStoredSettings();
+            }
+            // Only now may an empty accounts database mean a realm without users: before, it may be the
+            // target of a move whose import has not run, or out of step with the others.
+            if (!STRUCTURE.isEstablished() && !STRUCTURE.establishAgain(AppContext.get().getDatabases())) {
+                return false;
+            }
+            StartupWindow.asStartup(AdminAccountBootstrap::ensureAdminAccounts);
+        } catch (DatabaseAccessException outage) {
+            return false;
         }
+        // Not before the settings: how long a request is kept is one of them.
+        AccountRequestPurge.start();
         for (AppConfig realm : AppContext.get().getAllConfigs().values()) {
             try {
                 AppContext.get().getUserService().reportNamesAlike(realm.getRealmId());
@@ -147,12 +179,23 @@ public class AppLifecycleObserver {
                 break;
             }
         }
-        // Each sweep reads what each realm allows and what each database holds.
-        AccountRequestPurge.start();
-        VaultOrphanSweep.start(() -> AppContext.get().getDatabases());
-        LostSecrets.start(() -> AppContext.get().getDatabases(), HostDeclarations.repairLostSecretsSeed());
-        // Never waited for: the key server may start after T10, in the same application.
-        VaultProtection.start(() -> AppContext.get().getDatabases(), HostDeclarations.keyServerSeed());
+        return true;
+    }
+
+    private static void completeStartWhenBack(boolean restored) {
+        try {
+            do {
+                Thread.sleep(RETRY_MS);
+            } while (!completeStart(restored));
+            LogAPI.info("AppLifecycleObserver", "[T10] Database back: this start is complete.");
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException failure) {
+            // A refusal, said where it was decided: every request is refused from now on. Anything else is
+            // left to the next start.
+            LogAPI.error("AppLifecycleObserver", "[T10] This start could not be completed: " + failure.getMessage(),
+                    failure);
+        }
     }
 
     public static void initialize() throws SQLException {

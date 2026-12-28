@@ -136,10 +136,13 @@ public class OidcService {
         // Optional: not all providers expose one, and it's only a fallback for when the ID token
         // itself omits email/email_verified (see fetchUserInfoClaims + Oidc#handleOidcCallback).
         String userinfoEndpoint = optString(document, "userinfo_endpoint");
-
+        if (userinfoEndpoint != null) {
+            // The access token goes there.
+            requireSecure(userinfoEndpoint, "userinfo_endpoint", providerId);
+        }
         return new OidcProviderConfig(providerId, request.displayName(), request.clientId(), request.clientSecret(),
-                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, request.scopes(), userinfoEndpoint, request.requireEmailVerified(),
-                request.prompt()).withDiscovery(discoveryOf(document, providerId))
+                authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, request.scopes(), userinfoEndpoint,
+                request.requireEmailVerified()).withPrompt(request.prompt()).withDiscovery(discoveryOf(document, providerId))
                 .withLogoutAtProvider(request.logoutAtProvider());
     }
 
@@ -195,7 +198,22 @@ public class OidcService {
                     + methods + ": T10 sends it as client_secret_basic or client_secret_post.");
         }
         return new OidcDiscovery(method, optStrings(document, "id_token_signing_alg_values_supported"),
-                optString(document, "end_session_endpoint"));
+                endSessionEndpoint(document, providerId));
+    }
+
+    /** Where the provider's own session is ended — ignored in clear: the browser leaves with who signed out. */
+    private static String endSessionEndpoint(JsonObject document, String providerId) {
+        String endpoint = optString(document, "end_session_endpoint");
+        if (endpoint == null) {
+            return null;
+        }
+        try {
+            requireSecure(endpoint, "end_session_endpoint", providerId);
+            return endpoint;
+        } catch (OidcVerificationException inClear) {
+            LogAPI.warn("OidcService", inClear.getMessage() + " Signing out of T10 leaves the provider's session open.");
+            return null;
+        }
     }
 
     public AuthorizationRequest buildAuthorizationUrl(OidcProviderConfig config, String redirectUri) {

@@ -19,6 +19,7 @@ import com.projectt48.T10.testing.FakeHttp;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -150,7 +151,7 @@ class ConnectionsTest extends AppContextTestBase {
             AccountBlock block = Admin.getActiveBlock(HOST_REALM, account.idUser()).orElseThrow();
             assertTrue(Connections.isEmergencyLock(account.idUser(), block), "Set by the holder themselves");
             assertEquals(HOST_REALM, block.idRealm(), "This realm only");
-            long expectedEnd = before + BlockDuration.ONE_DAY.getMillis();
+            long expectedEnd = before + Duration.ofDays(1).toMillis();
             assertTrue(block.timestampEnd() >= expectedEnd && block.timestampEnd() < expectedEnd + 60_000L,
                     "The default duration: one day");
 
@@ -171,7 +172,7 @@ class ConnectionsTest extends AppContextTestBase {
         HttpSession other = login(account, PASSWORD);
         HttpServletRequest previous = CurrentHttpRequest.set(new FakeHttp.Request().session(changing).build());
         try {
-            assertTrue(Accounts.updatePassword(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
+            assertTrue(Accounts.updatePasswordWithoutProof(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
         } finally {
             CurrentHttpRequest.set(previous);
         }
@@ -195,7 +196,7 @@ class ConnectionsTest extends AppContextTestBase {
         String cut = SessionRenewals.issue(HOST_REALM, login(account, PASSWORD)).orElseThrow().token();
         HttpServletRequest previous = CurrentHttpRequest.set(new FakeHttp.Request().session(changing).build());
         try {
-            assertTrue(Accounts.updatePassword(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
+            assertTrue(Accounts.updatePasswordWithoutProof(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
         } finally {
             CurrentHttpRequest.set(previous);
         }
@@ -215,7 +216,7 @@ class ConnectionsTest extends AppContextTestBase {
         ConnectionRegistry.sessionEnded(unlisted);
 
         // A rescue: changed with no session of the account making it.
-        assertTrue(Accounts.updatePassword(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
+        assertTrue(Accounts.updatePasswordWithoutProof(HOST_REALM, account.idUser(), NEW_PASSWORD, NEW_PASSWORD));
         assertTrue(Auth.isAuthenticated(HOST_REALM, unlisted), "Outside the list: not closed on the spot");
 
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(unlisted));

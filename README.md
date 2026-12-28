@@ -24,8 +24,8 @@ new RealmRegister().realm(MonRealm.class).register();
 | **Authentification** | mot de passe, TOTP (2FA), clés de secours, passkeys WebAuthn, OIDC (Authorization Code + PKCE) |
 | **Multi-realm** | plusieurs domaines d'authentification dans une même application, identité globale partagée, identifiants par realm |
 | **Protection** | anti-bruteforce à backoff exponentiel, limitation de débit par IP (HMAC en RAM), reconnaissance d'appareil sans cookie, captcha (Turnstile / Altcha) |
-| **Administration** | 9 écrans : tableau de bord, realms, base, captcha, OIDC, utilisateurs, audit, surveillance, transfert de base |
-| **Exploitation** | export/import H2, export PostgreSQL, journal d'audit, coupe-circuit exploitant, politique d'expiration de session |
+| **Administration** | tableau de bord, realms, bases, captcha, OIDC, mails, serveur de clés, utilisateurs, rôles et permissions, inscriptions, audit, surveillance |
+| **Exploitation** | export et import d'un jeu des trois bases (H2 ou PostgreSQL), déplacement des bases, journal d'audit, coupe-circuit exploitant, politique d'expiration de session |
 | **Conformité** | export RGPD des données d'un utilisateur, suppression par realm ou globale |
 
 ## Documentation

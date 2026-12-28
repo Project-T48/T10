@@ -1,5 +1,7 @@
 package com.projectt48.T10.security;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Admin;
 import com.projectt48.T10.api.Arrival;
@@ -12,10 +14,13 @@ import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.PendingOrderType;
 import com.projectt48.T10.enums.Role;
 import com.projectt48.T10.enums.RouteAccess;
+import com.projectt48.T10.enums.ServletDenial;
 import com.projectt48.T10.enums.SessionTimeout;
+import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
+import com.projectt48.T10.internal.ProblemBody;
 import com.projectt48.T10.service.UserService;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttp;
@@ -26,6 +31,8 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
+import java.util.Locale;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +45,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -136,7 +144,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertFalse(chain.reached);
         assertEquals(401, response.status());
-        assertTrue(response.body().contains("\"unauthorized\""), response.body());
+        assertTrue(response.body().contains("\"UNAUTHORIZED\""), response.body());
         assertFalse(response.header("WWW-Authenticate").contains("invalid_token"));
         // Found on the runtime walkthrough: announcing Basic made the browser open its own login
         // box, then replay what was typed there after a logout.
@@ -173,7 +181,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertFalse(run(from(session, "Sec-Fetch-Site", "cross-site", PrivateServlet.class), refused).reached);
         assertEquals(403, refused.status());
-        assertTrue(refused.body().contains("\"cross_site\""), refused.body());
+        assertTrue(refused.body().contains("\"CROSS_SITE\""), refused.body());
         assertFalse(run(from(session, "Origin", "https://evil.example", PrivateServlet.class), new FakeHttp.Response()).reached);
 
         assertTrue(run(from(session, "Sec-Fetch-Site", "same-origin", PrivateServlet.class), new FakeHttp.Response()).reached);
@@ -200,7 +208,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         assertFalse(chain.reached);
         assertEquals(401, response.status());
         // Found on the runtime walkthrough: a revoked token was answered "Authentication required".
-        assertTrue(response.body().contains("\"invalid_credentials\""), response.body());
+        assertTrue(response.body().contains("\"INVALID_TOKEN\""), response.body());
         assertTrue(response.header("WWW-Authenticate").contains("error=\"invalid_token\""));
     }
 
@@ -214,24 +222,24 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         run(basic("unknown-" + UUID.randomUUID() + "@example.com", PASSWORD), unknownAccount);
 
         assertEquals(401, wrongPassword.status());
-        assertTrue(wrongPassword.body().contains("\"invalid_credentials\""), wrongPassword.body());
+        assertTrue(wrongPassword.body().contains("\"INVALID_CREDENTIALS\""), wrongPassword.body());
         assertEquals(wrongPassword.body(), unknownAccount.body(),
                 "Nothing must distinguish an unknown account from a wrong password");
     }
 
     @Test
-    @DisplayName("A blocked account's Basic call is told 403 account_blocked with the right password, and nothing else")
+    @DisplayName("A blocked account's Basic call is told 403 ACCOUNT_BLOCKED with the right password, and nothing else")
     void blockedAccountBasicCallIsTold() throws Exception {
         String email = registerOnHost();
         String idUser = Accounts.idUserForRescue(HOST_REALM, email).orElseThrow().idUser();
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", Duration.ofMinutes(1));
         try {
             FakeHttp.Response rightPassword = new FakeHttp.Response();
             RecordingChain chain = run(basic(email, PASSWORD), rightPassword);
 
             assertFalse(chain.reached);
             assertEquals(403, rightPassword.status());
-            assertTrue(rightPassword.body().contains("\"account_blocked\""), rightPassword.body());
+            assertTrue(rightPassword.body().contains("\"ACCOUNT_BLOCKED\""), rightPassword.body());
 
             // After the right one, so the brute-force delay does not answer first.
             FakeHttp.Response wrongPassword = new FakeHttp.Response();
@@ -241,7 +249,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
             // blocked.
             assertFalse(refused.reached);
             assertEquals(401, wrongPassword.status());
-            assertTrue(wrongPassword.body().contains("\"invalid_credentials\""), wrongPassword.body());
+            assertTrue(wrongPassword.body().contains("\"INVALID_CREDENTIALS\""), wrongPassword.body());
         } finally {
             Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
@@ -263,7 +271,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
     void blockedAccountTokenWithAWrongSecretIsInvalid() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
         String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", Duration.ofMinutes(1));
         try {
             String forged = token.substring(0, token.lastIndexOf('_') + 1) + "x".repeat(32);
             FakeHttp.Response response = new FakeHttp.Response();
@@ -272,18 +280,18 @@ class ServletSecurityFilterTest extends AppContextTestBase {
                     .header("Authorization", "Bearer " + forged), response);
 
             assertEquals(401, response.status());
-            assertTrue(response.body().contains("\"invalid_credentials\""), response.body());
+            assertTrue(response.body().contains("\"INVALID_TOKEN\""), response.body());
         } finally {
             Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
     }
 
     @Test
-    @DisplayName("A blocked account's token is told 403 account_blocked")
+    @DisplayName("A blocked account's token is told 403 ACCOUNT_BLOCKED")
     void blockedAccountTokenIsTold() throws Exception {
         String idUser = Accounts.idUserForRescue(HOST_REALM, registerOnHost()).orElseThrow().idUser();
         String token = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).token();
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "filter-test", Duration.ofMinutes(1));
         try {
             FakeHttp.Response response = new FakeHttp.Response();
 
@@ -292,7 +300,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
             assertFalse(chain.reached);
             assertEquals(403, response.status());
-            assertTrue(response.body().contains("\"account_blocked\""), response.body());
+            assertTrue(response.body().contains("\"ACCOUNT_BLOCKED\""), response.body());
         } finally {
             Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
         }
@@ -342,7 +350,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertFalse(refused.reached, "A login owing its arrival must reach nothing of the application");
         assertEquals(403, held.status());
-        assertTrue(held.body().contains("\"arrival_due\""), held.body());
+        assertTrue(held.body().contains("\"ARRIVAL_DUE\""), held.body());
 
         Orders.keysToNote(HOST_REALM, session);
         Orders.keysNoted(HOST_REALM, session);
@@ -363,7 +371,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertFalse(chain.reached);
         assertEquals(403, response.status());
-        assertTrue(response.body().contains("\"arrival_due\""), response.body());
+        assertTrue(response.body().contains("\"ARRIVAL_DUE\""), response.body());
         assertNull(request.currentSession(), "Nothing owed can be gone through by a single request");
     }
 
@@ -380,7 +388,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         filter.doFilter(new FakeHttp.Request().servlet("public", PublicServlet.class).build(), response.build(), failing);
 
         assertEquals(503, response.status());
-        assertTrue(response.body().contains("\"unavailable\""), response.body());
+        assertTrue(response.body().contains("\"UNAVAILABLE\""), response.body());
         assertEquals(String.valueOf(ServletSecurityFilter.OUTAGE_RETRY_AFTER_SECONDS), response.header("Retry-After"));
     }
 
@@ -439,7 +447,7 @@ class ServletSecurityFilterTest extends AppContextTestBase {
 
         assertFalse(chain.reached);
         assertEquals(403, response.status());
-        assertTrue(response.body().contains("\"second_factor_required\""), response.body());
+        assertTrue(response.body().contains("\"SECOND_FACTOR_REQUIRED\""), response.body());
         assertTrue(Auth.getAuthenticatedRealms(visitor).isEmpty());
         assertEquals(SecurityContext.AuthStatus.ANONYMOUS,
                 SecurityContext.getHttp(visitor, AppContext.get().getConfig(HOST_REALM), HOST_REALM).getStatus(),
@@ -459,5 +467,54 @@ class ServletSecurityFilterTest extends AppContextTestBase {
                 .header("Authorization", "Bearer " + token), new FakeHttp.Response());
 
         assertTrue(chain.reached, "ADMIN includes USER");
+    }
+
+    @Test
+    @DisplayName("A remembered password does not excuse a page of another site; a token does")
+    void onlyATokenExcusesAnotherSite() throws Exception {
+        FakeHttp.Response refused = new FakeHttp.Response();
+        assertFalse(run(from(new FakeHttpSession(), "Sec-Fetch-Site", "cross-site", PrivateServlet.class)
+                .header("Authorization", "Basic eDp5"), refused).reached);
+        assertTrue(refused.body().contains("\"CROSS_SITE\""), refused.body());
+
+        FakeHttp.Response read = new FakeHttp.Response();
+        run(from(new FakeHttpSession(), "Sec-Fetch-Site", "cross-site", PrivateServlet.class)
+                .header("Authorization", "Bearer t10_x"), read);
+        assertTrue(read.body().contains("\"INVALID_TOKEN\""), read.body());
+    }
+
+    @Test
+    @DisplayName("A refusal has T10-rest's form: a type and a code for the program, a title in the caller's language")
+    void aRefusalIsAProblem() throws Exception {
+        FakeHttp.Response response = new FakeHttp.Response();
+        run(new FakeHttp.Request().servlet("private", PrivateServlet.class).header("Accept-Language", "it-IT"), response);
+
+        JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
+        assertEquals("application/problem+json", response.contentType());
+        assertEquals("urn:t10:problem:unauthorized", body.get("type").getAsString());
+        assertEquals("UNAUTHORIZED", body.get("code").getAsString());
+        assertEquals(401, body.get("status").getAsInt());
+        assertEquals(I18n.getInstance().get("account", "T10RestUnauthorized", Locale.ITALIAN),
+                body.get("title").getAsString());
+        for (ServletDenial denial : ServletDenial.values()) {
+            assertNotEquals(denial.name(), ProblemBody.of(denial.getStatus(), denial.name(), denial.getTitleKey())
+                    .get("title").getAsString(), "Said in words");
+        }
+    }
+
+    @AccountRealm
+    static class Resource {
+    }
+
+    @AccountRealm
+    abstract static class ResourceBase {
+    }
+
+    @Test
+    @DisplayName("@AccountRealm on what is neither a servlet nor a page is said to guard nothing")
+    void annotationThatGuardsNothing() {
+        assertEquals(List.of(Resource.class.getName()), T10ServletInitializer.warnOfUnguarded(
+                Set.of(PrivateServlet.class, Resource.class, ResourceBase.class)));
+        assertEquals(List.of(), T10ServletInitializer.warnOfUnguarded(null));
     }
 }

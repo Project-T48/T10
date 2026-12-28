@@ -1,21 +1,15 @@
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.realm.T11;
 import com.projectt48.T10.realm.T12;
-import com.projectt48.T10.records.AppConfig;
 
 public class Test {
 
     public static void main(String[] args) {
-        new RealmRegister().appPref(new AppConfig(T12.class)
-                .withAppName("testing")
-                .withDarkTheme(false)
-                .withDefaultRealm()
-                .withAdminEmail("t48project@gmail.com")).register();
+        // 0.0.166: appPref(AppConfig.with…()) removed — what a realm starts with is declared on its
+        // class (RealmSettingsSupport: appName(), darkTheme(), instance(), adminEmail()…).
+        new RealmRegister().realm(T12.class).register();
 
-        new RealmRegister().appPref(new AppConfig(T11.class)
-                .withAppName("testing")
-                .withDarkTheme(true)
-                .withAdminEmail("t48project@gmail.com")).register();
+        new RealmRegister().realm(T11.class).register();
 
         Server app = new TomcatServer();
         app.run(args);

@@ -281,7 +281,9 @@ le modifier pour saisir à nouveau le secret.
 - **Le secret** n'est jamais renvoyé au navigateur : laissé vide, l'enregistré est gardé. Si l'adresse du
   fournisseur change, il est redemandé — il n'est jamais envoyé ailleurs qu'à celle pour laquelle il a été
   donné. Le mot de passe d'un serveur de mails et le secret d'un serveur de clés suivent la même règle.
-- **Microsoft** demande l'identifiant du locataire (tenant) de votre organisation : l'émetteur en dépend.
+- **Microsoft** demande l'identifiant du locataire (tenant) de votre organisation : l'émetteur en dépend. Il n'envoie d'ordinaire pas l'information « adresse vérifiée » : avec le réglage
+  *strict* ci-dessous, une première connexion est refusée. Passez en *souple* pour votre propre organisation
+  seulement.
 - **https est exigé**, sauf pour `localhost` et une adresse IP écrite telle quelle.
 - **L'identifiant du fournisseur est généré aléatoirement et non modifiable.** Il apparaît dans
   l'URL de retour : le laisser éditable casserait une intégration déjà déclarée chez l'IdP.
@@ -362,7 +364,8 @@ est écrite au journal d'audit et ne s'annule pas.
 **Verrou d'urgence.** Un titulaire peut bloquer lui-même son compte depuis *Mon compte* →
 *Connexions*, pour la durée choisie par le développeur. La liste le distingue d'un blocage
 d'administrateur : « **Verrou d'urgence** jusqu'au … » (ou « permanent »). Il se lève ici, comme un
-blocage : **Gérer** → *Débloquer*. Le titulaire, lui, ne peut pas le lever. Voir
+blocage : **Gérer** → *Débloquer*. Le titulaire, lui, ne peut pas le lever, ni un administrateur moins fort
+que lui : le verrou de l'administrateur initial attend sa fin, ou le code de l'application. Voir
 [Sécurité](03-SECURITE.md#sessions).
 
 ### Demandes de création de compte

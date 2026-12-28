@@ -14,6 +14,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -36,7 +37,8 @@ public class SecurityContext implements Serializable {
     // The mirror: told, with the realm's id, after a realm of a session has been logged into
     private static volatile BiConsumer<HttpSession, String> realmOpenedListener = (openedSession, openedRealm) -> { };
 
-    private final AppConfig config;
+    // Not kept with a session a container writes to disk: read again from AppContext, by the realm's name.
+    private final transient AppConfig config;
     private final String realmId;
     // volatile: login()/setAwaiting2Fa()/logout() mutate these under synchronized(session), but
     // isAuthenticated()/getUser()/getUserId()/getStatus() read them without re-entering that lock
@@ -309,15 +311,19 @@ public class SecurityContext implements Serializable {
         boolean wasOpen;
         synchronized (session) {
             wasOpen = this.status != AuthStatus.ANONYMOUS;
+            String leaving = getUserId();
             this.user = null;
             this.status = AuthStatus.ANONYMOUS;
             session.removeAttribute(getSessionAttributeKey());
             updateRegistry(session, realmId, AuthStatus.ANONYMOUS);
 
-            // Only clears the shared idUser once no realm in this session is signed into
-            if (!registry(session).containsValue(AuthStatus.AUTHENTICATED)
-                    && !registry(session).containsValue(AuthStatus.ARRIVAL_DUE)) {
+            // The shared identity is one the session still holds: another one when the account that
+            // leaves was it, none once no realm in this session is signed into.
+            String remaining = remainingUserId(session, (String) session.getAttribute(SHARED_USER_KEY), leaving);
+            if (remaining == null) {
                 session.removeAttribute(SHARED_USER_KEY);
+            } else {
+                session.setAttribute(SHARED_USER_KEY, remaining);
             }
         }
         if (wasOpen) {
@@ -330,6 +336,22 @@ public class SecurityContext implements Serializable {
                         + " failed: " + e);
             }
         }
+    }
+
+    /** {@code shared} while a realm is still signed in to with it, else another identity still signed in, else null. */
+    private static String remainingUserId(HttpSession session, String shared, String leaving) {
+        String another = null;
+        for (Map.Entry<String, AuthStatus> realm : registry(session).entrySet()) {
+            if ((realm.getValue() == AuthStatus.AUTHENTICATED || realm.getValue() == AuthStatus.ARRIVAL_DUE)
+                    && session.getAttribute(buildSessionKey(null, realm.getKey())) instanceof SecurityContext open
+                    && open.getUserId() != null) {
+                if (open.getUserId().equals(shared) || !Objects.equals(shared, leaving)) {
+                    return shared;
+                }
+                another = open.getUserId();
+            }
+        }
+        return another;
     }
 
     private void save(HttpSession session) {
@@ -372,7 +394,7 @@ public class SecurityContext implements Serializable {
     }
 
     public AppConfig getConfig() {
-        return config;
+        return config != null ? config : AppContext.get().getConfig(realmId);
     }
 
     public String getRealmId() {

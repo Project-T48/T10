@@ -406,13 +406,9 @@ public final class TargetUrlCache {
      */
     public static AppConfig displayRequestRealmConfig(HttpSession session) {
         Optional<String> tabRealm = Extensions.frontEnd().flatMap(frontEnd -> frontEnd.currentTabRealm(session));
-        if (tabRealm.isPresent()) {
-            AppConfig config = AppContext.get().getConfig(tabRealm.get());
-            if (config != null && config.getRealmClass() != T10.class) {
-                return config;
-            }
-        }
-        return sessionRealmConfig(session);
+        return tabRealm.flatMap(AppContext.get()::findConfig)
+                .filter(config -> config.getRealmClass() != T10.class)
+                .orElseGet(() -> sessionRealmConfig(session));
     }
 
     /**
@@ -436,16 +432,10 @@ public final class TargetUrlCache {
         }
 
         // 2. fallback via UserSessionContext
-        String currentRealm = UserSessionContext.getCurrentRealm();
-        if (currentRealm != null && !currentRealm.isBlank()) {
-            AppConfig config = context.getConfig(currentRealm);
-            if (config != null && config.getRealmClass() != T10.class) {
-                return config;
-            }
-        }
-
-        // 3. ultimate fallback: the default realm
-        return context.getConfigByRealmClass(DefaultRealm.class);
+        return context.findConfig(UserSessionContext.getCurrentRealm())
+                .filter(config -> config.getRealmClass() != T10.class)
+                // 3. ultimate fallback: the default realm
+                .orElseGet(() -> context.getConfigByRealmClass(DefaultRealm.class));
     }
 
     // =========================================================

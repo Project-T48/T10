@@ -1,5 +1,6 @@
 package com.projectt48.T10.context;
 
+import jakarta.annotation.Nullable;
 /**
  * LOW-LEVEL ENGINE — migrated to HttpSession (deliberate breaking change, no more VaadinSession
  * param; see SecurityContext / TargetUrlCache).
@@ -16,9 +17,9 @@ public class UserSessionContext {
         CURRENT_REALM.set(realmId);
     }
 
-    public static String getCurrentRealm() {
-        String realm = CURRENT_REALM.get();
-        return (realm != null) ? realm : "DEFAULT_REALM";
+    /** The realm this request's page was granted in — null when none was. */
+    public static @Nullable String getCurrentRealm() {
+        return CURRENT_REALM.get();
     }
 
     public static void clearCurrentRealm() {

@@ -1,5 +1,8 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.api.Otp;
+import com.projectt48.T10.exceptions.UnknownRealmException;
+import com.projectt48.T10.policy.Password;
 import com.projectt48.T10.service.RgpdService;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.enums.RouteAccess;
@@ -80,15 +83,6 @@ class AppContextRealmTest extends AppContextTestBase {
     }
 
     @Test
-    @DisplayName("An unknown realm falls back to the default rather than failing")
-    void unknownRealmFallsBackToDefault() {
-        // Deliberate: a stale link or a typo lands the visitor on the default realm instead of an
-        // error page.
-        assertEquals(HOST_REALM,
-                AppContext.get().getConfig("realm-that-does-not-exist").getRealmId());
-    }
-
-    @Test
     @DisplayName("The technical realm cannot be made the default")
     void technicalRealmCannotBecomeDefault() {
         // As default it would become the fallback target for every unknown realmId
@@ -160,5 +154,15 @@ class AppContextRealmTest extends AppContextTestBase {
 
         assertEquals(before, AppContext.get().getAllConfigs().size(),
                 "Registering a known realm again must not create a duplicate");
+    }
+
+    @Test
+    @DisplayName("A realm nobody bears is refused by its name, never answered with another's settings")
+    void unknownRealmIsRefused() {
+        assertThrows(UnknownRealmException.class, () -> AppContext.get().getConfig("NoSuchRealm"));
+        assertThrows(UnknownRealmException.class, () -> Otp.isUseOtp("NoSuchRealm", "somebody"));
+        assertThrows(UnknownRealmException.class, () -> Password.policyOf("NoSuchRealm"));
+        assertEquals(HOST_REALM, AppContext.get().getConfig(null).getRealmId(), "None named: the default one");
+        assertEquals(HOST_REALM, AppContext.get().getConfigOfRows("NoSuchRealm").getRealmId());
     }
 }

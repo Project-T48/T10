@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbSeparationTest {
 
     private static DbConfig postgres(String host, String user, String password) {
-        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, host, 5432, user, password, 2, 10, 30_000L);
+        return DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, host, 5432, user, password, 2, 10, 30_000L);
     }
 
     private static DbIdentity accounts(DbConfig config) {

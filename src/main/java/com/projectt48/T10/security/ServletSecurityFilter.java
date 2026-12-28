@@ -1,5 +1,6 @@
 package com.projectt48.T10.security;
 
+import com.google.gson.JsonObject;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Permissions;
@@ -17,6 +18,7 @@ import com.projectt48.T10.interfaces.AccountRealm;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
+import com.projectt48.T10.internal.ProblemBody;
 import com.projectt48.T10.records.ApiTokenCheck;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.internal.SessionTokenAccess;
@@ -48,6 +50,9 @@ public class ServletSecurityFilter implements Filter {
 
     private static final String BASIC_PREFIX = "Basic ";
     private static final String BEARER_PREFIX = "Bearer ";
+    /** What answers a token rather than a call that brought none. */
+    private static final Set<ServletDenial> TOKEN_REFUSED = Set.of(ServletDenial.INVALID_TOKEN,
+            ServletDenial.SESSION_EXPIRED, ServletDenial.CONNECTION_CLOSED);
     /** When a client may try again after a database failure: a pool reconnects within that time. */
     static final int OUTAGE_RETRY_AFTER_SECONDS = 60;
 
@@ -86,12 +91,12 @@ public class ServletSecurityFilter implements Filter {
             resp.reset();
             // What the screens say too (ViewErrorHandler): unavailable for now, not broken — a client
             // retries later rather than reporting a fault.
-            resp.setHeader("Retry-After", String.valueOf(OUTAGE_RETRY_AFTER_SECONDS));
             Optional<RestFront> rest = restFrontFor(ServletTarget.resolve(req));
             if (rest.isPresent()) {
+                resp.setHeader("Retry-After", String.valueOf(OUTAGE_RETRY_AFTER_SECONDS));
                 rest.get().deny(resp, ServletDenial.UNAVAILABLE);
             } else {
-                deny(resp, ServletDenial.UNAVAILABLE, null);
+                deny(resp, ServletDenial.UNAVAILABLE, null, OUTAGE_RETRY_AFTER_SECONDS);
             }
             answered = true;
         } finally {
@@ -275,30 +280,29 @@ public class ServletSecurityFilter implements Filter {
     }
 
     /**
-     * What authenticate() found: a caller, or the refusal to send — with, for a refusal, whether it
-     * was a Bearer token that was turned down and how long a locked-out caller should wait; with a
-     * front's session token, the request to go on with (null: the one that came).
+     * What authenticate() found: a caller, or the refusal to send — with how long a locked-out caller
+     * should wait; with a front's session token, the request to go on with (null: the one that came).
      */
-    private record Authentication(Caller caller, ServletDenial denial, boolean tokenRefused, long retryAfterSeconds,
+    private record Authentication(Caller caller, ServletDenial denial, long retryAfterSeconds,
                                   HttpServletRequest request) {
 
         static Authentication of(Caller caller) {
-            return new Authentication(caller, null, false, 0, null);
+            return new Authentication(caller, null, 0, null);
         }
 
-        static Authentication refused(ServletDenial denial, boolean tokenRefused) {
-            return new Authentication(null, denial, tokenRefused, 0, null);
+        static Authentication refused(ServletDenial denial) {
+            return new Authentication(null, denial, 0, null);
         }
 
         static Authentication tooManyAttempts(long retryAfterSeconds) {
-            return new Authentication(null, ServletDenial.TOO_MANY_ATTEMPTS, false, retryAfterSeconds, null);
+            return new Authentication(null, ServletDenial.TOO_MANY_ATTEMPTS, Math.max(1, retryAfterSeconds), null);
         }
 
         /** What a front's session token opened, or why not. */
         static Authentication of(SessionTokenAccess access) {
             return access.denial() != null
-                    ? refused(access.denial(), access.tokenRefused())
-                    : new Authentication(new Caller(access.idUser(), null), null, false, 0, access.request());
+                    ? refused(access.denial())
+                    : new Authentication(new Caller(access.idUser(), null), null, 0, access.request());
         }
     }
 
@@ -308,7 +312,7 @@ public class ServletSecurityFilter implements Filter {
      */
     private static Authentication passwordCaller(String realmId, String idUser) {
         return Accounts.isPasswordExpired(realmId, idUser)
-                ? Authentication.refused(ServletDenial.PASSWORD_EXPIRED, false)
+                ? Authentication.refused(ServletDenial.PASSWORD_EXPIRED)
                 : Authentication.of(new Caller(idUser, null));
     }
 
@@ -317,14 +321,11 @@ public class ServletSecurityFilter implements Filter {
             throws IOException {
         if (refusal.denial().getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
             // Bearer only.
-            resp.setHeader("WWW-Authenticate", refusal.tokenRefused()
+            resp.setHeader("WWW-Authenticate", TOKEN_REFUSED.contains(refusal.denial())
                     ? "Bearer realm=\"T10\", error=\"invalid_token\""
                     : "Bearer realm=\"T10\"");
         }
-        if (refusal.denial() == ServletDenial.TOO_MANY_ATTEMPTS) {
-            resp.setHeader("Retry-After", String.valueOf(Math.max(1, refusal.retryAfterSeconds())));
-        }
-        deny(resp, refusal.denial(), config);
+        deny(resp, refusal.denial(), config, refusal.retryAfterSeconds());
     }
 
     /**
@@ -347,13 +348,13 @@ public class ServletSecurityFilter implements Filter {
                 // Signed in, not usable: what the login left owed comes first (Arrival). The
                 // password first, as the arrival itself asks it.
                 return Authentication.refused(Accounts.isPasswordChangeDue(realmId, session)
-                        ? ServletDenial.PASSWORD_EXPIRED : ServletDenial.ARRIVAL_DUE, false);
+                        ? ServletDenial.PASSWORD_EXPIRED : ServletDenial.ARRIVAL_DUE);
             }
             if (status == SecurityContext.AuthStatus.AUTHENTICATED
                     || (allowPending && status == SecurityContext.AuthStatus.AWAITING_2FA)) {
                 RealmIdleExpiry.recordActivity(session, realmId, System.currentTimeMillis());
                 if (Accounts.isPasswordChangeDue(realmId, session)) {
-                    return Authentication.refused(ServletDenial.PASSWORD_EXPIRED, false);
+                    return Authentication.refused(ServletDenial.PASSWORD_EXPIRED);
                 }
                 return Authentication.of(new Caller(secContext.getUserId(), null));
             }
@@ -372,12 +373,12 @@ public class ServletSecurityFilter implements Filter {
             // Scoped to the realm the endpoint belongs to: a token issued on realm A must not open
             // an endpoint of realm B, however valid it is in its own realm
             if (check.info() == null || !realmId.equals(check.info().realmId())) {
-                return Authentication.refused(ServletDenial.INVALID_CREDENTIALS, true);
+                return Authentication.refused(ServletDenial.INVALID_TOKEN);
             }
             return switch (check.status()) {
                 case VALID -> Authentication.of(new Caller(check.info().idUser(), check.info().permissions()));
-                case BLOCKED -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED, false);
-                case INVALID -> Authentication.refused(ServletDenial.INVALID_CREDENTIALS, true);
+                case BLOCKED -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED);
+                case INVALID -> Authentication.refused(ServletDenial.INVALID_TOKEN);
             };
         }
 
@@ -387,7 +388,7 @@ public class ServletSecurityFilter implements Filter {
             // scheme, malformed Basic) was an attempt, and "authentication required" would tell its
             // author to send what they believe they already sent.
             return Authentication.refused(req.getHeader("Authorization") == null
-                    ? ServletDenial.UNAUTHORIZED : ServletDenial.INVALID_CREDENTIALS, false);
+                    ? ServletDenial.UNAUTHORIZED : ServletDenial.INVALID_CREDENTIALS);
         }
 
         // A session that came with the request is a visitor's, and a browser replays remembered
@@ -405,20 +406,20 @@ public class ServletSecurityFilter implements Filter {
             case AuthResult.ArrivalRequired owed -> Authentication.refused(
                     owed.step() == HandOffStep.PASSWORD_ROTATION ? ServletDenial.PASSWORD_EXPIRED
                             : owed.step() == HandOffStep.REGISTRATION_STEPS ? ServletDenial.REGISTRATION_INCOMPLETE
-                            : ServletDenial.ARRIVAL_DUE, false);
+                            : ServletDenial.ARRIVAL_DUE);
             // Nothing recorded (Auth#authenticateRequest): the request cannot carry the code.
             case AuthResult.AwaitingOtp awaiting -> allowPending
                     ? passwordCaller(realmId, awaiting.idUser())
-                    : Authentication.refused(ServletDenial.SECOND_FACTOR_REQUIRED, false);
+                    : Authentication.refused(ServletDenial.SECOND_FACTOR_REQUIRED);
             // Both settled before the password is looked at (Auth#login), so naming them tells
             // nothing about the credentials.
-            case AuthResult.CaptchaRequired ignored -> Authentication.refused(ServletDenial.CAPTCHA_REQUIRED, false);
+            case AuthResult.CaptchaRequired ignored -> Authentication.refused(ServletDenial.CAPTCHA_REQUIRED);
             case AuthResult.Locked locked -> Authentication.tooManyAttempts(locked.retryAfterSeconds());
             // Only said to a caller whose password was right.
-            case AuthResult.Blocked ignored -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED, false);
+            case AuthResult.Blocked ignored -> Authentication.refused(ServletDenial.ACCOUNT_BLOCKED);
             // Wrong password, unknown account, login closed: one answer, or the difference would
             // tell a caller which accounts exist and which passwords are right.
-            default -> Authentication.refused(ServletDenial.INVALID_CREDENTIALS, false);
+            default -> Authentication.refused(ServletDenial.INVALID_CREDENTIALS);
         };
     }
 
@@ -474,26 +475,44 @@ public class ServletSecurityFilter implements Filter {
      * initialised, the realm itself unresolvable, or the database failing
      */
     private void deny(HttpServletResponse resp, ServletDenial denial, AppConfig config) throws IOException {
-        resp.setStatus(denial.getStatus());
-        resp.setContentType("application/json");
-        resp.setCharacterEncoding("UTF-8");
-        resp.getWriter().write(errorBody(denial, config));
+        deny(resp, denial, config, 0);
     }
 
-    private String errorBody(ServletDenial denial, AppConfig config) {
+    /** @param retryAfterSeconds when the caller may try again, 0 to say nothing of it */
+    private void deny(HttpServletResponse resp, ServletDenial denial, AppConfig config, long retryAfterSeconds)
+            throws IOException {
+        if (retryAfterSeconds > 0) {
+            resp.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
+        }
+        String custom = hostErrorBody(denial, config);
+        if (custom != null) {
+            resp.setStatus(denial.getStatus());
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+            resp.getWriter().write(custom);
+            return;
+        }
+        JsonObject body = ProblemBody.of(denial.getStatus(), denial.name(), denial.getTitleKey());
+        if (retryAfterSeconds > 0) {
+            body.addProperty("retryAfter", retryAfterSeconds);
+        }
+        ProblemBody.write(resp, body);
+    }
+
+    /** What the realm answers in place of T10's own body, or null. */
+    private static String hostErrorBody(ServletDenial denial, AppConfig config) {
         if (config == null || config.getRealmClass() == null) {
-            return denial.defaultBody();
+            return null;
         }
         try {
-            FullRealmDefinition definition = Definitions.of(config.getRealmClass());
-            String custom = definition.errorBody(denial);
-            return (custom != null && !custom.isBlank()) ? custom : denial.defaultBody();
+            String custom = Definitions.of(config.getRealmClass()).errorBody(denial);
+            return (custom != null && !custom.isBlank()) ? custom : null;
         } catch (RuntimeException e) {
             // An error response must not be able to fail: this path is already handling a refusal,
             // and letting a host method throw here would turn a clean 401 into a 500 stack trace.
             LogAPI.warn("ServletSecurityFilter", "[T10] errorBody(" + denial + ") failed for realm ["
                     + config.getRealmId() + "]: " + e.getMessage() + " — default body used.");
-            return denial.defaultBody();
+            return null;
         }
     }
 }

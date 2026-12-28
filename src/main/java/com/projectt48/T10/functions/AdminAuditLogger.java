@@ -1,6 +1,7 @@
 package com.projectt48.T10.functions;
 
 import com.google.gson.Gson;
+import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.enums.CommonDir;
 import com.projectt48.T10.projectfiles.Journal;
@@ -11,6 +12,7 @@ import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Append-only local audit trail of administration actions — written by T10's API itself
@@ -68,27 +70,54 @@ public final class AdminAuditLogger {
      * request's session, {@link #CODE} outside any request.
      */
     public static void record(String realmId, String action, String details) {
-        String actor = currentAdminIdUser();
-        log(actor != null ? actor : CODE, realmId, action, details);
+        log(actorOf(requestSession(), realmId), realmId, action, details);
     }
 
     /** The same, the actor read from this session — the one the API call was given. */
     public static void record(HttpSession session, String realmId, String action, String details) {
-        log(actorOf(session), realmId, action, details);
+        log(actorOf(session, realmId), realmId, action, details);
     }
 
-    /** Who acts through this session: its account, else the request's, else {@link #CODE}. */
-    public static String actorOf(HttpSession session) {
-        String actor = null;
-        try {
-            actor = session != null ? SecurityContext.getSecContext(session).getUserId() : null;
-        } catch (RuntimeException e) {
-            // Unusable session: the request's, if any.
-        }
+    /**
+     * Who acts on this realm through this session: the account it is signed in to there — a session may
+     * hold another on the realm it displays — else the one it displays, else the one it holds anywhere,
+     * else the request's, else {@link #CODE}.
+     *
+     * @param realmId null, or no realm, for what belongs to the whole installation
+     */
+    public static String actorOf(HttpSession session, String realmId) {
+        String actor = accountOf(session, realmId);
         if (actor == null) {
-            actor = currentAdminIdUser();
+            HttpSession asking = requestSession();
+            actor = asking != session ? accountOf(asking, realmId) : null;
         }
         return actor != null ? actor : CODE;
+    }
+
+    private static String accountOf(HttpSession session, String realmId) {
+        if (session == null) {
+            return null;
+        }
+        try {
+            Optional<SecurityContext> there = Optional.ofNullable(realmId).flatMap(AppContext.get()::findConfig)
+                    .map(config -> SecurityContext.getHttp(session, config, config.getRealmId()))
+                    .filter(SecurityContext::isSignedIn);
+            if (there.isPresent()) {
+                return there.get().getUserId();
+            }
+            String displayed = SecurityContext.getSecContext(session).getUserId();
+            return displayed != null ? displayed : SecurityContext.getSharedUserId(session);
+        } catch (RuntimeException unusable) {
+            return null;
+        }
+    }
+
+    private static HttpSession requestSession() {
+        try {
+            return CurrentHttpRequest.session();
+        } catch (RuntimeException outsideAnyRequest) {
+            return null;
+        }
     }
 
     /** The actor of an action asked outside any request: the application's own code. */

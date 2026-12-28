@@ -2,6 +2,7 @@ package com.projectt48.T10.api;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.testing.AppContextTestBase;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +33,6 @@ class AccountErasureTest extends AppContextTestBase {
 
     private static final String PASSWORD = "MotDePasse2024!";
     private static final String OTP_SECRET = "JBSWY3DPEHPK3PXP";
-    private static final long MINUTE = 60_000L;
 
     private String idUser;
 
@@ -46,11 +46,11 @@ class AccountErasureTest extends AppContextTestBase {
     @DisplayName("Deleting an account on a realm deletes every hash, key and block it held there")
     void realmDeletionTakesEverythingWithIt() throws SQLException {
         String passwordHash = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
-        RescueKeys.regenerateRescueKeys(HOST_REALM, idUser);
+        RescueKeys.regenerateRescueKeysWithoutProof(HOST_REALM, idUser);
         List<String> rescueKeyHashes = list(dbManager, "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?", idUser, HOST_REALM);
         String publicId = Tokens.issueWithoutProof(HOST_REALM, idUser, "ci", null, null).info().publicId();
         String tokenHash = single("SELECT secretHash FROM userApiToken WHERE publicId = ?", publicId);
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "effacement", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "effacement", Duration.ofMinutes(1));
         long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
         assertFalse(rescueKeyHashes.isEmpty(), "preparation: rescue keys");
 
@@ -71,7 +71,7 @@ class AccountErasureTest extends AppContextTestBase {
         String before = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
         String newPassword = "NouveauMotDePasse2024!";
 
-        assertTrue(Accounts.updatePassword(HOST_REALM, idUser, newPassword, newPassword));
+        assertTrue(Accounts.updatePasswordWithoutProof(HOST_REALM, idUser, newPassword, newPassword));
 
         String after = single("SELECT password FROM confUserRealm WHERE realmId = ? AND idUser = ?", HOST_REALM, idUser);
         assertNotEquals(before, after);
@@ -84,7 +84,7 @@ class AccountErasureTest extends AppContextTestBase {
     void secondFactorChangeDeletesTheFormerKey() throws SQLException {
         long encryptionKeys = countInVault("SELECT COUNT(*) FROM confEncryptKeyVault");
 
-        assertTrue(Otp.updateTwoFactorSecret(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
+        assertTrue(Otp.updateTwoFactorSecretWithoutProof(HOST_REALM, idUser, "KRSXG5CTMVRXEZLU"));
 
         assertEquals(encryptionKeys, countInVault("SELECT COUNT(*) FROM confEncryptKeyVault"),
                 "A key added for the new secret, the old one's deleted");

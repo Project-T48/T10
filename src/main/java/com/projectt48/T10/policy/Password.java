@@ -2,6 +2,7 @@ package com.projectt48.T10.policy;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.I18nName;
+import com.projectt48.T10.exceptions.UnknownRealmException;
 import com.projectt48.T10.functions.Definitions;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.functions.I18n;
@@ -38,8 +39,10 @@ public final class Password {
     }
 
     /**
-     * The policy this realm declared IN CODE, T10's own when the realm is unknown or nothing is
-     * registered yet — ignoring anything an administrator added.
+     * The policy this realm declared IN CODE, T10's own when nothing is registered yet — ignoring
+     * anything an administrator added.
+     *
+     * @throws UnknownRealmException no realm bears this name
      */
     public static PasswordPolicySupport declaredPolicyOf(String realmId) {
         if (!AppContext.isInitialized()) {
@@ -49,7 +52,7 @@ public final class Password {
             AppConfig config = AppContext.get().getConfig(realmId);
             Class<? extends FullRealmDefinition> realmClass = (config != null) ? config.getRealmClass() : null;
             return (realmClass != null) ? Definitions.of(realmClass) : DEFAULT_POLICY;
-        } catch (RuntimeException e) {
+        } catch (IllegalStateException noRealmYet) {
             return DEFAULT_POLICY;
         }
     }

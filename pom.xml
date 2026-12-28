@@ -6,7 +6,7 @@
 
     <groupId>com.projectt48</groupId>
     <artifactId>T10</artifactId>
-    <version>0.0.195</version>
+    <version>0.0.196</version>
     <packaging>jar</packaging>
     <name>T10</name>
 
@@ -332,7 +332,7 @@
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>
                 <excludes>
-                    <exclude>app.properties</exclude>
+                    <exclude>com/projectt48/T10/build.properties</exclude>
                 </excludes>
             </resource>
             <!-- The version, the one thing Maven writes in a resource (T10Version). -->
@@ -340,7 +340,7 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
                 <includes>
-                    <include>app.properties</include>
+                    <include>com/projectt48/T10/build.properties</include>
                 </includes>
             </resource>
             <resource>

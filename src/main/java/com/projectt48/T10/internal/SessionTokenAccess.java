@@ -11,22 +11,19 @@ import jakarta.servlet.http.HttpServletRequest;
  * @param request      the request the servlet runs with — null for a refusal
  * @param idUser       whose session it is — null for a refusal
  * @param denial       why the token opens nothing — null when it opens a session
- * @param tokenRefused whether the token itself is refused (unknown, ended): answered invalid_token
  */
 public record SessionTokenAccess(@Nullable HttpServletRequest request, @Nullable String idUser,
-                                 @Nullable ServletDenial denial, boolean tokenRefused) {
+                                 @Nullable ServletDenial denial) {
 
     public static SessionTokenAccess opened(HttpServletRequest request, String idUser) {
-        return new SessionTokenAccess(request, idUser, null, false);
+        return new SessionTokenAccess(request, idUser, null);
     }
 
-    /** The token designates no usable session any more: unknown, logged out, closed, or of another realm. */
-    public static SessionTokenAccess invalidToken() {
-        return new SessionTokenAccess(null, null, ServletDenial.INVALID_CREDENTIALS, true);
-    }
-
-    /** The session is there but may not be used: a block, a step owed, a password to change. */
+    /**
+     * The token designates no usable session any more (unknown, logged out, closed, of another realm), or
+     * one that may not be used: a block, a step owed, a password to change.
+     */
     public static SessionTokenAccess refused(ServletDenial denial) {
-        return new SessionTokenAccess(null, null, denial, false);
+        return new SessionTokenAccess(null, null, denial);
     }
 }

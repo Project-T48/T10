@@ -12,6 +12,7 @@ import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,7 @@ class SessionRulesTest extends AppContextTestBase {
     void blockedAccountIsLoggedOut() {
         HttpSession session = new FakeHttpSession();
         String idUser = loginOnHost(session);
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", Duration.ofMinutes(1));
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
@@ -79,7 +80,7 @@ class SessionRulesTest extends AppContextTestBase {
 
         // The cached "not blocked" must not stand for its minute: the block moved the change count
         // the cache is tied to.
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", Duration.ofMinutes(1));
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
             assertFalse(Auth.isAuthenticated(HOST_REALM, session));
@@ -96,7 +97,7 @@ class SessionRulesTest extends AppContextTestBase {
         String idUser = Accounts.registerAccount(HOST_REALM, email, "u-" + UUID.randomUUID(), PASSWORD)
                 .orElseThrow(() -> new AssertionError("Creating the test account failed")).idUser();
         signedIn(Auth.login(HOST_REALM, email, PASSWORD, null, null, session), HOST_REALM, session);
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", Duration.ofMinutes(1));
         assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
         Admin.unblockAccountWithoutProof(HOST_REALM, idUser);
@@ -112,7 +113,7 @@ class SessionRulesTest extends AppContextTestBase {
     void cachedBlockDoesNotCloseTheNextAccount() {
         HttpSession session = new FakeHttpSession();
         String blockedAccount = loginOnHost(session);
-        Admin.blockAccountWithoutProof(HOST_REALM, blockedAccount, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, blockedAccount, "session-rules-test", Duration.ofMinutes(1));
         try {
             assertEquals(Set.of(HOST_REALM), SessionRules.closeBlockedRealms(session));
 
@@ -178,7 +179,7 @@ class SessionRulesTest extends AppContextTestBase {
         HttpSession session = new FakeHttpSession();
         String idUser = loginOnHost(session);
         openTechnicalRealm(session);
-        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", MINUTE);
+        Admin.blockAccountWithoutProof(HOST_REALM, idUser, "session-rules-test", Duration.ofMinutes(1));
         try {
             SessionRules.enforce(session, System.currentTimeMillis());
 

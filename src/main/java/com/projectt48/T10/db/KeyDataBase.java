@@ -38,12 +38,26 @@ public class KeyDataBase {
         return querySingle(dbManager, countSQL, rs -> rs.getInt("count"), idUser, idRealm).orElse(0);
     }
 
-    /** Inserts a new backup key. */
-    public void generateKey(String idUser, String idRealm, String valueKey, enumLevel level, enumTypeHash typeHash) {
-        String insertSQL = "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)";
-        String valueKeyIdHash = PasswordHasher.hash(vault, valueKey, level, typeHash);
-        executeUpdate(dbManager, insertSQL, "Error generating a rescue key for idUser: " + idUser,
-                idUser, idRealm, RandomText.generate(Length.idShort), valueKeyIdHash);
+    /** Puts a key's hash in the vault, for {@link #storeKeys} — an orphan there (VaultOrphanSweep) until then. */
+    public String hash(String valueKey, enumLevel level, enumTypeHash typeHash) {
+        return PasswordHasher.hash(vault, valueKey, level, typeHash);
+    }
+
+    /**
+     * Gives the account these keys, in one transaction — and takes those it had when {@code replacing}: it is
+     * never seen, nor left, between the two.
+     */
+    public void storeKeys(String idUser, String idRealm, List<String> hashes, boolean replacing) {
+        List<String> replaced = inTransaction(dbManager, () -> {
+            List<String> before = replacing ? removeRows(idUser, idRealm) : List.of();
+            for (String hash : hashes) {
+                executeUpdate(dbManager, "INSERT INTO userKey (idUser, idRealm, idKey, valueKey) VALUES (?, ?, ?, ?)",
+                        "Error generating a rescue key for idUser: " + idUser,
+                        idUser, idRealm, RandomText.generate(Length.idShort), hash);
+            }
+            return before;
+        });
+        deleteHashes(replaced);
     }
 
     private record KeyCandidate(String idKey, String valueKey) {
@@ -108,11 +122,19 @@ public class KeyDataBase {
      * their hashes.
      */
     public void deleteAllKey(String idUser, String idRealm) {
-        String selectSQL = "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?";
-        List<String> hashes = queryList(dbManager, selectSQL, rs -> rs.getString("valueKey"), idUser, idRealm);
-        String deleteSQL = "DELETE FROM userKey WHERE idUser = ? AND idRealm = ?";
-        executeUpdate(dbManager, deleteSQL, "Error deleting the rescue keys for idUser: " + idUser,
-                idUser, idRealm);
+        deleteHashes(removeRows(idUser, idRealm));
+    }
+
+    /** @return the hashes the rows named, to delete once they are gone for good */
+    private List<String> removeRows(String idUser, String idRealm) {
+        List<String> hashes = queryList(dbManager, "SELECT valueKey FROM userKey WHERE idUser = ? AND idRealm = ?",
+                rs -> rs.getString("valueKey"), idUser, idRealm);
+        executeUpdate(dbManager, "DELETE FROM userKey WHERE idUser = ? AND idRealm = ?",
+                "Error deleting the rescue keys for idUser: " + idUser, idUser, idRealm);
+        return hashes;
+    }
+
+    private void deleteHashes(List<String> hashes) {
         HashVaultDataBase hashVault = new HashVaultDataBase(vault);
         hashes.forEach(hashVault::delete);
     }

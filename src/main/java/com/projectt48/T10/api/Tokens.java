@@ -31,6 +31,12 @@ public final class Tokens {
 
     public static ApiTokenIssued issueWithoutProof(String realmId, String idUser, String label,
                                        Set<String> permissions, Duration lifetime) {
+        requireNotDisabled(realmId);
+        long expiresAt = (lifetime == null) ? -1 : System.currentTimeMillis() + lifetime.toMillis();
+        return AppContext.get().getApiTokenService().issue(realmId, idUser, label, permissions, expiresAt);
+    }
+
+    private static void requireNotDisabled(String realmId) {
         if (KillSwitch.isEngaged()) {
             // A switch that only blocked login would still let an installation hand out durable
             // credentials that outlive whatever it was engaged for.
@@ -38,10 +44,7 @@ public final class Tokens {
                     + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
             throw new IllegalStateException("[T10] Installation disabled: no token can be issued.");
         }
-        long expiresAt = (lifetime == null) ? -1 : System.currentTimeMillis() + lifetime.toMillis();
-        return AppContext.get().getApiTokenService().issue(realmId, idUser, label, permissions, expiresAt);
     }
-
     public static Optional<ApiTokenInfo> verify(String presentedToken) {
         ApiTokenCheck check = check(presentedToken);
         return check.status() == ApiTokenCheck.Status.VALID ? Optional.of(check.info()) : Optional.empty();
@@ -82,6 +85,9 @@ public final class Tokens {
     public static ApiTokenIssued issue(String realmId, String label, Set<String> permissions, Duration lifetime,
                                        String rescueKey, HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Token issuance");
+        // What would refuse the token anyway is looked at before the key is spent on it.
+        requireNotDisabled(realmId);
+        AppContext.get().getApiTokenService().requireHeld(realmId, idUser, permissions);
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Token issuance");
         return issueWithoutProof(realmId, idUser, label, permissions, lifetime);
     }

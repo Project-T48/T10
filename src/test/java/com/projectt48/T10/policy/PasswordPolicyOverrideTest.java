@@ -41,7 +41,7 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
     private static PasswordPolicyOverride override(int minLength, boolean upper, boolean lower,
                                                    boolean digit, enumLevel level) {
         return new PasswordPolicyOverride(HOST_REALM, minLength, upper, lower, digit,
-                level != null ? level.name() : null);
+                level != null ? level.name() : null, 0);
     }
 
     @Test
@@ -97,7 +97,7 @@ class PasswordPolicyOverrideTest extends AppContextTestBase {
         // A constant that no longer exists must not fall back to some default that could be lower
         // than what the realm declared.
         PasswordPolicyOverride corrupted =
-                new PasswordPolicyOverride(HOST_REALM, 0, false, false, false, "niveau-disparu");
+                new PasswordPolicyOverride(HOST_REALM, 0, false, false, false, "niveau-disparu", 0);
 
         assertTrue(corrupted.hashLevel().isEmpty());
         assertEquals(enumLevel.high, merged(corrupted).passwordHashLevel());

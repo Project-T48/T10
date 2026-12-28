@@ -10,6 +10,7 @@ import com.projectt48.T10.functions.I18n;
 import com.projectt48.T10.internal.ConnectionChannel;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,16 +44,16 @@ class SecurityAlertsTest extends MailTestBase {
         String idUser = account(email, false);
         firstKeysNoted(MAIL_REALM, idUser);
         assertEquals(0, smtp.countTo(email), "The first keys are not news");
-        RescueKeys.regenerateRescueKeys(MAIL_REALM, idUser);
+        RescueKeys.regenerateRescueKeysWithoutProof(MAIL_REALM, idUser);
         assertEquals(1, told(email, MailType.RESCUE_KEYS_RENEWED));
         String secret = Otp.generateNewOtpSecret();
-        Otp.updateTwoFactorSecret(MAIL_REALM, idUser, secret);
+        Otp.updateTwoFactorSecretWithoutProof(MAIL_REALM, idUser, secret);
         assertEquals(1, told(email, MailType.SECOND_FACTOR_ADDED));
-        Otp.updateTwoFactorSecret(MAIL_REALM, idUser, null);
+        Otp.updateTwoFactorSecretWithoutProof(MAIL_REALM, idUser, null);
         assertEquals(1, told(email, MailType.SECOND_FACTOR_REMOVED));
-        Otp.updateTwoFactorSecret(MAIL_REALM, idUser, null);
+        Otp.updateTwoFactorSecretWithoutProof(MAIL_REALM, idUser, null);
         assertEquals(1, told(email, MailType.SECOND_FACTOR_REMOVED), "There was none left to remove");
-        Admin.blockAccountWithoutProof(MAIL_REALM, idUser, "somebody-else", 60_000);
+        Admin.blockAccountWithoutProof(MAIL_REALM, idUser, "somebody-else", Duration.ofMinutes(1));
         assertEquals(1, told(email, MailType.ACCOUNT_BLOCKED));
         AppContext.get().getUserBlockService().setBlock(idUser, null, idUser, 60_000);
         assertEquals(1, told(email, MailType.EMERGENCY_LOCK));
@@ -92,10 +93,10 @@ class SecurityAlertsTest extends MailTestBase {
         String email = freshAddress();
         String idUser = account(email, false);
         String made = "x" + System.nanoTime() + "@test.t10.local";
-        Otp.updateTwoFactorSecret(MAIL_REALM, account(made, false), Otp.generateNewOtpSecret());
+        Otp.updateTwoFactorSecretWithoutProof(MAIL_REALM, account(made, false), Otp.generateNewOtpSecret());
         assertEquals(0, smtp.countTo(made));
         smtp.close();
-        assertTrue(Otp.updateTwoFactorSecret(MAIL_REALM, idUser, Otp.generateNewOtpSecret()));
+        assertTrue(Otp.updateTwoFactorSecretWithoutProof(MAIL_REALM, idUser, Otp.generateNewOtpSecret()));
         assertTrue(Otp.isUseOtp(MAIL_REALM, idUser));
     }
 }

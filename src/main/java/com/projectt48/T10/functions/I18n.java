@@ -336,7 +336,7 @@ public class I18n {
      * instance — gets the realm's language rather than nothing.
      */
     public static Locale getLocale(@Nullable String realmId, @Nullable String idUser) {
-        AppConfig config = realmId == null ? null : AppContext.get().getConfig(realmId);
+        AppConfig config = AppContext.get().findConfig(realmId).orElse(null);
         if (config == null) {
             return DEFAULT_LOCALE;
         }

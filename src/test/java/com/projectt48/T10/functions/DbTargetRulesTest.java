@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbTargetRulesTest {
 
     private static DbConfig postgres(String host) {
-        return DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, host, 5432, "t10", "secret", 2, 10, 30_000L);
+        return DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, host, 5432, "t10", "secret", 2, 10, 30_000L);
     }
 
     @Test
@@ -69,7 +69,7 @@ class DbTargetRulesTest {
         assertTrue(refused.getMessage().contains("socketFactory"), refused.getMessage());
 
         assertThrows(IllegalArgumentException.class, () -> DbTargetRules.requireAllowed(
-                DbConfig.update(DatabaseType.H2_REMOTE, "db.test/x", 9092, "sa", "", 2, 10, 30_000L)));
+                DbConfig.remote(DatabaseType.H2_REMOTE, "db.test/x", 9092, "sa", "", 2, 10, 30_000L)));
         assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres("db.test").withParameter("sslmode", "verify-full")));
         assertDoesNotThrow(() -> DbTargetRules.requireAllowed(DbConfig.h2Local()));
     }
@@ -116,7 +116,7 @@ class DbTargetRulesTest {
     void nameLength() {
         assertEquals(63 - "test_".length(), DbTargetRules.lengthAfterPrefix());
         String longest = "test_" + "a".repeat(DbTargetRules.lengthAfterPrefix());
-        DbConfig postgres = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "u", "p", 1, 5, 30_000L);
+        DbConfig postgres = DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE, "db.test", 5432, "u", "p", 1, 5, 30_000L);
         assertDoesNotThrow(() -> DbTargetRules.requireAllowed(postgres.withSchema(longest)));
 
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,

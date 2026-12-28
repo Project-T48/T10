@@ -10,9 +10,8 @@ import com.projectt48.T10.exceptions.*;
 import com.projectt48.T10.interfaces.*;
 import com.projectt48.T10.models.UserUpdateAccount;
 import com.projectt48.T10.policy.Password;
-import com.projectt48.T10.records.StoredAccountRequest;
+import com.projectt48.T10.internal.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
-import com.projectt48.T10.records.ConsumedRequest;
 import com.projectt48.T10.records.OidcIdentity;
 import com.projectt48.T10.records.LoginAttempt;
 import com.projectt48.T10.records.PasswordPolicyOverride;
@@ -237,7 +236,7 @@ public final class Accounts {
      * realm asking for confirmed addresses is not listened to here — see {@link #commitRegistration}.
      */
     public static Optional<AccountRequest> commitRegistrationWithoutProof(String realmId, String email, String idRequest) {
-        requireOrder(email, idRequest);
+        requireRequestOf(realmId, email, idRequest);
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
@@ -274,7 +273,7 @@ public final class Accounts {
      */
     public static Optional<AccountRequest> commitRegistration(String realmId, String email, String idRequest,
                                                               HttpSession session) {
-        requireOrder(email, idRequest);
+        requireRequestOf(realmId, email, idRequest);
         if (AddressConfirmation.isProvenForRegistration(realmId, email, session)) {
             AppContext.get().getAccountVerifiedService().confirmAddress(idRequest, email);
         } else if (AddressConfirmation.isRequiredToRegister(realmId)) {
@@ -382,16 +381,15 @@ public final class Accounts {
      * @return the identity the account belongs to
      * @throws AddressHasIdentityException the request waits for the owner of its address alone: the
      * realm has no say in it
-     * @throws IllegalArgumentException no such request, one already handled, one past the delay its
-     * realm allows, a username taken while it waited (the request is then deleted), or one that
+     * @throws IllegalArgumentException no such request on this realm, one already handled, one past the
+     * delay its realm allows, a username taken while it waited (the request is then deleted), or one that
      * does not wait for the realm
      */
     public static Optional<String> validateAccountRequest(String realmId, String email, String idRequest) {
         if (refusedByKillSwitch(realmId)) {
             return Optional.empty();
         }
-        StoredAccountRequest request = AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .orElseThrow(() -> new IllegalArgumentException("[T10] Account creation request not found."));
+        StoredAccountRequest request = requireRequestOf(realmId, email, idRequest);
         if (request.awaitsUser() && !request.awaitsAdmin()) {
             LogAPI.warn("Accounts", "[T10] Validation refused for request " + idRequest
                     + ": it is only waiting for the owner of the identity.");
@@ -401,7 +399,7 @@ public final class Accounts {
         // The account is created on the realm the request names, which is not always the one the
         // caller passed
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByAdmin(idRequest, email);
-        idUser.ifPresent(created -> ApiSupport.fireUserRegistered(request.realmId(), created));
+        idUser.ifPresent(created -> ApiSupport.fireUserRegistered(realmId, created));
         return idUser;
     }
 
@@ -419,19 +417,20 @@ public final class Accounts {
 
     /** One request filed on this realm, as it stands — empty once its delay has passed (it no longer exists). */
     public static Optional<AccountRequest> getAccountRequest(String realmId, String email, String idRequest) {
+        return requestOf(realmId, email, idRequest).map(Accounts::describe);
+    }
+
+    private static Optional<StoredAccountRequest> requestOf(String realmId, String email, String idRequest) {
         requireOrder(email, idRequest);
         return AppContext.get().getAccountVerifiedService().getRecordNoBlob(email, idRequest)
-                .filter(request -> request.realmId().equals(realmId))
-                .map(Accounts::describe);
+                .filter(request -> request.realmId().equals(realmId));
     }
 
-    /** The request, provided it was filed on this realm. */
-    private static void requireRequestOf(String realmId, String email, String idRequest) {
-        if (getAccountRequest(realmId, email, idRequest).isEmpty()) {
-            throw new IllegalArgumentException("[T10] Account creation request not found on this realm.");
-        }
+    /** The request, provided it was filed on this realm: a request is never settled from another. */
+    private static StoredAccountRequest requireRequestOf(String realmId, String email, String idRequest) {
+        return requestOf(realmId, email, idRequest).orElseThrow(
+                () -> new IllegalArgumentException("[T10] Account creation request not found on this realm."));
     }
-
     /** Two texts in the wrong order would compile, and find nothing: an address in place of the request's id. */
     private static void requireOrder(String email, String idRequest) {
         if (idRequest != null && idRequest.contains("@")) {
@@ -504,7 +503,7 @@ public final class Accounts {
         String email = requireOwnEmail(realmId, session);
         requireOwnRequest(email, idRequest);
         requireRescueKey(realmId, session, rescueKey);
-        return AppContext.get().getAccountVerifiedService().consumeDetails(idRequest, email);
+        return new ConsumedRequest(AppContext.get().getAccountVerifiedService().consumeDetails(idRequest, email));
     }
 
     /**
@@ -524,7 +523,7 @@ public final class Accounts {
         if (refusedByKillSwitch(consumed.realmId())) {
             return Optional.empty();
         }
-        Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveConsumed(consumed);
+        Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveConsumed(consumed.document());
         idUser.ifPresent(created -> {
             LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + consumed.realmId()
                     + " at its owner's request, validated from " + realmId + ".");
@@ -540,7 +539,7 @@ public final class Accounts {
      */
     public static void dismissConsumedAccountRequest(ConsumedRequest consumed) {
         if (consumed != null) {
-            AppContext.get().getAccountVerifiedService().rejectConsumed(consumed);
+            AppContext.get().getAccountVerifiedService().rejectConsumed(consumed.document());
         }
     }
 
@@ -591,9 +590,11 @@ public final class Accounts {
      * Gives your identity an account on the realm a request you have just read named, with an
      * identifier and a password of your own choosing — what the detail screen offers next to the
      * refusal it wrote.
+     *
+     * @param realmId the realm this session is signed in to, not the one the request names
      */
-    public static Optional<String> createAccountForConsumedRequest(ConsumedRequest consumed, String username,
-                                                                   String password, String realmId,
+    public static Optional<String> createAccountForConsumedRequest(String realmId, ConsumedRequest consumed,
+                                                                   String username, String password,
                                                                    HttpSession session) {
         String email = requireOwnEmail(realmId, session);
         if (consumed == null || !email.equals(consumed.email())) {
@@ -608,18 +609,22 @@ public final class Accounts {
      * — what the screen offers next to a request you refused, and what somebody uses to hold an
      * account on one more realm without waiting for anybody.
      *
+     * @param realmId the realm this session is signed in to, where the rescue key is spent
+     * @param targetRealmId the realm the new account is on
+     * @return the identity, or empty if the installation is switched off or the realm takes no sign-ups
      * @throws IdentityProofRefusedException the rescue key is wrong or already used
      * @throws IllegalArgumentException the realm takes no sign-ups, the identifier is taken, the
      * password is refused, or this identity already has an account there
      */
-    public static Optional<String> createAccountOnRealm(String targetRealmId, String username, String password,
-                                                        String twoFactorSecret, String realmId, String rescueKey,
-                                                        HttpSession session) {
+    public static Optional<String> joinRealm(String realmId, String targetRealmId, String username, String password,
+                                             String twoFactorSecret, String rescueKey, HttpSession session) {
         String idUser = requireOwnIdentity(realmId, session);
         // What would refuse the account anyway is looked at before the key is spent on it.
-        if (Realms.isRealmRegistered(targetRealmId) && !KillSwitch.isEngaged()) {
-            AppContext.get().getUserService().requireAddable(targetRealmId, idUser, username, password);
+        if (refusedByKillSwitch(targetRealmId)) {
+            return Optional.empty();
         }
+        requireKnownTarget(targetRealmId);
+        AppContext.get().getUserService().requireAddable(targetRealmId, idUser, username, password);
         requireRescueKey(realmId, session, rescueKey);
         return createAccountFor(targetRealmId, idUser, username, password, twoFactorSecret, realmId);
     }
@@ -633,9 +638,7 @@ public final class Accounts {
         if (refusedByKillSwitch(targetRealmId)) {
             return Optional.empty();
         }
-        if (!Realms.isRealmRegistered(targetRealmId)) {
-            throw new IllegalArgumentException("[T10] Creation refused: unknown realm.");
-        }
+        requireKnownTarget(targetRealmId);
         if (AppContext.get().getConfig(targetRealmId).isAccountVerificationRequired()) {
             // A realm that validates its sign-ups lets nobody in without its agreement, a known
             // identity included: the request is filed with the owner's agreement, and waits for the
@@ -662,6 +665,12 @@ public final class Accounts {
             return Optional.of(idUser);
         } catch (SelfRegistrationDisabledException e) {
             return Optional.empty();
+        }
+    }
+
+    private static void requireKnownTarget(String targetRealmId) {
+        if (!Realms.isRealmRegistered(targetRealmId)) {
+            throw new UnknownRealmException(targetRealmId);
         }
     }
 
@@ -749,13 +758,14 @@ public final class Accounts {
     }
 
     /**
-     * Replaces an account's password, for code acting on its own authority, and closes its connections.
+     * Replaces an account's password and closes its connections. For the application's own code: nobody is
+     * asked anything — see {@link #rotatePassword} and PasswordRecovery for the holder of the account.
      *
      * @return false when the password and its confirmation differ, or are empty
      * @throws PasswordUnchangedException it is the one the account has
      * @throws IllegalArgumentException the realm's rule refuses it
      */
-    public static boolean updatePassword(String realmId, String idUser, String newPassword, String confirmPassword) {
+    public static boolean updatePasswordWithoutProof(String realmId, String idUser, String newPassword, String confirmPassword) {
         UserUpdateAccount update = new UserUpdateAccount();
         update.setIdUser(idUser);
         update.setPassword(newPassword);
@@ -850,6 +860,14 @@ public final class Accounts {
         return AppContext.get().getUserService().username(realmId, idUser);
     }
 
+    /**
+     * Whether this is the password of the account this address has on this realm — to confirm an order of
+     * somebody already signed in, <b>never to sign in</b>: neither a block, nor the second factor, nor
+     * what the account owes, nor the kill switch is looked at here. A login goes through {@link Auth}.
+     *
+     * @return false too for an unknown address, and where the realm's login is closed
+     * @throws TooManyAttemptsException too many wrong passwords on this account
+     */
     public static boolean verifyPassword(String realmId, String email, String rawPassword) {
         try {
             return AppContext.get().getUserService().authenticate(realmId, email, rawPassword).isPresent();

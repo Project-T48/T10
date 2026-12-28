@@ -53,7 +53,7 @@ public final class MailCodeActions {
     public static boolean startRecovery(HttpSession session, String realmId, String guardId, @Nullable String idUser,
                                         String address, @Nullable String clientIp) {
         MailCodes.Purpose purpose = MailCodes.Purpose.FORGOTTEN_PASSWORD;
-        if (!MailQuota.take(realmId, address, clientIp)) {
+        if (!MailQuota.take(realmId, address, clientIp, false)) {
             LogAPI.warn("MailCodeActions", "[T10] Code not sent on " + realmId
                     + " (forgotten password): too many asked for within the hour.");
             if (MailCodes.of(session, realmId, purpose).filter(asked -> asked.isFor(guardId)).isEmpty()) {

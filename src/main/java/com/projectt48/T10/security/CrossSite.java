@@ -20,11 +20,14 @@ final class CrossSite {
     }
 
     /**
-     * Only for what a browser sends by itself — its session: a request that carries an Authorization was
-     * written by somebody who holds what is in it. Neither header: not a browser, and no visitor to abuse.
+     * Only for what a browser sends by itself — its session, or a password it remembers (Basic): a request
+     * that carries a token was written by somebody who holds it. Neither header: not a browser, and no
+     * visitor to abuse.
      */
     static boolean isSuspect(HttpServletRequest request) {
-        if (READINGS.contains(request.getMethod()) || request.getHeader("Authorization") != null) {
+        String authorization = request.getHeader("Authorization");
+        boolean carriesToken = authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7);
+        if (READINGS.contains(request.getMethod()) || carriesToken) {
             return false;
         }
         String site = request.getHeader("Sec-Fetch-Site");

@@ -1,7 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.StatusAccountInVerify;
-import com.projectt48.T10.records.StoredAccountRequest;
+import com.projectt48.T10.internal.StoredAccountRequest;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,8 +33,11 @@ public class AccountVerifiedDataBase {
     private static final String USER_COLUMN = "requestApprovalUser";
     private static final String ADMIN_COLUMN = "requestApprovalAdmin";
 
-    private final DbManager dbManager;
+    /** Agreed to by both: once its document is gone, it is an account. */
+    private static final String BECAME_ACCOUNT = USER_COLUMN + " = '" + StatusAccountInVerify.verified.name() + "' AND "
+            + ADMIN_COLUMN + " = '" + StatusAccountInVerify.verified.name() + "'";
 
+    private final DbManager dbManager;
     public AccountVerifiedDataBase(DbManager dbManager) {
         this.dbManager = dbManager;
     }
@@ -158,6 +161,7 @@ public class AccountVerifiedDataBase {
                 + WAITING, "Error updating the document of a request", blob, idRequest, email);
     }
 
+    /** The full row, document included — see the class javadoc for who may call this. */
     public Optional<StoredAccountRequest> findWithBlob(String idRequest, String email) {
         return querySingle(dbManager, COLUMNS_WITH_BLOB + " WHERE idRequest = ? AND email = ?",
                 AccountVerifiedDataBase::toInfoWithBlob, idRequest, email);
@@ -176,11 +180,13 @@ public class AccountVerifiedDataBase {
     /**
      * Settled requests of one realm that still name vault material, last touched before
      * {@code changedBefore} — an owner who opened a request's detail and never came back to choose.
+     * Never one that became an account: whatever its row still names is that account's.
      */
     public List<StoredAccountRequest> findAbandonedVaultMaterial(String realmId, long changedBefore) {
         return queryList(dbManager,
                 COLUMNS_NO_BLOB + " WHERE realmId = ? AND blobAccount IS NULL"
                         + " AND (passwordHashRef IS NOT NULL OR secretVaultRef IS NOT NULL)"
+                        + " AND NOT (" + BECAME_ACCOUNT + ")"
                         + " AND COALESCE(lastModif, createdAt) < ?",
                 AccountVerifiedDataBase::toInfoNoBlob, realmId, changedBefore);
     }
@@ -208,6 +214,21 @@ public class AccountVerifiedDataBase {
                 "UPDATE confAccountBlobVerif SET " + column + " = ?, lastModif = ? WHERE idRequest = ? AND email = ?",
                 "Error saving a decision on the request: " + idRequest,
                 decision.name(), System.currentTimeMillis(), idRequest, email);
+    }
+
+    /**
+     * One of the two agreements given to a request still waiting for it.
+     *
+     * @return whether it was: not, once somebody settled the request meanwhile
+     */
+    public boolean agree(String idRequest, String email, boolean byUser) {
+        String column = byUser ? USER_COLUMN : ADMIN_COLUMN;
+        return executeUpdate(dbManager,
+                "UPDATE confAccountBlobVerif SET " + column + " = ?, lastModif = ? WHERE idRequest = ? AND email = ? AND "
+                        + WAITING + " AND " + column + " = ?",
+                "Error saving an agreement on the request: " + idRequest,
+                StatusAccountInVerify.verified.name(), System.currentTimeMillis(), idRequest, email,
+                StatusAccountInVerify.noVerified.name()) == 1;
     }
 
     /**
@@ -251,18 +272,47 @@ public class AccountVerifiedDataBase {
      * Puts the document back, with the owner's agreement — for a request whose detail its owner
      * read (which refused it) and then approved, while an administrator of the realm has still to
      * agree.
+     *
+     * @return whether it was put back: once only, and never after its vault material went
      */
-    public void restoreApprovedByUser(String idRequest, String email, String blob) {
-        executeUpdate(dbManager,
+    public boolean restoreApprovedByUser(String idRequest, String email, String blob, String passwordHashRef) {
+        return executeUpdate(dbManager,
                 "UPDATE confAccountBlobVerif SET blobAccount = ?, " + USER_COLUMN + " = ?, lastModif = ?"
-                        + " WHERE idRequest = ? AND email = ?",
+                        + REFUSED_BY_READING,
                 "Error putting the request back on hold: " + idRequest,
-                blob, StatusAccountInVerify.verified.name(), System.currentTimeMillis(), idRequest, email);
+                blob, StatusAccountInVerify.verified.name(), System.currentTimeMillis(),
+                idRequest, email, StatusAccountInVerify.rejected.name(), passwordHashRef) == 1;
+    }
+
+    /** The one row an owner's reading refused, while it still names what its document needs. */
+    private static final String REFUSED_BY_READING = " WHERE idRequest = ? AND email = ? AND blobAccount IS NULL AND "
+            + USER_COLUMN + " = ? AND passwordHashRef = ?";
+
+    /** The owner agrees after reading: the refusal that reading wrote becomes an agreement — once. */
+    public boolean agreeAfterReading(String idRequest, String email, String passwordHashRef) {
+        return executeUpdate(dbManager,
+                "UPDATE confAccountBlobVerif SET " + USER_COLUMN + " = ?, lastModif = ?" + REFUSED_BY_READING,
+                "Error saving an agreement on the request: " + idRequest,
+                StatusAccountInVerify.verified.name(), System.currentTimeMillis(),
+                idRequest, email, StatusAccountInVerify.rejected.name(), passwordHashRef) == 1;
     }
 
     /**
-     * Forgets the vault material this request named — called once that material has been taken over
-     * by the account that was created, or deleted from the vaults.
+     * Takes from a refused request the vault entries it names, to delete them.
+     *
+     * @return whether they are the caller's to delete: not when an account took them, nor when somebody
+     * else did this first
+     */
+    public boolean takeVaultRefsOfRefused(String idRequest, String email, String passwordHashRef) {
+        return executeUpdate(dbManager,
+                "UPDATE confAccountBlobVerif SET passwordHashRef = NULL, secretVaultRef = NULL"
+                        + " WHERE idRequest = ? AND email = ? AND blobAccount IS NULL AND passwordHashRef = ?"
+                        + " AND NOT (" + BECAME_ACCOUNT + ")",
+                "Error releasing the vault references: " + idRequest, idRequest, email, passwordHashRef) == 1;
+    }
+    /**
+     * Forgets the vault material this request named — in the transaction that gives it to the account, or
+     * before it is deleted from the vault: never a row naming what is no longer its own.
      */
     public void clearVaultRefs(String idRequest, String email) {
         executeUpdate(dbManager,
@@ -272,11 +322,20 @@ public class AccountVerifiedDataBase {
                 idRequest, email);
     }
 
-    public void deleteOneEntry(String idRequest, String email) {
-        executeUpdate(dbManager, "DELETE FROM confAccountBlobVerif WHERE idRequest = ? AND email = ?",
-                "Error deleting the request: " + idRequest, idRequest, email);
+    /**
+     * Deletes a row, provided it is still as it was read.
+     *
+     * @return whether it was: what it names in the vault is then the caller's to delete
+     */
+    public boolean deleteAsRead(StoredAccountRequest read) {
+        String unchanged = "DELETE FROM confAccountBlobVerif WHERE idRequest = ? AND email = ? AND blobAccount IS "
+                + (read.documentHeld() ? "NOT NULL" : "NULL") + " AND passwordHashRef ";
+        String failure = "Error deleting the request: " + read.idRequest();
+        return (read.passwordHashRef() == null
+                ? executeUpdate(dbManager, unchanged + "IS NULL", failure, read.idRequest(), read.email())
+                : executeUpdate(dbManager, unchanged + "= ?", failure, read.idRequest(), read.email(),
+                        read.passwordHashRef())) == 1;
     }
-
     /** Every request filed for this address, documents included — for the caller to clean up. */
     public List<StoredAccountRequest> findAllWithBlobForEmail(String email) {
         return queryList(dbManager, COLUMNS_WITH_BLOB + " WHERE email = ?",

@@ -34,7 +34,8 @@ public interface ServletGuardSupport {
 
     /**
      * The JSON body returned when a protected servlet refuses a request — return null (the default)
-     * to keep T10's own, or a complete JSON document to match the rest of your API.
+     * to keep T10's own (application/problem+json, as T10-rest answers), or a complete JSON document to
+     * match the rest of your API.
      *
      * @param denial why the request was refused
      */

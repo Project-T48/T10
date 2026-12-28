@@ -9,7 +9,7 @@ import com.projectt48.T10.enums.StatusAccountInVerify;
 import com.projectt48.T10.functions.AccountRequestPurge;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.policy.SecretCipher;
-import com.projectt48.T10.records.StoredAccountRequest;
+import com.projectt48.T10.internal.StoredAccountRequest;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.PendingAccount;
 import com.projectt48.T10.testing.AppContextTestBase;

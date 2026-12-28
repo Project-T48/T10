@@ -1,17 +1,27 @@
 package com.projectt48.T10.security;
 
+import com.projectt48.T10.interfaces.AccountRealm;
+import com.projectt48.T10.spi.Extensions;
+import com.projectt48.T10.spi.FrontEnd;
 import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterRegistration;
+import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletContainerInitializer;
 import jakarta.servlet.ServletContext;
 
+import jakarta.servlet.annotation.HandlesTypes;
+import java.lang.reflect.Modifier;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * Installs the servlet-side guard and hands the ServletContext to the rest of T10.
  */
+@HandlesTypes(AccountRealm.class)
 public class T10ServletInitializer implements ServletContainerInitializer {
 
     private static final String FILTER_NAME = "T10ServletSecurityFilter";
@@ -24,7 +34,7 @@ public class T10ServletInitializer implements ServletContainerInitializer {
             return;
         }
         servletContext = context;
-
+        warnOfUnguarded(classes);
         // Whatever the filter's fate below: a session the container ends takes its connections out
         // of Mon compte's list (ConnectionRegistry).
         try {
@@ -52,6 +62,29 @@ public class T10ServletInitializer implements ServletContainerInitializer {
         registration.setAsyncSupported(true);
         registration.addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), false, "/*");
         LogAPI.info("T10ServletInitializer", "[T10] Servlet security filter registered on /*.");
+    }
+
+    /**
+     * Says which classes bear {@code @AccountRealm} for nothing: only servlets and pages are guarded by it.
+     * A JAX-RS resource, or a route of the server itself (Quarkus, Vert.x), may answer without its requests
+     * ever going through T10's filter — and its author believes it protected.
+     */
+    static List<String> warnOfUnguarded(@Nullable Set<Class<?>> annotated) {
+        if (annotated == null || annotated.isEmpty()) {
+            return List.of();
+        }
+        Optional<FrontEnd> frontEnd = Extensions.frontEnd();
+        List<String> unguarded = annotated.stream()
+                .filter(type -> !type.isInterface() && !Modifier.isAbstract(type.getModifiers()))
+                .filter(type -> !Servlet.class.isAssignableFrom(type))
+                .filter(type -> frontEnd.isEmpty() || !frontEnd.get().isPage(type))
+                .map(Class::getName).sorted().toList();
+        for (String type : unguarded) {
+            LogAPI.warn("T10ServletInitializer", "[T10] @AccountRealm guards nothing on " + type + ": it is neither a "
+                    + "servlet nor a view. Check the caller in its own code (Auth.isAuthenticated, "
+                    + "Permissions.has), or serve it from a servlet.");
+        }
+        return unguarded;
     }
 
     /**

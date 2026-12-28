@@ -172,7 +172,7 @@ class DbManagerTargetTest {
     @DisplayName("An unreachable server is an outage, said as one; the target is not asked again, and is told without opening")
     void unreachableServerIsAnOutage() {
         // Nothing listens on port 1: the connection is refused, as from a server that is down.
-        com.projectt48.T10.records.DbConfig unreachable = com.projectt48.T10.records.DbConfig.update(
+        com.projectt48.T10.records.DbConfig unreachable = com.projectt48.T10.records.DbConfig.remote(
                         com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE, "127.0.0.1", 1, "t10_vault", "x", 0, 1, 10_000L)
                 .withParameter("connectTimeout", "2").withSchema("test_vault");
         AtomicInteger asked = new AtomicInteger();

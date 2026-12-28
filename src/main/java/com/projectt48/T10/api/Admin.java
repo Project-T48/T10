@@ -1,5 +1,6 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.enums.BlockDuration;
 import com.projectt48.T10.exceptions.StrongerAccountException;
 import com.projectt48.T10.records.UserId;
 import jakarta.annotation.Nullable;
@@ -19,7 +20,7 @@ import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.AccountRequest;
 import com.projectt48.T10.records.ConfigHistoryEntry;
-import com.projectt48.T10.records.StoredAccountRequest;
+import com.projectt48.T10.internal.StoredAccountRequest;
 import com.projectt48.T10.records.UserSearchResult;
 import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.security.KillSwitch;
@@ -29,6 +30,7 @@ import com.projectt48.T10.service.ConfigHistoryService;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
+import java.time.Duration;
 import java.util.Collection;
 import java.util.*;
 
@@ -201,10 +203,21 @@ public final class Admin {
      * For the application's own code: no administrator is checked — see {@link #blockAccount} for one.
      *
      * @param realmId null for every realm of the account
+     * @param orderedBy who or what decided it, kept with the block — not the account itself: that would be
+     * its own emergency lock ({@link Connections#emergencyLock})
+     * @param duration null for a block without an end
      */
-    public static void blockAccountWithoutProof(String realmId, String idUser, String orderedBy, long durationMillis) {
-        AppContext.get().getUserBlockService().setBlock(idUser, realmId, orderedBy, durationMillis);
-        auditBlock(realmId, idUser, "user.block", ", duration=" + java.time.Duration.ofMillis(durationMillis));
+    public static void blockAccountWithoutProof(String realmId, String idUser, String orderedBy,
+                                                @Nullable Duration duration) {
+        if (idUser == null || idUser.equals(orderedBy)) {
+            throw new IllegalArgumentException("[T10] An account does not block itself: its holder has the emergency lock.");
+        }
+        if (duration != null && !duration.isPositive()) {
+            throw new IllegalArgumentException("[T10] A block lasts some time: null for one without an end.");
+        }
+        AppContext.get().getUserBlockService().setBlock(idUser, realmId, orderedBy,
+                duration == null ? BlockDuration.PERMANENT.getMillis() : duration.toMillis());
+        auditBlock(realmId, idUser, "user.block", ", duration=" + (duration == null ? "permanent" : duration));
     }
 
     /** For the application's own code: no administrator is checked — see {@link #unblockAccount} for one. */
@@ -222,12 +235,31 @@ public final class Admin {
         }
     }
 
-    public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis,
-                                    HttpSession session) {
+    /**
+     * Blocks an account, in the name of the administrator this session is signed in as.
+     *
+     * @param realmId null for every realm of the account ({@link #canBlockGlobally})
+     * @throws StrongerAccountException the account may do more than that administrator
+     * @throws IllegalArgumentException the session may not block there, the account is the administrator's
+     * own, or the duration is {@link BlockDuration#UNBLOCK}
+     */
+    public static void blockAccount(String realmId, String idUser, BlockDuration duration, HttpSession session) {
         requireBlockingRight(realmId, idUser, session);
-        blockAccountWithoutProof(realmId, idUser, orderedBy, durationMillis);
+        if (duration == null || duration == BlockDuration.UNBLOCK) {
+            throw new IllegalArgumentException("[T10] A block takes a duration: see unblockAccount to lift one.");
+        }
+        blockAccountWithoutProof(realmId, idUser, AdminAuditLogger.actorOf(session, realmId),
+                duration == BlockDuration.PERMANENT ? null : Duration.ofMillis(duration.getMillis()));
     }
 
+    /**
+     * Lifts a block, or an emergency lock its holder set. Not on an account that may do more than this
+     * administrator, its own lock included: that one waits for its end, or for the application's code
+     * ({@link #unblockAccountWithoutProof}).
+     *
+     * @throws StrongerAccountException the account may do more than that administrator
+     * @throws IllegalArgumentException the session may not lift it there
+     */
     public static void unblockAccount(String realmId, String idUser, HttpSession session) {
         requireBlockingRight(realmId, idUser, session);
         unblockAccountWithoutProof(realmId, idUser);

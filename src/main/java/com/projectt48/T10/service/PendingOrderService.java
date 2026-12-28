@@ -194,6 +194,6 @@ public class PendingOrderService {
     }
 
     private long keepMillis(String realmId) {
-        return AppContext.get().getConfig(realmId).getAccountRequestMaxKeep().getMillis();
+        return AppContext.get().getConfigOfRows(realmId).getAccountRequestMaxKeep().getMillis();
     }
 }

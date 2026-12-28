@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag("platform")
 class DbConfigTest {
 
-    private static final DbConfig POSTGRES = DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+    private static final DbConfig POSTGRES = DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE,
             "db.interne", 5432, "t10", "secret", 2, 10, 30_000L);
 
     /**

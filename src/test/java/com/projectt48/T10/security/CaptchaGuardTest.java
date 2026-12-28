@@ -157,7 +157,7 @@ class CaptchaGuardTest extends AppContextTestBase {
         assertFalse(reached[0]);
         // 403, not 401: a 401 tells the client to send its credentials again, which cannot help
         assertEquals(403, response.status());
-        assertTrue(response.body().contains("\"captcha_required\""), response.body());
+        assertTrue(response.body().contains("\"CAPTCHA_REQUIRED\""), response.body());
     }
 
     @Test

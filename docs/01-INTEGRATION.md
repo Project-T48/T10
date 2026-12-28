@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.195</version>
+    <version>0.0.196</version>
 </dependency>
 ```
 
@@ -218,11 +218,11 @@ un autre realm qui déclare `databases()` ou `application()` est refusé à l'en
 public class MonRealm implements FullRealmDefinition {
     @Override public T10DbTargets databases() {
         return new T10DbTargets(
-                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                new DbTarget(DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-accounts.interne", 5432, "t10_accounts", accountsPassword, 2, 10, 30_000L)),
-                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                new DbTarget(DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-vault.interne", 5432, "t10_vault", vaultPassword, 2, 10, 30_000L)),
-                new DbTarget(DbConfig.update(DatabaseType.POSTGRESQL_REMOTE,
+                new DbTarget(DbConfig.remote(DatabaseType.POSTGRESQL_REMOTE,
                         "pg-config.interne", 5432, "t10_configuration", configurationPassword, 2, 10, 30_000L)));
     }
 }
@@ -401,8 +401,25 @@ vous n'écrivez pas, d'une bibliothèque par exemple, se nomme dans la classe du
 par classe, `unguardedServletPackages()` par paquet, `unguardedServletNames()` par nom d'enregistrement
 quand sa classe ne se retrouve pas.
 
-La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
-servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
+> **Ce que `@AccountRealm` protège : un servlet ou une vue Vaadin, rien d'autre.** Une ressource JAX-RS, un
+> contrôleur, ou une route posée directement sur le serveur de Quarkus (`@Route`, `quarkus-rest`) répond sans
+> passer par le filtre de T10 : l'annotation y est sans effet, et T10 l'écrit au journal au démarrage
+> (« @AccountRealm guards nothing on … »). Vérifiez l'appelant dans son code (`Auth.isAuthenticated`,
+> `Permissions.has`), ou servez-la depuis un servlet.
+
+**Servlets du conteneur.** Certains serveurs en déclarent eux-mêmes ; T10 les compte comme les vôtres, et
+l'erreur du démarrage les nomme. À laisser libres dans la classe du realm, seulement si vous les rencontrez :
+
+```java
+@Override
+public Set<String> unguardedServletPackages() {
+    return Set.of("org.apache.catalina.servlets", "org.apache.jasper.servlet",   // Tomcat
+            "io.undertow.servlet.handlers", "io.quarkus.undertow.runtime");     // Undertow, Quarkus
+}
+```
+
+La protection tient au filtre HTTP de T10, qui voit chaque requête adressée à un servlet — pages, onglets
+Vaadin ouverts, vos servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
 demandée) et déclare ce que l'onglet exige ; le filtre refuse ensuite toute requête de cet onglet
 dès que l'exigence ne tient plus. Rien à écrire de votre côté : la déclaration est faite pour
 chaque vue annotée — voir [Architecture](ARCHITECTURE.md#filtre-http-et-garde-de-navigation).
@@ -472,6 +489,16 @@ connexion — jamais par un qui l'accorde.
 > **demande une preuve** — une clé de secours et la session du titulaire, ou les droits de l'administrateur
 > qui agit. L'autre finit par `WithoutProof` : `Tokens.revokeWithoutProof`, `Admin.blockAccountWithoutProof`…
 > Il est fait pour le code de votre application, qui a déjà vérifié qui demande.
+
+> **Un realm inconnu est une erreur (0.0.196).** Un nom qu'aucun realm ne porte lève
+> `UnknownRealmException`, au lieu de rendre les réglages du realm par défaut. Aucun nom (`null`) désigne
+> toujours le realm par défaut.
+
+> **Les refus d'un servlet protégé (0.0.196)** ont la forme de ceux de T10-rest
+> ([Les appels](#les-appels)) : `application/problem+json`, avec `type`, `title`, `status` et `code`
+> (`UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `ACCOUNT_BLOCKED`, `FORBIDDEN`,
+> `TOO_MANY_ATTEMPTS`… : les noms de `ServletDenial`). `errorBody(denial)` dans la classe du realm rend un
+> autre corps, en `application/json`, si votre API a déjà le sien.
 
 > **Un seul ordre.** Une demande d'inscription se nomme toujours par `(realmId, email, idRequest)`.
 
@@ -569,7 +596,7 @@ connexion — jamais par un qui l'accorde.
 >
 > **Des clés se redemandent par reconnexion** : `Orders.ask(realm, PendingOrderType.addKey, session)`
 > (compléter) ou `resetKey` (tout remplacer), remises à la connexion suivante sur la vue d'arrivée (`Orders.keysToNote`, valables seulement une fois `Orders.keysNoted` appelé ; d'ici là l'ordre les garde dans son document scellé (`PendingOrderBlob`, colonne `blobOrder`) et chaque connexion remontre les mêmes).
-> `RescueKeys.regenerateRescueKeys(realm, idUser)` ne demande rien et reste réservée à votre code
+> `RescueKeys.regenerateRescueKeysWithoutProof(realm, idUser)` ne demande rien et reste réservée à votre code
 > agissant de sa propre autorité — jamais à un écran.
 >
 > `Auth.consumePendingAccountRequestsNotice(session)` rend, une fois, le nombre de demandes en
@@ -579,7 +606,7 @@ connexion — jamais par un qui l'accorde.
 > **Compte bloqué, depuis 0.0.155.** `Blocked` n'est répondu qu'**après** un mot de passe juste : un
 > mauvais reçoit `InvalidCredentials`, comme pour un compte inconnu, et n'apprend ni que le compte
 > existe ni qu'il est bloqué. De même pour un jeton : `Tokens.check(jeton)` ne répond `BLOCKED`
-> qu'au secret juste, `INVALID` sinon. Un servlet protégé répond alors `403 account_blocked`, au Basic
+> qu'au secret juste, `INVALID` sinon. Un servlet protégé répond alors `403 ACCOUNT_BLOCKED`, au Basic
 > comme au jeton. L'anti-bruteforce compte les essais d'un compte bloqué comme les autres.
 >
 > **Connexion désactivée.** Un realm dont la connexion est coupée refuse aussi la passkey
@@ -633,12 +660,12 @@ connexion — jamais par un qui l'accorde.
 > visiteur n'est jamais connectée par une servlet. Sans session, il en ouvre une, une fois le mot
 > de passe accepté seulement : un appel refusé n'en laisse aucune (`Auth.authenticateRequest`, qui
 > prend depuis 0.0.155 un `Supplier<HttpSession>` appelé à ce moment-là — `() -> req.getSession(true)`
-> —, ou `null` pour authentifier la requête seule). Un compte à second facteur y reçoit `403 second_factor_required` — un appel seul ne peut
+> —, ou `null` pour authentifier la requête seule). Un compte à second facteur y reçoit `403 SECOND_FACTOR_REQUIRED` — un appel seul ne peut
 > pas porter le code, un jeton d'API le peut — et rien n'est noté dans la session. Un compte qui doit
-> encore une étape d'inscription au realm reçoit `403 registration_incomplete`, plus `forbidden`.
+> encore une étape d'inscription au realm reçoit `403 REGISTRATION_INCOMPLETE`, plus `FORBIDDEN`.
 
 > **Base indisponible.** Une lecture en échec lève `DatabaseAccessException` au lieu de répondre
-> « rien », et le filtre HTTP de T10 répond 500. Ne l'interceptez pas pour continuer comme si de rien
+> « rien », et le filtre HTTP de T10 répond 503 avec `Retry-After`. Ne l'interceptez pas pour continuer comme si de rien
 > n'était : c'est exactement ce qu'elle empêche.
 
 ### Les groupes
@@ -646,11 +673,11 @@ connexion — jamais par un qui l'accorde.
 | Groupe | Ce qu'on y trouve |
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumeSessionExpired` · `consumeAccountBlocked` · `consumePendingAccountRequestsNotice` |
-| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `commitRegistrationWithoutProof` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updateUsernameWithoutProof` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
-| `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` — à refaire : `demandRenewal` · `demandRenewalOfRealm` · `demandRenewalEverywhere` · `isRenewalDue` · `renew` |
+| `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `commitRegistrationWithoutProof` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `joinRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updateUsernameWithoutProof` · `updatePasswordWithoutProof` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
+| `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecretWithoutProof` · `isUseOtp` — à refaire : `demandRenewal` · `demandRenewalOfRealm` · `demandRenewalEverywhere` · `isRenewalDue` · `renew` |
 | `Connections` | `list` · `listFor` · `close` · `emergencyLock` · `emergencyLockDuration` · `isEmergencyLock` — les connexions ouvertes d'un compte (*Mon compte* → *Connexions*) : les voir, en fermer une, tout verrouiller en urgence |
-| `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
-| `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` · `revokePasskeyWithoutProof` |
+| `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeysWithoutProof` (code de l'hôte seulement) |
+| `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistrationWithoutProof` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` · `revokePasskeyWithoutProof` |
 | `Oidc` | `listOidcProviders` · `getOidcProvider` · `hasClientSecret` · `discoverOidcProvider` · `registerOidcProvider` · `tryProvider` (les trois avec un `OidcProviderRequest`) · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `getRoleIds` · `setRoleIds` · `addRoleId` · `removeRoleId` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Permissions` | `has` · `of` · `realmsWith` · `hasOnAnyRealm` · `roles` · `permissions` · `canGrant` · `roleLabel` · `permissionLabel` |
@@ -852,7 +879,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.195</version>
+    <version>0.0.196</version>
 </dependency>
 ```
 
@@ -908,7 +935,7 @@ Base : `/t10/rest/v1/realms/{realmId}/`. Corps et réponses en JSON. Un appel po
 | `POST orders/done` | `{pendingId}` | un état : `OPEN`, ou `BROWSER` si des étapes d'inscription restent ; `KEYS_NOT_NOTED` (409) tant que les clés ne sont pas notées |
 | `POST session/renew` | `{renewToken}` — jamais de mot de passe | un état : `OPEN` (avec le `renewToken` suivant), `OTP_REQUIRED` si le realm exige le second facteur, ou ce qui est dû d'abord ; `RENEWAL_REFUSED` (401) pour un jeton inconnu, déjà utilisé, expiré ou révoqué |
 | `GET session` | — (Bearer) | `realmId, idUser, openedAt, lastActivityAt, idleSeconds, expiresAt` |
-| `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, darkTheme, language, registrationComplete` ; `darkTheme` et `language` se rabattent sur le realm quand le compte n'a rien enregistré (compte créé depuis un autre système, par exemple) |
+| `GET me` | — (Bearer) | le compte (`PublicUserInfo`) : `idUser, realmId, username, roles, roleIds, permissions, darkTheme, language, registrationComplete` ; `roles` sont les rôles livrés, `roleIds` tous les rôles par leur identifiant, `permissions` ce qu'ils donnent ensemble — à lire de préférence ; `darkTheme` et `language` se rabattent sur le realm quand le compte n'a rien enregistré (compte créé depuis un autre système, par exemple) |
 | `GET me/address` | — (Bearer) | `{email, confirmed, available}` (0.0.191) |
 | `POST me/address/request` | — (Bearer) | `{code}` : `SENT`, `LIMITED`, `OUTAGE`, `NOT_AVAILABLE` ou `NOT_NEEDED` |
 | `POST me/address/confirm` | `{code}` (Bearer) | comme `me/address` ; `CODE_REFUSED` (403) |
@@ -933,8 +960,12 @@ Les états :
 Un refus est en **RFC 9457** (`application/problem+json`) : `type` (`urn:t10:problem:…`), `code`
 stable (`INVALID_CREDENTIALS`, `TOO_MANY_ATTEMPTS` + `Retry-After`, `ACCOUNT_BLOCKED`,
 `SESSION_EXPIRED`, `CONNECTION_CLOSED`, `BROWSER_STEP_UNAVAILABLE`, `REALM_NOT_FOUND`…), `title` dans
-la langue d'`Accept-Language`. Les refus du filtre sur ces adresses (démarrage, panne de base) ont
+la langue d'`Accept-Language`. Toute réponse a cette forme, erreur imprévue comprise (`SERVER_ERROR`). Les refus du filtre sur ces adresses (démarrage, panne de base) ont
 la même forme ; le `errorBody()` du realm ne s'y applique pas.
+
+**Derrière un proxy**, `verificationUri` est faite de l'adresse que le conteneur donne à la requête : dites-lui
+de lire celle du proxy, sinon le client reçoit une adresse interne. Tomcat : `RemoteIpValve` ; Quarkus :
+`quarkus.http.proxy.proxy-address-forwarding=true` avec `quarkus.http.proxy.trusted-proxies`.
 
 ### La session
 

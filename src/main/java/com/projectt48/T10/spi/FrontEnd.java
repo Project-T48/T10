@@ -26,6 +26,11 @@ public interface FrontEnd {
      */
     boolean serves(@Nullable Class<?> servletClass);
 
+    /** Whether this class is one of its pages, which it guards itself. */
+    default boolean isPage(Class<?> type) {
+        return false;
+    }
+
     /**
      * Decides one request to a servlet it {@link #serves}: the session rules have already run
      * (SessionRules), the request is held for the thread (CurrentHttpRequest).

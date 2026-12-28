@@ -198,6 +198,7 @@ public final class HandOff {
         // What the client's login found waiting, found again for this browser: the arrival view
         // reads it from the session it runs in.
         ApiSupport.markPasswordExpired(browser, realmId, ApiSupport.isPasswordExpired(handOff.get().target(), realmId));
+        ApiSupport.markSecondFactorDue(browser, realmId, ApiSupport.isSecondFactorDue(handOff.get().target(), realmId));
         AddressConfirmation.markOwed(realmId, browser, AddressConfirmation.isOwed(realmId, handOff.get().target()));
         Auth.notePendingAccountRequests(realmId, account.idUser(), browser);
         if (signedInHere) {
@@ -233,6 +234,7 @@ public final class HandOff {
         HandOffRegistry.byCode(lent.code()).ifPresent(handOff -> {
             ApiSupport.securityContext(realmId, handOff.target()).completeArrival(handOff.target());
             ApiSupport.markPasswordExpired(handOff.target(), realmId, false);
+            ApiSupport.markSecondFactorDue(handOff.target(), realmId, false);
             AddressConfirmation.markOwed(realmId, handOff.target(), false);
             HandOffRegistry.done(handOff);
         });

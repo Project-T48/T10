@@ -108,7 +108,7 @@ class KillSwitchTest extends AppContextTestBase {
     void versionIsResolved() {
         String version = T10Version.version();
 
-        assertNotEquals("unknown", version, "app.properties must be filtered by Maven");
+        assertNotEquals("unknown", version, "build.properties must be filtered by Maven");
         assertFalse(version.startsWith("${"),
                 "An unfiltered ${project.version} would be worse than an unknown version");
         assertTrue(version.matches("\\d+\\.\\d+.*"), "Unexpected version: " + version);

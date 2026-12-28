@@ -7,7 +7,7 @@ Choisissez un document dans le sélecteur ci-dessus.
 
 ---
 
-## Les six documents
+## Les documents
 
 | Document | Répond à |
 |---|---|
