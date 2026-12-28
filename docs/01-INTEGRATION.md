@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.194</version>
+    <version>0.0.195</version>
 </dependency>
 ```
 
@@ -697,7 +697,7 @@ enTete.add(VaadinMenu.create());           // là où le menu doit vivre
 Le menu de T10 porte deux interrupteurs : clair/sombre, et le **mode compact** — surfaces opaques, espacement
 serré, sans les bulles de fond (la densité `COMPACT` de vaadinUi). « Mon compte » a les mêmes.
 Depuis la 0.0.190, une palette y donne aussi le choix de la **couleur d'accent** : les huit de vaadinUi
-(`Accent`), ou la couleur par défaut. **T10-vaadin demande vaadinUi 3.7.0 au minimum.** Pour en mettre
+(`Accent`), ou la couleur par défaut. **T10-vaadin demande vaadinUi 3.7.1 au minimum.** Pour en mettre
 ailleurs :
 
 ```java
@@ -852,7 +852,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.194</version>
+    <version>0.0.195</version>
 </dependency>
 ```
 
