@@ -115,12 +115,12 @@ lui-même : changer de realm sans changer de route ne repasse par le `beforeEnte
 
 ## Ce que les deux préférences partagent
 
-**Elles sont écrites par paire.** `Prefs.updatePreferences(idUser, darkTheme, language)` persiste
-les deux clés en une fois. Changer l'une réenregistre donc la valeur effective de l'autre.
+**Chacune s'écrit seule** : `Prefs.setDarkTheme`, `setLanguage`, `setCompactDisplay` et `setAccent` ne
+touchent pas aux autres. `Prefs.updatePreferences(idUser, darkTheme, language)` écrit les deux d'un coup.
 
 **Conséquence à connaître :** tant que l'utilisateur n'a touché à rien, il suit les défauts du
-realm — y compris si un administrateur les change. Dès qu'il exprime **une** préférence, les deux
-deviennent explicites et figées pour lui, et les défauts du realm ne le concernent plus.
+realm — y compris si un administrateur les change. Dès qu'il exprime **une** préférence, celle-là
+devient la sienne ; les autres suivent toujours le realm.
 
 ---
 

@@ -45,7 +45,7 @@ public record ExportHeader(@Nullable String store, @Nullable Set<DbEngine> engin
     /** Writes the header lines of an export of {@code store}, in the set {@code mark}. */
     static void write(Writer writer, DbStore store, Set<DbEngine> engines, SetMark mark, String t10Version)
             throws IOException {
-        writer.write("-- " + BASE + store.name() + "\n");
+        writer.write("-- " + BASE + store.id() + "\n");
         writer.write("-- " + ENGINES + DbEngine.names(engines) + "\n");
         writer.write("-- " + SET + mark.setId() + "\n");
         writer.write("-- " + INSTALLATION + mark.installationId() + "\n");
@@ -71,9 +71,9 @@ public record ExportHeader(@Nullable String store, @Nullable Set<DbEngine> engin
             throw new IllegalStateException("[T10] File refused: it does not say which database it is (no « -- T10 "
                     + "base » line) — it is not a T10 data export.");
         }
-        if (!this.store.equals(store.name())) {
+        if (!this.store.equals(store.id())) {
             throw new IllegalStateException("[T10] File refused: it is an export of database '" + this.store
-                    + "', not of database '" + store.name() + "'.");
+                    + "', not of database '" + store.id() + "'.");
         }
         if (engines == null) {
             throw new IllegalStateException("[T10] File refused: it does not say which engines it suits (no « -- T10 "
@@ -88,7 +88,7 @@ public record ExportHeader(@Nullable String store, @Nullable Set<DbEngine> engin
         if (engine != null && !engines.contains(engine)) {
             throw new IllegalStateException("[T10] File refused: it suits "
                     + engines.stream().map(DbEngine::token).collect(Collectors.joining(", "))
-                    + " only, and database '" + store.name() + "' runs on " + engine.token() + " where it is written.");
+                    + " only, and database '" + store.id() + "' runs on " + engine.token() + " where it is written.");
         }
     }
 

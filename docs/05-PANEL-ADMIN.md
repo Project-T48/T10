@@ -1,6 +1,6 @@
 # Panel d'administration
 
-**Deux panels, des onglets par permission (depuis 0.0.177, voir [le plan des permissions](PLAN-PERMISSIONS.md)).**
+**Deux panels, des onglets par permission (depuis 0.0.177).**
 
 | Route | Entrée | Écrans, chacun avec sa permission |
 |---|---|---|
@@ -96,8 +96,8 @@ Nom de l'application, **icône du realm**, thème sombre, mode compact et couleu
 **inscriptions validées par un administrateur** et **conservation d'une demande en attente**,
 connexion activée, **expiration de session**, et le drapeau realm par défaut.
 
-Les deux réglages d'inscription reprennent ce que le code déclare avec
-`withAccountVerification(délai)`. Validées par un administrateur, les inscriptions attendent son
+Les deux réglages d'inscription reprennent ce que la classe du realm déclare
+(`accountVerificationRequired()`, `accountRequestMaxKeep()`). Validées par un administrateur, les inscriptions attendent son
 accord dans l'onglet *Inscriptions en attente* du panneau d'administration — et aussi celui du
 titulaire quand l'adresse a déjà un compte ailleurs. Le changement vaut pour les inscriptions
 déposées ensuite : une demande déjà en attente garde les accords avec lesquels elle a été déposée.
@@ -111,8 +111,8 @@ retire par son bouton, un champ laissé vide ne l'efface pas. Elle apparaît sur
 dans le menu des comptes, les sélecteurs de realm et, pour une image, dans l'onglet du navigateur.
 
 Le drapeau realm par défaut est en lecture seule sur le realm qui le porte déjà, et demande une
-confirmation explicite pour être déplacé : il ne peut appartenir qu'à un realm à la fois, et le
-poser ici le retire de son porteur actuel.
+confirmation explicite pour être déplacé : il ne peut appartenir qu'à un realm à la fois. Le changement
+est noté, affiché « en attente », et prend effet **au prochain démarrage** ; il s'annule d'ici là.
 
 L'expiration de session ne concerne que ce realm : un visiteur connecté aussi à d'autres realms
 les garde. Le changement prend effet à la requête suivante, sans déconnexion générale.
@@ -240,7 +240,8 @@ Chaque changement va au journal d'audit et à l'historique de configuration, san
 ## Configuration captcha
 
 Fournisseur (`NONE`, `TURNSTILE`, `ALTCHA`) et clés. La clé de site part dans le navigateur ; la
-clé secrète ne quitte jamais le serveur et est chiffrée en base.
+clé secrète ne quitte jamais le serveur et est chiffrée en base : son champ reste vide, et vide il garde
+celle qui est enregistrée. ALTCHA n'a pas de clé de site.
 
 Le test de connectivité Turnstile vérifie que Cloudflare reconnaît la clé secrète, sans résoudre de
 défi réel. Altcha est auto-hébergé : il n'a aucune clé externe à valider. Sa clé est une clé HMAC
@@ -264,6 +265,11 @@ Enregistrement des fournisseurs d'identité. Découverte automatique via
 coffre n'est plus proposé à la connexion ; ici, son nom porte « secret introuvable dans le coffre » :
 le modifier pour saisir à nouveau le secret.
 
+- **Le secret** n'est jamais renvoyé au navigateur : laissé vide, l'enregistré est gardé. Si l'adresse du
+  fournisseur change, il est redemandé — il n'est jamais envoyé ailleurs qu'à celle pour laquelle il a été
+  donné. Le mot de passe d'un serveur de mails et le secret d'un serveur de clés suivent la même règle.
+- **Microsoft** demande l'identifiant du locataire (tenant) de votre organisation : l'émetteur en dépend.
+- **https est exigé**, sauf pour `localhost` et une adresse IP écrite telle quelle.
 - **L'identifiant du fournisseur est généré aléatoirement et non modifiable.** Il apparaît dans
   l'URL de retour : le laisser éditable casserait une intégration déjà déclarée chez l'IdP.
 - **`requireEmailVerified`** — politique par fournisseur :
@@ -323,7 +329,11 @@ administrateur d'un seul realm coupait sinon le compte de realms sur lesquels il
 Le serveur refuse de même un blocage ou un déblocage hors de ces droits (`Admin.blockAccount` et
 `Admin.unblockAccount` avec session).
 
-Un compte bloqué l'apprend à sa tentative de connexion, **quel que soit le mot de passe** saisi.
+Un compte bloqué l'apprend à sa connexion, **une fois le bon mot de passe donné** : avant, la réponse est
+celle de n'importe quel échec.
+
+**Un compte plus puissant que vous est refusé** (0.0.192) : bloquer, exiger un nouveau mot de passe ou un
+nouveau second facteur demande de détenir toutes les permissions T10 que ce compte détient sur ce realm.
 
 Un blocage ne vaut pas seulement à la prochaine connexion : la session en cours est fermée à sa
 requête suivante, dans la minute, avec un message dédié.
@@ -345,7 +355,7 @@ blocage : **Gérer** → *Débloquer*. Le titulaire, lui, ne peut pas le lever. 
 ### Demandes de création de compte
 
 L'onglet **Inscriptions en attente** montre, pour le realm administré, les inscriptions qui
-attendent **l'accord du realm** — celles d'un realm déclaré `withAccountVerification(...)` —, avec
+attendent **l'accord du realm** — celles d'un realm qui valide ses inscriptions —, avec
 l'adresse, l'identifiant demandé, le navigateur déclaré, la date de dépôt, le délai restant et la
 colonne *Attend aussi*, qui dit quand il faut encore l'accord du titulaire de l'adresse. **Valider**
 donne l'accord du realm : le compte est créé si c'était le dernier accord attendu, sinon la demande

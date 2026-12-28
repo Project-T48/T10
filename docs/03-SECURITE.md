@@ -21,13 +21,10 @@ refuse arrête tout.
 L'ordre compte : le coupe-circuit est en premier parce que son intérêt est précisément de ne pas
 atteindre le code dont la faille a motivé son engagement.
 
-**Le blocage est annoncé avant le secret, et partout.** Un compte bloqué reçoit « compte bloqué »
-quel que soit le mot de passe saisi — de même pour un code TOTP, et pour un jeton d'API
-(`ServletDenial.ACCOUNT_BLOCKED`, 403). Annoncé seulement après un bon mot de passe, le blocage
-confirmait ce mot de passe à qui les essayait. Le hachage que coûte une vérification est dépensé
-quand même : la réponse n'arrive pas plus vite. Contrepartie assumée : qui connaît l'adresse d'un
-compte bloqué apprend qu'il est bloqué. La passkey et le retour OIDC, sans secret à deviner,
-vérifient le blocage après leur cérémonie, avant d'ouvrir la session.
+**Le blocage n'est annoncé qu'après la preuve** (depuis 0.0.155). « Compte bloqué » se lit après le
+bon mot de passe, une passkey reconnue, le retour d'un fournisseur ou le bon secret d'un jeton d'API
+(`ServletDenial.ACCOUNT_BLOCKED`, 403). Avant cela, un compte bloqué répond comme un autre : connaître
+une adresse n'apprend pas qu'elle est bloquée.
 
 ---
 
@@ -119,7 +116,7 @@ compte bloqué (voir plus haut).
 
 ## Anti-bruteforce
 
-Backoff exponentiel par identifiant : `2^(échecs-1)` secondes, plafonné à **5 minutes**, remis à
+Attente par identifiant : **2 secondes** après le premier échec, doublée à chaque suivant, plafonnée à **5 minutes**, remise à
 zéro après **15 minutes** sans tentative.
 
 La clé est l'identifiant (`login:REALM:email`), pas l'IP — un attaquant qui change d'IP à chaque
@@ -161,11 +158,41 @@ qu'elle entre dans `IpRateLimiter`, sous une clé secrète qui :
   ininterprétables,
 - n'est jamais persistée — un redémarrage la renouvelle aussi.
 
-Rien n'atteint le disque. Le compteur vit en mémoire et disparaît avec le processus.
+Rien n'atteint le disque. Le compteur vit en mémoire et disparaît avec le processus. Une adresse IPv6
+compte par son réseau (/64) : en changer d'une unité ne donne pas vingt nouveaux essais.
+
+**Derrière un proxy**, l'adresse vue est celle du proxy : tout le monde partagerait le même compteur. T10
+ne croit `X-Forwarded-For` que d'un proxy nommé, par la propriété Java `t10.trustedProxies` ou la variable
+`T10_TRUSTED_PROXIES` (adresses ou réseaux, séparés par des virgules) :
+
+```
+-Dt10.trustedProxies=10.0.0.5,192.168.10.0/24
+```
+
+Sans ce réglage, l'en-tête est ignoré : n'importe qui peut l'écrire. Sont limités ainsi la connexion, le
+code du second facteur, la passkey, la clé de secours, le renouvellement, le code navigateur, la réponse
+au captcha et l'émission des défis ALTCHA.
+
+---
+
+## Requêtes venues d'un autre site
+
+Un formulaire ou un script d'un autre site peut faire envoyer au navigateur du visiteur une requête avec
+sa session. Le filtre HTTP la refuse (`ServletDenial.CROSS_SITE`, 403) pour tout servlet gardé : il lit
+`Sec-Fetch-Site`, ou `Origin` pour un navigateur ancien. Les lectures (GET, HEAD) passent : un servlet ne
+doit rien changer sur un GET. Un appel qui porte `Authorization` n'est pas concerné.
+
+Un servlet fait pour être appelé d'ailleurs le déclare :
+`@AccountRealm(allowCrossSite = true)`. `/logout` suit la même règle : un autre site ne peut pas
+déconnecter le visiteur.
 
 ---
 
 ## Reconnaissance d'appareil, sans cookie
+
+Les secrets tirés au hasard (jeton d'appareil, d'API, de renouvellement) sont gardés sous un condensat
+SHA-256 salé : personne ne les a choisis, il n'y a rien à deviner, et une vérification ne coûte pas une
+dérivation lente. Les anciens, dérivés comme un mot de passe, restent acceptés.
 
 En-tête HTTP `X-T10-Device-Token`, injecté par le client. Le jeton est **à usage unique** : il est
 rotationné à chaque connexion réussie, et le nouveau est renvoyé dans l'en-tête de réponse.
@@ -319,6 +346,20 @@ Seulement sur un realm qui a un serveur d'envoi ([Envoyer des mails](01-INTEGRAT
 
 ## Réponses à usage unique
 
+**Algorithme du second facteur** (0.0.192). `otpAlgorithm()` de la classe du realm, puis l'écran
+*Configuration realm* : SHA-1 (défaut), SHA-256 ou SHA-512. SHA-1 est le seul que toutes les applications
+calculent, Microsoft Authenticator compris, et ses collisions connues ne touchent pas ces codes ; une
+application qui ignore les deux autres se voit refuser à la mise en place, avant que rien n'en dépende. Le
+choix est gardé avec chaque secret : changer celui du realm ne touche pas les seconds facteurs en place. Le
+secret est aussi long que ce que calcule l'algorithme (160, 256 ou 512 bits).
+
+**Refaire un second facteur.** Un compte dont le secret est trop court (ceux d'avant la 0.0.192) en met un
+nouveau en place à sa prochaine connexion. Le même geste s'exige : d'un compte ou de tout un realm depuis
+*Gestion des utilisateurs* (`Admin.demandSecondFactorRenewal`), et par le code de l'application avec
+`Otp.demandRenewal(realm, idUser)`, `demandRenewalOfRealm(realm)` et `demandRenewalEverywhere()`. Les
+connexions ouvertes se ferment ; l'ancien facteur reste demandé jusqu'au nouveau, le compte n'est jamais
+sans protection. C'est une action, pas un réglage : ne l'appelez pas à chaque démarrage.
+
 Un code TOTP ouvre **une** connexion. Il reste valable pendant toute sa fenêtre de 30 secondes, et le
 même code — lu par-dessus une épaule, ou intercepté — ouvrait une seconde connexion dans cette
 fenêtre. T10 retient la dernière fenêtre acceptée par compte et par realm, et refuse un code d'une
@@ -336,8 +377,9 @@ réponse résolue une fois se rejouait auparavant dans autant de sessions qu'un 
 (`confEncryptKeyVault`), le chiffré reste dans la colonne. Concerne le secret TOTP, les
 `clientSecret` OIDC, les clés secrètes captcha.
 
-> Règle d'ordre à la suppression : **toujours supprimer le coffre avant la ligne**. L'inverse
-> laisse une clé orpheline, irrécupérable. Un secret TOTP remplacé ou retiré emporte aussi sa clé.
+> Règle d'ordre : l'entrée du coffre s'écrit **avant** la ligne qui la nomme, et se supprime **après**
+> elle. Une panne entre les deux ne laisse qu'une entrée orpheline, que le balayage retire — jamais une
+> ligne dont la clé a disparu. Un secret TOTP remplacé ou retiré emporte aussi sa clé.
 
 **Les mots de passe des bases** ne peuvent pas vivre en base : ce sont eux qui y mènent. Ils sont
 **scellés** dans la structure (`DB/structure.xml`) et dans le déplacement en attente
@@ -383,8 +425,7 @@ base qu'il décrit est injoignable.
 
 **Le coffre injoignable.**
 
-- **Inscription :** l'empreinte du mot de passe s'écrit au coffre avant la ligne qui y renvoie
-  (voir le [plan](PLAN-TROIS-BASES.md#2-écrire-dans-plusieurs-bases)) : rien n'est écrit dans la
+- **Inscription :** l'empreinte du mot de passe s'écrit au coffre avant la ligne qui y renvoie : rien n'est écrit dans la
   base des comptes, le visiteur recommence plus tard. Une panne au milieu ne laisse que des entrées
   orphelines au coffre, que le ramassage supprime une fois le coffre revenu.
 - **Finaliser une inscription déjà déposée** n'écrit pas au coffre : le compte est créé, mais il ne
@@ -418,7 +459,7 @@ Qui valide, et quand :
 | Situation | Ce qui se passe |
 |---|---|
 | Realm sans validation exigée, adresse inconnue | T10 valide au résumé : le compte existe à la fin de l'inscription, se connecter y est proposé sans être imposé, et ses clés de secours sont remises à la première connexion |
-| Realm déclaré `withAccountVerification(...)` | La demande attend **l'accord du realm**. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis le panneau (*Inscriptions en attente*) ou `Admin.validateAccountRequest` |
+| Realm qui valide ses inscriptions (`accountVerificationRequired()`) | La demande attend **l'accord du realm**. L'hôte confirme l'adresse à sa façon puis appelle `Accounts.validateAccountRequest`, ou un ADMIN du realm valide depuis le panneau (*Inscriptions en attente*) ou `Admin.validateAccountRequest` |
 | Adresse déjà connue sur un autre realm | La demande attend **son titulaire**. Ni l'hôte ni un administrateur ne décident à sa place |
 | Les deux à la fois | La demande attend **les deux accords**, dans n'importe quel ordre ; le dernier crée le compte. Le titulaire ne fait pas entrer son identité sur un realm qui valide ses inscriptions, et le realm ne rattache pas une adresse sans son titulaire |
 
@@ -542,10 +583,11 @@ Depuis 0.0.74, le partage est explicite :
   `AuthResult.AwaitingOtp`, comme après un mot de passe correct, et la page de connexion reprend la
   session à l'étape du code (`OidcCallbackServlet` → `LoginView`).
 
-Ce qui reste ouvert : un compte **sans** second facteur reste joignable par son adresse via un
-fournisseur que le realm a enregistré. Seule une table `(realm, fournisseur, sub)` fermerait ce
-chemin ; elle n'est pas encore décidée. En attendant : n'enregistrez que des fournisseurs qui
-vérifient les adresses qu'ils affirment, et gardez `requireEmailVerified` activé.
+**Un compte existant ne s'ouvre que lié** (depuis 0.0.156). Le lien tient sur l'émetteur et le sujet du
+fournisseur (`userOidcLink`), jamais sur l'adresse seule. Il se fait à la première connexion quand le
+fournisseur dit l'adresse vérifiée, sinon par le titulaire depuis *Mon compte*. N'enregistrez tout de
+même que des fournisseurs qui vérifient les adresses qu'ils affirment, et gardez `requireEmailVerified`
+activé.
 
 ### Ce que T10 ne maîtrise pas chez un fournisseur
 
@@ -645,8 +687,8 @@ Une bibliothèque d'authentification honnête dit aussi où elle s'arrête.
 - **Pas d'isolation par tenant en base.** Tous les realms partagent les mêmes trois bases (comptes, coffre,
   configuration). C'est un choix assumé, pas un oubli : ne comptez pas dessus pour cloisonner
   des clients distincts.
-- **Pas de changement de mot de passe forcé.** Rien n'oblige l'administrateur de bootstrap à
-  changer le sien. Voir ci-dessus.
+- **L'administrateur de bootstrap n'est pas forcé de changer son mot de passe** tant que personne ne le
+  demande : *Gestion des utilisateurs* le fait pour un compte ou pour tout le realm. Voir ci-dessus.
 - **Pas de rotation du fichier admin.** Il n'est jamais supprimé après la première connexion.
 - **Pas de révocation distante, jamais.** Aucun mécanisme ne permet de désactiver une installation
   depuis l'extérieur. Le seul coupe-circuit est local, et c'est un refus de conception : un

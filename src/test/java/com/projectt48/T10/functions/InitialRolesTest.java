@@ -67,14 +67,16 @@ class InitialRolesTest extends AppContextTestBase {
     @DisplayName("Bootstrap account switched off: the first administrator the host provisions receives the initial roles")
     void hostProvisionedAdministratorReceivesThem() {
         com.projectt48.T10.api.Admin.setBootstrapAdminEnabled(false);
+        // Its own names each time: the databases of the tests outlive a run.
+        String name = "host-admin-" + UUID.randomUUID().toString().substring(0, 8);
         try {
             String first = com.projectt48.T10.api.Admin.registerAdminAccount(EXPERT_REALM,
-                    "host-admin-" + UUID.randomUUID() + "@example.com", "host-admin", "MotDePasse2024!").orElseThrow();
+                    "host-admin-" + UUID.randomUUID() + "@example.com", name, "MotDePasse2024!").orElseThrow();
             assertTrue(Roles.getRoleIds(EXPERT_REALM, first).contains(T21.OPERATION));
 
             // Someone holds it now: a second administrator does not receive it.
             String second = com.projectt48.T10.api.Admin.registerAdminAccount(EXPERT_REALM,
-                    "host-admin-" + UUID.randomUUID() + "@example.com", "host-admin-2", "MotDePasse2024!").orElseThrow();
+                    "host-admin-" + UUID.randomUUID() + "@example.com", name + "-2", "MotDePasse2024!").orElseThrow();
             assertFalse(Roles.getRoleIds(EXPERT_REALM, second).contains(T21.OPERATION));
             Roles.removeRoleId(EXPERT_REALM, first, T21.OPERATION);
         } finally {

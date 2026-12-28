@@ -60,6 +60,17 @@ class HandOffRegistryTest {
     }
 
     @Test
+    @DisplayName("Said not to be theirs by whoever holds the browser, the code opens nothing more and the client is told no")
+    void refused() {
+        HandOffRegistry.HandOff handOff = HandOffRegistry.open("T11", new FakeHttpSession(), HandOffStep.PASSKEY);
+
+        com.projectt48.T10.api.HandOff.refuse(handOff.code());
+
+        assertEquals(HandOffRegistry.PollAnswer.FAILED, HandOffRegistry.poll(handOff.pollId(), System.currentTimeMillis()));
+        assertInstanceOf(AuthResult.InvalidCredentials.class, handOff.failure());
+    }
+
+    @Test
     @DisplayName("Ten minutes on, the code is over")
     void codeExpires() {
         HandOffRegistry.HandOff handOff = HandOffRegistry.open("T11", new FakeHttpSession(), HandOffStep.PASSKEY);

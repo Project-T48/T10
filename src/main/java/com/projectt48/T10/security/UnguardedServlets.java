@@ -17,7 +17,7 @@ public final class UnguardedServlets {
 
     private static final Set<String> CLASSES = new CopyOnWriteArraySet<>();
     private static final Set<String> PACKAGES = new CopyOnWriteArraySet<>();
-
+    private static final Set<String> NAMES = new CopyOnWriteArraySet<>();
     private UnguardedServlets() {
         // utility class
     }
@@ -52,6 +52,16 @@ public final class UnguardedServlets {
                     }
                 }
             }
+
+            Set<String> declaredNames = definition.unguardedServletNames();
+            if (declaredNames != null) {
+                for (String name : declaredNames) {
+                    if (name != null && !name.isBlank() && NAMES.add(name)) {
+                        LogAPI.warn("UnguardedServlets", "[T10] Servlet exempted from @AccountRealm by realm ["
+                                + realmId + "], by its name: " + name + " — reachable with no T10 verification applying.");
+                    }
+                }
+            }
         } catch (RuntimeException e) {
             LogAPI.warn("UnguardedServlets", "[T10] Declaring the servlet exemptions failed for realm ["
                     + realmId + "]: " + e.getMessage()
@@ -77,6 +87,11 @@ public final class UnguardedServlets {
             }
         }
         return inExcludedPackage(servletClass.getPackageName());
+    }
+
+    /** Whether the servlet registered under this name is exempt — for one whose class cannot be known. */
+    static boolean isNameExcluded(String servletName) {
+        return servletName != null && NAMES.contains(servletName);
     }
 
     /**

@@ -60,12 +60,17 @@ public final class Orders {
         return ApiSupport.takeOrdersToOffer(session, realmId);
     }
 
-    /** Whether this session may carry out an order of this type on this realm. */
+    /**
+     * Whether this session may carry out an order of this type on this realm. Never while its password or
+     * its second factor has still to be replaced: whoever holds only what has to go would otherwise take
+     * the account's data, or its new rescue keys.
+     */
     public static boolean isReady(String realmId, PendingOrderType type, HttpSession session) {
         // Marked at login, and still waiting now: it may have been replaced, erased or expired
         // since.
         String idUser = ApiSupport.securityContext(realmId, session).getUserId();
-        return idUser != null && ApiSupport.ordersReady(session, realmId).contains(type)
+        return idUser != null && !ApiSupport.isPasswordExpired(session, realmId)
+                && !ApiSupport.isSecondFactorDue(session, realmId) && ApiSupport.ordersReady(session, realmId).contains(type)
                 && AppContext.get().getPendingOrderService().isWaiting(realmId, idUser, type);
     }
 
@@ -92,10 +97,6 @@ public final class Orders {
 
     private static List<String> keysToNoteNow(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Handover of rescue keys");
-        List<String> kept = ApiSupport.keysToNote(session, realmId);
-        if (!kept.isEmpty()) {
-            return kept;
-        }
         Optional<PendingOrderType> order = readyKeyOrder(realmId, session);
         if (order.isEmpty()) {
             return List.of();
@@ -107,7 +108,7 @@ public final class Orders {
             ApiSupport.forgetOrderReady(session, realmId, order.get());
             return List.of();
         }
-        ApiSupport.keepKeysToNote(session, realmId, keys);
+        ApiSupport.rememberKeysShown(session, realmId, keys);
         return keys;
     }
 
@@ -119,10 +120,13 @@ public final class Orders {
      */
     public static boolean keysNoted(String realmId, HttpSession session) {
         String idUser = ApiSupport.requireArrivingAccount(realmId, session, "Rescue keys noted");
-        List<String> keys = ApiSupport.keysToNote(session, realmId);
         Optional<PendingOrderType> order = readyKeyOrder(realmId, session);
-        ApiSupport.keepKeysToNote(session, realmId, List.of());
-        if (keys.isEmpty() || order.isEmpty()) {
+        // Those the order keeps, provided they are the ones this session showed.
+        List<String> keys = order.map(type -> AppContext.get().getPendingOrderService()
+                .keysShown(realmId, idUser, type)).orElse(List.of());
+        boolean shownHere = ApiSupport.wereKeysShown(session, realmId, keys);
+        ApiSupport.rememberKeysShown(session, realmId, List.of());
+        if (keys.isEmpty() || !shownHere) {
             return false;
         }
         ApiSupport.forgetOrderReady(session, realmId, order.get());

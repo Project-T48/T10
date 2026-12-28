@@ -1,12 +1,15 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
 import com.projectt48.T10.enums.CaptchaProvider;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.CaptchaConfig;
+import com.projectt48.T10.security.IpRateLimiter;
 import com.projectt48.T10.security.TargetUrlCache;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.Optional;
@@ -39,12 +42,35 @@ public final class Captcha {
     }
 
     /**
-     * Records this realm's captcha. An ALTCHA key is held to the realm's password rule.
+     * Records this realm's captcha. An ALTCHA key is held to the realm's password rule. A secret left
+     * empty is the one kept for this provider (see {@link #keptSecret}).
      *
      * @throws IllegalArgumentException if an ALTCHA key falls short of that rule
      */
     public static void setConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey) {
-        changeConfig(realmId, () -> AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secretKey));
+        String secret = secretKey == null || secretKey.isBlank() ? keptSecret(realmId, provider).orElse(null) : secretKey;
+        changeConfig(realmId, () -> AppContext.get().setCaptchaConfig(realmId, provider, siteKey, secret));
+    }
+
+    /** The secret this realm has for this provider, recorded or declared by its class — empty when lost or none. */
+    public static Optional<String> keptSecret(String realmId, CaptchaProvider provider) {
+        Optional<CaptchaConfig> stored = storedConfig(realmId);
+        if (stored.isPresent()) {
+            return stored.filter(config -> config.provider() == provider).map(CaptchaConfig::secretKey)
+                    .filter(secret -> !secret.isBlank());
+        }
+        return Realms.getRealmConfig(realmId).filter(config -> config.getCaptchaProvider() == provider)
+                .map(AppConfig::getCaptchaSecretKey).filter(secret -> !secret.isBlank());
+    }
+
+    /**
+     * To call before an answer is checked, and before a challenge is made: neither is free, one asking
+     * Cloudflare and the other computing.
+     *
+     * @throws TooManyAttemptsException this address asked too much in a minute
+     */
+    public static void requireNotFlooding(String realmId, @Nullable String clientIp) {
+        IpRateLimiter.assertNotRateLimited("captcha:" + realmId, clientIp, true);
     }
 
     public static void resetConfig(String realmId) {

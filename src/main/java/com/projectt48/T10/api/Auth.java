@@ -9,7 +9,6 @@ import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.RealmLoginDisabledException;
 import com.projectt48.T10.enums.PendingOrderType;
 import jakarta.annotation.Nullable;
-import com.projectt48.T10.policy.PasswordHasher;
 import com.projectt48.T10.mail.AddressRule;
 import com.projectt48.T10.mail.KnownDevices;
 import com.projectt48.T10.records.AccountBlock;
@@ -92,18 +91,10 @@ public final class Auth {
         }
         Optional<UserId> account = Accounts.idUserForRescue(realmId, email);
         try {
-            // The device this token was given to, matched once and rotated by its id below.
-            Optional<Long> device = Optional.empty();
-            if (deviceToken != null && !deviceToken.isBlank()) {
-                if (account.isPresent()) {
-                    device = AppContext.get().getDeviceTokenService()
-                            .recognize(account.get().idUser(), realmId, deviceToken);
-                } else {
-                   PasswordHasher.verifyDummy(deviceToken);
-                }
-            }
-            IpRateLimiter.assertNotRateLimited("login:" + realmId, clientIp, device.isPresent());
-
+            // First of all: what follows costs a derivation. The device is looked at only by whoever is
+            // past the strict limit, and to be renewed once the password is right.
+            IpRateLimiter.assertNotRateLimited("login:" + realmId, clientIp,
+                    () -> account.flatMap(id -> device(id.idUser(), realmId, deviceToken)).isPresent());
             if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
                 // Said before anything about the account, as the password check would have said it.
                 return new AuthResult.LoginDisabled();
@@ -156,8 +147,7 @@ public final class Auth {
                 }
                 return openRealm(realmId, connect.idUser(), false, null, opened);
             }
-            String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken,
-                    account.isPresent() && account.get().idUser().equals(connect.idUser()) ? device : Optional.empty());
+            String newDeviceToken = issueDeviceToken(connect.idUser(), realmId, deviceToken);
             return openRealm(realmId, connect.idUser(), passwordExpired, newDeviceToken, session.get());
 
         } catch (RealmLoginDisabledException e) {
@@ -223,10 +213,8 @@ public final class Auth {
 
         UserId pending = secContext.getUser();
         try {
-            Optional<Long> device = AppContext.get().getDeviceTokenService()
-                    .recognize(pending.idUser(), realmId, deviceToken);
-            IpRateLimiter.assertNotRateLimited("otp:" + realmId, clientIp, device.isPresent());
-
+            IpRateLimiter.assertNotRateLimited("otp:" + realmId, clientIp,
+                    () -> device(pending.idUser(), realmId, deviceToken).isPresent());
             Optional<AuthResult.Blocked> blocked = blockedResult(realmId, pending.idUser());
             if (blocked.isPresent()) {
                 return blocked.get();
@@ -238,7 +226,7 @@ public final class Auth {
                 return new AuthResult.InvalidCredentials();
             }
 
-            String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken, device);
+            String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken);
             // The password's own verdict, marked when it was accepted.
             // Here and nowhere else: only a login by code asks about what gave it.
             boolean secondFactorDue = AppContext.get().getSecondFactorRenewalService()
@@ -344,7 +332,7 @@ public final class Auth {
             ApiSupport.markOrdersReady(session, realmId, ready);
             ApiSupport.markOrdersToOffer(session, realmId, !ready.isEmpty());
             // Keys noted at a former connection are not kept: a new connection prepares its own.
-            ApiSupport.keepKeysToNote(session, realmId, List.of());
+            ApiSupport.rememberKeysShown(session, realmId, List.of());
         } catch (RuntimeException failure) {
             // A login that otherwise succeeded must not fail over this: the order stays in the
             // table and the next connection offers it again.
@@ -353,12 +341,17 @@ public final class Auth {
         }
     }
 
-    /** A new token for the device — the one {@code device} recognised forgotten. None asked: none given. */
-    private static String issueDeviceToken(String idUser, String realmId, String presentedToken, Optional<Long> device) {
+    /** The device this token was given to. */
+    private static Optional<Long> device(String idUser, String realmId, String presentedToken) {
+        return AppContext.get().getDeviceTokenService().recognize(idUser, realmId, presentedToken);
+    }
+
+    /** A new token for the device — the one it presented, when it is one, forgotten. None asked: none given. */
+    private static String issueDeviceToken(String idUser, String realmId, String presentedToken) {
         if (presentedToken == null) {
             return null;
         }
-        return AppContext.get().getDeviceTokenService().rotate(idUser, realmId, device);
+        return AppContext.get().getDeviceTokenService().verifyAndRotate(idUser, realmId, presentedToken);
     }
 
     public static void logout(String realmId, HttpSession session) {

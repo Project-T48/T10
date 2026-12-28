@@ -132,9 +132,9 @@ class DbManagerTargetTest {
         }
 
         for (DbStore store : List.of(T10Databases.ACCOUNTS, T10Databases.VAULT, T10Databases.CONFIGURATION)) {
-            assertTrue(tableExists(supplied, store.historyTable()), "History of " + store.name());
+            assertTrue(tableExists(supplied, store.historyTable()), "History of " + store.id());
             for (String table : store.tables()) {
-                assertTrue(tableExists(supplied, table), table + " (" + store.name() + ")");
+                assertTrue(tableExists(supplied, table), table + " (" + store.id() + ")");
             }
         }
     }

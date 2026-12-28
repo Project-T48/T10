@@ -79,8 +79,7 @@ public class ApiTokenService {
 
         String publicId = globalEncrypt.generateToken(PUBLIC_ID_SHAPE);
         String secret = globalEncrypt.generateToken(SECRET_SHAPE);
-        String secretHash = PasswordHasher.hash(vault, secret,
-                PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        String secretHash = PasswordHasher.hashToken(vault, secret);
 
         ApiTokenInfo info = new ApiTokenInfo(publicId, idUser, realmId, label, granted,
                 System.currentTimeMillis(), -1, expiresAt, -1);
@@ -107,8 +106,8 @@ public class ApiTokenService {
         // The token and its secret's hash, read together once.
         Optional<ApiTokenDataBase.Stored> stored = repository.findWithSecretHash(publicId);
         if (stored.isEmpty()) {
-            // Exactly one hash pass always runs, real or dummy
-            PasswordHasher.verifyDummy(secret);
+            // As much work as for a wrong secret: the time taken does not say which tokens exist.
+            PasswordHasher.verifyDummyToken(vault, secret);
             return Optional.empty();
         }
         if (!PasswordHasher.verify(vault, secret, stored.get().secretHash())) {

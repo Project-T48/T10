@@ -9,8 +9,8 @@ import java.lang.annotation.Target;
 
 /**
  * An access rule by permission (docs/PLAN-PERMISSIONS.md), set beside {@link AccountRealm}: reaching
- * this view or servlet asks this permission on its realm, instead of the role @AccountRealm asks. In
- * both modes: T10's permissions (T10Permissions) everywhere, the realm's own in the expert mode.
+ * this view or servlet asks this permission on its realm; without it, T10Permissions#ACCESS (t10.acces),
+ * being a member. In both modes: T10's permissions (T10Permissions) everywhere, the realm's own in the expert mode.
  *
  * <pre>{@code
  * @AccountRealm(valueRealm = Hif.class)
@@ -18,8 +18,8 @@ import java.lang.annotation.Target;
  * public class ModerationServlet extends HttpServlet { ... }
  * }</pre>
  *
- * Refused at startup with a role other than USER on @AccountRealm, or for a permission the realm does
- * not know.
+ * Refused without @AccountRealm beside it, or for a permission the realm does not know: at startup for
+ * a servlet, at the navigation for a view.
  */
 @Documented
 @Inherited

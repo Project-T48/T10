@@ -118,6 +118,11 @@ public class PendingOrderService {
         return keys;
     }
 
+    /** The keys {@link #prepareKeys} last prepared for this order — empty when none, or no such order. */
+    public List<String> keysShown(String realmId, String idUser, PendingOrderType type) {
+        return isKeyOrder(type) ? blobOf(realmId, idUser, type).keysShown() : List.of();
+    }
+
     /**
      * What this order keeps between connections — empty when nothing yet, and when its document no
      * longer reads (the master key changed): what it kept is then prepared anew.

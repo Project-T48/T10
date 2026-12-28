@@ -1,16 +1,9 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.policy.PasswordHasher;
-import com.projectt48.globalEncryptCore.enumClass.enumLevel;
-import com.projectt48.globalEncryptCore.enumClass.enumTypeHash;
-
-import java.util.ArrayList;
+import com.projectt48.T10.records.RgpdActivity;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
@@ -46,6 +39,13 @@ public class DeviceTokenDataBase {
         return firstMatch(rows(idUser, idRealm), presentedToken);
     }
 
+    /** The devices of (idUser, idRealm), as the account's data tells of them. */
+    public List<RgpdActivity.Device> list(String idUser, String idRealm) {
+        return queryList(dbManager, "SELECT createdAt, lastUsedAt FROM userDeviceToken WHERE idUser = ? AND idRealm = ?"
+                        + " ORDER BY createdAt",
+                rs -> new RgpdActivity.Device(rs.getLong("createdAt"), rs.getLong("lastUsedAt")), idUser, idRealm);
+    }
+
     /** Every token row of (idUser, idRealm), newest first. */
     private List<TokenCandidate> rows(String idUser, String idRealm) {
         String sql = "SELECT id, tokenHash FROM userDeviceToken WHERE idUser = ? AND idRealm = ? ORDER BY createdAt DESC, id DESC";
@@ -54,56 +54,18 @@ public class DeviceTokenDataBase {
                 idUser, idRealm);
     }
 
-    /**
-     * The matching row, checked in parallel — same discipline as KeyDataBase#firstMatch, for the
-     * same reason: each verification is a PBKDF2 derivation, so a serial scan costs candidates ×
-     * one derivation, and this one sits on the login path (see Auth#login and Auth#verifyOtp, which
-     * both call it before anything else happens).
-     */
+    /** The matching row — a digest each, but for those stored derived before 0.0.192. */
     private Optional<Long> firstMatch(List<TokenCandidate> candidates, String presentedToken) {
-        if (candidates.isEmpty()) {
-            // Still one derivation: an account with no token must not answer faster than one with
-            // some
-            PasswordHasher.verifyDummy(presentedToken);
-            return Optional.empty();
-        }
-        int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
-        if (candidates.size() == 1 || parallelism == 1) {
-            for (TokenCandidate candidate : candidates) {
-                if (PasswordHasher.verify(vault, presentedToken, candidate.tokenHash())) {
-                    return Optional.of(candidate.id());
-                }
-            }
-            return Optional.empty();
-        }
-
-        try (ExecutorService pool = Executors.newFixedThreadPool(parallelism)) {
-            List<Future<Boolean>> matches = new ArrayList<>(candidates.size());
-            for (TokenCandidate candidate : candidates) {
-                matches.add(pool.submit(() -> PasswordHasher.verify(vault, presentedToken, candidate.tokenHash())));
-            }
-            for (int i = 0; i < matches.size(); i++) {
-                try {
-                    if (Boolean.TRUE.equals(matches.get(i).get())) {
-                        return Optional.of(candidates.get(i).id());
-                    }
-                } catch (ExecutionException e) {
-                    // Reporting a blown-up candidate as "no match" would silently downgrade a
-                    // recognised device to an unrecognised one
-                    throw new IllegalStateException("[T10] Failed to verify a device token", e.getCause());
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return Optional.empty();
-                }
-            }
-        }
-        return Optional.empty();
+        return candidates.stream()
+                .filter(candidate -> PasswordHasher.verify(vault, presentedToken, candidate.tokenHash()))
+                .map(TokenCandidate::id)
+                .findFirst();
     }
 
     /** Inserts a new device token row. */
-    public void insert(String idUser, String idRealm, String rawToken, enumLevel level, enumTypeHash typeHash) {
+    public void insert(String idUser, String idRealm, String rawToken) {
         String sql = "INSERT INTO userDeviceToken (idUser, idRealm, tokenHash, createdAt, lastUsedAt) VALUES (?, ?, ?, ?, ?)";
-        String tokenIdHash = PasswordHasher.hash(vault, rawToken, level, typeHash);
+        String tokenIdHash = PasswordHasher.hashToken(vault, rawToken);
         long now = System.currentTimeMillis();
         executeUpdate(dbManager, sql, "Error saving the device token for idUser: " + idUser,
                 idUser, idRealm, tokenIdHash, now, now);

@@ -29,6 +29,13 @@ public final class ServletTarget {
         return byName(req.getServletContext(), mapping.getServletName());
     }
 
+    /** The name of the servlet that will handle this request, or null when none will. */
+    static String nameOf(HttpServletRequest req) {
+        HttpServletMapping mapping = req.getHttpServletMapping();
+        return mapping == null || mapping.getServletName() == null || mapping.getServletName().isBlank()
+                ? null : mapping.getServletName();
+    }
+
     /** The class behind a registered servlet name, or null if unresolvable. */
     public static Class<?> byName(ServletContext context, String servletName) {
         if (context == null || servletName == null) {

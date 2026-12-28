@@ -142,7 +142,7 @@ class StructureBootTest {
         DbStructure structure = boot.structure();
 
         for (DbStore store : T10Databases.STORES) {
-            assertTrue(structure.get(store).isSupplied(), store.name());
+            assertTrue(structure.get(store).isSupplied(), store.id());
             assertSame(sources.get(store), boot.targetOf(store).dataSource());
         }
         assertEquals(structure, DbStructureStore.recorded().orElseThrow());
@@ -292,7 +292,7 @@ class StructureBootTest {
         servers.add(before);
         for (DbStore store : T10Databases.STORES) {
             given.put(store, new DbTarget(DbManager.withInstanceNames(store,
-                    h2Remote(before, "ancien_" + store.name(), "Pw-" + store.name() + "-2026").withDatabase("ancien_" + store.name())), null));
+                    h2Remote(before, "ancien_" + store.id(), "Pw-" + store.id() + "-2026").withDatabase("ancien_" + store.id())), null));
         }
         T10Databases first = start(boot());
         String idUser = "renomme-" + UUID.randomUUID();
@@ -304,14 +304,14 @@ class StructureBootTest {
         // What the owner does by hand: the names this instance expects now (ALTER SCHEMA … RENAME on
         // PostgreSQL), and the instance's folder gone with its structure.
         for (DbStore store : T10Databases.STORES) {
-            Files.move(base.resolve(T10Instance.prefix() + "ancien_" + store.name() + ".mv.db"),
-                    base.resolve(T10Instance.prefix() + store.name() + ".mv.db"));
+            Files.move(base.resolve(T10Instance.prefix() + "ancien_" + store.id() + ".mv.db"),
+                    base.resolve(T10Instance.prefix() + store.id() + ".mv.db"));
         }
         StructureFiles.setAside();
         Server after = Server.createTcpServer("-tcpPort", "0", "-baseDir", base.toString(), "-ifNotExists").start();
         servers.add(after);
         for (DbStore store : T10Databases.STORES) {
-            given.put(store, new DbTarget(DbManager.withInstanceNames(store, h2Remote(after, "ancien_" + store.name(), "Pw-" + store.name() + "-2026")), null));
+            given.put(store, new DbTarget(DbManager.withInstanceNames(store, h2Remote(after, "ancien_" + store.id(), "Pw-" + store.id() + "-2026")), null));
         }
 
         T10Databases databases = start(boot());
@@ -453,7 +453,7 @@ class StructureBootTest {
         for (DbStore store : T10Databases.STORES) {
             DbConfig target = serverTarget(server, store);
             StructureMoves.Inspection found = StructureMoves.inspect(store, target, running.boot().structure());
-            assertEquals(held, found.held(), store.name());
+            assertEquals(held, found.held(), store.id());
             planned.put(store, new StructureMoves.Planned(DbPlace.internal(target, DbPlace.Origin.SCREEN), content,
                     found.instance()));
         }
@@ -493,7 +493,7 @@ class StructureBootTest {
         StructureBoot next = boot();
         DbStructure structure = next.structure();
         for (DbStore store : T10Databases.STORES) {
-            assertEquals(DatabaseType.H2_REMOTE, structure.get(store).config().type(), store.name());
+            assertEquals(DatabaseType.H2_REMOTE, structure.get(store).config().type(), store.id());
         }
         T10Databases databases = open(next);
         // Before settle the targets are opened but still empty: nothing may conclude from that —
@@ -662,7 +662,7 @@ class StructureBootTest {
         assertTrue(LeftDatabases.listed().isEmpty());
         for (DbStore store : T10Databases.STORES) {
             assertTrue(InstallationIdentity.peek(store, serverTarget(first, store), false).isEmpty(),
-                    store.name() + " is gone from the first server");
+                    store.id() + " is gone from the first server");
         }
         assertTrue(hasUser(databases, running.idUser()), "The databases in use are untouched");
         assertTrue(InstallationIdentity.consistent(databases));
@@ -684,7 +684,7 @@ class StructureBootTest {
         LeftDatabases.Outcome outcome = LeftDatabases.deleteAll(next.structure());
 
         assertTrue(outcome.refused());
-        assertEquals(List.of(T10Databases.VAULT.name()),
+        assertEquals(List.of(T10Databases.VAULT.id()),
                 outcome.blocking().stream().map(checked -> checked.left().storeName()).toList());
         assertEquals(LeftDatabases.State.CHANGED, outcome.blocking().getFirst().state());
         assertTrue(outcome.deleted().isEmpty(), "Nothing deleted, not even the two that could go");

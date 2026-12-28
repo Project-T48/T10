@@ -247,6 +247,17 @@ public final class AdminAccountBootstrap {
         // 20 characters, or this realm's minimum if it asks for more
         String initialPassword = RandomText.password(realmId, 20);
 
+        // Its file first: it is the only place its password is given, and an account nobody can enter is
+        // never created again.
+        try {
+            writeAdminAccountInfo(realmId, new BootstrapAdminInfo("", realmId, adminEmail, initialPassword));
+        } catch (IllegalStateException e) {
+            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId + " not created: "
+                    + "its password could not be written to its file (" + e.getMessage() + "). Fix the folder and "
+                    + "restart.", e);
+            return;
+        }
+
         String idUser;
         try {
             Optional<String> registered = Admin.registerAdminAccount(realmId, adminEmail, ADMIN_USERNAME, initialPassword);
@@ -266,18 +277,22 @@ public final class AdminAccountBootstrap {
     }
 
     /**
-     * Persists the bootstrap admin account info in plaintext. A failure is logged, not thrown: the account exists,
-     * and its password is printed as well.
+     * Persists the bootstrap admin account info in plaintext, over what was written before the account
+     * was created. A failure is logged, not thrown: what is there already gives the password.
      */
     private static void persistAdminAccountInfo(String realmId, String idUser, String adminEmail,
                                                 String initialPassword) {
         BootstrapAdminInfo info = new BootstrapAdminInfo(idUser, realmId, adminEmail, initialPassword);
         try {
-            T10Instance.files().secrets().write(CommonDir.adminAccountConf, realmId, info);
+            writeAdminAccountInfo(realmId, info);
         } catch (IllegalStateException e) {
             LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId
                     + " not saved to its file: " + e.getMessage(), e);
         }
+    }
+
+    private static void writeAdminAccountInfo(String realmId, BootstrapAdminInfo info) {
+        T10Instance.files().secrets().write(CommonDir.adminAccountConf, realmId, info);
     }
 
     private static BootstrapAdminInfo adminAccountInfo(String realmId) {

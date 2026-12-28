@@ -96,7 +96,7 @@ class DatabaseTransferServiceTest extends DatabaseTestBase {
             java.util.Set<String> exported = new java.util.TreeSet<>();
             store.tables().forEach(t -> exported.add(t.toLowerCase(java.util.Locale.ROOT)));
 
-            assertEquals(schema, exported, "Database " + store.name());
+            assertEquals(schema, exported, "Database " + store.id());
         }
     }
 

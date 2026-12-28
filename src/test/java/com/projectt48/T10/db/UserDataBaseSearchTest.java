@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 
 import java.util.List;
 import java.util.UUID;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,6 +65,64 @@ class UserDataBaseSearchTest extends DatabaseTestBase {
         assertEquals(2, results.size(), "The test realm contains exactly two users");
         assertTrue(containsEmail(results, ALICE_EMAIL));
         assertTrue(containsEmail(results, BOB_EMAIL));
+    }
+
+    @Test
+    @DisplayName("Capitals do not count, and % or _ are what they read as")
+    void searchReadsWhatIsTyped() {
+        assertEquals(1, userDataBase.searchUsers(null, REALM, "ALICE", 200).size());
+        assertEquals(0, userDataBase.searchUsers(null, REALM, "%", 200).size());
+        assertEquals(0, userDataBase.searchUsers(null, REALM, "alic_", 200).size());
+        assertEquals(0, userDataBase.searchUsers(null, REALM, "!", 200).size());
+    }
+
+    @Test
+    @DisplayName("Blocked accounts alone: this realm's blocks and those of every realm, not the ones over")
+    void blockedOnly() {
+        UserBlockDataBase blocks = new UserBlockDataBase(dbManager);
+        long now = System.currentTimeMillis();
+        assertEquals(0, userDataBase.searchUsers(null, REALM, "", true, 200).size());
+
+        blocks.setBlock(aliceId, REALM, "admin", now, now + 60_000);
+        blocks.setBlock(bobId, null, "admin", now, -1);
+        assertEquals(2, userDataBase.searchUsers(null, REALM, "", true, 200).size());
+        assertEquals(1, userDataBase.searchUsers(null, REALM, "bob", true, 200).size());
+        var found = blocks.findActive(List.of(aliceId, bobId, "nobody"), REALM, now);
+        assertEquals(2, found.size());
+        assertEquals(REALM, found.get(aliceId).idRealm());
+        assertNull(found.get(bobId).idRealm());
+        // The block of every realm first, as for one account.
+        blocks.setBlock(aliceId, null, "admin", now, now + 1_000);
+        assertNull(blocks.findActive(List.of(aliceId), REALM, now).get(aliceId).idRealm());
+        blocks.clearBlock(aliceId, null);
+        blocks.setBlock(aliceId, REALM, "admin", now - 120_000, now - 60_000);
+        assertEquals(1, userDataBase.searchUsers(null, REALM, "", true, 200).size());
+        blocks.deleteAll(aliceId);
+        blocks.deleteAll(bobId);
+    }
+
+    @Test
+    @DisplayName("The roles of several accounts are read together, those without one left out")
+    void rolesTogether() {
+        RoleDataBase roles = new RoleDataBase(dbManager);
+        roles.saveRoleIds(REALM, aliceId, java.util.Set.of("t10.admin", "t10.user"));
+
+        assertEquals(java.util.Map.of(aliceId, roles.findRoleIds(REALM, aliceId)),
+                roles.findRoleIds(REALM, List.of(aliceId, bobId)));
+        assertTrue(roles.findRoleIds(REALM, List.<String>of()).isEmpty());
+        roles.deleteByUser(REALM, aliceId);
+    }
+
+    @Test
+    @DisplayName("Two names alike but for their capitals are found, and reported")
+    void namesAlike() {
+        String realm = "realm-alike-" + RUN_ID;
+        createUser("Admin", "upper-" + RUN_ID + "@example.com", realm);
+        createUser("admin", "lower-" + RUN_ID + "@example.com", realm);
+        createUser("other", "other-" + RUN_ID + "@example.com", realm);
+
+        assertEquals(2, userDataBase.findIdUsersByUsername(realm, "ADMIN").size());
+        assertEquals(List.of("admin"), userDataBase.findNamesAlike(realm));
     }
 
     @Test

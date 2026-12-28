@@ -13,8 +13,6 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>21</maven.compiler.release>
-        <maven.compiler.source>21</maven.compiler.source>
-        <maven.compiler.target>21</maven.compiler.target>
 
         <release.url>https://maven.project-t48.com/repository/projectt48-release</release.url>
         <snapshot.url>https://maven.project-t48.com/repository/projectt48-snapshot</snapshot.url>
@@ -52,6 +50,8 @@
         <tomcat.version>11.0.30</tomcat.version>
         <!-- Tests tagged "slow" (real PBKDF2 hashing) run with -Pfull only; see docs/ARCHITECTURE.md. -->
         <test.excludedGroups>slow</test.excludedGroups>
+        <!-- How many test processes at once; more on a large machine: -Dtest.forks=12 -->
+        <test.forks>4</test.forks>
     </properties>
 
     <distributionManagement>
@@ -330,14 +330,33 @@
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>app.properties</exclude>
+                </excludes>
+            </resource>
+            <!-- The version, the one thing Maven writes in a resource (T10Version). -->
+            <resource>
+                <directory>src/main/resources</directory>
                 <filtering>true</filtering>
+                <includes>
+                    <include>app.properties</include>
+                </includes>
             </resource>
             <resource>
                 <directory>docs</directory>
                 <targetPath>docs</targetPath>
                 <filtering>false</filtering>
+                <!-- The pages the admin panel shows (DocPage): plans and reviews stay out of the jar. -->
                 <includes>
-                    <include>*.md</include>
+                    <include>00-MENU.md</include>
+                    <include>01-INTEGRATION.md</include>
+                    <include>02-CONFIGURATION.md</include>
+                    <include>03-SECURITE.md</include>
+                    <include>04-EXPLOITATION.md</include>
+                    <include>05-PANEL-ADMIN.md</include>
+                    <include>06-LANGUE-ET-THEME.md</include>
+                    <include>ARCHITECTURE.md</include>
                 </includes>
             </resource>
         </resources>
@@ -414,7 +433,7 @@
                     <excludes>
                         <exclude>Test.java</exclude>
                     </excludes>
-                    <forkCount>4</forkCount>
+                    <forkCount>${test.forks}</forkCount>
                     <reuseForks>true</reuseForks>
                     <excludedGroups>${test.excludedGroups}</excludedGroups>
                     <environmentVariables>

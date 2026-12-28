@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.166</version>
+    <version>0.0.192</version>
 </dependency>
 ```
 
@@ -373,8 +373,7 @@ public class RemboursementsView extends Composite<VerticalLayout> { }
 | `allowPendingTwoFactor` | `false` | sans effet sur une vue ; réservé aux servlets |
 | `captchaExempt` | `false` | `true` = les connexions, créations de compte et vérifications de clé de secours faites par ce servlet ne passent pas par le captcha du realm ; sans effet sur une vue |
 
-**Une seule règle d'accès, par permission (depuis 0.0.177)** — voir
-[le plan des permissions](PLAN-PERMISSIONS.md). Une vue ou un servlet privé exige, en plus de
+**Une seule règle d'accès, par permission (depuis 0.0.177).** Une vue ou un servlet privé exige, en plus de
 l'authentification, une permission **sur le realm résolu** :
 
 - `@RequiredPermission("…")`, posée à côté de `@AccountRealm`, quand elle est là : une permission
@@ -397,6 +396,11 @@ que le realm ne connaît pas, ou `@RequiredPermission` sans `@AccountRealm`, ref
 > inclut `t10.membre`. `t10.exploitant` (l'ancien `DEV`) reste à part : administrer l'installation
 > n'est pas administrer un realm.
 
+**Un servlet sans déclaration est refusé** à tout le monde (500, raison au journal). Un servlet public que
+vous n'écrivez pas, d'une bibliothèque par exemple, se nomme dans la classe du realm : `unguardedServlets()`
+par classe, `unguardedServletPackages()` par paquet, `unguardedServletNames()` par nom d'enregistrement
+quand sa classe ne se retrouve pas.
+
 La protection tient au filtre HTTP de T10, qui voit chaque requête — pages, onglets Vaadin ouverts,
 servlets. À chaque navigation, `AccountSecurityFilter` décide où elle mène (captcha, connexion, page
 demandée) et déclare ce que l'onglet exige ; le filtre refuse ensuite toute requête de cet onglet
@@ -406,11 +410,11 @@ chaque vue annotée — voir [Architecture](ARCHITECTURE.md#filtre-http-et-garde
 ### Une portion de page qui dépend d'un autre realm
 
 `RealmPortion` (T10-vaadin) pose dans une page une partie qui appartient à un autre realm que cette
-page, avec ou sans rôle exigé sur ce realm :
+page, avec ou sans permission exigée sur ce realm :
 
 ```java
 add(new RealmPortion(Billing.class, () -> new InvoicesCard()));
-add(new RealmPortion(Billing.class, Role.ADMIN, () -> new RefundsCard()));
+add(new RealmPortion(Billing.class, T10Permissions.ACCOUNTS_MANAGE, () -> new RefundsCard()));
 ```
 
 - **Sans connexion terminée à ce realm, rien** : le contenu n'est pas construit, rien n'en part vers
@@ -511,8 +515,8 @@ switch (result) {
 > **Une inscription dépose une demande.** `Accounts.registerAccount` renvoie un `AccountRequest`, pas
 > un identifiant de compte. `isCreated()` — le compte existe et `idUser()` le nomme ; ses clés de secours lui
 > seront remises à sa première connexion, T10 les a commandées à la création. `isPending()` — la demande attend :
-> l'adresse appartient déjà à une identité d'un autre realm, ou le realm déclare
-> `withAccountVerification(...)`. Dites-le clairement (« compte en cours de validation ») et ne
+> l'adresse appartient déjà à une identité d'un autre realm, ou le realm valide
+> ses inscriptions (`accountVerificationRequired()`). Dites-le clairement (« compte en cours de validation ») et ne
 > promettez pas de compte.
 >
 > Une adresse s'inscrit **une fois** par realm : une deuxième inscription ne dépose rien et répond
@@ -521,13 +525,13 @@ switch (result) {
 >
 > **Deux accords possibles, un par partie.** Une demande attend l'accord du **titulaire de
 > l'adresse** quand celle-ci appartient déjà à une identité (`awaitsUser()`), et celui **du realm**
-> quand il déclare `withAccountVerification(...)` (`awaitsAdmin()`) — les deux à la fois pour une
+> quand il valide ses inscriptions (`awaitsAdmin()`) — les deux à la fois pour une
 > adresse connue sur un realm qui valide. Chaque accord a sa colonne (`requestApprovalUser`,
 > `requestApprovalAdmin`) ; celui qui n'est pas requis est donné d'office au dépôt, et c'est le
 > **dernier** accord attendu, d'où qu'il vienne, qui crée le compte.
 >
 > Accord du realm : `Accounts.validateAccountRequest(realm, adresse, idDemande)` après votre propre
-> confirmation de l'adresse (T10 n'envoie rien), ou `Admin.validateAccountRequest(..., session)` pour
+> confirmation de l'adresse (T10 n'écrit à personne sans serveur de mails), ou `Admin.validateAccountRequest(..., session)` pour
 > un ADMIN du realm — l'écran de T10 est l'onglet *Inscriptions en attente* du panneau
 > d'administration. Accord du titulaire : `Accounts.approveAccountRequest(realm, idDemande,
 > cléDeSecours, session)`, depuis *Mon compte* → onglet *Mes realms*. Les deux renvoient l'identité
@@ -629,18 +633,19 @@ switch (result) {
 |---|---|
 | `Auth` | `login` · `verifyOtp` · `logout` · `logoutAll` · `isAuthenticated` · `getAuthenticatedRealms` · `consumeSessionExpired` · `consumeAccountBlocked` · `consumePendingAccountRequestsNotice` |
 | `Accounts` | inscription : `registerAccount` · `registerAccountAndOpenSession` · `fileRegistration` · `commitRegistration` · `discardRegistration` · `signInAfterRegistration` · `checkRegistrationAllowed` · `existsByUsername` · `isFirstRun` — demandes : `validateAccountRequest` · `rejectAccountRequest` · `getAccountRequest` · `listAccountRequests` · `listAccountRequestsAwaitingAdmin` · `listRefusedAccountRequests` · `myAccountRequests` · `myPendingAccountRequests` · `approveAccountRequest` · `refuseAccountRequest` · `reopenRefusedRequest` · `consumeAccountRequestDetails` · `approveConsumedAccountRequest` · `dismissConsumedAccountRequest` · `createAccountForConsumedRequest` · `createAccountOnRealm` — compte : `getCurrentUser` · `getUserInfo` · `getUsername` · `updateUsername` · `updatePassword` · `verifyPassword` · `idUserForRescue` · `isRegistrationComplete` · `pendingRegistrationStep` — mot de passe : `isPasswordValid` · `getPasswordRequirements` · `getPasswordPolicy` · `getDeclaredPasswordPolicy` · `setPasswordPolicyOverride` · `resetPasswordPolicyOverride` · `getPasswordPolicyOverride` |
-| `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` |
+| `Otp` | `generateNewOtpSecret` · `generateOtpQrCode` · `verifyTemporaryOtp` · `updateTwoFactorSecret` · `isUseOtp` — à refaire : `demandRenewal` · `demandRenewalOfRealm` · `demandRenewalEverywhere` · `isRenewalDue` · `renew` |
+| `Connections` | `list` · `listFor` · `close` · `emergencyLock` · `emergencyLockDuration` · `isEmergencyLock` — les connexions ouvertes d'un compte (*Mon compte* → *Connexions*) : les voir, en fermer une, tout verrouiller en urgence |
 | `RescueKeys` | `verifyRescueKey` · `countRemainingRescueKeys` · `getRescueKeyLength` · `regenerateRescueKeys` (code de l'hôte seulement) |
 | `Passkeys` | `isPasskeyLoginAvailable` · `startPasskeyRegistration` · `finishPasskeyRegistration` · `registerPasskey` · `startPasskeyLogin` · `loginWithPasskey` · `listPasskeys` · `revokePasskey` |
 | `Oidc` | `listOidcProviders` · `getOidcProvider` · `discoverOidcProvider` · `registerOidcProviderByDiscovery` · `unregisterOidcProvider` · `buildOidcAuthorizationUrl` · `handleOidcCallback` · `consumeCallbackFailure` · `buildOidcProbeUrl` · `isProbe` · `handleOidcProbe` · `consumeProbeResult` — liens : `startLinking` · `isLinking` · `handleOidcLink` · `consumeLinkResult` · `myLinks` · `unlink` — session : `lastSignIn` · `signInsOf` · `endSessions` · `rememberAfterSignOut` |
 | `Roles` | `getRoles` · `hasRole` · `addRole` · `removeRole` · `setRoles` · `getRoleIds` · `setRoleIds` · `addRoleId` · `removeRoleId` · `hasRoleOnAnyAuthenticatedRealm` · `authenticatedRealmsWithRole` |
 | `Permissions` | `has` · `of` · `realmsWith` · `hasOnAnyRealm` · `catalog` · `canGrant` · `roleLabel` · `permissionLabel` |
-| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `isResetAtStart` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
+| `Realms` | `getRealmConfig` · `getAllRealmIds` · `isRealmRegistered` · `validateConfiguration` · `isSelfRegistrationAllowed` · `getCurrentRealmConfig` · `getCurrentRealmId` · `setRequestedRealm` · `setReturnLocation` · `consumeReturnLocation` · `defaultLandingPath` · `getDefaultRealmId` · `ownsGlobalSettings` · `defaultRealmRefusal` · `refusalAsDefault` · `defaultRealmCandidates` · `pendingDefaultRealm` · `chooseDefaultRealmAtNextStart` · `cancelPendingDefaultRealm` · `setSessionTimeout` · `getSessionTimeout` · `setRealmConfigOverride` · `resetRealmConfigOverride` |
 | `Uploads` | `maxBytes` · `maxBytesAsInt` · `setMaxBytes` · `DEFAULT_BYTES` · `MIN_BYTES` · `MAX_BYTES` — la taille maximale des fichiers envoyés, par realm |
 | `Admin` | `registerAdminAccount` · `listAccountRequests` · `validateAccountRequest` · `rejectAccountRequest` · `listRefusedAccountRequests` · `reopenAccountRequest` · `setBootstrapAdminEnabled` · `isBootstrapAdminEnabled` · `searchUsers` · `countUsers` · `getActiveBlock` · `blockAccount` · `unblockAccount` · `canBlockGlobally` · `updateRoles` · `updateRoleIds` |
 | `Prefs` | `getPreferences` · `updatePreferences` · `setDarkTheme` · `setCompactDisplay` · `setAccent` · `getAccent` · `getRealmDisplay` · `setLanguage` (chacun sans toucher aux autres) · `isCompactDisplay` · `isDarkTheme` · `getLocale` · `translate` |
 | `Rgpd` | `export` · `eraseAccount` · `eraseIdentity` — chacun exécute un ordre prêt, voir `Orders` |
-| `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `hasKeysWaiting` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
+| `Orders` | `ask` · `withdraw` · `waiting` · `isReady` · `keysToNote` · `keysNoted` · `hasOffer` · `takeOffer` |
 | `Captcha` | `isEnabled` · `resolveConfig` · `setConfig` · `resetConfig` · `markPassed` · `isPassed` · `peekChallengeTargetRealm` · `peekChallengeConfigRealm` · `clearChallenge` |
 | `Tokens` | `issue` · `verify` · `check` · `list` · `revoke` · `revokeAll` |
 | `SessionRenewals` | `issue` · `renew` · `revoke` · `touch` · `isRenewalToken` · `policy` · `setPolicy` — le renouvellement des sessions sans navigateur, par jeton jamais par mot de passe (T10-rest l'appelle) |
@@ -833,7 +838,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.166</version>
+    <version>0.0.192</version>
 </dependency>
 ```
 

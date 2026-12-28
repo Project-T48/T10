@@ -89,16 +89,11 @@ public record DbMove(@Nullable StoreMove accounts, @Nullable StoreMove vault, @N
 
     /** What happens to this database — null when it stays where it is. */
     public @Nullable StoreMove get(DbStore store) {
-        if (store.equals(T10Databases.ACCOUNTS)) {
-            return accounts;
-        }
-        if (store.equals(T10Databases.VAULT)) {
-            return vault;
-        }
-        if (store.equals(T10Databases.CONFIGURATION)) {
-            return configuration;
-        }
-        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
+        return switch (store) {
+            case ACCOUNTS -> accounts;
+            case VAULT -> vault;
+            case CONFIGURATION -> configuration;
+        };
     }
 
     /** The databases the move names: put elsewhere, or filled where they are. */

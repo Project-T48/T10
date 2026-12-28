@@ -18,42 +18,12 @@ import static com.projectt48.T10.functions.T10Instance.getPath;
  */
 public record T10Databases(DbManager accounts, DbManager vault, DbManager configuration) {
 
-    public static final DbStore ACCOUNTS = new DbStore("accounts", "classpath:db/migration/T10/accounts", List.of(
-            "confUser",
-            "confUserRealm",
-            "confUserSetting",
-            "confUserRole",
-            "userKey",
-            "userWebAuthnCredential",
-            "userDeviceToken",
-            "userBlock",
-            "userApiToken",
-            "userSessionRenewal",
-            "confAccountBlobVerif",
-            "confUserRegistrationStep",
-            "userPendingOrder",
-            "userOidcLink",
-            "confInstallation"));
-    public static final DbStore VAULT = new DbStore("vault", "classpath:db/migration/T10/vault", List.of(
-            "confEncryptKeyVault",
-            "confHashValueVault",
-            "confHashParameterVault",
-            "confVaultKey",
-            "confInstallation"));
-    public static final DbStore CONFIGURATION = new DbStore("configuration",
-            "classpath:db/migration/T10/configuration", List.of(
-            "confCaptchaConfig",
-            "confOidcProvider",
-            "confRealmSetting",
-            "confRealmIcon",
-            "confConfigHistory",
-            "confMailServer",
-            "confMailRealm",
-            "confMailText",
-            "confInstallation"));
+    public static final DbStore ACCOUNTS = DbStore.ACCOUNTS;
+    public static final DbStore VAULT = DbStore.VAULT;
+    public static final DbStore CONFIGURATION = DbStore.CONFIGURATION;
 
     /** T10's databases, in the order they are shown. */
-    public static final List<DbStore> STORES = List.of(ACCOUNTS, VAULT, CONFIGURATION);
+    public static final List<DbStore> STORES = List.of(DbStore.values());
 
     /**
      * Every column that names an entry of the vault: what VaultOrphanSweep reads to know which
@@ -124,16 +94,11 @@ public record T10Databases(DbManager accounts, DbManager vault, DbManager config
 
     /** The database of this store. */
     public DbManager get(DbStore store) {
-        if (store.equals(ACCOUNTS)) {
-            return accounts;
-        }
-        if (store.equals(VAULT)) {
-            return vault;
-        }
-        if (store.equals(CONFIGURATION)) {
-            return configuration;
-        }
-        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
+        return switch (store) {
+            case ACCOUNTS -> accounts;
+            case VAULT -> vault;
+            case CONFIGURATION -> configuration;
+        };
     }
 
     /** Closes the three pools. */

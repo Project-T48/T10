@@ -1,8 +1,12 @@
 package com.projectt48.T10.service;
 
+import com.projectt48.T10.api.Connections;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.RgpdCategory;
+import com.projectt48.T10.mail.AddressRule;
 import com.projectt48.T10.records.ApiTokenExport;
+import com.projectt48.T10.records.RgpdAccountRequest;
+import com.projectt48.T10.records.RgpdActivity;
 import com.projectt48.T10.records.RgpdRealmData;
 
 import java.util.ArrayList;
@@ -58,11 +62,13 @@ public class RgpdService {
             if (included.contains(RgpdCategory.IDENTITY)) {
                 entry.identity(userService.email(idUser), userService.username(realmId, idUser),
                         AppContext.get().getOidcLinkService().list(realmId, idUser));
+                entry.address(AddressRule.isConfirmed(realmId, idUser), accountRequests(realmId, idUser));
             }
             if (included.contains(RgpdCategory.AUTHENTICATION)) {
                 entry.authentication(userService.level(realmId, idUser),
                         userService.algo(realmId, idUser),
                         userService.isUseOtp(realmId, idUser));
+                entry.passkeys(AppContext.get().getWebAuthnService().listForExport(realmId, idUser));
             }
             if (included.contains(RgpdCategory.ROLES)) {
                 entry.roles(roleService.getRoleIds(realmId, idUser));
@@ -75,6 +81,9 @@ public class RgpdService {
                         .map(ApiTokenExport::from)
                         .toList());
             }
+            if (included.contains(RgpdCategory.ACTIVITY)) {
+                entry.activity(activity(realmId, idUser));
+            }
             if (included.contains(RgpdCategory.PREFERENCES)) {
                 entry.preferences(userSettingService.getUserSetting(idUser));
             }
@@ -82,6 +91,30 @@ public class RgpdService {
             rgpdList.add(entry.build());
         }
         return rgpdList;
+    }
+
+    private static List<RgpdAccountRequest> accountRequests(String realmId, String idUser) {
+        String email = AppContext.get().getUserService().email(idUser);
+        return AppContext.get().getAccountVerifiedService().getAllRecordsNoBlobForEmail(email).stream()
+                .filter(request -> request.realmId().equals(realmId))
+                .map(request -> new RgpdAccountRequest(request.idRequest(), request.usernameRequested(),
+                        request.browserContext(), String.valueOf(request.requestApprovalUser()),
+                        String.valueOf(request.requestApprovalAdmin()), request.createdAt()))
+                .toList();
+    }
+
+    private static RgpdActivity activity(String realmId, String idUser) {
+        return new RgpdActivity(
+                Connections.listFor(realmId, idUser).stream()
+                        .map(open -> new RgpdActivity.Connection(open.openedAt(), open.lastActivityAt(), open.browser(),
+                                open.channel()))
+                        .toList(),
+                AppContext.get().getDeviceTokenService().list(idUser, realmId),
+                AppContext.get().getUserService().accountBlob(realmId, idUser).deviceCount(),
+                AppContext.get().getUserBlockService().active(idUser, realmId).stream()
+                        .map(block -> new RgpdActivity.Block(block.idRealm() == null, block.timestampStart(),
+                                block.isPermanent() ? null : block.timestampEnd()))
+                        .toList());
     }
 
     public static void deleteRealm(String realmId, String idUser) {

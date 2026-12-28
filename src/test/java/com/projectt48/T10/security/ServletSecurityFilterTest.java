@@ -143,6 +143,52 @@ class ServletSecurityFilterTest extends AppContextTestBase {
         assertFalse(response.header("WWW-Authenticate").contains("Basic"), response.header("WWW-Authenticate"));
     }
 
+    /** Registered after the scan of the start, and declared by nobody. */
+    static class UndeclaredServlet extends HttpServlet {
+    }
+
+    @AccountRealm(access = RouteAccess.PRIVATE, allowCrossSite = true)
+    static class OpenToOtherSitesServlet extends HttpServlet {
+    }
+
+    @Test
+    @DisplayName("A servlet nothing declares is refused to everybody, a request no servlet takes goes on")
+    void undeclaredServletIsRefused() throws Exception {
+        FakeHttp.Response response = new FakeHttp.Response();
+
+        RecordingChain chain = run(new FakeHttp.Request().session(new FakeHttpSession())
+                .servlet("undeclared", UndeclaredServlet.class), response);
+
+        assertFalse(chain.reached);
+        assertEquals(500, response.status());
+        assertTrue(run(new FakeHttp.Request().session(new FakeHttpSession()), new FakeHttp.Response()).reached);
+    }
+
+    @Test
+    @DisplayName("A page of another site does not write with its visitor's session, unless the servlet says so")
+    void anotherSiteDoesNotWrite() throws Exception {
+        HttpSession session = new FakeHttpSession();
+        loginOnHost(session);
+        FakeHttp.Response refused = new FakeHttp.Response();
+
+        assertFalse(run(from(session, "Sec-Fetch-Site", "cross-site", PrivateServlet.class), refused).reached);
+        assertEquals(403, refused.status());
+        assertTrue(refused.body().contains("\"cross_site\""), refused.body());
+        assertFalse(run(from(session, "Origin", "https://evil.example", PrivateServlet.class), new FakeHttp.Response()).reached);
+
+        assertTrue(run(from(session, "Sec-Fetch-Site", "same-origin", PrivateServlet.class), new FakeHttp.Response()).reached);
+        assertTrue(run(from(session, "Origin", "https://app.example:8443", PrivateServlet.class), new FakeHttp.Response()).reached);
+        assertTrue(run(from(session, "Sec-Fetch-Site", "cross-site", PrivateServlet.class).method("GET"),
+                new FakeHttp.Response()).reached, "A reading changes nothing");
+        assertTrue(run(from(session, "Sec-Fetch-Site", "cross-site", OpenToOtherSitesServlet.class),
+                new FakeHttp.Response()).reached);
+    }
+
+    private static FakeHttp.Request from(HttpSession session, String header, String value, Class<?> servlet) {
+        return new FakeHttp.Request().session(session).servlet("s-" + servlet.getSimpleName(), servlet).method("POST")
+                .header("Host", "app.example").header(header, value);
+    }
+
     @Test
     @DisplayName("A token that is sent and refused is told so, not asked to authenticate")
     void refusedTokenIsInvalidCredentials() throws Exception {

@@ -1,6 +1,7 @@
 package com.projectt48.T10.db;
 
 import com.projectt48.T10.enums.DatabaseType;
+import com.projectt48.T10.enums.DbTargetCheck;
 import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.functions.DbConnectivityTester;
 import com.projectt48.T10.functions.T10Instance;
@@ -27,7 +28,7 @@ import java.util.function.Function;
  * time one is used:
  *
  * <ul>
- *     <li>nothing recorded yet — the first start: what the application gives RealmRegister#databases,
+ *     <li>nothing recorded yet — the first start: what the application gives RealmSettingsSupport#databases,
  *     else a local H2 file. Its connections and what the targets hold are checked first; a failure
  *     refuses the start and records nothing, so that a wrong seed never stands in the way of the
  *     next start;</li>
@@ -162,7 +163,7 @@ public final class StructureBoot {
             if (applied != null) {
                 DbStructureStore.forgetPrevious();
                 DbStructureStore.cancelMove();
-                LogAPI.info("StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::name).toList()
+                LogAPI.info("StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::id).toList()
                         + " moved.");
                 noteLeft();
             }
@@ -255,7 +256,7 @@ public final class StructureBoot {
                 DbStructureStore.record(current);
                 applied = move.get();
                 LogAPI.info("StructureBoot", "[T10] Move validated from the DevCenter applied at this start: "
-                        + move.get().moved().stream().map(DbStore::name).toList() + ".");
+                        + move.get().moved().stream().map(DbStore::id).toList() + ".");
             } else {
                 String reason = "Move refused at this start: " + problem;
                 DbStructureStore.setMoveAside(reason);
@@ -281,7 +282,7 @@ public final class StructureBoot {
         for (DbStore store : T10Databases.STORES) {
             String problem = connectionProblem(store, seed.get(store));
             if (problem != null) {
-                problems.add("database '" + store.name() + "': " + problem);
+                problems.add("database '" + store.id() + "': " + problem);
             }
         }
         if (problems.isEmpty()) {
@@ -343,7 +344,7 @@ public final class StructureBoot {
             return prefix;
         }
         DbConnectivityTester.Result result = switch (config.type()) {
-            case H2_LOCAL -> new DbConnectivityTester.Result(true, "");
+            case H2_LOCAL -> new DbConnectivityTester.Result(DbTargetCheck.ACCEPTED, "");
             case POSTGRESQL_REMOTE -> DbConnectivityTester.testPostgres(config.host(), config.port(),
                     DbManager.databaseOf(store, config), config.user(), config.password(), config.parameters());
             case H2_REMOTE -> DbConnectivityTester.testH2Remote(config.host(), config.port(),
@@ -364,7 +365,7 @@ public final class StructureBoot {
                     identities.put(store, DbManager.identityOf(store, place.config()));
                 }
             } catch (RuntimeException e) {
-                return "database '" + store.name() + "': " + e.getMessage();
+                return "database '" + store.id() + "': " + e.getMessage();
             }
         }
         List<DbStore> stores = new ArrayList<>(identities.keySet());
@@ -372,7 +373,7 @@ public final class StructureBoot {
             for (int j = i + 1; j < stores.size(); j++) {
                 String conflict = DbSeparation.conflict(identities.get(stores.get(i)), identities.get(stores.get(j)));
                 if (conflict != null) {
-                    return "databases '" + stores.get(i).name() + "' and '" + stores.get(j).name() + "' " + conflict;
+                    return "databases '" + stores.get(i).id() + "' and '" + stores.get(j).id() + "' " + conflict;
                 }
             }
         }
@@ -390,7 +391,7 @@ public final class StructureBoot {
             try {
                 rows.put(store, peek(store, seed.get(store), false));
             } catch (SQLException | RuntimeException e) {
-                return "database '" + store.name() + "': what it holds cannot be read (" + e.getMessage() + ")";
+                return "database '" + store.id() + "': what it holds cannot be read (" + e.getMessage() + ")";
             }
         }
         Set<String> installations = new LinkedHashSet<>();
@@ -437,13 +438,13 @@ public final class StructureBoot {
             DbMove.StoreMove storeMove = move.get(store);
             String problem = connectionProblem(store, storeMove.place());
             if (problem != null) {
-                return "database '" + store.name() + "': " + problem;
+                return "database '" + store.id() + "': " + problem;
             }
             Optional<InstallationIdentity.Row> row;
             try {
                 row = peek(store, storeMove.place(), false);
             } catch (SQLException | RuntimeException e) {
-                return "database '" + store.name() + "': what it holds cannot be read (" + e.getMessage() + ")";
+                return "database '" + store.id() + "': what it holds cannot be read (" + e.getMessage() + ")";
             }
             // The seal in force names this instance's database: it says nothing of another's,
             // which takes the three places together.
@@ -456,7 +457,7 @@ public final class StructureBoot {
                 try {
                     PendingRestore.checkDeposit(store, DbEngine.of(storeMove.place().config().type()), move.importSet());
                 } catch (IllegalStateException e) {
-                    return "database '" + store.name() + "': " + e.getMessage();
+                    return "database '" + store.id() + "': " + e.getMessage();
                 }
             }
         }
@@ -481,22 +482,22 @@ public final class StructureBoot {
         return switch (content) {
             case KEEP -> {
                 if (row.isEmpty()) {
-                    yield "database '" + store.name() + "' is empty, and the move keeps what it holds.";
+                    yield "database '" + store.id() + "' is empty, and the move keeps what it holds.";
                 }
                 if (!row.get().installationId().equals(move.installationId())) {
-                    yield "database '" + store.name() + "' belongs to another instance than the one the move keeps.";
+                    yield "database '" + store.id() + "' belongs to another instance than the one the move keeps.";
                 }
                 if (currentSeal != null && !currentSeal.equals(row.get().seal())) {
-                    yield "database '" + store.name() + "' is an older database of this instance, not the one in use.";
+                    yield "database '" + store.id() + "' is an older database of this instance, not the one in use.";
                 }
                 yield null;
             }
             case EMPTY -> row.isPresent()
-                    ? "database '" + store.name() + "' is not empty: it holds the data of instance "
+                    ? "database '" + store.id() + "' is not empty: it holds the data of instance "
                     + row.get().installationId() + "."
                     : null;
             case IMPORT -> row.isPresent() && !row.get().installationId().equals(move.validatedOn()) && !move.takesOther()
-                    ? "database '" + store.name() + "' holds the data of instance " + row.get().installationId()
+                    ? "database '" + store.id() + "' holds the data of instance " + row.get().installationId()
                     + ", and the move does not take another instance's databases."
                     : null;
         };
@@ -517,14 +518,14 @@ public final class StructureBoot {
             }
             String problem = DbManager.prefixProblem(store, place.config());
             if (problem != null) {
-                throw new IllegalStateException("[T10] Start refused: database '" + store.name() + "': "
+                throw new IllegalStateException("[T10] Start refused: database '" + store.id() + "': "
                         + problem + " A structure recorded without the prefix is not taken over. To keep these "
                         + "databases: rename each with the prefix ("
                         + (place.config().type() == com.projectt48.T10.enums.DatabaseType.POSTGRESQL_REMOTE
                         ? "ALTER SCHEMA " + DbManager.schemaOf(store, place.config()) + " RENAME TO "
-                        + T10Instance.prefix() + store.name()
+                        + T10Instance.prefix() + store.id()
                         : "the file of database " + DbManager.databaseOf(store, place.config()) + " on the H2 server, to "
-                        + T10Instance.prefix() + store.name()) + "), have the application's code give those names, delete "
+                        + T10Instance.prefix() + store.id()) + "), have the application's code give those names, delete "
                         + DbStructureStore.structureFile() + " and start — they are taken back with their content. "
                         + "To start from new databases instead: delete " + T10Instance.folder() + ".");
             }
@@ -539,7 +540,7 @@ public final class StructureBoot {
             }
             DbTarget given = host.apply(store);
             if (given == null || given.dataSource() == null) {
-                throw new IllegalStateException("[T10] Start refused: database '" + store.name() + "' is supplied by "
+                throw new IllegalStateException("[T10] Start refused: database '" + store.id() + "' is supplied by "
                         + "the application since the first start, and it did not give it at this one. Call "
                         + "the default realm's databases() with its DbTarget.of(dataSource). T10 never "
                         + "falls back on a local file: an empty database beside the others would lose their data.");
@@ -568,7 +569,7 @@ public final class StructureBoot {
             }
             if (difference != null) {
                 hostDifferences.add(difference);
-                LogAPI.warn("StructureBoot", "[T10] Database '" + store.name() + "': "
+                LogAPI.warn("StructureBoot", "[T10] Database '" + store.id() + "': "
                         + (difference.givesItsOwnPool() ? "the application gives its own pool"
                         : "the application's code describes " + difference.declared())
                         + ", T10 uses " + place + " — the structure recorded since the first start. The application's "

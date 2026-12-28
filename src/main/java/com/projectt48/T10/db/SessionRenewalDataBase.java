@@ -2,8 +2,10 @@ package com.projectt48.T10.db;
 
 import jakarta.annotation.Nullable;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
 
@@ -139,6 +141,14 @@ public class SessionRenewalDataBase {
         List<Row> rows = queryList(dbManager, COLUMNS + " WHERE idRealm = ?", SessionRenewalDataBase::toRow, idRealm);
         rows.forEach(this::deleteRow);
         return rows.size();
+    }
+
+    /** Every lineage these accounts hold on this realm, hashes included. */
+    public void deleteAccounts(Collection<String> idUsers, String idRealm) {
+        Set<String> cut = Set.copyOf(idUsers);
+        queryList(dbManager, COLUMNS + " WHERE idRealm = ?", SessionRenewalDataBase::toRow, idRealm).stream()
+                .filter(row -> cut.contains(row.idUser()))
+                .forEach(this::deleteRow);
     }
 
     /** Every lineage of this account, on every realm. */

@@ -162,7 +162,7 @@ public final class BruteForceGuard {
     }
 
     /** The realm a key belongs to. */
-    static String realmOf(String key) {
+    public static String realmOf(String key) {
         if (key == null) {
             return null;
         }

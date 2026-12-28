@@ -11,6 +11,12 @@ public sealed interface AuthResult {
      * instead, never this.
      */
     record Success(String idUser, String deviceToken) implements AuthResult {
+
+        /** Without the device's token: what is logged is read by others. */
+        @Override
+        public String toString() {
+            return "Success[idUser=" + idUser + "]";
+        }
     }
 
     /**
@@ -25,6 +31,12 @@ public sealed interface AuthResult {
      * @param deviceToken as in {@link Success}: the device is recognised next time, whatever is owed
      */
     record ArrivalRequired(String idUser, HandOffStep step, String deviceToken) implements AuthResult {
+
+        /** Without the device's token: what is logged is read by others. */
+        @Override
+        public String toString() {
+            return "ArrivalRequired[idUser=" + idUser + ", step=" + step + "]";
+        }
     }
 
     /**

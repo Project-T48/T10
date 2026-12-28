@@ -10,6 +10,7 @@ import com.projectt48.T10.security.T10Permissions;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -31,6 +32,11 @@ public class RoleService {
             return new LinkedHashSet<>();
         }
         return roleRepository.findRoleIds(realmId, idUser);
+    }
+
+    /** The same for several accounts, read together — those without a role left out. */
+    public Map<String, Set<String>> getRoleIds(String realmId, Collection<String> idUsers) {
+        return roleRepository.findRoleIds(realmId, idUsers);
     }
 
     /** The shipped roles idUser holds on this realm, as given — the realm's own roles left out. */

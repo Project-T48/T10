@@ -45,7 +45,8 @@ public final class InstallationIdentity {
         try (Connection connection = database.getConnection()) {
             return read(connection);
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Database '" + database.store().name()
+            // An outage, said as one: at a start, it is not databases that do not go together.
+            throw JdbcSupport.failure("Database '" + database.store().id()
                     + "': its installation cannot be read: " + e.getMessage(), e);
         }
     }
@@ -117,7 +118,7 @@ public final class InstallationIdentity {
                 connection.setAutoCommit(autoCommit);
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Database '" + database.store().name()
+            throw new IllegalStateException("[T10] Database '" + database.store().id()
                     + "': its installation cannot be written: " + e.getMessage(), e);
         }
     }
@@ -190,7 +191,7 @@ public final class InstallationIdentity {
             DbMove.StoreMove move = applied == null ? null : applied.get(store);
             if (row.isEmpty()) {
                 if (move == null || move.content() != DbMove.Content.EMPTY) {
-                    throw new IllegalStateException("[T10] Database '" + store.name() + "' is new, beside databases "
+                    throw new IllegalStateException("[T10] Database '" + store.id() + "' is new, beside databases "
                             + "of instance " + found + ": it was replaced without a move from the DevCenter. Put "
                             + "the database back, or move it from the DevCenter's structure screen.");
                 }
@@ -205,7 +206,7 @@ public final class InstallationIdentity {
             } else {
                 String wanted = takenOver ? null : expected.get(store);
                 if (wanted != null && !wanted.equals(row.get().seal())) {
-                    throw new IllegalStateException("[T10] Database '" + store.name() + "' belongs to this "
+                    throw new IllegalStateException("[T10] Database '" + store.id() + "' belongs to this "
                             + "instance but is not the one the structure expects there: an older copy, or a "
                             + "database this instance left. Put back the database in use, or move from the "
                             + "DevCenter.");
@@ -251,7 +252,7 @@ public final class InstallationIdentity {
 
     private static String describe(Map<DbStore, Optional<Row>> rows) {
         return rows.entrySet().stream()
-                .map(entry -> entry.getKey().name() + ": " + entry.getValue().map(Row::installationId).orElse("none"))
+                .map(entry -> entry.getKey().id() + ": " + entry.getValue().map(Row::installationId).orElse("none"))
                 .collect(Collectors.joining(", "));
     }
 }

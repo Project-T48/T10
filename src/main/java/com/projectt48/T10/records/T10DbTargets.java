@@ -20,15 +20,10 @@ public record T10DbTargets(@Nullable DbTarget accounts, @Nullable DbTarget vault
 
     /** What the host gave for this database, null when nothing. */
     public @Nullable DbTarget get(DbStore store) {
-        if (store.equals(T10Databases.ACCOUNTS)) {
-            return accounts;
-        }
-        if (store.equals(T10Databases.VAULT)) {
-            return vault;
-        }
-        if (store.equals(T10Databases.CONFIGURATION)) {
-            return configuration;
-        }
-        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
+        return switch (store) {
+            case ACCOUNTS -> accounts;
+            case VAULT -> vault;
+            case CONFIGURATION -> configuration;
+        };
     }
 }

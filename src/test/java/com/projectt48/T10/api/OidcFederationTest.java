@@ -1,7 +1,9 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.context.AppContext;
+import com.projectt48.T10.enums.CredentialCheck;
 import com.projectt48.T10.enums.OidcLinkResult;
+import com.projectt48.T10.exceptions.SecretRequiredException;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.exceptions.IdentityProofRefusedException;
 import com.projectt48.T10.records.OidcDiscovery;
@@ -327,5 +329,22 @@ class OidcFederationTest extends AppContextTestBase {
         assertEquals(issuer + "/logout", used.discovery().endSessionEndpoint());
         assertNotNull(AppContext.get().getOidcProvider(HOST_REALM, providerId).orElseThrow().discovery(),
                 "Stored, so the next start does not ask again");
+    }
+
+    @Test
+    @DisplayName("A secret left empty is the one kept for this provider's address — never sent to another")
+    void emptySecretIsTheOneKept() {
+        Oidc.registerOidcProviderByDiscovery(HOST_REALM, providerId, "Renamed", issuer, "client-id", "", null, true);
+
+        OidcProviderConfig kept = Oidc.getOidcProvider(HOST_REALM, providerId).orElseThrow();
+        assertEquals("Renamed", kept.displayName());
+        assertFalse(kept.clientSecret().isBlank());
+        person.set(Map.of("sub", "nobody"));
+        nonce.set("unused");
+        assertEquals(CredentialCheck.ACCEPTED, Oidc.tryProvider(HOST_REALM, providerId, issuer, "client-id", ""));
+        assertThrows(SecretRequiredException.class,
+                () -> Oidc.tryProvider(HOST_REALM, providerId, "http://127.0.0.1:1/other", "client-id", ""));
+        assertThrows(SecretRequiredException.class,
+                () -> Oidc.tryProvider(HOST_REALM, "never-registered", issuer, "client-id", null));
     }
 }

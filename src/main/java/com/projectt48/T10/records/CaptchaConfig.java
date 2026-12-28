@@ -17,6 +17,11 @@ import java.io.Serializable;
  */
 public record CaptchaConfig(String realmId, CaptchaProvider provider, String siteKey, String secretKey,
                             boolean secretLost, boolean secretUnavailable) implements Serializable {
+    /** Without its secrets: what is logged is read by others. */
+    @Override
+    public String toString() {
+        return "CaptchaConfig[realmId=" + realmId + ", provider=" + provider + ", siteKey=" + siteKey + ", secretKey=" + (secretKey == null ? "null" : "******") + ", secretLost=" + secretLost + ", secretUnavailable=" + secretUnavailable + "]";
+    }
 
     public CaptchaConfig {
         if (realmId == null || realmId.isBlank()) {

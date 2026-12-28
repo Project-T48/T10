@@ -28,6 +28,11 @@ public record OidcProviderConfig(
         OidcDiscovery discovery,
         boolean logoutAtProvider
 ) implements Serializable {
+    /** Without its secrets: what is logged is read by others. */
+    @Override
+    public String toString() {
+        return "OidcProviderConfig[providerId=" + providerId + ", displayName=" + displayName + ", clientId=" + clientId + ", clientSecret=" + (clientSecret == null ? "null" : "******") + ", issuer=" + issuer + ", scopes=" + scopes + "]";
+    }
 
     /** What OIDC says an address is called. */
     public static final List<String> DEFAULT_EMAIL_CLAIMS = List.of("email");

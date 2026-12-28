@@ -36,7 +36,7 @@ public final class PeriodicTask {
             executor.scheduleAtFixedRate(() -> {
                 try {
                     task.run();
-                } catch (RuntimeException failure) {
+                } catch (RuntimeException | Error failure) {
                     // An exception would cancel every later run of a scheduled task: logged, and
                     // the next run tries again.
                     LogAPI.warn("PeriodicTask", "[T10] Task " + key + " failed, retrying at the next run: "

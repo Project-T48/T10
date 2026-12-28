@@ -22,6 +22,7 @@ import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.projectt48.T10.db.JdbcSupport.*;
@@ -48,7 +49,7 @@ public class UserDataBase {
 
     public void createGlobalUser(String idUser, String email) {
         String sql = "INSERT INTO confUser (idUser, email) VALUES (?, ?)";
-        executeUpdate(dbManager, sql, "Error creating the global identity for the email: " + email,
+        executeUpdate(dbManager, sql, "Error creating the global identity: " + idUser,
                 idUser, normalizeEmail(email));
     }
 
@@ -71,7 +72,7 @@ public class UserDataBase {
      * case-sensitive uk_user_email constraint silently allowing two.
      */
     private static String normalizeEmail(String email) {
-        return email == null ? null : email.trim().toLowerCase();
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
     // ==== confUserRealm methods ====
@@ -152,11 +153,24 @@ public class UserDataBase {
         String sql = "SELECT email FROM confUser WHERE idUser = ?";
         return querySingle(dbManager, sql, rs -> rs.getString("email"), idUser);
     }
-    /** Finds idUser by realm-scoped username. */
+
+    /** Who goes by exactly this name on this realm, or null. */
     public UserId findIdUserByUsername(String realmId, String username) {
         String sql = "SELECT idUser FROM confUserRealm WHERE realmId = ? AND username = ?";
         return querySingle(dbManager, sql, rs -> new UserId(rs.getString("idUser")), realmId, username)
                 .orElse(null);
+    }
+
+    /** Who goes by this name on this realm, whatever its capitals — several, for accounts made before 0.0.192. */
+    public List<String> findIdUsersByUsername(String realmId, String username) {
+        return queryList(dbManager, "SELECT idUser FROM confUserRealm WHERE realmId = ? AND LOWER(username) = LOWER(?)",
+                rs -> rs.getString("idUser"), realmId, username);
+    }
+
+    /** The names of this realm borne by several accounts but for their capitals, in small letters. */
+    public List<String> findNamesAlike(String realmId) {
+        return queryList(dbManager, "SELECT LOWER(username) AS name FROM confUserRealm WHERE realmId = ?"
+                + " GROUP BY LOWER(username) HAVING COUNT(*) > 1", rs -> rs.getString("name"), realmId);
     }
 
     public Optional<String> findUsernameByIdUser(String realmId, String idUser) {
@@ -357,16 +371,31 @@ public class UserDataBase {
      * don't see/block/demote themselves from their own user list)
      */
     public List<UserSearchResult> searchUsers(@Nullable String excludeIdUser, String realmId, String query, int limit) {
+        return searchUsers(excludeIdUser, realmId, query, false, limit);
+    }
+
+    /** The same, {@code blockedOnly} keeping those blocked now, on this realm or on all of them. */
+    public List<UserSearchResult> searchUsers(@Nullable String excludeIdUser, String realmId, String query,
+                                              boolean blockedOnly, int limit) {
         StringBuilder sql = new StringBuilder(
                 "SELECT cu.idUser, cu.email, cur.username FROM confUser cu "
                         + "JOIN confUserRealm cur ON cur.idUser = cu.idUser AND cur.realmId = ? "
-                        + "WHERE (cu.email LIKE ? OR cu.idUser LIKE ? OR cur.username LIKE ?) ");
-        String pattern = "%" + (query == null ? "" : query) + "%";
+                        + "WHERE (LOWER(cu.email) LIKE ? ESCAPE '!' OR LOWER(cu.idUser) LIKE ? ESCAPE '!'"
+                        + " OR LOWER(cur.username) LIKE ? ESCAPE '!') ");
+        // What was typed, as it reads: % and _ are characters like others there.
+        String pattern = "%" + (query == null ? "" : query.trim().toLowerCase(Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_")) + "%";
         List<Object> params = new ArrayList<>(List.of(realmId, pattern, pattern, pattern));
 
         if (excludeIdUser != null && !excludeIdUser.isBlank()) {
             sql.append("AND cu.idUser <> ? ");
             params.add(excludeIdUser);
+        }
+        if (blockedOnly) {
+            sql.append("AND EXISTS (SELECT 1 FROM userBlock b WHERE b.idUser = cu.idUser"
+                    + " AND (b.idRealm IS NULL OR b.idRealm = ?) AND (b.timestampEnd = -1 OR b.timestampEnd > ?)) ");
+            params.add(realmId);
+            params.add(System.currentTimeMillis());
         }
         sql.append("ORDER BY cu.email LIMIT ?");
         params.add(limit);
@@ -374,6 +403,13 @@ public class UserDataBase {
         return queryList(dbManager, sql.toString(),
                 rs -> new UserSearchResult(rs.getString("idUser"), rs.getString("email"), rs.getString("username")),
                 params.toArray());
+    }
+
+    /** Those of this realm a code is asked of — a second factor the vault lost included. */
+    public List<String> findIdUsersWithSecondFactor(String realmId) {
+        String sql = "SELECT idUser FROM confUserRealm WHERE realmId = ? AND twoFactorSecret IS NOT NULL"
+                + " AND twoFactorSecret <> ''";
+        return queryList(dbManager, sql, rs -> rs.getString("idUser"), realmId);
     }
 
     /** Every identity holding an account on this realm. */

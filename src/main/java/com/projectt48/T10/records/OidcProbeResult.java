@@ -1,5 +1,6 @@
 package com.projectt48.T10.records;
 
+import com.projectt48.T10.enums.OidcProbeVerdict;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +10,7 @@ import java.util.Map;
  * this provider not work", asked before a single person tries to sign in.
  *
  * @param succeeded whether the exchange itself worked
- * @param failure what went wrong when it did, or {@code null}
+ * @param failure what the exchange failed on, in technical terms, or {@code null}
  * @param idTokenClaims what the ID token carried, exactly as named by the provider
  * @param userInfoClaims what the UserInfo endpoint added, if it was consulted
  * @param emailClaimsTried the names T10 looked the address up under, in order (see
@@ -17,7 +18,7 @@ import java.util.Map;
  * @param resolvedEmail the address T10 found under those names, or {@code null}
  * @param resolvedUsername the identifier T10 would have derived
  * @param wouldSignIn whether a real sign-in would have gone through with this answer
- * @param verdict what a real sign-in would have done, in one sentence
+ * @param verdict what a real sign-in would have done
  */
 public record OidcProbeResult(String realmId,
                               String providerId,
@@ -32,7 +33,7 @@ public record OidcProbeResult(String realmId,
                               Boolean resolvedEmailVerified,
                               String resolvedUsername,
                               boolean wouldSignIn,
-                              String verdict) implements Serializable {
+                              OidcProbeVerdict verdict) implements Serializable {
 
     public OidcProbeResult {
         idTokenClaims = (idTokenClaims == null) ? Map.of() : Map.copyOf(idTokenClaims);
@@ -43,9 +44,9 @@ public record OidcProbeResult(String realmId,
     }
 
     /** A failure of the exchange itself — nothing to read about claims. */
-    public static OidcProbeResult failed(String realmId, String providerId, String failure) {
+    public static OidcProbeResult failed(String realmId, String providerId, OidcProbeVerdict verdict, String failure) {
         return new OidcProbeResult(realmId, providerId, false, failure, null, null, null, null, null,
-                null, null, null, false, failure);
+                null, null, null, false, verdict);
     }
 
     /** What the provider sent under this exact name, ID token first, or {@code null}. */

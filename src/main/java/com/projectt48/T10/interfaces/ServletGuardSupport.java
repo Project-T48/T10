@@ -24,6 +24,15 @@ public interface ServletGuardSupport {
     }
 
     /**
+     * Servlets reachable without any T10 check, by the name they are registered under — for one whose
+     * class T10 cannot know (an instance made of a lambda, a class of another loader): it is refused
+     * otherwise.
+     */
+    default Set<String> unguardedServletNames() {
+        return Set.of();
+    }
+
+    /**
      * The JSON body returned when a protected servlet refuses a request — return null (the default)
      * to keep T10's own, or a complete JSON document to match the rest of your API.
      *

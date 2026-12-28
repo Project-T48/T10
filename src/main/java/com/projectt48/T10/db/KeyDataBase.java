@@ -21,6 +21,8 @@ public class KeyDataBase {
 
     /** Upper bound on concurrent rescue-key comparisons. */
     private static final int MAX_PARALLEL_VERIFICATIONS = 8;
+    /** How many keys an account has when it used none (KeyService#getEnumLength). */
+    private static final int FULL_SET = Length.idMedium.getValue();
 
     private final DbManager dbManager;
     // The vault: the hashes and encryption keys this table's rows name by opaque id
@@ -57,27 +59,21 @@ public class KeyDataBase {
         return firstMatch(candidates, valueKey);
     }
 
-    /** Tries the submitted value against every stored key, several at a time. */
+    /**
+     * Tries the submitted value against every stored key, several at a time — as many derivations for an
+     * account without keys, or for none at all, as for a full set: the time taken tells neither.
+     */
     private String firstMatch(List<KeyCandidate> candidates, String valueKey) {
-        if (candidates.isEmpty()) {
-            // Still one derivation.
-            PasswordHasher.verifyDummy(valueKey);
-            return null;
-        }
+        int derivations = Math.max(FULL_SET, candidates.size());
         int parallelism = Math.min(Math.max(Runtime.getRuntime().availableProcessors(), 1), MAX_PARALLEL_VERIFICATIONS);
-        if (candidates.size() == 1 || parallelism == 1) {
-            for (KeyCandidate candidate : candidates) {
-                if (PasswordHasher.verify(vault, valueKey, candidate.valueKey())) {
-                    return candidate.idKey();
-                }
-            }
-            return null;
-        }
-
+        // Closed once every one of them is done, whichever matched.
         try (ExecutorService pool = Executors.newFixedThreadPool(parallelism)) {
             List<Future<Boolean>> matches = new ArrayList<>(candidates.size());
             for (KeyCandidate candidate : candidates) {
                 matches.add(pool.submit(() -> PasswordHasher.verify(vault, valueKey, candidate.valueKey())));
+            }
+            for (int missing = candidates.size(); missing < derivations; missing++) {
+                pool.submit(() -> PasswordHasher.verifyDummy(valueKey));
             }
             for (int i = 0; i < matches.size(); i++) {
                 try {

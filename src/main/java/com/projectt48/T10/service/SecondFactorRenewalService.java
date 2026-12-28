@@ -9,6 +9,7 @@ import com.projectt48.T10.functions.TotpSecret;
 import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.records.SecondFactorEmergency;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,14 +71,9 @@ public class SecondFactorRenewalService {
         SecondFactorEmergency emergency = new SecondFactorEmergency(System.currentTimeMillis());
         settings.save(realmId, EMERGENCY, emergency);
         emergencies.put(realmId, Optional.of(emergency));
-        int reached = 0;
-        for (String idUser : users.findIdUsersOfRealm(realmId)) {
-            if (users.isUseOtp(realmId, idUser)) {
-                cut(realmId, idUser);
-                reached++;
-            }
-        }
-        return reached;
+        List<String> reached = users.findIdUsersWithSecondFactor(realmId);
+        AppContext.get().getConnectionCutService().cutAccounts(reached, realmId, CLOSED_BY_DEMAND);
+        return reached.size();
     }
 
     /** What this realm asks of a second factor set up now. */

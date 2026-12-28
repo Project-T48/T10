@@ -1,6 +1,7 @@
 package com.projectt48.T10.service;
 
 import com.projectt48.T10.enums.OidcPrompt;
+import com.projectt48.T10.enums.OidcWellKnownProvider;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcProviderConfig;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
@@ -58,6 +59,29 @@ class OidcServiceTest {
         if (server != null) {
             server.stop(0);
         }
+    }
+
+    @Test
+    @DisplayName("A provider's address is https, but for this machine and a bare IP address")
+    void clearTextIsRefused() {
+        for (String accepted : java.util.List.of("https://login.example.com", "http://localhost:8180/realms/x",
+                "http://192.168.1.20:8180", "http://[::1]:8180")) {
+            OidcService.requireSecure(accepted, "issuerUrl", "p");
+        }
+        for (String refused : java.util.List.of("http://login.example.com", "ftp://192.168.1.20", "login.example.com",
+                "http://localhost.example.com", "ht tp://x")) {
+            assertThrows(OidcVerificationException.class, () -> OidcService.requireSecure(refused, "issuerUrl", "p"), refused);
+        }
+    }
+
+    @Test
+    @DisplayName("Microsoft's issuer names the tenant")
+    void microsoftNamesItsTenant() {
+        assertTrue(OidcWellKnownProvider.MICROSOFT.needsTenant());
+        assertEquals("https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0",
+                OidcWellKnownProvider.MICROSOFT.issuerUrl(" 9188040d-6c67-4c5b-b112-36a304b66dad "));
+        assertThrows(IllegalArgumentException.class, () -> OidcWellKnownProvider.MICROSOFT.issuerUrl("a/../b"));
+        assertFalse(OidcWellKnownProvider.GOOGLE.needsTenant());
     }
 
     /** Serves {@code body} at {@code path}, in place of what was served there. */

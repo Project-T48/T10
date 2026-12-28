@@ -55,7 +55,11 @@ public final class AdminAuditLogger {
     }
 
     private static Journal journal() {
-        return T10Instance.files().journal(CommonDir.adminAuditLog, LOG_NAME).limitedTo(MAX_BYTES, FULL_FILES_KEPT);
+        return journal(FULL_FILES_KEPT);
+    }
+
+    private static Journal journal(int full) {
+        return T10Instance.files().journal(CommonDir.adminAuditLog, LOG_NAME).limitedTo(MAX_BYTES, full);
     }
 
     /**
@@ -105,10 +109,15 @@ public final class AdminAuditLogger {
 
     /** All the entries kept, oldest first — empty if nothing has been logged yet. */
     public static List<Entry> readAll() {
+        return read(FULL_FILES_KEPT);
+    }
+
+    /** The entries of the current file and of the {@code full} files before it, oldest first. */
+    private static List<Entry> read(int full) {
         List<Entry> entries = new ArrayList<>();
         List<String> lines;
         try {
-            lines = journal().lines();
+            lines = journal(full).lines();
         } catch (ProjectFilesException e) {
             LogAPI.error("AdminAuditLogger", "[T10] Audit trail unreadable: " + e.getMessage(), e);
             return entries;
@@ -132,7 +141,23 @@ public final class AdminAuditLogger {
      * target saved, for instance).
      */
     public static List<Entry> readForRealm(String realmId, boolean includeInstallationWide) {
-        return readAll().stream()
+        return ofRealm(readAll(), realmId, includeInstallationWide);
+    }
+
+    /**
+     * The {@code count} most recent of them, the latest first — the full files being read only when the
+     * current one does not hold as many.
+     */
+    public static List<Entry> readLatest(String realmId, boolean includeInstallationWide, int count) {
+        List<Entry> found = ofRealm(read(0), realmId, includeInstallationWide);
+        if (found.size() < count) {
+            found = readForRealm(realmId, includeInstallationWide);
+        }
+        return found.reversed().stream().limit(count).toList();
+    }
+
+    private static List<Entry> ofRealm(List<Entry> entries, String realmId, boolean includeInstallationWide) {
+        return entries.stream()
                 .filter(entry -> (entry.realmId() == null) ? includeInstallationWide : entry.realmId().equals(realmId))
                 .toList();
     }

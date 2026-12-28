@@ -86,7 +86,7 @@ public class AccountVerifiedDataBase {
                 "INSERT INTO confAccountBlobVerif (idRequest, realmId, email, requestApprovalUser, requestApprovalAdmin,"
                         + " blobAccount, usernameRequested, browserContext, passwordHashRef, secretVaultRef, createdAt,"
                         + " lastModif) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                "Error saving the account creation request for the email: " + record.email(),
+                "Error saving the account creation request " + record.idRequest(),
                 record.idRequest(),
                 record.realmId(),
                 record.email(),
@@ -206,7 +206,7 @@ public class AccountVerifiedDataBase {
     private void updateApproval(String column, String idRequest, String email, StatusAccountInVerify decision) {
         executeUpdate(dbManager,
                 "UPDATE confAccountBlobVerif SET " + column + " = ?, lastModif = ? WHERE idRequest = ? AND email = ?",
-                "Error saving a decision on the request: " + email + " - " + idRequest,
+                "Error saving a decision on the request: " + idRequest,
                 decision.name(), System.currentTimeMillis(), idRequest, email);
     }
 
@@ -233,7 +233,7 @@ public class AccountVerifiedDataBase {
         if (blob.isEmpty()) {
             return Optional.empty();
         }
-        String failure = "Error deleting the request document: " + email + " - " + idRequest;
+        String failure = "Error deleting the request document: " + idRequest;
         int cleared = (refusingColumn == null)
                 ? executeUpdate(dbManager,
                         "UPDATE confAccountBlobVerif SET blobAccount = NULL, lastModif = ?"
@@ -256,7 +256,7 @@ public class AccountVerifiedDataBase {
         executeUpdate(dbManager,
                 "UPDATE confAccountBlobVerif SET blobAccount = ?, " + USER_COLUMN + " = ?, lastModif = ?"
                         + " WHERE idRequest = ? AND email = ?",
-                "Error putting the request back on hold: " + email + " - " + idRequest,
+                "Error putting the request back on hold: " + idRequest,
                 blob, StatusAccountInVerify.verified.name(), System.currentTimeMillis(), idRequest, email);
     }
 
@@ -268,13 +268,13 @@ public class AccountVerifiedDataBase {
         executeUpdate(dbManager,
                 "UPDATE confAccountBlobVerif SET passwordHashRef = NULL, secretVaultRef = NULL"
                         + " WHERE idRequest = ? AND email = ?",
-                "Error releasing the vault references: " + email + " - " + idRequest,
+                "Error releasing the vault references: " + idRequest,
                 idRequest, email);
     }
 
     public void deleteOneEntry(String idRequest, String email) {
         executeUpdate(dbManager, "DELETE FROM confAccountBlobVerif WHERE idRequest = ? AND email = ?",
-                "Error deleting the request: " + email + " - " + idRequest, idRequest, email);
+                "Error deleting the request: " + idRequest, idRequest, email);
     }
 
     /** Every request filed for this address, documents included — for the caller to clean up. */

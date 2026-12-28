@@ -7,6 +7,7 @@ import com.projectt48.T10.security.ConnectionRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
+import java.util.Collection;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -57,6 +58,17 @@ public class ConnectionCutService {
             AppContext.get().getSessionRenewalService().revokeAll(idUser, realmId, lineageOf(keep));
         }
         return ConnectionRegistry.closeAll(idUser, realmId, keep, messageKey);
+    }
+
+    /** Cuts every connection of these accounts to this realm: one transaction, whatever their number. */
+    public void cutAccounts(Collection<String> idUsers, String realmId, String messageKey) {
+        long now = System.currentTimeMillis();
+        repository.setCutAt(realmId, idUsers, now);
+        changes.incrementAndGet();
+        if (AppContext.isInitialized()) {
+            AppContext.get().getSessionRenewalService().revokeAccounts(idUsers, realmId);
+        }
+        ConnectionRegistry.closeAll(idUsers, realmId, messageKey);
     }
 
     private static @Nullable String lineageOf(@Nullable HttpSession session) {

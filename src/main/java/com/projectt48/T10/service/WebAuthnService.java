@@ -3,6 +3,7 @@ package com.projectt48.T10.service;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.projectt48.T10.records.RgpdPasskey;
 import com.webauthn4j.WebAuthnManager;
 import com.webauthn4j.converter.AttestedCredentialDataConverter;
 import com.webauthn4j.converter.util.ObjectConverter;
@@ -36,7 +37,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
-/** Server-side WebAuthn (Passkeys / FIDO2) ceremonies, via webauthn4j-core. */
+/**
+ * Server-side WebAuthn (Passkeys / FIDO2) ceremonies, via webauthn4j-core. The person is verified by
+ * their device each time — a PIN, a finger, a face — and the answer refused otherwise: a passkey replaces
+ * the password and the second factor both, and a key found on a desk is only one of them.
+ */
 public class WebAuthnService {
 
     private static final long CEREMONY_TIMEOUT_MS = 60_000L;
@@ -91,16 +96,37 @@ public class WebAuthnService {
         // so the browser can only offer a passkey that carries its account itself.
         authenticatorSelection.addProperty("residentKey", "required");
         authenticatorSelection.addProperty("requireResidentKey", true);
-        authenticatorSelection.addProperty("userVerification", "preferred");
+        authenticatorSelection.addProperty("userVerification", "required");
         options.add("authenticatorSelection", authenticatorSelection);
         options.addProperty("attestation", "none");
 
         return new WebAuthnRegistrationChallenge(gson.toJson(options), challengeBytes);
     }
 
+    private static ServerProperty serverProperty(String origin, String rpId, byte[] expectedChallenge) {
+        return ServerProperty.builder()
+                .origin(Origin.create(origin))
+                .rpId(rpId)
+                .challenge(new DefaultChallenge(expectedChallenge))
+                .build();
+    }
+
     /** Verifies the registration response and persists the new credential. */
     public boolean finishRegistration(String idUser, String idRealm, String label, String origin, String rpId,
                                        byte[] expectedChallenge, String registrationResponseJSON) {
+        return finishRegistration(idUser, idRealm, label, origin, rpId, expectedChallenge, registrationResponseJSON,
+                () -> { });
+    }
+
+    /**
+     * The same.
+     *
+     * @param beforeSaving run once the response is found good and before anything is written: a proof is
+     * spent there, never on a response that fails. What it throws stops the registration
+     */
+    public boolean finishRegistration(String idUser, String idRealm, String label, String origin, String rpId,
+                                       byte[] expectedChallenge, String registrationResponseJSON,
+                                       Runnable beforeSaving) {
         RegistrationData registrationData;
         try {
             registrationData = webAuthnManager.parseRegistrationResponseJSON(registrationResponseJSON);
@@ -113,8 +139,8 @@ public class WebAuthnService {
             return false;
         }
 
-        ServerProperty serverProperty = new ServerProperty(Origin.create(origin), rpId, new DefaultChallenge(expectedChallenge));
-        RegistrationParameters registrationParameters = new RegistrationParameters(serverProperty, null, false, true);
+        ServerProperty serverProperty = serverProperty(origin, rpId, expectedChallenge);
+        RegistrationParameters registrationParameters = new RegistrationParameters(serverProperty, null, true, true);
 
         try {
             webAuthnManager.verify(registrationData, registrationParameters);
@@ -129,6 +155,7 @@ public class WebAuthnService {
                 registrationData.getClientExtensions(),
                 registrationData.getTransports());
 
+        beforeSaving.run();
         String credentialIdBase64 = Base64.getEncoder().encodeToString(
                 credentialRecord.getAttestedCredentialData().getCredentialId());
         credentialRepository.save(idUser, idRealm, credentialIdBase64, label, toStorageJson(credentialRecord));
@@ -147,7 +174,7 @@ public class WebAuthnService {
         options.addProperty("timeout", CEREMONY_TIMEOUT_MS);
         options.addProperty("rpId", rpId);
         options.add("allowCredentials", credentialDescriptorArray(allowCredentialIds));
-        options.addProperty("userVerification", "preferred");
+        options.addProperty("userVerification", "required");
 
         return new WebAuthnAuthenticationChallenge(gson.toJson(options), challengeBytes);
     }
@@ -183,9 +210,9 @@ public class WebAuthnService {
         }
         CredentialRecord credentialRecord = readable.get();
 
-        ServerProperty serverProperty = new ServerProperty(Origin.create(origin), rpId, new DefaultChallenge(expectedChallenge));
+        ServerProperty serverProperty = serverProperty(origin, rpId, expectedChallenge);
         AuthenticationParameters authenticationParameters = new AuthenticationParameters(
-                serverProperty, credentialRecord, null, false, true);
+                serverProperty, credentialRecord, null, true, true);
 
         try {
             webAuthnManager.verify(authenticationData, authenticationParameters);
@@ -202,6 +229,10 @@ public class WebAuthnService {
 
     public List<WebAuthnCredentialDataBase.StoredCredential> listCredentials(String idRealm, String idUser) {
         return credentialRepository.findByUser(idRealm, idUser);
+    }
+
+    public List<RgpdPasskey> listForExport(String idRealm, String idUser) {
+        return credentialRepository.listForExport(idRealm, idUser);
     }
 
     /** Whether any account on this realm has registered a passkey. */

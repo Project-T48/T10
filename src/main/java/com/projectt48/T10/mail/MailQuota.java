@@ -17,12 +17,15 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
- * How many codes may be sent within the hour: per mailbox, per IP address, per realm — so that nobody's
+ * How many codes may be sent within the hour: per mailbox, per mailbox and IP
+ * address, per IP address, per realm — so that nobody's
  * mailbox can be flooded from a T10 page. In memory, and only digests of what is counted.
  */
 final class MailQuota {
 
-    static final int PER_MAILBOX = 5;
+    static final int PER_MAILBOX = 15;
+    /** For one mailbox from one address: nobody uses up alone what its holder may ask for. */
+    static final int PER_MAILBOX_AND_IP = 5;
     static final int PER_IP = 20;
     static final int PER_REALM = 300;
     private static final long WINDOW_MS = TimeUnit.HOURS.toMillis(1);
@@ -46,13 +49,15 @@ final class MailQuota {
     private record Limit(String key, int max) {
     }
 
-    /** Counts one more code, all three limits together — false, nothing counted, when one is reached. */
+    /** Counts one more code, all the limits together — false, nothing counted, when one is reached. */
     static boolean take(String realmId, String address, @Nullable String clientIp) {
         long now = System.currentTimeMillis();
         List<Limit> limits = clientIp == null || clientIp.isBlank()
                 ? List.of(new Limit(digest("mailbox", realmId, MailAddress.mailbox(address)), PER_MAILBOX),
                         new Limit(digest("realm", realmId, ""), PER_REALM))
                 : List.of(new Limit(digest("mailbox", realmId, MailAddress.mailbox(address)), PER_MAILBOX),
+                        new Limit(digest("mailbox-ip", realmId, MailAddress.mailbox(address) + "\n" + clientIp),
+                                PER_MAILBOX_AND_IP),
                         new Limit(digest("ip", realmId, clientIp), PER_IP),
                         new Limit(digest("realm", realmId, ""), PER_REALM));
         synchronized (SENT) {

@@ -373,7 +373,7 @@ public class I18n {
         if (declaredDefault != null && available.contains(declaredDefault)) {
             return declaredDefault;
         }
-        return available.isEmpty() ? DEFAULT_LOCALE : available.get(0);
+        return available.isEmpty() ? DEFAULT_LOCALE : available.getFirst();
     }
 
     /**

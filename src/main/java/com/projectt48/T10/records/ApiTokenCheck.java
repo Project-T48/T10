@@ -16,7 +16,7 @@ public record ApiTokenCheck(Status status, @Nullable ApiTokenInfo info, long unb
         /** The token is genuine, usable, and its account may use it. */
         VALID,
         /**
-         * The account is blocked on the token's realm — told whatever the secret, see Tokens#check.
+         * The account is blocked on the token's realm — told only once the secret is right, see Tokens#check.
          */
         BLOCKED,
         /** Malformed, unknown, revoked, expired, or a wrong secret: one answer for all of them. */

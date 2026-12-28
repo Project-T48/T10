@@ -1,5 +1,9 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.enums.CredentialCheck;
+import com.projectt48.T10.enums.OidcProbeVerdict;
+import com.projectt48.T10.exceptions.SecretRequiredException;
+import com.projectt48.T10.service.OidcConnectivityTester;
 import com.projectt48.T10.service.OidcService;
 import com.projectt48.T10.service.OidcLinkService;
 import com.projectt48.T10.context.AppContext;
@@ -22,6 +26,7 @@ import com.projectt48.T10.records.OidcSignIn;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.KillSwitch;
 import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
@@ -78,16 +83,18 @@ public final class Oidc {
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified) {
+        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
         changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified));
+                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified));
     }
 
     public static void registerOidcProviderByDiscovery(String realmId, String providerId, String displayName,
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified,
                                                         OidcPrompt prompt) {
+        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
         changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified, prompt));
+                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified, prompt));
     }
 
     /**
@@ -98,9 +105,44 @@ public final class Oidc {
                                                         String issuerUrl, String clientId, String clientSecret,
                                                         List<String> scopes, boolean requireEmailVerified,
                                                         OidcPrompt prompt, boolean logoutAtProvider) {
+        String kept = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
         changeProvider(realmId, providerId, () -> AppContext.get().registerOidcProviderByDiscovery(realmId,
-                providerId, displayName, issuerUrl, clientId, clientSecret, scopes, requireEmailVerified, prompt,
+                providerId, displayName, issuerUrl, clientId, kept, scopes, requireEmailVerified, prompt,
                 logoutAtProvider));
+    }
+
+    /**
+     * What the provider says of these identifiers, nothing being kept: its address is discovered, then a
+     * made-up code exchanged. A secret left empty is the one kept for this provider, as when it is
+     * registered.
+     *
+     * @throws OidcVerificationException its address does not answer as a provider's does
+     * @throws SecretRequiredException no secret, and none kept for this address
+     */
+    public static CredentialCheck tryProvider(String realmId, String providerId, String issuerUrl, String clientId,
+                                              @Nullable String clientSecret) {
+        String secret = secretOrKept(realmId, providerId, issuerUrl, clientSecret);
+        return OidcConnectivityTester.testClientCredentials(discoverOidcProvider(providerId, providerId, issuerUrl,
+                clientId, secret, null, true));
+    }
+
+    /** The secret typed, or the one kept — given to nobody but the provider it was entered for. */
+    private static String secretOrKept(String realmId, String providerId, String issuerUrl, @Nullable String typed) {
+        if (typed != null && !typed.isBlank()) {
+            return typed;
+        }
+        return getOidcProvider(realmId, providerId)
+                .filter(known -> known.issuer() != null && issuerUrl != null
+                        && withoutSlash(known.issuer()).equals(withoutSlash(issuerUrl)))
+                .map(OidcProviderConfig::clientSecret)
+                .filter(secret -> !secret.isBlank())
+                .orElseThrow(() -> new SecretRequiredException("[T10] OIDC provider " + realmId + "/" + providerId
+                        + ": its secret must be entered, none being kept for this address."));
+    }
+
+    private static String withoutSlash(String url) {
+        String trimmed = url.trim();
+        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
     }
 
     public static void unregisterOidcProvider(String realmId, String providerId) {
@@ -193,7 +235,7 @@ public final class Oidc {
         if (!(storedRequest instanceof OidcService.AuthorizationRequest authRequest)
                 || !authRequest.state().equals(state)) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "The returned state does not match the request that left from here."));
+                    OidcProbeVerdict.STATE_MISMATCH, null));
         }
 
         OidcProviderConfig config;
@@ -202,7 +244,7 @@ public final class Oidc {
         } catch (IllegalStateException gone) {
             // Removed, or its secret lost, between the launch and the return.
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "The provider can no longer be used: " + gone.getMessage()));
+                    OidcProbeVerdict.PROVIDER_GONE, gone.getMessage()));
         }
         try {
             Verified exchange = exchangeAndVerify(config, code, authRequest);
@@ -230,14 +272,14 @@ public final class Oidc {
                     asText(idTokenClaims), asText(userInfoClaims),
                     config.emailClaims(), config.emailVerifiedClaims(), config.usernameClaims(),
                     email, verified, ApiSupport.usernameFor(config, email, merged),
-                    wouldSignIn, verdictOf(config, email, trusted, merged)));
+                    wouldSignIn, verdictOf(email, trusted)));
 
         } catch (OidcVerificationException e) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "Token rejected at verification: " + e.getMessage()));
+                    OidcProbeVerdict.TOKEN_REFUSED, e.getMessage()));
         } catch (RuntimeException e) {
             return store(session, OidcProbeResult.failed(realmId, providerId,
-                    "Exchange failed: " + e.getMessage()));
+                    OidcProbeVerdict.EXCHANGE_FAILED, e.getMessage()));
         }
     }
 
@@ -256,19 +298,12 @@ public final class Oidc {
         return result;
     }
 
-    /** One sentence saying what a real sign-in would have done with this answer. */
-    private static String verdictOf(OidcProviderConfig config, String email, boolean trusted,
-                                    Map<String, Object> claims) {
+    /** What a real sign-in would have done with this answer. */
+    private static OidcProbeVerdict verdictOf(String email, boolean trusted) {
         if (email == null || email.isBlank()) {
-            return "No address under " + config.emailClaims() + ": the login would be refused. "
-                    + "The provider sent " + claims.keySet() + " — declare the right name with withClaimNames.";
+            return OidcProbeVerdict.NO_ADDRESS;
         }
-        if (!trusted) {
-            return "Address found (" + email + ") but reported as unverified under "
-                    + config.emailVerifiedClaims() + ": the login would be refused"
-                    + (config.requireEmailVerified() ? " (requireEmailVerified active)." : ".");
-        }
-        return "The login would succeed, on the address " + email + ".";
+        return trusted ? OidcProbeVerdict.WOULD_SIGN_IN : OidcProbeVerdict.ADDRESS_NOT_VERIFIED;
     }
 
     private static Map<String, String> asText(Map<String, Object> claims) {

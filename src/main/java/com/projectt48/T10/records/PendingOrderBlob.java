@@ -12,6 +12,11 @@ import java.util.List;
  * same, until they are
  */
 public record PendingOrderBlob(List<String> keysShown) implements Serializable {
+    /** Without its secrets: what is logged is read by others. */
+    @Override
+    public String toString() {
+        return "PendingOrderBlob[" + keysShown.size() + " keys]";
+    }
 
     /** An order that has nothing kept yet. */
     public static final PendingOrderBlob EMPTY = new PendingOrderBlob(List.of());

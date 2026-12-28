@@ -18,6 +18,9 @@ import com.projectt48.T10.security.KillSwitch;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -434,28 +437,32 @@ final class ApiSupport {
     }
 
     /**
-     * Keys prepared for this session to note, in clear, until noted (Orders#keysToNote) — the same
-     * ones at every page, nothing stored before.
+     * Which keys this session showed to be noted (Orders#keysToNote), as a digest: the keys themselves
+     * stay in the order's sealed document, never in a session a container may write to a disk.
      */
-    private static final String KEYS_TO_NOTE = "T10_KEYS_TO_NOTE";
+    private static final String KEYS_SHOWN = "T10_KEYS_SHOWN_";
 
-    @SuppressWarnings("unchecked")
-    static List<String> keysToNote(HttpSession session, String realmId) {
-        if (session == null) {
-            return List.of();
-        }
-        Object kept = session.getAttribute(KEYS_TO_NOTE + "_" + realmId);
-        return kept instanceof List<?> list ? List.copyOf((List<String>) list) : List.of();
-    }
-
-    static void keepKeysToNote(HttpSession session, String realmId, List<String> keys) {
+    static void rememberKeysShown(HttpSession session, String realmId, List<String> keys) {
         if (session == null) {
             return;
         }
         if (keys == null || keys.isEmpty()) {
-            session.removeAttribute(KEYS_TO_NOTE + "_" + realmId);
+            session.removeAttribute(KEYS_SHOWN + realmId);
         } else {
-            session.setAttribute(KEYS_TO_NOTE + "_" + realmId, List.copyOf(keys));
+            session.setAttribute(KEYS_SHOWN + realmId, digestOf(realmId, keys));
+        }
+    }
+
+    static boolean wereKeysShown(HttpSession session, String realmId, List<String> keys) {
+        return session != null && digestOf(realmId, keys).equals(session.getAttribute(KEYS_SHOWN + realmId));
+    }
+
+    private static String digestOf(String realmId, List<String> keys) {
+        try {
+            return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
+                    .digest((realmId + "\n" + String.join("\n", keys)).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 

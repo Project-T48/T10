@@ -123,18 +123,27 @@ class ApiTokenServiceTest extends DatabaseTestBase {
         long wrongSecretNanos = timeOf(() -> service.verify(wrongSecret));
         long unknownIdNanos = timeOf(() -> service.verify(unknownId));
 
-        // A ratio, not a wall-clock threshold: both paths run exactly one PBKDF2, so on any machine
-        // they should land within a hair of each other.
+        // A ratio, not a wall-clock threshold: both paths read the token, then the vault, then make one
+        // digest, so on any machine they should land within a hair of each other.
         assertTrue(unknownIdNanos * 3 >= wrongSecretNanos,
                 "An unknown publicId must cost as much as a wrong secret — otherwise valid "
-                        + "tokens can be enumerated by stopwatch. Unknown: " + unknownIdNanos / 1_000_000
-                        + " ms, wrong secret: " + wrongSecretNanos / 1_000_000 + " ms");
+                        + "tokens can be enumerated by stopwatch. Unknown: " + unknownIdNanos / 1_000
+                        + " µs, wrong secret: " + wrongSecretNanos / 1_000 + " µs");
     }
 
+    /** The median of many runs: a digest is too short for one run to mean anything. */
     private static long timeOf(Runnable action) {
-        long start = System.nanoTime();
-        action.run();
-        return System.nanoTime() - start;
+        long[] times = new long[301];
+        for (int run = 0; run < 200; run++) {
+            action.run();
+        }
+        for (int run = 0; run < times.length; run++) {
+            long start = System.nanoTime();
+            action.run();
+            times[run] = System.nanoTime() - start;
+        }
+        java.util.Arrays.sort(times);
+        return times[times.length / 2];
     }
 
     @Test

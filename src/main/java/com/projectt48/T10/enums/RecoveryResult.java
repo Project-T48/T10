@@ -8,6 +8,8 @@ public enum RecoveryResult {
     PROOF_REFUSED,
     /** The realm's rule refuses the new password, or its confirmation differs. Nothing was spent. */
     PASSWORD_REFUSED,
+    /** The new password is the one the account has: nothing would change. Nothing was spent. */
+    PASSWORD_UNCHANGED,
     /** Nothing under way in this session, or for too long: start over. */
     NOT_STARTED
 }

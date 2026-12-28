@@ -40,8 +40,8 @@ public final class PendingRestore {
     static final List<DbStore> RESTORE_ORDER = List.of(T10Databases.ACCOUNTS, T10Databases.CONFIGURATION,
             T10Databases.VAULT);
 
-    private static final String VAULT_FILE = T10Databases.VAULT.name() + ".sql" + fileLock.FILE_EXTENSION;
-    private static final String VAULT_SECRET = T10Databases.VAULT.name() + ".secret";
+    private static final String VAULT_FILE = T10Databases.VAULT.id() + ".sql" + fileLock.FILE_EXTENSION;
+    private static final String VAULT_SECRET = T10Databases.VAULT.id() + ".secret";
     private static final String REFUSED_DIR = "refused";
     private static final String REFUSED_REASON = "raison.txt";
     private static final int SECRET_BYTES = 32;
@@ -68,7 +68,7 @@ public final class PendingRestore {
     }
 
     private static Path fileOf(Path dir, DbStore store) {
-        return dir.resolve(store.equals(T10Databases.VAULT) ? VAULT_FILE : store.name() + ".sql");
+        return dir.resolve(store.equals(T10Databases.VAULT) ? VAULT_FILE : store.id() + ".sql");
     }
 
     /**
@@ -89,9 +89,9 @@ public final class PendingRestore {
             Path target = fileOf(ensureDir(), store);
             files().file(CommonDir.dbRestorePending, target.getFileName().toString()).write(source::copyTo);
         } catch (ProjectFilesException e) {
-            throw new IllegalStateException("[T10] Deposit of database '" + store.name() + "' failed: " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Deposit of database '" + store.id() + "' failed: " + e.getMessage(), e);
         }
-        LogAPI.info("PendingRestore", "[T10] Restore: database '" + store.name() + "' deposited.");
+        LogAPI.info("PendingRestore", "[T10] Restore: database '" + store.id() + "' deposited.");
     }
 
     /**
@@ -142,14 +142,14 @@ public final class PendingRestore {
      */
     static synchronized void checkDeposit(DbStore store, DbEngine engine, String setId) {
         if (!deposited().contains(store)) {
-            throw new IllegalStateException("[T10] Nothing deposited for database '" + store.name()
+            throw new IllegalStateException("[T10] Nothing deposited for database '" + store.id()
                     + "', which the move imports.");
         }
         ExportHeader header = withSource(dir(), store,
-                source -> DatabaseTransferService.readHeader(source, "Deposit of database '" + store.name() + "'"));
+                source -> DatabaseTransferService.readHeader(source, "Deposit of database '" + store.id() + "'"));
         header.require(store, engine);
         if (!setId.equals(header.setId())) {
-            throw new IllegalStateException("[T10] The deposit of database '" + store.name() + "' belongs to set "
+            throw new IllegalStateException("[T10] The deposit of database '" + store.id() + "' belongs to set "
                     + header.setId() + ", the move was validated with set " + setId + ".");
         }
     }
@@ -228,11 +228,11 @@ public final class PendingRestore {
                 withSource(dir, store, transfer::replaceData);
             }
         } catch (RuntimeException e) {
-            throw new IllegalStateException("Restore of database '" + (current == null ? "?" : current.name())
+            throw new IllegalStateException("Restore of database '" + (current == null ? "?" : current.id())
                     + "' refused: " + e.getMessage(), e);
         }
         deleteTree(dir);
-        LogAPI.info("PendingRestore", "[T10] Restore applied: " + stores.stream().map(DbStore::name).toList()
+        LogAPI.info("PendingRestore", "[T10] Restore applied: " + stores.stream().map(DbStore::id).toList()
                 + " replaced.");
     }
 

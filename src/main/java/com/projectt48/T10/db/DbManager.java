@@ -44,6 +44,7 @@ import static com.projectt48.T10.functions.T10Instance.getPath;
  * {@link DataSource} the application supplies ({@link DbTarget#of(DataSource)}).
  */
 public class DbManager {
+    private static final String H2_BIND_ADDRESS = "h2.bindAddress";
 
     private static final String CLOSED_MESSAGE = "[T10] DbManager closed (close() already called): no connection can be obtained any more.";
     /** The PostgreSQL database T10 uses on a server when its target names none. */
@@ -109,12 +110,21 @@ public class DbManager {
         return vaultProtection;
     }
 
+    static {
+        // A local H2 file is shared between the processes of this machine (AUTO_SERVER), over a port H2
+        // opens — on every network card unless told otherwise. Read by H2 when it is first used; a value
+        // the operator gave (-Dh2.bindAddress) is kept.
+        if (System.getProperty(H2_BIND_ADDRESS) == null) {
+            System.setProperty(H2_BIND_ADDRESS, "127.0.0.1");
+        }
+    }
+
     private DbManager(DbStore store, Supplier<DbTarget> target, @Nullable DbSeparation separation) {
         this.store = Objects.requireNonNull(store, "store");
         this.target = target;
         this.separation = separation;
         this.dbDir =  getPath(dbConf, null);
-        this.dbName = store.name();
+        this.dbName = store.id();
         this.h2Url = "jdbc:h2:" + dbDir + File.separator + dbName + ";CIPHER=AES256;DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;";
     }
 
@@ -283,7 +293,7 @@ public class DbManager {
         DbIdentity identity = identityOf(store, supplied);
         String prefix = suppliedPrefixProblem(store, identity.schema());
         if (prefix != null) {
-            throw new IllegalStateException("[T10] Database '" + store.name() + "' refused: " + prefix);
+            throw new IllegalStateException("[T10] Database '" + store.id() + "' refused: " + prefix);
         }
         checkSeparation(identity);
         // The application's pool keeps the schema it chose: T10 migrates into it.
@@ -298,7 +308,7 @@ public class DbManager {
     private void buildDescribed(DbConfig config) {
         String prefix = prefixProblem(store, config);
         if (prefix != null) {
-            throw new IllegalStateException("[T10] Database '" + store.name() + "' refused: " + prefix);
+            throw new IllegalStateException("[T10] Database '" + store.id() + "' refused: " + prefix);
         }
         warnIfUnverifiedTls(config);
         boolean isPostgres = config.type() == DatabaseType.POSTGRESQL_REMOTE;
@@ -378,7 +388,7 @@ public class DbManager {
      * by the HTTP filter, "service unavailable" by a screen — and tried again at the next call.
      */
     private static DatabaseAccessException unreachable(DbStore store, Throwable failure) {
-        String message = "[T10] Database '" + store.name() + "' unreachable (" + outageKind(failure) + "): "
+        String message = "[T10] Database '" + store.id() + "' unreachable (" + outageKind(failure) + "): "
                 + failure.getMessage() + " Retrying in a few seconds.";
         LogAPI.error("DbManager", message, failure);
         return new DatabaseAccessException(message, failure);
@@ -403,9 +413,9 @@ public class DbManager {
         return switch (config.type()) {
             case H2_LOCAL -> config;
             case POSTGRESQL_REMOTE -> config.withSchema(T10Instance.prefixed(
-                    config.schema() == null || config.schema().isBlank() ? store.name() : config.schema()));
+                    config.schema() == null || config.schema().isBlank() ? store.id() : config.schema()));
             case H2_REMOTE -> config.withDatabase(T10Instance.prefixed(
-                    config.database() == null || config.database().isBlank() ? store.name() : config.database()));
+                    config.database() == null || config.database().isBlank() ? store.id() : config.database()));
         };
     }
 
@@ -430,7 +440,7 @@ public class DbManager {
         }
         return "its " + (config.type() == DatabaseType.POSTGRESQL_REMOTE ? "schema " : "database ") + name
                 + " does not begin with this instance's prefix " + T10Instance.prefix() + " (for example "
-                + T10Instance.prefix() + store.name() + "): on a server, only the name keeps two instances apart.";
+                + T10Instance.prefix() + store.id() + "): on a server, only the name keeps two instances apart.";
     }
 
     /** Why this pool of the application is refused for its schema — null when it begins with the prefix. */
@@ -443,12 +453,12 @@ public class DbManager {
             // search_path, currentSchema) — or when it names none: never "schema null".
             return "the application's pool works in no schema: the schema it names (currentSchema, search_path) "
                     + "does not exist on the server, or it names none. Create a schema of this instance (for example "
-                    + T10Instance.prefix() + store.name() + ") and give it to the pool — on a server, only the name "
+                    + T10Instance.prefix() + store.id() + ") and give it to the pool — on a server, only the name "
                     + "keeps two instances apart.";
         }
         return "the application's pool works in schema " + schema + ", which does not begin with this instance's "
                 + "prefix " + T10Instance.prefix() + ": give the pool a schema of this instance (for example "
-                + T10Instance.prefix() + store.name() + ") — on a server, only the name keeps two instances apart.";
+                + T10Instance.prefix() + store.id() + ") — on a server, only the name keeps two instances apart.";
     }
 
     /**
@@ -466,7 +476,7 @@ public class DbManager {
         if (config.database() != null && !config.database().isBlank()) {
             return config.database();
         }
-        return config.type() == DatabaseType.POSTGRESQL_REMOTE ? POSTGRESQL_DATABASE : store.name();
+        return config.type() == DatabaseType.POSTGRESQL_REMOTE ? POSTGRESQL_DATABASE : store.id();
     }
 
     /**
@@ -481,10 +491,10 @@ public class DbManager {
         if (config.type() == DatabaseType.H2_LOCAL) {
             return null;
         }
-        String schema = (config.schema() != null && !config.schema().isBlank()) ? config.schema() : store.name();
+        String schema = (config.schema() != null && !config.schema().isBlank()) ? config.schema() : store.id();
         // Lower case only: PostgreSQL folds unquoted names down, H2 up
         if (!DbTargetRules.isValidSchema(schema)) {
-            throw new IllegalArgumentException("[T10] Schema refused for database '" + store.name() + "': [" + schema
+            throw new IllegalArgumentException("[T10] Schema refused for database '" + store.id() + "': [" + schema
                     + "]. Lowercase letters, digits and _, starting with a letter.");
         }
         return schema;
@@ -686,7 +696,7 @@ public class DbManager {
         try (Connection connection = local.getConnection()) {
             String version = connection.getMetaData().getDatabaseProductVersion();
             if (losesWrites(version)) {
-                LogAPI.error("DbManager", "[T10] Database '" + store.name() + "': H2 " + version + " can lose the last "
+                LogAPI.error("DbManager", "[T10] Database '" + store.id() + "': H2 " + version + " can lose the last "
                         + "committed writes when the application is killed. Move the application to H2 2.6.260 or later.");
             }
         } catch (SQLException unreadable) {
@@ -744,13 +754,13 @@ public class DbManager {
     private void refuseForeignData(DataSource ds) {
         try (Connection connection = ds.getConnection()) {
             if (tableExists(connection, store.markerTable()) && !tableExists(connection, store.historyTable())) {
-                throw new IllegalStateException("[T10] Database '" + store.name() + "': table " + store.markerTable()
+                throw new IllegalStateException("[T10] Database '" + store.id() + "': table " + store.markerTable()
                         + " is already there, without the history " + store.historyTable() + ". It is the data of a "
                         + "former single T10 database (before its three databases) or of another installation: T10 does not "
                         + "open on top of it. Delete them, or give this database an empty target.");
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Reading the schema of database '" + store.name() + "' failed: "
+            throw new IllegalStateException("[T10] Reading the schema of database '" + store.id() + "' failed: "
                     + e.getMessage(), e);
         }
     }
@@ -814,14 +824,14 @@ public class DbManager {
         Connection connection;
         if (config.type() == DatabaseType.H2_LOCAL) {
             String dir = getPath(dbConf, null);
-            if (!new File(dir, store.name() + ".mv.db").isFile()) {
+            if (!new File(dir, store.id() + ".mv.db").isFile()) {
                 return Optional.empty();
             }
-            DbCredentials credentials = DbCredentialFile.ensure(configurationT10, store.name(), config);
-            properties.setProperty("user", "t10_" + store.name());
+            DbCredentials credentials = DbCredentialFile.ensure(configurationT10, store.id(), config);
+            properties.setProperty("user", "t10_" + store.id());
             properties.setProperty("password", credentials.filePasswordHex() + " " + credentials.userPassword());
             // Not left open in this JVM after a look, unless it is open anyway.
-            String url = "jdbc:h2:" + dir + File.separator + store.name() + ";CIPHER=AES256;IFEXISTS=TRUE;"
+            String url = "jdbc:h2:" + dir + File.separator + store.id() + ";CIPHER=AES256;IFEXISTS=TRUE;"
                     + (inUse ? "DB_CLOSE_DELAY=-1;AUTO_SERVER=TRUE;" : "AUTO_SERVER=TRUE;");
             connection = DriverManager.getConnection(url, properties);
         } else {
@@ -845,14 +855,20 @@ public class DbManager {
                 throw failure;
             }
         }
-        if (schema != null) {
-            if (!schemaExists(connection, schema)) {
-                connection.close();
-                return Optional.empty();
+        try {
+            if (schema != null) {
+                if (!schemaExists(connection, schema)) {
+                    connection.close();
+                    return Optional.empty();
+                }
+                connection.setSchema(schema);
             }
-            connection.setSchema(schema);
+            return Optional.of(connection);
+        } catch (SQLException | RuntimeException failure) {
+            // Nobody has it to close it.
+            connection.close();
+            throw failure;
         }
-        return Optional.of(connection);
     }
 
     /** Closes this instance's connection pool. */

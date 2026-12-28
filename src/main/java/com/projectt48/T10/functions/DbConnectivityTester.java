@@ -2,12 +2,9 @@ package com.projectt48.T10.functions;
 
 import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.PostgresDatabases;
+import com.projectt48.T10.enums.DbTargetCheck;
 import com.projectt48.logFacility.LogAPI;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -31,7 +28,12 @@ public final class DbConnectivityTester {
         // utility class
     }
 
-    public record Result(boolean success, String message) {
+    /** @param message the same in English, for the logs and the reason of a move refused at the start */
+    public record Result(DbTargetCheck check, String message) {
+
+        public boolean success() {
+            return check.isAccepted();
+        }
     }
 
     /** Attempts a real connection to a PostgreSQL server with the given parameters. */
@@ -55,26 +57,26 @@ public final class DbConnectivityTester {
                                      boolean postgres, String host, int port, String database, String user,
                                      String password, Map<String, String> parameters) {
         if (host == null || host.isBlank()) {
-            return new Result(false, "Host is required.");
+            return new Result(DbTargetCheck.HOST, "Host is required.");
         }
         if (!DbTargetRules.isValidHost(host)) {
-            return new Result(false, "Invalid host: a host name or an IP address, without port or path.");
+            return new Result(DbTargetCheck.HOST, "Invalid host: a host name or an IP address, without port or path.");
         }
         if (!DbTargetRules.isValidPort(port)) {
-            return new Result(false, "Port must be between 1 and 65535.");
+            return new Result(DbTargetCheck.PORT, "Port must be between 1 and 65535.");
         }
         if (database == null || !DATABASE_NAME.matcher(database).matches()) {
-            return new Result(false, "Database name is required: letters, digits, _ and -.");
+            return new Result(DbTargetCheck.NAME, "Database name is required: letters, digits, _ and -.");
         }
         if (parameters != null && !allowedParameters.containsAll(parameters.keySet())) {
-            return new Result(false, "Connection parameters not allowed: " + parameters.keySet().stream()
+            return new Result(DbTargetCheck.PARAMETERS, "Connection parameters not allowed: " + parameters.keySet().stream()
                     .filter(key -> !allowedParameters.contains(key)).toList() + ".");
         }
 
         try {
             Class.forName(driverClassName);
         } catch (ClassNotFoundException e) {
-            return new Result(false, "Driver (" + driverClassName + ") not found on the classpath.");
+            return new Result(DbTargetCheck.DRIVER, "Driver (" + driverClassName + ") not found on the classpath.");
         }
 
         Properties properties = new Properties();
@@ -90,19 +92,24 @@ public final class DbConnectivityTester {
         }
 
         String url = String.format(urlFormat, host, port, database);
-        DriverManager.setLoginTimeout(LOGIN_TIMEOUT_SECONDS);
+        if (postgres) {
+            // This connection's own: DriverManager's is the whole JVM's, the application's included. H2 gives
+            // up by itself after two seconds.
+            properties.putIfAbsent("loginTimeout", String.valueOf(LOGIN_TIMEOUT_SECONDS));
+            properties.putIfAbsent("connectTimeout", String.valueOf(LOGIN_TIMEOUT_SECONDS));
+        }
         try (Connection connection = DriverManager.getConnection(url, properties)) {
             boolean valid = connection.isValid(LOGIN_TIMEOUT_SECONDS);
             return valid
-                    ? new Result(true, "Connected successfully to " + host + ":" + port + "/" + database + ".")
-                    : new Result(false, "Connection opened but failed validation (isValid() returned false).");
+                    ? new Result(DbTargetCheck.ACCEPTED, "Connected successfully to " + host + ":" + port + "/" + database + ".")
+                    : new Result(DbTargetCheck.FAILED, "Connection opened but failed validation (isValid() returned false).");
         } catch (SQLException e) {
             if (postgres && PostgresDatabases.isMissing(e)) {
                 return missingDatabase(host, port, database, properties);
             }
             LogAPI.warn("DbConnectivityTester", "[T10] Connection test to " + host + ":" + port + "/" + database
                     + " failed — SQLState " + e.getSQLState() + ": " + e.getMessage());
-            return new Result(false, failureKind(e.getSQLState()));
+            return new Result(checkOf(e.getSQLState()), failureKind(e.getSQLState()));
         }
     }
 
@@ -113,11 +120,27 @@ public final class DbConnectivityTester {
     private static Result missingDatabase(String host, int port, String database, Properties properties) {
         String why = PostgresDatabases.whyNotCreatable(host, port, properties);
         if (why == null) {
-            return new Result(true, "Connected to " + host + ":" + port + ". Database '" + database
+            return new Result(DbTargetCheck.ACCEPTED, "Connected to " + host + ":" + port + ". Database '" + database
                     + "' does not exist yet: T10 will create it at the next start, this account being allowed to.");
         }
-        return new Result(false, "Database '" + database + "' not found, and " + why
+        return new Result(DbTargetCheck.NOT_FOUND, "Database '" + database + "' not found, and " + why
                 + " Create it, or give the account the CREATEDB right.");
+    }
+
+    /** What kind of failure a SQLState reports. */
+    public static DbTargetCheck checkOf(String sqlState) {
+        if (sqlState == null || sqlState.length() < 2) {
+            return DbTargetCheck.FAILED;
+        }
+        if (DbManager.isH2DatabaseRefused(sqlState)) {
+            return DbTargetCheck.NOT_FOUND;
+        }
+        return switch (sqlState.substring(0, 2)) {
+            case "28" -> DbTargetCheck.CREDENTIALS;
+            case "08" -> DbTargetCheck.UNREACHABLE;
+            case "3D" -> DbTargetCheck.NOT_FOUND;
+            default -> DbTargetCheck.FAILED;
+        };
     }
 
     /** What kind of failure a SQLState reports, in words that repeat nothing the server sent. */

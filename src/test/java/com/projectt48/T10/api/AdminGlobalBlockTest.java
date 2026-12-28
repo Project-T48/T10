@@ -1,7 +1,8 @@
 package com.projectt48.T10.api;
 
 import com.projectt48.T10.enums.Role;
-import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.exceptions.StrongerAccountException;
+import com.projectt48.T10.security.BruteForceGuard;
 import com.projectt48.T10.testing.AppContextTestBase;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
@@ -13,7 +14,6 @@ import org.junit.jupiter.api.Tag;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -102,6 +102,48 @@ class AdminGlobalBlockTest extends AppContextTestBase {
             Admin.unblockAccount(null, target, session);
         }
         assertTrue(Admin.getActiveBlock(HOST_REALM, target).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Whoever manages accounts does not act on an account holding more of T10 than they do")
+    void aStrongerAccountIsLeftAlone() {
+        Account strong = register(HOST_REALM);
+        Roles.addRole(HOST_REALM, strong.idUser(), Role.ADMIN);
+        Roles.addRole(HOST_REALM, strong.idUser(), Role.DEV);
+        Account administrator = administrator(HOST_REALM);
+        HttpSession session = new FakeHttpSession();
+        logIn(session, HOST_REALM, administrator);
+
+        assertThrows(StrongerAccountException.class,
+                () -> Admin.blockAccount(HOST_REALM, strong.idUser(), administrator.idUser(), MINUTE, session));
+        assertThrows(StrongerAccountException.class,
+                () -> Admin.demandPasswordRotation(HOST_REALM, strong.idUser(), session));
+        assertThrows(StrongerAccountException.class,
+                () -> Admin.demandSecondFactorRenewal(HOST_REALM, strong.idUser(), session));
+        assertTrue(Admin.getActiveBlock(HOST_REALM, strong.idUser()).isEmpty());
+
+        // As strong as they are: theirs to block.
+        Account equal = administrator(HOST_REALM);
+        Admin.blockAccount(HOST_REALM, equal.idUser(), administrator.idUser(), MINUTE, session);
+        Admin.unblockAccount(HOST_REALM, equal.idUser(), session);
+    }
+
+    @Test
+    @DisplayName("A lockout is lifted by an administrator of its own realm only")
+    void aLockoutIsLiftedOnItsRealm() {
+        HttpSession session = new FakeHttpSession();
+        logIn(session, HOST_REALM, administrator(HOST_REALM));
+        String key = "login:" + SECOND_HOST_REALM + ":somebody@example.com";
+        BruteForceGuard.recordFailure(key);
+
+        assertThrows(IllegalArgumentException.class, () -> Admin.unlockLockout(HOST_REALM, key, session));
+        assertFalse(BruteForceGuard.listActiveLockouts(SECOND_HOST_REALM).isEmpty());
+
+        String own = "login:" + HOST_REALM + ":somebody@example.com";
+        BruteForceGuard.recordFailure(own);
+        Admin.unlockLockout(HOST_REALM, own, session);
+        assertTrue(BruteForceGuard.listActiveLockouts(HOST_REALM).stream().noneMatch(l -> l.key().equals(own)));
+        BruteForceGuard.recordSuccess(key);
     }
 
     @Test

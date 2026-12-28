@@ -7,6 +7,7 @@ import com.projectt48.T10.records.ConnectionInfo;
 import com.projectt48.T10.security.ConnectionRegistry;
 import com.projectt48.T10.service.SessionRenewalService;
 import com.projectt48.logFacility.LogAPI;
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.ArrayList;
@@ -34,8 +35,16 @@ public final class Connections {
      * @throws IllegalArgumentException the session is not logged into this realm
      */
     public static List<ConnectionInfo> list(String realmId, HttpSession session) {
-        String idUser = ApiSupport.requireOwnAccount(realmId, session, "Listing connections");
-        List<ConnectionInfo> connections = new ArrayList<>(ConnectionRegistry.of(idUser, realmId, session));
+        return list(ApiSupport.requireOwnAccount(realmId, session, "Listing connections"), realmId, session);
+    }
+
+    /** The connections of this account to this realm, for code acting on its own authority. */
+    public static List<ConnectionInfo> listFor(String realmId, String idUser) {
+        return list(idUser, realmId, null);
+    }
+
+    private static List<ConnectionInfo> list(String idUser, String realmId, @Nullable HttpSession current) {
+        List<ConnectionInfo> connections = new ArrayList<>(ConnectionRegistry.of(idUser, realmId, current));
         connections.addAll(dormant(idUser, realmId));
         return connections;
     }

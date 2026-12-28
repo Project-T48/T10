@@ -56,8 +56,8 @@ public final class ImportSet implements AutoCloseable {
     public synchronized Entry add(DbStore store, Path uploaded, String fileName, @Nullable char[] passphrase,
                                   DatabaseTransferService transfer) {
         if (!transfer.store().equals(store)) {
-            throw new IllegalArgumentException("[T10] The transfer service of database '" + transfer.store().name()
-                    + "' for database '" + store.name() + "'.");
+            throw new IllegalArgumentException("[T10] The transfer service of database '" + transfer.store().id()
+                    + "' for database '" + store.id() + "'.");
         }
         boolean vault = store.equals(T10Databases.VAULT);
         if (vault && (passphrase == null || passphrase.length == 0)) {
@@ -134,7 +134,7 @@ public final class ImportSet implements AutoCloseable {
     public synchronized void requireEngine(DbStore store, DbEngine engine) {
         Entry entry = entries.get(store);
         if (entry == null) {
-            throw new IllegalStateException("[T10] No file given for database '" + store.name() + "'.");
+            throw new IllegalStateException("[T10] No file given for database '" + store.id() + "'.");
         }
         entry.header().require(store, engine);
     }

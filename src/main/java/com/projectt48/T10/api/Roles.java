@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -63,6 +64,11 @@ public final class Roles {
     /** The ids of every role idUser holds on this realm, T10's and the realm's. */
     public static Set<String> getRoleIds(String realmId, String idUser) {
         return service().getRoleIds(realmId, idUser);
+    }
+
+    /** The same for several accounts, read together — those without a role left out. */
+    public static Map<String, Set<String>> getRoleIds(String realmId, Collection<String> idUsers) {
+        return service().getRoleIds(realmId, idUsers);
     }
 
     /** Replaces every role idUser holds on this realm. */

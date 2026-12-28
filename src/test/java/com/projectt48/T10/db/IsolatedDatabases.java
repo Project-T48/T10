@@ -41,8 +41,8 @@ final class IsolatedDatabases {
         Map<DbStore, JdbcDataSource> sources = new LinkedHashMap<>();
         for (DbStore store : T10Databases.STORES) {
             JdbcDataSource source = new JdbcDataSource();
-            source.setURL(T10TestInstance.h2MemoryUrl("t10-isolated-" + store.name() + "-" + run, store.name()));
-            source.setUser("sa_" + store.name());
+            source.setURL(T10TestInstance.h2MemoryUrl("t10-isolated-" + store.id() + "-" + run, store.id()));
+            source.setUser("sa_" + store.id());
             sources.put(store, source);
         }
         return sources;

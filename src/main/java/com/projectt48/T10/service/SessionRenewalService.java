@@ -12,6 +12,7 @@ import com.projectt48.globalEncryptCore.model.parameterToken;
 import com.projectt48.globalEncryptVector.api.globalEncrypt;
 import jakarta.annotation.Nullable;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -135,8 +136,7 @@ public class SessionRenewalService {
         }
         long now = System.currentTimeMillis();
         String secret = globalEncrypt.generateToken(SECRET_SHAPE);
-        String secretHash = PasswordHasher.hash(vault, secret, PasswordHasher.DEFAULT_LEVEL,
-                PasswordHasher.DEFAULT_TYPE_HASH);
+        String secretHash = PasswordHasher.hashToken(vault, secret);
         Row row;
         if (lineage == null) {
             row = new Row(globalEncrypt.generateToken(PUBLIC_ID_SHAPE), secretHash, null, idUser, realmId,
@@ -156,7 +156,7 @@ public class SessionRenewalService {
         return Optional.of(new Issued(token, row.publicId(), renewableUntil(row.originAt(), now, lifetime)));
     }
 
-    /** What a presented token is — exactly one hash pass when nothing is found, as for an API token. */
+    /** What a presented token is. */
     public Check check(@Nullable String presentedToken) {
         String publicId = part(presentedToken, true);
         String secret = part(presentedToken, false);
@@ -165,7 +165,7 @@ public class SessionRenewalService {
         }
         Optional<Row> row = repository.find(publicId);
         if (row.isEmpty()) {
-            PasswordHasher.verifyDummy(secret);
+            PasswordHasher.verifyDummyToken(vault, secret);
             return new Check(Verdict.UNKNOWN, null);
         }
         Row found = row.get();
@@ -263,5 +263,10 @@ public class SessionRenewalService {
             return null;
         }
         return first ? body.substring(0, separator) : body.substring(separator + 1);
+    }
+
+    /** Revokes every lineage of these accounts on this realm. */
+    public void revokeAccounts(Collection<String> idUsers, String realmId) {
+        repository.deleteAccounts(idUsers, realmId);
     }
 }

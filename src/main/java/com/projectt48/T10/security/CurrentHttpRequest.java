@@ -91,7 +91,7 @@ public final class CurrentHttpRequest {
     /** The address the request the current thread is serving comes from, or null outside one. */
     public static @Nullable String remoteAddress() {
         HttpServletRequest request = CURRENT.get();
-        return (request != null) ? request.getRemoteAddr() : null;
+        return ClientAddress.of(request);
     }
 
     /** The session of the request the current thread is serving, or null outside one or without one. */
@@ -203,8 +203,13 @@ public final class CurrentHttpRequest {
         queued.add(task);
     }
 
-    /** Sends the response, then runs what {@link #afterResponse} queued during the request. */
-    static void completeResponse(HttpServletRequest request, HttpServletResponse response) {
+    /**
+     * Sends the response, then runs what {@link #afterResponse} queued during the request.
+     *
+     * @param answered false when the request failed: the container has still its error page to write, and
+     * an empty answer sent here would take its place
+     */
+    static void completeResponse(HttpServletRequest request, HttpServletResponse response, boolean answered) {
         @SuppressWarnings("unchecked")
         List<Runnable> queued = (List<Runnable>) request.getAttribute(ATTR_AFTER_RESPONSE);
         if (queued == null) {
@@ -238,7 +243,9 @@ public final class CurrentHttpRequest {
         try {
             // On the connection now rather than whenever the container gets to it: the new cookie
             // must be on its way before anything queued makes the browser ask again.
-            response.flushBuffer();
+            if (answered) {
+                response.flushBuffer();
+            }
         } catch (IOException | IllegalStateException e) {
             // The browser is gone, or the response cannot be written: nothing left to wait for.
         }

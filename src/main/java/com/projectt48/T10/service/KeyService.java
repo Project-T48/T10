@@ -52,9 +52,10 @@ public class KeyService {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty()) return keys;
 
         ReentrantLock lock = lockFor(idUser, idRealm);
+        boolean first;
         lock.lock();
-        boolean first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
         try {
+            first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
             if (removeAllKey) {
                 keyDataBase.deleteAllKey(idUser, idRealm);
             }
@@ -106,8 +107,8 @@ public class KeyService {
         if (idUser == null || idUser.isEmpty() || idRealm == null || idRealm.isEmpty() || values == null) return false;
         ReentrantLock lock = lockFor(idUser, idRealm);
         lock.lock();
-        boolean first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
         try {
+            boolean first = !removeAllKey && getCountKey(idUser, idRealm) == 0;
             if (removeAllKey) {
                 if (values.size() != getEnumLength().getValue()) {
                     return false;

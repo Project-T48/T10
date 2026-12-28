@@ -3,6 +3,7 @@ package com.projectt48.T10.db;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.exceptions.KeyServerException;
+import com.projectt48.T10.exceptions.SecretRequiredException;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
@@ -84,7 +85,7 @@ public final class InstallationActions {
                                                 DatabaseTransferService transfer) {
         require(fromRealmId, "Importing databases");
         ImportSet.Entry entry = set.add(store, uploaded, fileName, passphrase, transfer);
-        AdminAuditLogger.record(fromRealmId, "db.structure.import.file", "store=" + store.name() + ", file="
+        AdminAuditLogger.record(fromRealmId, "db.structure.import.file", "store=" + store.id() + ", file="
                 + fileName + ", set=" + entry.header().setId() + ", instance=" + entry.header().installationId()
                 + ", rows=" + entry.rows());
         return entry;
@@ -211,8 +212,14 @@ public final class InstallationActions {
     }
 
     private static KeyServerSettings withKnownSecret(KeyServerSettings settings) {
-        return settings.secret() != null && !settings.secret().isBlank() ? settings
-                : settings.withSecret(KeyServerStore.read().map(KeyServerSettings::secret).orElse(null));
+        if (settings.secret() != null && !settings.secret().isBlank()) {
+            return settings;
+        }
+        KeyServerSettings recorded = KeyServerStore.read().orElse(null);
+        if (recorded != null && recorded.secret() != null && !recorded.endpoint().equals(settings.endpoint())) {
+            throw new SecretRequiredException("[T10] The key server's address changed: its secret is asked again.");
+        }
+        return settings.withSecret(recorded == null ? null : recorded.secret());
     }
 
     private static String describeKeyServer() {
@@ -274,7 +281,7 @@ public final class InstallationActions {
 
     private static String describe(DbMove move) {
         return move.moved().stream()
-                .map(store -> store.name() + "=" + move.get(store).content() + "@" + move.get(store).place())
+                .map(store -> store.id() + "=" + move.get(store).content() + "@" + move.get(store).place())
                 .collect(Collectors.joining(", ", "moved=[", "]"))
                 + ", instance=" + move.installationId() + ", validatedOn=" + move.validatedOn()
                 + (move.importSet() != null ? ", set=" + move.importSet() : "")

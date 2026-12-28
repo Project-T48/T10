@@ -50,16 +50,11 @@ public final class T10Archive {
 
     /** The name of each database's file in a set. */
     public static String fileOf(DbStore store) {
-        if (store.equals(T10Databases.ACCOUNTS)) {
-            return ACCOUNTS;
-        }
-        if (store.equals(T10Databases.CONFIGURATION)) {
-            return CONFIGURATION;
-        }
-        if (store.equals(T10Databases.VAULT)) {
-            return VAULT;
-        }
-        throw new IllegalArgumentException("[T10] Unknown database: " + store.name());
+        return switch (store) {
+            case ACCOUNTS -> ACCOUNTS;
+            case VAULT -> VAULT;
+            case CONFIGURATION -> CONFIGURATION;
+        };
     }
 
     /**
@@ -79,7 +74,7 @@ public final class T10Archive {
                     .map(InstallationIdentity.Row::installationId).orElse(null);
             if (carried == null || (installation != null && !installation.equals(carried))) {
                 throw new IllegalStateException("[T10] Nothing exported: the three databases do not carry one "
-                        + "installation (database '" + store.name() + "' carries " + carried + ").");
+                        + "installation (database '" + store.id() + "' carries " + carried + ").");
             }
             installation = carried;
         }
@@ -100,7 +95,7 @@ public final class T10Archive {
                 long size = Files.size(file);
                 long max = TransferLimit.maxBytes();
                 if (size > max) {
-                    throw TransferLimit.tooLarge("Export of database '" + store.name() + "'", size, max);
+                    throw TransferLimit.tooLarge("Export of database '" + store.id() + "'", size, max);
                 }
                 entries.put(fileOf(store), file);
             }

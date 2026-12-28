@@ -39,4 +39,11 @@ public @interface AccountRealm {
      * of them — a login, an account creation, a rescue-key check (see CaptchaGuard).
      */
     boolean captchaExempt() default false;
+
+    /**
+     * Whether pages of other sites may call this servlet with the session of their visitor's browser. Refused
+     * otherwise for anything but a reading (GET, HEAD, OPTIONS): such a page acts without the visitor knowing.
+     * Tokens and passwords, which no browser sends by itself, are not concerned.
+     */
+    boolean allowCrossSite() default false;
 }

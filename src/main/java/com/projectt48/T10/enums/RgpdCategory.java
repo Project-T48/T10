@@ -5,10 +5,13 @@ import java.util.Set;
 /** The categories a GDPR export can be narrowed to (see Rgpd#export). */
 public enum RgpdCategory {
 
-    /** Email, username, and the provider identities (issuer, subject) that sign in to the account. */
+    /**
+     * Email and whether it was confirmed, username, the provider identities (issuer, subject) that sign in to
+     * the account, and the account requests kept for the address.
+     */
     IDENTITY("T10RgpdCategoryIdentity"),
 
-    /** How authentication is configured: password hash shape, and whether 2FA is on. */
+    /** How authentication is configured: password hash shape, whether 2FA is on, the passkeys' names and dates. */
     AUTHENTICATION("T10RgpdCategoryAuthentication"),
 
     /** Roles held on the realm. */
@@ -19,6 +22,9 @@ public enum RgpdCategory {
 
     /** API tokens: label, scope, and usage dates. */
     API_TOKENS("T10RgpdCategoryApiTokens"),
+
+    /** Where the account is used from: its open connections, recognized devices, and blocks. */
+    ACTIVITY("T10RgpdCategoryActivity"),
 
     /** Theme and language. */
     PREFERENCES("T10RgpdCategoryPreferences");

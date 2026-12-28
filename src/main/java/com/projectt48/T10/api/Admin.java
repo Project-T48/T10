@@ -1,5 +1,7 @@
 package com.projectt48.T10.api;
 
+import com.projectt48.T10.exceptions.StrongerAccountException;
+import com.projectt48.T10.records.UserId;
 import jakarta.annotation.Nullable;
 import com.projectt48.T10.security.CurrentHttpRequest;
 import com.projectt48.T10.mail.MailCodes;
@@ -177,12 +179,22 @@ public final class Admin {
         return AppContext.get().getUserService().searchUsers(adminIdUser, realmId, query, limit);
     }
 
+    /** The same, among the accounts blocked now, on this realm or on all of them. */
+    public static List<UserSearchResult> searchBlockedUsers(String realmId, String adminIdUser, String query, int limit) {
+        return AppContext.get().getUserService().searchBlockedUsers(adminIdUser, realmId, query, limit);
+    }
+
     public static int countUsers(String realmId) {
         return AppContext.get().getUserService().countUsers(realmId);
     }
 
     public static Optional<AccountBlock> getActiveBlock(String realmId, String idUser) {
         return AppContext.get().getUserBlockService().getActiveBlock(idUser, realmId);
+    }
+
+    /** The same for several accounts, read together — those free left out. */
+    public static Map<String, AccountBlock> getActiveBlocks(String realmId, Collection<String> idUsers) {
+        return AppContext.get().getUserBlockService().getActiveBlocks(idUsers, realmId);
     }
 
     public static void blockAccount(String realmId, String idUser, String orderedBy, long durationMillis) {
@@ -235,6 +247,8 @@ public final class Admin {
                     + " on each of its realms."
                     : "[T10] Blocking an account on this realm requires the permission " + T10Permissions.ACCOUNTS_MANAGE + " there.");
         }
+        List<String> realms = realmId != null ? List.of(realmId) : AppContext.get().getUserService().realmIds(idUser);
+        realms.forEach(one -> requireNotStronger(one, idUser, session, "Block"));
     }
 
     /**
@@ -367,6 +381,7 @@ public final class Admin {
      */
     public static boolean demandPasswordRotation(String realmId, String idUser, HttpSession session) {
         requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Password rotation demand");
+        requireNotStronger(realmId, idUser, session, "Password rotation demand");
         boolean demanded = AppContext.get().getUserService().demandPasswordChange(realmId, idUser);
         if (demanded) {
             AdminAuditLogger.record(session, realmId, "user.passwordRotation", "idUser=" + idUser);
@@ -397,6 +412,7 @@ public final class Admin {
      */
     public static boolean demandSecondFactorRenewal(String realmId, String idUser, HttpSession session) {
         requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Second factor renewal demand");
+        requireNotStronger(realmId, idUser, session, "Second factor renewal demand");
         boolean demanded = Otp.demandRenewal(realmId, idUser);
         if (demanded) {
             AdminAuditLogger.record(session, realmId, "user.secondFactorRenewal", "idUser=" + idUser);
@@ -429,6 +445,33 @@ public final class Admin {
         requirePermission(realmId, session, T10Permissions.INSTALLATION_REALMS, "Second factor renewal of the installation");
         AdminAuditLogger.record(session, realmId, "security.secondFactorEmergency", "installation");
         return Otp.demandRenewalEverywhere();
+    }
+
+    /** Which lockout was lifted, for the log: its kind and its identity — never the address typed. */
+    private static String whose(String realmId, String key) {
+        String[] parts = key.split(":", 3);
+        String subject = parts[2];
+        if (subject.indexOf('@') >= 0) {
+            subject = Accounts.idUserForRescue(realmId, subject).map(UserId::idUser).orElse("unknown address");
+        }
+        return "kind=" + parts[0] + ", idUser=" + subject;
+    }
+
+    /**
+     * Refuses an action on an account stronger than its author: one that holds, on this realm, a permission
+     * of T10 (t10.…) the author does not. The realm's own permissions are left out: managing accounts is not
+     * doing their work, and an administrator need not hold everything the people they manage do.
+     */
+    private static void requireNotStronger(String realmId, String idUser, HttpSession session, String action) {
+        Set<String> theirs = new HashSet<>(Permissions.of(realmId, idUser));
+        theirs.removeIf(permission -> !permission.startsWith(T10Permissions.PREFIX));
+        theirs.removeAll(Permissions.of(realmId, ApiSupport.securityContext(realmId, session).getUserId()));
+        if (!theirs.isEmpty()) {
+            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + ") for idUser [" + idUser
+                    + "]: the account holds " + theirs + ", its author does not.");
+            throw new StrongerAccountException("[T10] " + action + " refused: this account holds permissions its "
+                    + "author does not.");
+        }
     }
 
     private static void requirePermission(String realmId, HttpSession session, String permission, String action) {
@@ -505,11 +548,15 @@ public final class Admin {
      * Lifts a lockout the brute-force guard holds (the security monitor), for whoever manages the
      * accounts of this realm.
      *
-     * @throws IllegalArgumentException the session lacks t10.comptes.gerer on this realm
+     * @throws IllegalArgumentException the session lacks t10.comptes.gerer on this realm, or the lockout is
+     * another realm's
      */
     public static void unlockLockout(String realmId, String key, HttpSession session) {
         requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Lifting a lockout");
+        if (!realmId.equals(BruteForceGuard.realmOf(key))) {
+            throw new IllegalArgumentException("[T10] This lockout is not one of realm " + realmId + ".");
+        }
         BruteForceGuard.recordSuccess(key);
-        AdminAuditLogger.record(session, realmId, "security.unlock", "key=" + key);
+        AdminAuditLogger.record(session, realmId, "security.unlock", whose(realmId, key));
     }
 }

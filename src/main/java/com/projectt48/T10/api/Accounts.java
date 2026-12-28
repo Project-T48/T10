@@ -27,6 +27,7 @@ import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 // =====================================================================
@@ -591,6 +592,10 @@ public final class Accounts {
                                                         String twoFactorSecret, String realmId, String rescueKey,
                                                         HttpSession session) {
         String idUser = requireOwnIdentity(realmId, session);
+        // What would refuse the account anyway is looked at before the key is spent on it.
+        if (Realms.isRealmRegistered(targetRealmId) && !KillSwitch.isEngaged()) {
+            AppContext.get().getUserService().requireAddable(targetRealmId, idUser, username, password);
+        }
         requireRescueKey(realmId, session, rescueKey);
         return createAccountFor(targetRealmId, idUser, username, password, twoFactorSecret, realmId);
     }
@@ -673,7 +678,7 @@ public final class Accounts {
         if (newUsername == null || newUsername.isBlank()) {
             throw new IllegalArgumentException("[T10] A user name is required.");
         }
-        if (!newUsername.equals(getUsername(realmId, idUser)) && existsByUsername(realmId, newUsername)) {
+        if (AppContext.get().getUserService().isUsernameTaken(realmId, newUsername, idUser)) {
             // Checked before the key is spent: a name already taken is not the visitor's mistake to
             // pay for.
             throw new IllegalArgumentException("[T10] The user name is already used in this realm.");
@@ -714,11 +719,18 @@ public final class Accounts {
     }
 
     public static void checkRegistrationAllowed(String realmId, String hostKey) {
-        String guardKey = "register:" + realmId + ":" + (hostKey == null ? "" : hostKey.trim().toLowerCase());
+        String guardKey = "register:" + realmId + ":" + (hostKey == null ? "" : hostKey.trim().toLowerCase(Locale.ROOT));
         BruteForceGuard.assertNotBlocked(guardKey);
         BruteForceGuard.recordFailure(guardKey);
     }
 
+    /**
+     * Replaces an account's password, for code acting on its own authority, and closes its connections.
+     *
+     * @return false when the password and its confirmation differ, or are empty
+     * @throws PasswordUnchangedException it is the one the account has
+     * @throws IllegalArgumentException the realm's rule refuses it
+     */
     public static boolean updatePassword(String realmId, String idUser, String newPassword, String confirmPassword) {
         UserUpdateAccount update = new UserUpdateAccount();
         update.setIdUser(idUser);
@@ -783,9 +795,6 @@ public final class Accounts {
         requirePasswordChangeDue(realmId, session);
         if (!ApiSupport.isRotationKeyGiven(session, realmId)) {
             throw new IdentityProofRefusedException();
-        }
-        if (newPassword != null && AppContext.get().getUserService().isCurrentPassword(realmId, idUser, newPassword)) {
-            throw new PasswordUnchangedException("[T10] The new password is the one that has to go.");
         }
         UserUpdateAccount update = new UserUpdateAccount();
         update.setIdUser(idUser);

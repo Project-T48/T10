@@ -36,7 +36,7 @@ historique de configuration (voir [Intégration](01-INTEGRATION.md#lhistorique-d
 
 Un identifiant **jamais appliqué** à ce realm dans cette instance remplace, au démarrage, ce qui
 est enregistré par les valeurs de la classe — **une fois**, inscrit dans l'historique avec les
-champs qu'il a changés (avant → après) et le nom de l'application (`RealmRegister.application`). Un
+champs qu'il a changés (avant → après) et le nom de l'application (`application()` de la classe du realm par défaut). Un
 identifiant déjà appliqué, un ancien compris, ne l'est jamais une seconde fois : le laisser dans le
 code est sans risque, et les écrans gardent la main ensuite.
 
@@ -201,7 +201,8 @@ l'adresse — et aussi celui du realm s'il valide ses inscriptions — voir
 
 Avec ce réglage, une inscription sur ce realm **dépose une demande** au lieu de créer un compte :
 c'est à l'hôte de confirmer l'adresse à sa façon, puis d'appeler
-`Accounts.validateAccountRequest(realm, adresse, idDemande)` — T10 n'envoie aucun message. Un ADMIN
+`Accounts.validateAccountRequest(realm, adresse, idDemande)` — T10 n'envoie un message que si un serveur de mails sert le realm
+(voir [Envoyer des mails](01-INTEGRATION.md#envoyer-des-mails-00191)). Un ADMIN
 du realm peut aussi valider depuis le panneau d'administration (onglet *Inscriptions en attente*)
 ou l'API `Admin`.
 
@@ -265,7 +266,7 @@ HTTP à sa requête suivante, avant que Vaadin la traite. Un rôle retiré a le 
 minute. L'action n'est pas exécutée ; le navigateur recharge la page, et la garde de navigation
 l'envoie vers la connexion. Les pages des realms encore connectés ne sont pas touchées.
 
-Trois façons de le régler : `withSessionTimeout()` au démarrage, l'écran *Configuration realm*, ou
+Trois façons de le régler : `sessionTimeout()` de la classe du realm, l'écran *Configuration realm*, ou
 `Realms.setSessionTimeout(realmId, timeout)` à chaud (qui persiste comme une modification admin).
 
 #### Le battement Vaadin et `heartbeatInterval`
@@ -312,8 +313,8 @@ formulaire jusqu'à sa prochaine action.
 ## Bases de données
 
 T10 tient trois bases — **comptes**, **coffre**, **configuration** — chacune avec sa cible
-(`RealmRegister#databases(new T10DbTargets(accounts, vault, configuration))`, une `DbTarget` par
-base, `null` pour le H2 local par défaut) — décidée au premier démarrage, puis gardée (voir plus bas).
+(`databases()` de la classe du realm par défaut, qui rend `new T10DbTargets(accounts, vault,
+configuration)` : une `DbTarget` par base, `null` pour le H2 local par défaut) — décidée au premier démarrage, puis gardée (voir plus bas).
 
 ```java
 DbConfig.h2Local();   // défaut : un fichier H2 local chiffré par base

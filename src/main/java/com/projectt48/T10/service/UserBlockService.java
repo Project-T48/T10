@@ -6,6 +6,10 @@ import com.projectt48.T10.mail.SecurityAlerts;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.db.UserBlockDataBase;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -35,6 +39,21 @@ public class UserBlockService {
     public Optional<AccountBlock> getActiveBlock(String idUser, String idRealm) {
         return repository.findActive(idUser, idRealm, System.currentTimeMillis()).stream().findFirst()
                 .map(row -> new AccountBlock(row.idRealm(), row.idUserOrderBlock(), row.timestampStart(), row.timestampEnd()));
+    }
+
+    /** The same for several accounts, read together — those free left out. */
+    public Map<String, AccountBlock> getActiveBlocks(Collection<String> idUsers, String idRealm) {
+        Map<String, AccountBlock> blocks = new HashMap<>();
+        repository.findActive(idUsers, idRealm, System.currentTimeMillis()).forEach((idUser, row) -> blocks.put(idUser,
+                new AccountBlock(row.idRealm(), row.idUserOrderBlock(), row.timestampStart(), row.timestampEnd())));
+        return blocks;
+    }
+
+    /** Every block in force on this account here: this realm's, and those of every realm. */
+    public List<AccountBlock> active(String idUser, String idRealm) {
+        return repository.findActive(idUser, idRealm, System.currentTimeMillis()).stream()
+                .map(row -> new AccountBlock(row.idRealm(), row.idUserOrderBlock(), row.timestampStart(), row.timestampEnd()))
+                .toList();
     }
 
     /**

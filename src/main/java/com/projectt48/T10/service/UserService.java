@@ -4,8 +4,10 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import com.projectt48.T10.db.JdbcSupport;
 import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.PasswordRotation;
+import com.projectt48.T10.exceptions.PasswordUnchangedException;
 import com.projectt48.T10.functions.TotpSecret;
 import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.context.AppContext;
@@ -66,10 +68,12 @@ public class UserService {
     private static final int STEP_MEMORY_PURGE_THRESHOLD = 10_000;
 
     private final UserDataBase userRepository;
+    private final DbManager accounts;
 
     /** Config is fetched dynamically per call to support Multi-Realm safely. */
     public UserService(DbManager dbManager, DbManager vault) {
         this.userRepository = new UserDataBase(dbManager, vault);
+        this.accounts = dbManager;
     }
 
     // --- Internal utility ---
@@ -278,7 +282,7 @@ public class UserService {
 
     public Optional<String> idUserByEmail(String email) {
         if (email == null || email.isBlank()) return Optional.empty();
-        return userRepository.findIdUserByEmail(email.trim().toLowerCase());
+        return userRepository.findIdUserByEmail(email.trim().toLowerCase(Locale.ROOT));
     }
 
     public List<String> realmIds(String idUser) {
@@ -319,7 +323,7 @@ public class UserService {
             return false;
         }
         AppConfig config = getConfig(realmId);
-        return userRepository.findIdUserByUsername(config.getRealmId(), username) != null;
+        return !userRepository.findIdUsersByUsername(config.getRealmId(), username).isEmpty();
     }
 
     /**
@@ -339,8 +343,11 @@ public class UserService {
                     + "be attached to it through a request validated by its holder, or by the holder in person.");
         }
         String idUser = RandomText.generate(Length.idLong);
-        userRepository.createGlobalUser(idUser, email);
-        return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+        // Whole or not at all: an identity without an account, or an account without a role, is nobody's.
+        return JdbcSupport.inTransaction(accounts, () -> {
+            userRepository.createGlobalUser(idUser, email);
+            return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+        });
     }
 
     /**
@@ -361,7 +368,43 @@ public class UserService {
         if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
             throw new IllegalArgumentException("This identity already has an account on this realm.");
         }
-        return linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role);
+        return JdbcSupport.inTransaction(accounts,
+                () -> linkToRealm(config, idUser, username, rawPassword, verifiedSecret, role));
+    }
+
+    /**
+     * What {@link #addRealmToIdentity} would refuse, asked before its holder spends anything on it.
+     *
+     * @throws IllegalArgumentException as there
+     */
+    public void requireAddable(String realmId, String idUser, String username, String rawPassword) {
+        AppConfig config = getConfig(realmId);
+        if (!config.isSelfRegistrationAllowed()) {
+            // Answered by the creation itself, which says it its own way.
+            return;
+        }
+        requireRegistrable(realmId, username, rawPassword, null);
+        if (userRepository.isRegisteredOnRealm(config.getRealmId(), idUser)) {
+            throw new IllegalArgumentException("This identity already has an account on this realm.");
+        }
+    }
+
+    /**
+     * Whether somebody else than {@code idUser} goes by this name on this realm, whatever its capitals:
+     * "Admin" and "admin" are one name for whoever reads them.
+     */
+    public boolean isUsernameTaken(String realmId, String username, @Nullable String idUser) {
+        return userRepository.findIdUsersByUsername(getConfig(realmId).getRealmId(), username).stream()
+                .anyMatch(holder -> !holder.equals(idUser));
+    }
+
+    /** Says once per start, in the log, the names that several accounts of a realm bear but for their capitals. */
+    public void reportNamesAlike(String realmId) {
+        List<String> alike = userRepository.findNamesAlike(realmId);
+        if (!alike.isEmpty()) {
+            LogAPI.warn("UserService", "[T10] Realm " + realmId + ": several accounts bear the same name but for its "
+                    + "capitals: " + alike + ". They keep working; no new one can be made.");
+        }
     }
 
     /** What any new account on this realm must pass, before anything is written. */
@@ -406,6 +449,10 @@ public class UserService {
      * was taken while the request was waiting
      */
     public String createAccountFromRequest(PendingAccount pending) {
+        return JdbcSupport.inTransaction(accounts, () -> createFromRequest(pending));
+    }
+
+    private String createFromRequest(PendingAccount pending) {
         AppConfig config = getConfig(pending.realmId());
         Role role = (pending.role() != null) ? Role.valueOf(pending.role()) : Role.USER;
         if (!config.isSelfRegistrationAllowed() && role != Role.ADMIN) {
@@ -465,6 +512,9 @@ public class UserService {
         if (newPassword != null && !newPassword.isEmpty() && newPassword.equals(confirmPassword)) {
             if (!Password.isValid(config.getRealmId(), newPassword)) {
                 throw new IllegalArgumentException("The password does not meet the security requirements.");
+            }
+            if (isCurrentPassword(realmId, idUser, newPassword)) {
+                throw new PasswordUnchangedException("[T10] The new password is the one the account has.");
             }
             PasswordPolicySupport policy = Password.policyOf(config.getRealmId());
             userRepository.updatePasswordUser(config.getRealmId(), idUser, newPassword,
@@ -535,8 +585,7 @@ public class UserService {
     public int demandPasswordChangeOfRealm(String realmId) {
         AppContext.get().getPasswordPolicyOverrideService().declareEmergency(realmId, System.currentTimeMillis());
         List<String> accounts = userRepository.findIdUsersOfRealm(realmId);
-        accounts.forEach(idUser ->
-                AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_PASSWORD_DEMAND));
+        AppContext.get().getConnectionCutService().cutAccounts(accounts, realmId, CLOSED_BY_PASSWORD_DEMAND);
         return accounts.size();
     }
 
@@ -558,6 +607,9 @@ public class UserService {
 
         String newUsername = updateAccount.getUsername();
         if (newUsername != null && !newUsername.isBlank()) {
+            if (isUsernameTaken(realmId, newUsername, idUser)) {
+                throw new IllegalArgumentException("The user name is already used in this realm.");
+            }
             userRepository.updateUsername(config.getRealmId(), idUser, newUsername);
             return true;
         }
@@ -578,6 +630,12 @@ public class UserService {
     /** Admin user-management search — see UserDataBase#searchUsers. */
     public List<UserSearchResult> searchUsers(@Nullable String idUserRequest,String realmId, String query, int limit) {
         return userRepository.searchUsers(idUserRequest,realmId, query, limit);
+    }
+
+    /** The same, those blocked now alone. */
+    public List<UserSearchResult> searchBlockedUsers(@Nullable String idUserRequest, String realmId, String query,
+                                                     int limit) {
+        return userRepository.searchUsers(idUserRequest, realmId, query, true, limit);
     }
 
     /** Total user count for this realm — for the admin dashboard. */

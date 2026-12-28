@@ -7,4 +7,9 @@ package com.projectt48.T10.records;
  * @param info everything else about it, safe to store and display
  */
 public record ApiTokenIssued(String token, ApiTokenInfo info) {
+    /** Without its secrets: what is logged is read by others. */
+    @Override
+    public String toString() {
+        return "ApiTokenIssued[token=" + (token == null ? "null" : "******") + ", info=" + info + "]";
+    }
 }

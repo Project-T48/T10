@@ -13,6 +13,11 @@ import java.io.Serializable;
  */
 public record OidcSignIn(String realmId, String providerId, String accountLabel, String idToken)
         implements Serializable {
+    /** Without its secrets: what is logged is read by others. */
+    @Override
+    public String toString() {
+        return "OidcSignIn[realmId=" + realmId + ", providerId=" + providerId + ", accountLabel=" + accountLabel + ", idToken=" + (idToken == null ? "null" : "******") + "]";
+    }
 
     /** The same, without the token: what a browser keeps after signing out. */
     public OidcSignIn withoutToken() {

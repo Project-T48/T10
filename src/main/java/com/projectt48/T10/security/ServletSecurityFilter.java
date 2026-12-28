@@ -3,7 +3,6 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.api.Accounts;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.api.Permissions;
-import com.projectt48.T10.api.Roles;
 import com.projectt48.T10.api.Tokens;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.AppLifecycleObserver;
@@ -39,6 +38,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * T10's HTTP security boundary: every request passes here before any servlet runs, Vaadin's and
@@ -71,8 +71,10 @@ public class ServletSecurityFilter implements Filter {
         // The realm the navigation guard records for the thread (UserSessionContext) is this
         // request's only: without clearing it, a pooled thread handed the previous request's realm
         UserSessionContext.clearCurrentRealm();
+        boolean answered = false;
         try {
             filterHttp(req, resp, chain);
+            answered = true;
         } catch (IOException | ServletException | RuntimeException failure) {
             DatabaseAccessException outage = databaseFailure(failure);
             if (outage == null || resp.isCommitted()) {
@@ -91,16 +93,20 @@ public class ServletSecurityFilter implements Filter {
             } else {
                 deny(resp, ServletDenial.UNAVAILABLE, null);
             }
+            answered = true;
         } finally {
             UserSessionContext.clearCurrentRealm();
             CurrentHttpRequest.set(previous);
             if (previous == null) {
                 // The outermost pass only: a forward or an include runs this filter again inside a
                 // request whose response is not finished.
-                CurrentHttpRequest.completeResponse(req, resp);
+                CurrentHttpRequest.completeResponse(req, resp, answered);
             }
         }
     }
+
+    /** Servlets refused because nothing declares them, each said once in the log. */
+    private static final Set<String> UNDECLARED = ConcurrentHashMap.newKeySet();
 
     /** The REST front, when this servlet is one of its own. */
     private static Optional<RestFront> restFrontFor(Class<?> servletClass) {
@@ -158,13 +164,26 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
 
-        // Unresolvable target, or one a realm exempted: nothing more for this filter to decide.
-        if (servletClass == null || UnguardedServlets.isExcluded(servletClass)) {
+        // One a realm exempted, or no servlet at all: nothing more for this filter to decide.
+        if (UnguardedServlets.isExcluded(servletClass) || (servletClass == null && ServletTarget.nameOf(req) == null)) {
             chain.doFilter(req, resp);
             return;
         }
 
-        AccountRealm annotation = servletClass.getAnnotation(AccountRealm.class);
+        AccountRealm annotation = servletClass == null ? null : servletClass.getAnnotation(AccountRealm.class);
+        // Said by nobody: a servlet registered after the scan of the start, or one whose class cannot be
+        // known. Closed until somebody says who may reach it, as the scan would have asked.
+        if (annotation == null && ServletRealmScanner.hostRealmRegistered()
+                && !UnguardedServlets.isNameExcluded(ServletTarget.nameOf(req))) {
+            if (UNDECLARED.add(String.valueOf(ServletTarget.nameOf(req)))) {
+                LogAPI.error("ServletSecurityFilter", "[T10] Servlet \"" + ServletTarget.nameOf(req) + "\" ("
+                        + (servletClass == null ? "class unknown" : servletClass.getName()) + ") refused: nothing says "
+                        + "who may reach it. Annotate it with @AccountRealm, or name it in a realm's "
+                        + "unguardedServlets(), unguardedServletPackages() or unguardedServletNames().");
+            }
+            deny(resp, ServletDenial.MISCONFIGURED, null);
+            return;
+        }
         // Recorded before anything else, public servlets included: a login, an account creation or
         // a rescue-key check made from this servlet then skips the captcha (CaptchaGuard).
         if (annotation != null && annotation.captchaExempt()) {
@@ -194,6 +213,13 @@ public class ServletSecurityFilter implements Filter {
             return;
         }
         String realmId = config.getRealmId();
+
+        if (!annotation.allowCrossSite() && CrossSite.isSuspect(req)) {
+            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
+                    + "]: made by another site with its visitor's session.");
+            deny(resp, ServletDenial.CROSS_SITE, config);
+            return;
+        }
 
         Authentication authentication = authenticate(req, config, realmId, annotation.allowPendingTwoFactor(), now);
         Caller caller = authentication.caller();
@@ -369,7 +395,7 @@ public class ServletSecurityFilter implements Filter {
         // its owner has just left. Created only once the password is accepted: a refused attempt
         // leaves no session behind.
         AuthResult result = Auth.authenticateRequest(realmId, credentials[0], credentials[1],
-                req.getRemoteAddr(), (session == null) ? () -> req.getSession(true) : null);
+                ClientAddress.of(req), (session == null) ? () -> req.getSession(true) : null);
 
         // No renewal here: the login itself renews the session id, as on every other path
         // (SecurityContext, through CurrentHttpRequest).

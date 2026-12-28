@@ -3,6 +3,7 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.T10.exceptions.TooManyAttemptsException;
 
+import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -80,11 +81,18 @@ public final class IpRateLimiter {
      * @param relaxed true for a recognized device (see DeviceTokenService)
      */
     public static void assertNotRateLimited(String action, String ip, boolean relaxed) {
+        assertNotRateLimited(action, ip, () -> relaxed);
+    }
+
+    /**
+     * The same, whether the device is recognized being asked only past the strict cap: nobody makes this
+     * server look a device up for nothing, nor learns from the time it takes.
+     */
+    public static void assertNotRateLimited(String action, String ip, BooleanSupplier recognized) {
         if (ip == null || ip.isBlank()) {
             return;
         }
         String key = action + ":" + hmac(ip);
-        int cap = relaxed ? RELAXED_CAP : STRICT_CAP;
         Instant now = Instant.now();
 
         Window updated = COUNTS.compute(key, (k, existing) -> {
@@ -94,7 +102,7 @@ public final class IpRateLimiter {
             return new Window(existing.count() + 1, existing.windowStart());
         });
 
-        if (updated.count() > cap) {
+        if (updated.count() > RELAXED_CAP || (updated.count() > STRICT_CAP && !recognized.getAsBoolean())) {
             long retryAfter = WINDOW_SECONDS - Duration.between(updated.windowStart(), now).getSeconds();
             throw new TooManyAttemptsException(Math.max(retryAfter, 1));
         }
@@ -105,7 +113,7 @@ public final class IpRateLimiter {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGO);
             mac.init(key);
-            byte[] digest = mac.doFinal(ip.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = mac.doFinal(ClientAddress.countedAs(ip).getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(digest);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("[T10] Unable to compute the HMAC of the IP", e);

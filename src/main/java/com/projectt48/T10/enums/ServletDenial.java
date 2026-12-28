@@ -36,6 +36,12 @@ public enum ServletDenial {
     /** A right password that has to go on this realm: its holder replaces it in a browser. */
     PASSWORD_EXPIRED(403, "password_expired", "Password expired: log in from a browser to choose another"),
 
+    /**
+     * A browser's session used by a page of another site to change something here: the holder may know
+     * nothing of it (@AccountRealm(allowCrossSite = true) for a servlet meant to be called so).
+     */
+    CROSS_SITE(403, "cross_site", "Refused: request made by another site"),
+
     /** Authenticated, but lacking the role the servlet requires. */
     FORBIDDEN(403, "forbidden", "Insufficient permissions"),
 

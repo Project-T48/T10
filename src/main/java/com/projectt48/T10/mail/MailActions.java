@@ -2,6 +2,7 @@ package com.projectt48.T10.mail;
 
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.enums.MailType;
+import com.projectt48.T10.exceptions.SecretRequiredException;
 import com.projectt48.T10.functions.AdminAuditLogger;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
@@ -366,11 +367,20 @@ public final class MailActions {
     private static MailServerSettings completed(@Nullable String serverId, MailServerSettings settings) {
         MailServerSettings checked = settings.checked();
         if (checked.username() != null && checked.password() == null && serverId != null) {
-            checked = checked.withPassword(store().server(serverId).map(stored -> stored.settings().password())
-                    .orElse(null));
+            MailServerSettings recorded = store().server(serverId).map(MailServerDataBase.Stored::settings).orElse(null);
+            if (recorded != null && recorded.password() != null && !sameDestination(recorded, checked)) {
+                throw new SecretRequiredException("[T10] The mail server's address changed: its password is asked again.");
+            }
+            checked = checked.withPassword(recorded == null ? null : recorded.password());
         }
         requirePassword(checked);
         return checked;
+    }
+
+    /** Whether a password recorded for one goes to the same place, as well protected, with the other. */
+    private static boolean sameDestination(MailServerSettings recorded, MailServerSettings asked) {
+        return recorded.host().equalsIgnoreCase(asked.host()) && recorded.port() == asked.port()
+                && recorded.encryption() == asked.encryption();
     }
 
     private static void requirePassword(MailServerSettings settings) {

@@ -25,7 +25,11 @@ public record RgpdRealmData(String idUser,
                    Integer numberOfKey,
                    List<ApiTokenExport> apiTokens,
                    UserSettings settingRecord,
-                   List<OidcLink> oidcLinks) implements Serializable {
+                   List<OidcLink> oidcLinks,
+                   Boolean addressConfirmed,
+                   List<RgpdAccountRequest> accountRequests,
+                   List<RgpdPasskey> passkeys,
+                   RgpdActivity activity) implements Serializable {
 
     /** Starts an entry from the parts that are always present, whatever was selected. */
     public static Builder builder(String idUser, String idRealm,
@@ -52,6 +56,10 @@ public record RgpdRealmData(String idUser,
         private List<ApiTokenExport> apiTokens;
         private UserSettings settingRecord;
         private List<OidcLink> oidcLinks;
+        private Boolean addressConfirmed;
+        private List<RgpdAccountRequest> accountRequests;
+        private List<RgpdPasskey> passkeys;
+        private RgpdActivity activity;
 
         private Builder(String idUser, String idRealm,
                         Set<RgpdCategory> includedCategories, Set<RgpdCategory> omittedCategories) {
@@ -108,10 +116,30 @@ public record RgpdRealmData(String idUser,
             return this;
         }
 
+        /** {@link RgpdCategory#IDENTITY}: what is kept of the address itself. */
+        public Builder address(boolean confirmed, List<RgpdAccountRequest> accountRequests) {
+            this.addressConfirmed = confirmed;
+            this.accountRequests = List.copyOf(accountRequests);
+            return this;
+        }
+
+        /** {@link RgpdCategory#AUTHENTICATION}: the passkeys, revoked ones included. */
+        public Builder passkeys(List<RgpdPasskey> passkeys) {
+            this.passkeys = List.copyOf(passkeys);
+            return this;
+        }
+
+        /** {@link RgpdCategory#ACTIVITY}. */
+        public Builder activity(RgpdActivity activity) {
+            this.activity = activity;
+            return this;
+        }
+
         public RgpdRealmData build() {
             return new RgpdRealmData(idUser, idRealm, includedCategories, omittedCategories,
                     email, levelPasswordCrypt, algoPasswordHashType, otp, username,
-                    roles, numberOfKey, apiTokens, settingRecord, oidcLinks);
+                    roles, numberOfKey, apiTokens, settingRecord, oidcLinks,
+                    addressConfirmed, accountRequests, passkeys, activity);
         }
     }
 }

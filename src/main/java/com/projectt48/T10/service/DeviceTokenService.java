@@ -4,8 +4,8 @@ import com.projectt48.T10.db.DbManager;
 import com.projectt48.T10.db.DeviceTokenDataBase;
 import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.RandomText;
-import com.projectt48.T10.policy.PasswordHasher;
-
+import com.projectt48.T10.records.RgpdActivity;
+import java.util.List;
 import java.util.Optional;
 
 /** Thin wrapper over DeviceTokenDataBase (mirrors OidcProviderService's shape). */
@@ -65,12 +65,16 @@ public class DeviceTokenService {
     public String rotate(String idUser, String idRealm, Optional<Long> recognized) {
         recognized.ifPresent(id -> repository.delete(idUser, idRealm, id));
         String raw = RandomText.generateSecureRescueKey(Length.idLong);
-        repository.insert(idUser, idRealm, raw, PasswordHasher.DEFAULT_LEVEL, PasswordHasher.DEFAULT_TYPE_HASH);
+        repository.insert(idUser, idRealm, raw);
         repository.keepNewest(idUser, idRealm, maxDevices);
         return raw;
     }
 
     /** For GDPR account/realm deletion — see RgpdService#deleteRealm. */
+    public List<RgpdActivity.Device> list(String idUser, String idRealm) {
+        return repository.list(idUser, idRealm);
+    }
+
     public void deleteAll(String idUser, String idRealm) {
         repository.deleteAll(idUser, idRealm);
     }

@@ -1,12 +1,12 @@
 package com.projectt48.T10.api;
 
-import com.projectt48.T10.service.WebAuthnService;
+import com.projectt48.T10.exceptions.TooManyAttemptsException;
+import com.projectt48.T10.security.CurrentHttpRequest;
+import com.projectt48.T10.security.IpRateLimiter;
 import com.projectt48.T10.context.AppContext;
-import com.projectt48.T10.context.SecurityContext;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.AccountBlock;
 import com.projectt48.T10.records.LoginAttempt;
-import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.records.WebAuthnAuthenticationChallenge;
 import com.projectt48.T10.records.WebAuthnCredentialInfo;
 import com.projectt48.T10.records.WebAuthnRegistrationChallenge;
@@ -37,13 +37,19 @@ public final class Passkeys {
     public static boolean finishPasskeyRegistration(
             String realmId, String idUser, String label, String origin, String rpId,
             String registrationResponseJSON, HttpSession session) {
+        return finish(realmId, idUser, label, origin, rpId, registrationResponseJSON, session, () -> { });
+    }
+
+    private static boolean finish(String realmId, String idUser, String label, String origin, String rpId,
+                                  String registrationResponseJSON, HttpSession session, Runnable beforeSaving) {
         byte[] expectedChallenge = (byte[]) session.getAttribute(ApiSupport.webAuthnChallengeKey(realmId, "reg"));
         if (expectedChallenge == null) {
             return false;
         }
         session.removeAttribute(ApiSupport.webAuthnChallengeKey(realmId, "reg"));
         return AppContext.get().getWebAuthnService()
-                .finishRegistration(idUser, realmId, label, origin, rpId, expectedChallenge, registrationResponseJSON);
+                .finishRegistration(idUser, realmId, label, origin, rpId, expectedChallenge, registrationResponseJSON,
+                        beforeSaving);
     }
 
     public static boolean isPasskeyLoginAvailable(String realmId) {
@@ -67,6 +73,11 @@ public final class Passkeys {
                                            String authenticationResponseJSON, HttpSession session) {
         if (KillSwitch.isEngaged()) {
             return ApiSupport.refuseBecauseDisabled(realmId, "loginWithPasskey");
+        }
+        try {
+            IpRateLimiter.assertNotRateLimited("passkey:" + realmId, CurrentHttpRequest.remoteAddress(), false);
+        } catch (TooManyAttemptsException tooMany) {
+            return new AuthResult.Locked(tooMany.getRetryAfterSeconds());
         }
         byte[] expectedChallenge = (byte[]) session.getAttribute(ApiSupport.webAuthnChallengeKey(realmId, "auth"));
         if (expectedChallenge == null) {
@@ -124,8 +135,9 @@ public final class Passkeys {
                                                     String registrationResponseJSON, String rescueKey,
                                                     HttpSession session) {
         String idUser = ApiSupport.requireOwnAccount(realmId, session, "Adding a passkey");
-        ApiSupport.requireRescueKey(realmId, session, rescueKey, "Adding a passkey");
-        return finishPasskeyRegistration(realmId, idUser, label, origin, rpId, registrationResponseJSON, session);
+        // Spent only on a device's answer that is good: one that failed costs nothing.
+        return finish(realmId, idUser, label, origin, rpId, registrationResponseJSON, session,
+                () -> ApiSupport.requireRescueKey(realmId, session, rescueKey, "Adding a passkey"));
     }
 
     /** Revokes a passkey of the account this session holds — one rescue key. */

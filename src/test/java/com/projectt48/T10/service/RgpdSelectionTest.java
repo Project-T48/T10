@@ -52,6 +52,25 @@ class RgpdSelectionTest extends AppContextTestBase {
         assertNotNull(entry.roles());
         assertNotNull(entry.numberOfKey());
         assertNotNull(entry.apiTokens());
+        assertEquals(Boolean.FALSE, entry.addressConfirmed());
+        assertNotNull(entry.accountRequests());
+        assertTrue(entry.passkeys().isEmpty());
+        assertNotNull(entry.activity());
+    }
+
+    @Test
+    @DisplayName("Activity tells of the devices, the connections and the blocks")
+    void activityIsExported() {
+        com.projectt48.T10.context.AppContext.get().getDeviceTokenService().verifyAndRotate(idUser, HOST_REALM, "");
+        com.projectt48.T10.api.Admin.blockAccount(HOST_REALM, idUser, "somebody", 60_000L);
+
+        com.projectt48.T10.records.RgpdActivity activity = exportWith(EnumSet.of(RgpdCategory.ACTIVITY)).activity();
+
+        assertEquals(1, activity.recognizedDevices().size());
+        assertEquals(1, activity.blocks().size());
+        assertNotNull(activity.blocks().getFirst().until());
+        assertTrue(activity.connections().isEmpty());
+        assertNull(exportWith(EnumSet.of(RgpdCategory.IDENTITY)).activity());
     }
 
     @Test

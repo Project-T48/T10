@@ -164,7 +164,7 @@ Champs couverts par l'override : `appName`, `darkTheme`, `allowSelfRegistration`
 
 Règle de décision : *"si je perds cette donnée en changeant de base, est-ce une vraie perte (config du realm) ou juste un retour à 'non configuré' (identifiants d'un service externe) ?"* — le second cas reste en DB.
 
-Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Une règle pour écrire dans deux bases ([plan](PLAN-TROIS-BASES.md#2-écrire-dans-plusieurs-bases)) : le coffre **d'abord** à la création, la ligne **d'abord** à la suppression (ce qui nomme l'entrée est lu avant) — un échec entre les deux ne laisse qu'une entrée orpheline au coffre, jamais une ligne qui nomme une entrée disparue. `VaultOrphanSweep` ramasse ces orphelines toutes les heures (`T10Databases.VAULT_REFERENCES`). Un secret remplacé emporte sa clé ; un mot de passe changé, son ancien haché.
+Chiffrement des secrets : `GlobalEncryptCipher` — sépare physiquement la clé de chiffrement (coffre `EncryptKeyVaultDataBase`, en DB) du texte chiffré stocké dans la colonne. Une règle pour écrire dans deux bases : le coffre **d'abord** à la création, la ligne **d'abord** à la suppression (ce qui nomme l'entrée est lu avant) — un échec entre les deux ne laisse qu'une entrée orpheline au coffre, jamais une ligne qui nomme une entrée disparue. `VaultOrphanSweep` ramasse ces orphelines toutes les heures (`T10Databases.VAULT_REFERENCES`). Un secret remplacé emporte sa clé ; un mot de passe changé, son ancien haché.
 
 ---
 
@@ -208,7 +208,7 @@ propres vues n'a donc rien à faire.
 |---|---|---|
 | `KillSwitch` | refus global, `-Dt10.disabled` | constante, lue à l'init de classe |
 | `IpRateLimiter` | fenêtre 60 s, 20 / 100 tentatives | RAM, HMAC-SHA256, clé rotationnée 24 h |
-| `BruteForceGuard` | backoff `2^(n-1)` s, plafond 5 min, oubli 15 min | RAM, verrous par bande |
+| `BruteForceGuard` | attente de `2^n` s, plafond 5 min, oubli 15 min | RAM, verrous par bande |
 | `DeviceTokenService` | reconnaissance d'appareil, en-tête `X-T10-Device-Token` | DB, usage unique, 10 appareils au plus par compte et realm |
 | `UserBlockService` | blocage admin, par realm ou global | DB |
 | `SessionRules` | coupure générale, expiration par realm, blocage, durée du conteneur | filtre HTTP, avant chaque requête |
@@ -461,6 +461,13 @@ Paquet `mail`, facultatif de bout en bout. **`SmtpTransport`** est la seule clas
 
 ---
 
+## Une remise au navigateur se confirme (0.0.192)
+
+Un code donné par un client sans navigateur n'ouvre rien à lui seul : `HandOffView` montre d'abord quel
+client l'a demandé et quand (`HandOffInfo.client`, `openedAt`), et demande « est-ce bien vous ? ». « Ce
+n'est pas moi » (`HandOff.refuse`) ferme le code, et le client reçoit un refus. Sans cela, il suffisait
+d'envoyer son propre code à quelqu'un pour lui faire ouvrir sa session à soi.
+
 ## Panel admin
 
 `AdminCenter` (route `/adminCenter`, ADMIN uniquement) — hub dont les onglets sont générés en
@@ -512,7 +519,9 @@ a cassé la connexion à la base, ce qu'un stockage en base ne pourrait pas gara
   les classes d'API ne parlent jamais directement à la couche DB.
 - **Toujours `AppContext.resolveCaptchaConfig()`**, jamais `AppConfig.getCaptchaProvider()`
   directement : sinon un override admin devient invisible.
-- **Supprimer le coffre de clés avant la ligne** qu'il chiffre, jamais l'inverse.
+- **Le coffre s'écrit avant la ligne qui le nomme, et se vide après elle** : une panne ne laisse qu'une
+  entrée orpheline (`VaultOrphanSweep`), jamais une ligne sans sa clé.
+- **Ce qui s'écrit à plusieurs endroits d'une base passe par `JdbcSupport.inTransaction`.**
 - **Une lecture en échec n'est pas une absence** : `JdbcSupport` lève `DatabaseAccessException` (jamais
   une `IllegalStateException`, prise ailleurs pour une session invalidée), et le filtre HTTP répond 500.
   `executeUpdateQuiet` est réservé à la tenue de compteurs — jamais une suppression.

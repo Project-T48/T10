@@ -80,7 +80,7 @@ class AddressConfirmationTest extends MailTestBase {
         firstKeysNoted(MAIL_REALM, account(email, false));
         HttpSession limited = new FakeHttpSession();
         login(email, limited);
-        for (int i = 0; i < MailQuota.PER_MAILBOX; i++) {
+        for (int i = 0; i < MailQuota.PER_MAILBOX_AND_IP; i++) {
             AddressConfirmation.request(MAIL_REALM, "10.1.0.3", limited);
         }
         assertEquals(MailCodeState.LIMITED, AddressConfirmation.request(MAIL_REALM, "10.1.0.3", limited));

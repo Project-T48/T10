@@ -87,8 +87,8 @@ class PendingRestoreTest {
     private static Map<DbStore, DatabaseTransferService> isolatedSet() {
         T10Databases databases = T10Databases.decidedAtFirstUse(store -> {
             JdbcDataSource dataSource = new JdbcDataSource();
-            dataSource.setURL(T10TestInstance.h2MemoryUrl("t10-restore-" + store.name() + "-" + UUID.randomUUID(), store.name()));
-            dataSource.setUser("sa_" + store.name());
+            dataSource.setURL(T10TestInstance.h2MemoryUrl("t10-restore-" + store.id() + "-" + UUID.randomUUID(), store.id()));
+            dataSource.setUser("sa_" + store.id());
             return DbTarget.of(dataSource);
         });
         // As a start does: the three carry the instance, which their exports name.
@@ -145,7 +145,7 @@ class PendingRestoreTest {
 
     /** The export of {@code store} in the source's set — a file, as the Import view receives it. */
     private Path export(DbStore store) {
-        Path file = tempDir.resolve(store.name() + "-" + UUID.randomUUID() + ".sql");
+        Path file = tempDir.resolve(store.id() + "-" + UUID.randomUUID() + ".sql");
         source.get(store).exportPostgresData(file, mark);
         return file;
     }
@@ -245,7 +245,7 @@ class PendingRestoreTest {
     @DisplayName("The deposited vault is locked by T10's own secret: the passphrase no longer opens it, and it is never in clear")
     void passphraseIsNotKept() throws IOException {
         PendingRestore.depositVault(target.get(T10Databases.VAULT), lockedVault(), PASSPHRASE.clone(), DbEngine.H2);
-        Path deposited = depositDir().resolve(T10Databases.VAULT.name() + ".sql" + fileLock.FILE_EXTENSION);
+        Path deposited = depositDir().resolve(T10Databases.VAULT.id() + ".sql" + fileLock.FILE_EXTENSION);
 
         assertThrows(fileLockException.class, () -> fileLock.read(deposited, PASSPHRASE.clone(), OutputStream.nullOutputStream()));
         try (var files = Files.list(depositDir())) {
@@ -261,7 +261,7 @@ class PendingRestoreTest {
     void refusedRestoreIsSetAside() throws IOException, SQLException {
         depositAll();
         // The vault no longer opens: the master key changed, or the secret was tampered with.
-        Files.writeString(depositDir().resolve(T10Databases.VAULT.name() + ".secret"), SecretCipher.seal("faux"),
+        Files.writeString(depositDir().resolve(T10Databases.VAULT.id() + ".secret"), SecretCipher.seal("faux"),
                 StandardCharsets.UTF_8);
 
         IllegalStateException refused = assertThrows(IllegalStateException.class,
@@ -277,7 +277,7 @@ class PendingRestoreTest {
 
     /** Makes a deposited export say it suits {@code engines} — what an export made for them carries. */
     private static void declareEngines(DbStore store, String engines) throws IOException {
-        Path deposited = depositDir().resolve(store.name() + ".sql");
+        Path deposited = depositDir().resolve(store.id() + ".sql");
         Files.writeString(deposited, Files.readString(deposited, StandardCharsets.UTF_8)
                 .replace("-- T10 moteurs : h2-postgres", "-- T10 moteurs : " + engines), StandardCharsets.UTF_8);
     }
@@ -302,8 +302,8 @@ class PendingRestoreTest {
         depositAll();
 
         for (DbStore store : T10Databases.STORES) {
-            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.H2, mark.setId()), store.name());
-            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.POSTGRES, mark.setId()), store.name());
+            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.H2, mark.setId()), store.id());
+            assertDoesNotThrow(() -> PendingRestore.checkDeposit(store, DbEngine.POSTGRES, mark.setId()), store.id());
         }
         IllegalStateException otherSet = assertThrows(IllegalStateException.class,
                 () -> PendingRestore.checkDeposit(T10Databases.ACCOUNTS, DbEngine.H2, "set-other"));

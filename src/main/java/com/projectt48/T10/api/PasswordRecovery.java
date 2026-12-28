@@ -97,6 +97,13 @@ public final class PasswordRecovery {
         if (newPassword == null || !newPassword.equals(confirmPassword) || !Accounts.isPasswordValid(realmId, newPassword)) {
             return RecoveryResult.PASSWORD_REFUSED;
         }
+        // Proved first, spent after: only whoever holds the account hears that the password is its own.
+        if (!prove(realmId, started, code, rescueKey, session, false)) {
+            return RecoveryResult.PROOF_REFUSED;
+        }
+        if (AppContext.get().getUserService().isCurrentPassword(realmId, started.guardId(), newPassword)) {
+            return RecoveryResult.PASSWORD_UNCHANGED;
+        }
         if (!prove(realmId, started, code, rescueKey, session, true)) {
             return RecoveryResult.PROOF_REFUSED;
         }

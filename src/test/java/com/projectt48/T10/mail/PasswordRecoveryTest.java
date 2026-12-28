@@ -81,6 +81,36 @@ class PasswordRecoveryTest extends MailTestBase {
     }
 
     @Test
+    @DisplayName("One address alone does not use up what a mailbox may be sent")
+    void oneAddressDoesNotShutTheOthersOut() {
+        String email = freshAddress();
+        account(email, true);
+        for (int i = 0; i < MailQuota.PER_MAILBOX_AND_IP; i++) {
+            assertTrue(PasswordRecovery.start(MAIL_REALM, email, "10.0.3.1", new FakeHttpSession()));
+        }
+        assertFalse(PasswordRecovery.start(MAIL_REALM, email, "10.0.3.1", new FakeHttpSession()));
+        assertTrue(PasswordRecovery.start(MAIL_REALM, email, "10.0.3.2", new FakeHttpSession()));
+    }
+
+    @Test
+    @DisplayName("The password the account has is refused, and nothing is spent")
+    void theSamePasswordIsRefused() throws InterruptedException {
+        String email = freshAddress();
+        String idUser = account(email, false);
+        List<String> keys = keys(idUser);
+        HttpSession session = new FakeHttpSession();
+        PasswordRecovery.start(MAIL_REALM, email, "10.0.4.1", session);
+        awaitWithoutCode(session, idUser);
+        assertEquals(RecoveryResult.CHANGED, complete("", keys.get(0), session));
+
+        HttpSession again = new FakeHttpSession();
+        PasswordRecovery.start(MAIL_REALM, email, "10.0.4.1", again);
+        awaitWithoutCode(again, idUser);
+        assertEquals(RecoveryResult.PASSWORD_UNCHANGED, complete("", keys.get(1), again));
+        assertEquals(keys.size() - 1, RescueKeys.countRemainingRescueKeys(MAIL_REALM, idUser));
+    }
+
+    @Test
     @DisplayName("Five wrong codes and the right one is no longer good; another cancels the one before")
     void tries() {
         String email = freshAddress();
@@ -149,7 +179,7 @@ class PasswordRecoveryTest extends MailTestBase {
     void unknownAddress() {
         String nobody = freshAddress();
         HttpSession session = new FakeHttpSession();
-        for (int i = 0; i < MailQuota.PER_MAILBOX; i++) {
+        for (int i = 0; i < MailQuota.PER_MAILBOX_AND_IP; i++) {
             assertTrue(PasswordRecovery.start(MAIL_REALM, nobody, "10.0.3.1", session));
         }
         assertFalse(PasswordRecovery.start(MAIL_REALM, nobody, "10.0.3.1", session));

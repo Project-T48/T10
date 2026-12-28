@@ -113,7 +113,7 @@ class CurrentHttpRequestTest {
         CurrentHttpRequest.afterResponse(() -> committedWhenRun.add(response.committed()));
         assertEquals(List.of(), committedWhenRun, "Nothing must leave before the response");
 
-        CurrentHttpRequest.completeResponse(request, built);
+        CurrentHttpRequest.completeResponse(request, built, true);
         // The renewed session cookie travels on that response: it has to leave first.
         assertEquals(List.of(true), committedWhenRun);
     }
@@ -127,8 +127,8 @@ class CurrentHttpRequestTest {
         List<String> ran = new ArrayList<>();
         CurrentHttpRequest.afterResponse(() -> ran.add("task"));
 
-        CurrentHttpRequest.completeResponse(request, response);
-        CurrentHttpRequest.completeResponse(request, response);
+        CurrentHttpRequest.completeResponse(request, response, true);
+        CurrentHttpRequest.completeResponse(request, response, true);
 
         assertEquals(List.of("task"), ran);
     }
@@ -144,7 +144,7 @@ class CurrentHttpRequestTest {
         });
         CurrentHttpRequest.afterResponse(() -> ran.add("next"));
 
-        CurrentHttpRequest.completeResponse(request, new FakeHttp.Response().build());
+        CurrentHttpRequest.completeResponse(request, new FakeHttp.Response().build(), true);
 
         assertEquals(List.of("next"), ran);
     }

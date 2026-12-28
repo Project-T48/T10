@@ -457,14 +457,13 @@ public final class TargetUrlCache {
      */
     @SuppressWarnings("unchecked")
     private static Class<? extends FullRealmDefinition> resolveRealmClass(Object rawAttr) {
-        if (rawAttr instanceof Class<?>) {
-            Class<?> clazz = (Class<?>) rawAttr;
+        if (rawAttr instanceof Class<?> clazz) {
             if (FullRealmDefinition.class.isAssignableFrom(clazz)) {
                 return (Class<? extends FullRealmDefinition>) clazz;
             }
-        } else if (rawAttr instanceof String) {
+        } else if (rawAttr instanceof String name) {
             try {
-                Class<?> loaded = Class.forName((String) rawAttr);
+                Class<?> loaded = Class.forName(name);
                 if (FullRealmDefinition.class.isAssignableFrom(loaded)) {
                     return (Class<? extends FullRealmDefinition>) loaded;
                 }

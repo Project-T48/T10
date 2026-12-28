@@ -1,5 +1,7 @@
 package com.projectt48.T10.enums;
 
+import java.time.Duration;
+
 /**
  * How long a session may stay idle before the container drops it, as a closed set of choices rather
  * than a free-form number (see RealmSettingsSupport#sessionTimeout and the realm configuration screen,
@@ -30,7 +32,7 @@ public enum SessionTimeout {
 
     /** Milliseconds — for anything comparing against an epoch stamp. */
     public long getMillis() {
-        return minutes * 60L * 1000L;
+        return Duration.ofMinutes(minutes).toMillis();
     }
 
     /** Servlet unit: what HttpSession#setMaxInactiveInterval expects. */

@@ -1,6 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.google.gson.Gson;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.service.KeyService;
 import com.projectt48.T10.api.RealmRegister;
 import com.projectt48.T10.db.DbManager;
@@ -80,7 +81,7 @@ public class AppLifecycleObserver {
 
     /**
      * Where T10's databases are at this start (docs/PLAN-STRUCTURE-BASES.md): what the application
-     * gives RealmRegister#databases is a seed, used at the first start only — the structure recorded
+     * gives RealmSettingsSupport#databases is a seed, used at the first start only — the structure recorded
      * then is changed by the DevCenter's structure screen alone.
      */
     private static final StructureBoot STRUCTURE = new StructureBoot(store -> RealmRegister.getDbTargets().get(store));
@@ -142,6 +143,14 @@ public class AppLifecycleObserver {
             LogAPI.warn("AppLifecycleObserver", "[T10] Administrator accounts not checked at this start: the three "
                     + "databases could not all be read. A realm without users gets its administrator at the next "
                     + "start that reads them.");
+        }
+        for (AppConfig realm : AppContext.get().getAllConfigs().values()) {
+            try {
+                AppContext.get().getUserService().reportNamesAlike(realm.getRealmId());
+            } catch (DatabaseAccessException outage) {
+                // Said at the next start: nothing depends on it.
+                break;
+            }
         }
         // Each sweep reads what each realm allows and what each database holds.
         AccountRequestPurge.start();

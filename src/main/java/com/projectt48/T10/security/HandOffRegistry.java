@@ -5,6 +5,7 @@ import com.projectt48.T10.enums.Length;
 import com.projectt48.T10.functions.PeriodicTask;
 import com.projectt48.T10.functions.RandomText;
 import com.projectt48.T10.interfaces.AuthResult;
+import com.projectt48.T10.records.ConnectionChannel;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
@@ -52,6 +53,7 @@ public final class HandOffRegistry {
         private final String code;
         private final String realmId;
         private final HttpSession target;
+        private final long openedAt;
         private volatile HandOffStep step;
         private volatile Status status = Status.WAITING;
         private volatile @Nullable AuthResult failure;
@@ -64,8 +66,9 @@ public final class HandOffRegistry {
             this.code = code;
             this.realmId = realmId;
             this.target = target;
+            this.openedAt = now;
             this.step = step;
-            this.expiresAt = now + LIFETIME_SECONDS * 1000L;
+            this.expiresAt = now + TimeUnit.SECONDS.toMillis(LIFETIME_SECONDS);
         }
 
         /** What the client asks with — never shown in a browser. */
@@ -85,6 +88,21 @@ public final class HandOffRegistry {
         /** The session the step is done for: the client's, not the browser's. */
         public HttpSession target() {
             return target;
+        }
+
+        /** When its login began, epoch milliseconds. */
+        public long openedAt() {
+            return openedAt;
+        }
+
+        /** The program its login is for, as it described itself, or null. */
+        public @Nullable String client() {
+            try {
+                return target.getAttribute(ConnectionChannel.ATTRIBUTE) instanceof ConnectionChannel channel
+                        ? channel.client() : null;
+            } catch (IllegalStateException invalidated) {
+                return null;
+            }
         }
 
         public HandOffStep step() {
@@ -139,7 +157,7 @@ public final class HandOffRegistry {
                     existing.step = step;
                     existing.status = Status.WAITING;
                     existing.failure = null;
-                    existing.expiresAt = now + LIFETIME_SECONDS * 1000L;
+                    existing.expiresAt = now + TimeUnit.SECONDS.toMillis(LIFETIME_SECONDS);
                     return existing;
                 }
             }
@@ -184,7 +202,7 @@ public final class HandOffRegistry {
         }
         synchronized (handOff) {
             // Half a second of leeway: a client keeping the pace to the second is not too fast.
-            boolean tooSoon = handOff.lastAsked != 0 && now - handOff.lastAsked < handOff.interval * 1000L - 500;
+            boolean tooSoon = handOff.lastAsked != 0 && now - handOff.lastAsked < TimeUnit.SECONDS.toMillis(handOff.interval) - 500;
             handOff.lastAsked = now;
             if (tooSoon) {
                 handOff.interval += SLOW_DOWN_SECONDS;

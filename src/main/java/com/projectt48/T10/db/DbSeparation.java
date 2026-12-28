@@ -25,10 +25,10 @@ public final class DbSeparation {
             }
             String conflict = conflict(identity, entry.getValue());
             if (conflict != null) {
-                throw new IllegalStateException("[T10] Databases '" + store.name() + "' and '" + entry.getKey().name()
+                throw new IllegalStateException("[T10] Databases '" + store.id() + "' and '" + entry.getKey().id()
                         + "' " + conflict + ". Each T10 database has its own place, its own login account "
                         + "and its own password: a leak must not open two. Give them "
-                        + "separate targets (RealmRegister#databases, or the Database configuration screen of the DevCenter).");
+                        + "separate targets (RealmSettingsSupport#databases, or the Database configuration screen of the DevCenter).");
             }
         }
         opened.put(store, identity);

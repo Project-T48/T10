@@ -125,6 +125,35 @@ class ArrivalHoldTest extends AppContextTestBase {
     }
 
     @Test
+    @DisplayName("A password to replace comes first: neither the keys nor the data are given to whoever holds only it")
+    void nothingIsGivenBeforeThePassword() {
+        com.projectt48.T10.context.AppContext.get().getUserService().demandPasswordChange(HOST_REALM, idUser);
+        HttpSession session = new FakeHttpSession();
+        AuthResult.ArrivalRequired held = assertInstanceOf(AuthResult.ArrivalRequired.class,
+                Auth.login(HOST_REALM, email, PASSWORD, null, null, session));
+        assertEquals(HandOffStep.PASSWORD_ROTATION, held.step());
+
+        assertTrue(Orders.keysToNote(HOST_REALM, session).isEmpty());
+        assertFalse(Orders.keysNoted(HOST_REALM, session));
+        assertFalse(Arrival.keysReady(HOST_REALM, session));
+        assertTrue(Arrival.offeredOrders(HOST_REALM, session).isEmpty());
+        assertTrue(Arrival.isDue(HOST_REALM, session));
+    }
+
+    @Test
+    @DisplayName("The keys shown are never kept in the session, and only the session that showed them notes them")
+    void keysStayOutOfTheSession() {
+        HttpSession session = heldSession();
+        List<String> keys = Orders.keysToNote(HOST_REALM, session);
+
+        java.util.Collections.list(session.getAttributeNames()).forEach(name ->
+                keys.forEach(key -> assertFalse(String.valueOf(session.getAttribute(name)).contains(key), name)));
+        assertEquals(keys, Orders.keysToNote(HOST_REALM, session), "The same until noted");
+        assertFalse(Orders.keysNoted(HOST_REALM, heldSession()), "Shown elsewhere, not here");
+        assertTrue(Orders.keysNoted(HOST_REALM, session));
+    }
+
+    @Test
     @DisplayName("Leaving from the arrival leaves nothing owed nor open")
     void logoutFromTheArrival() {
         HttpSession session = heldSession();

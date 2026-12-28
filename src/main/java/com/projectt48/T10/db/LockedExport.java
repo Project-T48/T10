@@ -33,13 +33,13 @@ public final class LockedExport {
      * @throws IllegalStateException if the export or the lock fails
      */
     static Path lock(DatabaseTransferService transfer, ExportHeader.SetMark mark, char[] passphrase, Path folder) {
-        Path export = folder.resolve(transfer.store().name() + ".sql");
+        Path export = folder.resolve(transfer.store().id() + ".sql");
         transfer.exportPostgresData(export, mark);
         try {
             // Replaces the clear file by its container, checked before the clear one is deleted.
             return fileLock.lockFile(export, passphrase, fileLockOptions.defaults());
         } catch (IOException | fileLockException e) {
-            throw new IllegalStateException("[T10] Locked export of database '" + transfer.store().name()
+            throw new IllegalStateException("[T10] Locked export of database '" + transfer.store().id()
                     + "' failed: " + e.getMessage(), e);
         }
     }

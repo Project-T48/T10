@@ -64,7 +64,13 @@ public final class HandOff {
         IpRateLimiter.assertNotRateLimited("handoff", CurrentHttpRequest.remoteAddress(), false);
         return HandOffRegistry.byCode(code)
                 .map(handOff -> new HandOffInfo(handOff.realmId(), handOff.step(), handOff.expiresAt(),
-                        handOff.status() == HandOffRegistry.Status.WAITING));
+                        handOff.status() == HandOffRegistry.Status.WAITING, handOff.client(), handOff.openedAt()));
+    }
+
+    /** Not asked for by whoever holds the browser: the client is told no, and the code opens nothing more. */
+    public static void refuse(String code) {
+        HandOffRegistry.byCode(code).filter(handOff -> handOff.status() == HandOffRegistry.Status.WAITING)
+                .ifPresent(handOff -> HandOffRegistry.failed(handOff, new AuthResult.InvalidCredentials()));
     }
 
     /** The captcha was solved in the browser: the client logs in again, captcha passed. */

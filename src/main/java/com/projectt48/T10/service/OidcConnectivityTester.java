@@ -2,8 +2,10 @@ package com.projectt48.T10.service;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.projectt48.T10.enums.CredentialCheck;
 import com.projectt48.T10.records.OidcProviderConfig;
 
+import com.projectt48.logFacility.LogAPI;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -30,15 +32,12 @@ public final class OidcConnectivityTester {
         // utility class
     }
 
-    public record Result(boolean success, String message) {
-    }
-
     /**
      * @param config an already-discovered config (see OidcService#discoverProvider)
      */
-    public static Result testClientCredentials(OidcProviderConfig config) {
+    public static CredentialCheck testClientCredentials(OidcProviderConfig config) {
         if (config.clientId() == null || config.clientId().isBlank()) {
-            return new Result(false, "Client ID is required.");
+            return CredentialCheck.MISSING;
         }
 
         String form = "grant_type=authorization_code"
@@ -54,22 +53,24 @@ public final class OidcConnectivityTester {
             String error = (json != null && json.has("error")) ? json.get("error").getAsString() : null;
 
             if ("invalid_client".equals(error)) {
-                return new Result(false, "Provider rejected these credentials (invalid_client) — check the client ID and secret were copied correctly.");
+                return CredentialCheck.REFUSED;
             }
             if (error == null && response.statusCode() / 100 == 2) {
                 // A real authorization_code grant would never succeed with a made-up code
-                return new Result(true, "Provider responded without rejecting the client credentials.");
+                return CredentialCheck.ACCEPTED;
             }
             // Any other error (invalid_grant, unauthorized_client, unsupported_grant_type...)
-            return new Result(true, "Provider recognizes this client ID and secret.");
+            return CredentialCheck.ACCEPTED;
 
         } catch (IOException e) {
-            return new Result(false, "Connection to the token endpoint failed: " + e.getMessage());
+            LogAPI.warn("OidcConnectivityTester", "[T10] Token endpoint unreachable: " + e.getMessage());
+            return CredentialCheck.UNREACHABLE;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new Result(false, "Verification interrupted.");
+            return CredentialCheck.UNREACHABLE;
         } catch (RuntimeException e) {
-            return new Result(false, "Unreadable response from the provider: " + e.getMessage());
+            LogAPI.warn("OidcConnectivityTester", "[T10] Unreadable answer of the token endpoint: " + e.getMessage());
+            return CredentialCheck.UNREADABLE;
         }
     }
 

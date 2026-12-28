@@ -42,7 +42,7 @@ public final class ServletRealmScanner {
     }
 
     /** Whether a realm belonging to the HOST has registered — technical realms do not count. */
-    private static boolean hostRealmRegistered() {
+    static boolean hostRealmRegistered() {
         if (!AppContext.isInitialized()) {
             return false;
         }
@@ -78,7 +78,10 @@ public final class ServletRealmScanner {
             // Unresolvable: a programmatically registered instance exposes no class name, and a
             // class the application loader cannot see is not one the host can annotate either.
             if (servletClass == null) {
-                LogAPI.config("ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] cannot be resolved to a class: skipped by the scan.");
+                if (!UnguardedServlets.isNameExcluded(entry.getKey())) {
+                    LogAPI.warn("ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] cannot be resolved to a "
+                            + "class: it is refused to everybody, unless a realm names it in unguardedServletNames().");
+                }
                 continue;
             }
 

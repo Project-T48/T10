@@ -1,5 +1,6 @@
 package com.projectt48.T10.db;
 
+import com.projectt48.T10.records.RgpdPasskey;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,6 +40,16 @@ public class WebAuthnCredentialDataBase {
         String insertSQL = "INSERT INTO userWebAuthnCredential (idUser, idRealm, credentialId, label, credentialJson, createdAtEpochMs) VALUES (?, ?, ?, ?, ?, ?)";
         executeUpdate(dbManager, insertSQL, "Error while saving the WebAuthn credential for idUser: " + idUser,
                 idUser, idRealm, credentialIdBase64, label, credentialJson, System.currentTimeMillis());
+    }
+
+    /** Every passkey of the account here, revoked ones included, as its data tells of them. */
+    public List<RgpdPasskey> listForExport(String idRealm, String idUser) {
+        return queryList(dbManager, "SELECT label, createdAtEpochMs, revokedAt FROM userWebAuthnCredential"
+                + " WHERE idRealm = ? AND idUser = ? ORDER BY createdAtEpochMs", rs -> {
+            long revokedAt = rs.getLong("revokedAt");
+            boolean inUse = rs.wasNull();
+            return new RgpdPasskey(rs.getString("label"), rs.getLong("createdAtEpochMs"), inUse ? null : revokedAt);
+        }, idRealm, idUser);
     }
 
     /** Revoked ones included: the caller must refuse them, and says why. */

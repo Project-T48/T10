@@ -99,7 +99,7 @@ public class DatabaseTransferService {
     public Checked check(ExportSource source, @Nullable DbEngine engine) {
         int[] rows = {0};
         ExportReader reader = new ExportReader(engine, row -> rows[0]++);
-        ExportStream.read(source, reader, "Import of database '" + store().name() + "'");
+        ExportStream.read(source, reader, "Import of database '" + store().id() + "'");
         return new Checked(reader.finish(), rows[0]);
     }
 
@@ -159,10 +159,8 @@ public class DatabaseTransferService {
             Map<String, PreparedStatement> statements = new HashMap<>();
             try {
                 // Those that point first, then those pointed at: the reverse of the export's order.
-                List<String> deleteOrder = new ArrayList<>(exportOrder);
-                Collections.reverse(deleteOrder);
                 try (Statement statement = connection.createStatement()) {
-                    for (String table : deleteOrder) {
+                    for (String table : exportOrder.reversed()) {
                         // This database's declared tables, never text from the file.
                         statement.executeUpdate("DELETE FROM " + table);
                     }
@@ -185,7 +183,7 @@ public class DatabaseTransferService {
                         throw new IllegalStateException(e.getMessage(), e);
                     }
                 });
-                ExportStream.read(source, reader, "Import of database '" + store().name() + "'");
+                ExportStream.read(source, reader, "Import of database '" + store().id() + "'");
                 reader.finish();
                 if (dbManager.isPostgreSql()) {
                     // Inside the transaction: a failure takes the rows back with it.
@@ -194,7 +192,7 @@ public class DatabaseTransferService {
                 connection.commit();
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
-                throw new IllegalStateException("[T10] Restore of database '" + store().name()
+                throw new IllegalStateException("[T10] Restore of database '" + store().id()
                         + "' refused, nothing was written: " + e.getMessage(), e);
             } finally {
                 closeAll(statements.values());
@@ -211,9 +209,9 @@ public class DatabaseTransferService {
                 }
             }
         } catch (SQLException e) {
-            throw new IllegalStateException("[T10] Failed to restore database '" + store().name() + "': " + e.getMessage(), e);
+            throw new IllegalStateException("[T10] Failed to restore database '" + store().id() + "': " + e.getMessage(), e);
         }
-        LogAPI.info("DatabaseTransferService", "[T10] Database '" + store().name() + "' restored: "
+        LogAPI.info("DatabaseTransferService", "[T10] Database '" + store().id() + "' restored: "
                 + written[0] + " row(s).");
         return written[0];
     }
@@ -314,7 +312,7 @@ public class DatabaseTransferService {
     List<ImportRow> parseDataExport(String content, DbEngine engine) {
         List<ImportRow> rows = new ArrayList<>();
         ExportReader reader = new ExportReader(engine, rows::add);
-        ExportStream.read(ExportSource.of(content), reader, "Import of database '" + store().name() + "'");
+        ExportStream.read(ExportSource.of(content), reader, "Import of database '" + store().id() + "'");
         reader.finish();
         return rows;
     }
@@ -559,7 +557,7 @@ public class DatabaseTransferService {
     public void exportPostgresData(Path target, ExportHeader.SetMark mark) {
         String carried = InstallationIdentity.read(dbManager).map(InstallationIdentity.Row::installationId).orElse(null);
         if (!mark.installationId().equals(carried)) {
-            throw new IllegalStateException("[T10] Export of database '" + store().name() + "' refused: it belongs to "
+            throw new IllegalStateException("[T10] Export of database '" + store().id() + "' refused: it belongs to "
                     + "installation " + carried + ", the set to " + mark.installationId() + ".");
         }
         try (Connection connection = dbManager.getConnection();
@@ -573,19 +571,30 @@ public class DatabaseTransferService {
             writer.write("-- the database is then replaced at the next startup.\n");
             writer.write("BEGIN;\n\n");
 
+            // PostgreSQL hands rows over a few at a time only inside a transaction: whole tables in memory
+            // otherwise.
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
             List<String> tablesWithId = new ArrayList<>();
             for (String table : exportOrder) {
+                if (!hasTable(connection, table)) {
+                    // Absent from this installation: an older schema, or one this database never created.
+                    LogAPI.warn("DatabaseTransferService", "[T10] Table absent, not exported: " + table);
+                    continue;
+                }
                 if (exportTable(connection, table, writer)) {
                     tablesWithId.add(table);
                 }
             }
             writeSequenceResets(tablesWithId, writer);
+            connection.rollback();
+            connection.setAutoCommit(autoCommit);
 
             writer.write("\nCOMMIT;\n");
-            LogAPI.info("DatabaseTransferService", "[T10] Export of database '" + store().name() + "' written to "
+            LogAPI.info("DatabaseTransferService", "[T10] Export of database '" + store().id() + "' written to "
                     + target);
         } catch (IOException | SQLException e) {
-            throw new IllegalStateException("[T10] Export of database '" + store().name() + "' failed: "
+            throw new IllegalStateException("[T10] Export of database '" + store().id() + "' failed: "
                     + e.getMessage(), e);
         }
     }
@@ -596,9 +605,9 @@ public class DatabaseTransferService {
      * @return whether the table has an {@code id} column, whose sequence then has to be moved (see
      * writeSequenceResets)
      */
-    private boolean exportTable(Connection connection, String table, Writer writer) throws IOException {
+    private boolean exportTable(Connection connection, String table, Writer writer) throws IOException, SQLException {
         // Table names come from exportOrder, this database's declared tables
-        try (Statement statement = connection.createStatement();
+        try (Statement statement = streaming(connection);
              ResultSet rs = statement.executeQuery("SELECT * FROM " + table)) {
 
             ResultSetMetaData metaData = rs.getMetaData();
@@ -634,14 +643,27 @@ public class DatabaseTransferService {
                 writer.write("\n");
             }
             return hasId;
-        } catch (SQLException e) {
-            // A table absent from this installation (an older schema, or one this database never
-            // created) must not abort the whole export
-            LogAPI.warn("DatabaseTransferService", "[T10] Table skipped at export (" + table + "): " + e.getMessage());
-            return false;
         }
     }
 
+    private static Statement streaming(Connection connection) throws SQLException {
+        Statement statement = connection.createStatement();
+        statement.setFetchSize(500);
+        return statement;
+    }
+
+    /** Whether this database has the table, looked at in the schema it works in. */
+    private static boolean hasTable(Connection connection, String table) throws SQLException {
+        for (String name : List.of(table.toLowerCase(Locale.ROOT), table.toUpperCase(Locale.ROOT), table)) {
+            try (ResultSet found = connection.getMetaData().getTables(connection.getCatalog(), connection.getSchema(),
+                    name.replace("_", "\\_"), null)) {
+                if (found.next()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     /** Moves each id column's sequence past the ids the export carries. */
     private static void writeSequenceResets(List<String> tables, Writer writer) throws IOException {
         if (tables.isEmpty()) {

@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.records.OidcDiscovery;
 import com.projectt48.T10.records.OidcProviderConfig;
+import com.projectt48.T10.security.ClientAddress;
 import com.projectt48.globalEncryptCore.enumClass.enumJwsAlgorithm;
 import com.projectt48.globalEncryptVector.api.certificate.joseException;
 import com.projectt48.globalEncryptVector.api.certificate.jsonWebKeySet;
@@ -121,6 +122,7 @@ public class OidcService {
         if (issuerUrl == null || issuerUrl.isBlank()) {
             throw new OidcVerificationException("[T10] issuerUrl is required for the OIDC discovery of provider " + providerId);
         }
+        requireSecure(issuerUrl, "issuerUrl", providerId);
         String normalizedIssuer = issuerUrl.replaceAll("/+$", "");
         String discoveryUrl = normalizedIssuer + "/.well-known/openid-configuration";
         JsonObject document = fetchJson(get(discoveryUrl), "OIDC discovery (" + discoveryUrl + ")", providerId);
@@ -138,6 +140,9 @@ public class OidcService {
         if (authorizationEndpoint == null || tokenEndpoint == null || jwksUri == null) {
             throw new OidcVerificationException("[T10] OIDC discovery document incomplete (authorization_endpoint/token_endpoint/jwks_uri) for provider " + providerId);
         }
+        requireSecure(authorizationEndpoint, "authorization_endpoint", providerId);
+        requireSecure(tokenEndpoint, "token_endpoint", providerId);
+        requireSecure(jwksUri, "jwks_uri", providerId);
         // Optional: not all providers expose one, and it's only a fallback for when the ID token
         // itself omits email/email_verified (see fetchUserInfoClaims + Oidc#handleOidcCallback).
         String userinfoEndpoint = optString(document, "userinfo_endpoint");
@@ -145,6 +150,28 @@ public class OidcService {
         return new OidcProviderConfig(providerId, displayName, clientId, clientSecret,
                 authorizationEndpoint, tokenEndpoint, jwksUri, discoveredIssuer, scopes, userinfoEndpoint, requireEmailVerified,
                 prompt).withDiscovery(discoveryOf(document, providerId));
+    }
+
+    /**
+     * Refuses an address in clear: the client secret and the keys that sign the logins go through it. This
+     * machine and a bare IP address are left alone — a provider on trial, or inside a closed network, which
+     * no public certificate can name.
+     */
+    static void requireSecure(String url, String what, String providerId) {
+        URI address;
+        try {
+            address = URI.create(url.trim());
+        } catch (IllegalArgumentException unreadable) {
+            throw new OidcVerificationException("[T10] " + what + " unreadable for provider " + providerId + ".");
+        }
+        String host = address.getHost();
+        boolean secure = "https".equalsIgnoreCase(address.getScheme());
+        boolean allowedInClear = "http".equalsIgnoreCase(address.getScheme()) && host != null
+                && (host.equalsIgnoreCase("localhost") || ClientAddress.isLiteral(host));
+        if (!secure && !allowedInClear) {
+            throw new OidcVerificationException("[T10] " + what + " of provider " + providerId + " refused: https is "
+                    + "required, except for localhost and a bare IP address (" + url + ").");
+        }
     }
 
     /**
@@ -194,8 +221,9 @@ public class OidcService {
         String codeVerifier = randomUrlSafeToken();
         String codeChallenge = sha256Base64Url(codeVerifier);
 
+        // Some already carry parameters of their own (Azure AD B2C).
         String url = config.authorizationEndpoint()
-                + "?response_type=code"
+                + (config.authorizationEndpoint().indexOf('?') < 0 ? "?" : "&") + "response_type=code"
                 + "&client_id=" + urlEncode(config.clientId())
                 + "&redirect_uri=" + urlEncode(redirectUri)
                 + "&scope=" + urlEncode(String.join(" ", config.scopes()))

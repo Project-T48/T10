@@ -10,6 +10,7 @@ import com.projectt48.T10.enums.MailProblem;
 import com.projectt48.T10.enums.MailType;
 import com.projectt48.T10.enums.SecretState;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
+import com.projectt48.T10.exceptions.SecretRequiredException;
 import com.projectt48.T10.functions.GlobalEncryptCipher;
 import com.projectt48.T10.realm.T22;
 import com.projectt48.T10.records.MailServerSettings;
@@ -120,6 +121,12 @@ class MailServerTest extends MailTestBase {
         assertFalse(Mail.isAvailable(MAIL_REALM));
         MailActions.save(HOST_REALM, serverId, shown.settings(), Set.of(MAIL_REALM));
         assertTrue(Mail.send(MAIL_REALM, "a@example.com", "s", "t", null).isAccepted());
+
+        // Elsewhere, or less protected: the recorded password is not sent there, it is asked again.
+        MailServerSettings kept = shown.settings();
+        assertThrows(SecretRequiredException.class, () -> MailActions.tryServer(HOST_REALM, serverId,
+                new MailServerSettings("127.0.0.1", kept.port(), kept.encryption(), kept.username(), null,
+                        kept.senderAddress(), null), "a@example.com", Locale.FRENCH));
 
         MailActions.remove(HOST_REALM, serverId);
         assertEquals(0, JdbcSupport.querySingle(vault, "SELECT COUNT(*) FROM confEncryptKeyVault WHERE idTransaction = ?",

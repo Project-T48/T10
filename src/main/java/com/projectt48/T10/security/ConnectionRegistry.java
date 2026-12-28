@@ -16,10 +16,12 @@ import jakarta.servlet.http.HttpSession;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -101,7 +103,7 @@ public final class ConnectionRegistry {
         } catch (IllegalStateException invalidated) {
             // Read too late: the sweep below finds them all the same.
         }
-        LIVE.values().removeIf(live -> live.session() == session);
+        LIVE.values().removeIf(live -> isSame(live.session(), session));
     }
 
     /**
@@ -156,7 +158,7 @@ public final class ConnectionRegistry {
                 continue;
             }
             connections.add(new ConnectionInfo(live.stamp().connectionId(), live.stamp().openedAt(),
-                    lastActivity, live.stamp().browser(), live.session() == current, live.stamp().channel(),
+                    lastActivity, live.stamp().browser(), isSame(live.session(), current), live.stamp().channel(),
                     renewableUntil(live.session())));
         }
         connections.sort(Comparator.comparing(ConnectionInfo::current).reversed()
@@ -188,12 +190,22 @@ public final class ConnectionRegistry {
     public static int closeAll(String idUser, String realmId, @Nullable HttpSession keep, String messageKey) {
         int closed = 0;
         for (Live live : List.copyOf(LIVE.values())) {
-            if (live.realmId().equals(realmId) && live.stamp().idUser().equals(idUser) && live.session() != keep) {
+            if (live.realmId().equals(realmId) && live.stamp().idUser().equals(idUser) && !isSame(live.session(), keep)) {
                 logout(live, messageKey);
                 closed++;
             }
         }
         return closed;
+    }
+
+    /** Closes every connection of these accounts to this realm. */
+    public static void closeAll(Collection<String> idUsers, String realmId, String messageKey) {
+        Set<String> closed = Set.copyOf(idUsers);
+        for (Live live : List.copyOf(LIVE.values())) {
+            if (live.realmId().equals(realmId) && closed.contains(live.stamp().idUser())) {
+                logout(live, messageKey);
+            }
+        }
     }
 
     /**
@@ -284,6 +296,21 @@ public final class ConnectionRegistry {
             LIVE.remove(replaced.connectionId());
         }
         LIVE.put(stamp.connectionId(), new Live(realmId, stamp, session));
+    }
+
+    /**
+     * Whether these are the same session. Not the same object: a container may give a new one at each
+     * request for the session it holds (Quarkus does).
+     */
+    private static boolean isSame(HttpSession one, @Nullable HttpSession other) {
+        if (one == other) {
+            return true;
+        }
+        try {
+            return other != null && one.getId().equals(other.getId());
+        } catch (IllegalStateException invalidated) {
+            return false;
+        }
     }
 
     /** The renewal lineage this session holds (api.SessionRenewals), or null. */

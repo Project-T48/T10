@@ -29,6 +29,7 @@ import com.projectt48.globalModel.models.ParameterImport;
 import jakarta.annotation.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Accounts on their way to existing (confAccountBlobVerif). */
@@ -50,7 +51,7 @@ public class AccountVerifiedService {
     }
 
     private static String normalizeEmail(String email) {
-        return email == null ? null : email.trim().toLowerCase();
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private AppConfig config(String realmId) {

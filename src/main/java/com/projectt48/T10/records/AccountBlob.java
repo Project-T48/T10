@@ -69,6 +69,10 @@ public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt,
         return address != null && address.equalsIgnoreCase(confirmedAddress);
     }
 
+    public int deviceCount() {
+        return knownDevices == null ? 0 : knownDevices.size();
+    }
+
     public boolean knowsDevice(String digest) {
         return knownDevices != null && knownDevices.contains(digest);
     }

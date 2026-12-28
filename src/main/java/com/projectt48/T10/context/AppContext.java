@@ -1,6 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.enums.OtpAlgorithm;
+import com.projectt48.T10.exceptions.DatabaseAccessException;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
@@ -44,7 +45,6 @@ import jakarta.annotation.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +60,8 @@ public class AppContext {
 
     // Central registry of configs by realm (key: realmId String).
     private final Map<String, AppConfig> realmConfigs = Collections.synchronizedMap(new LinkedHashMap<>());
+    /** The same, copied at each change rather than at each reading: several per request. */
+    private volatile Map<String, AppConfig> allConfigs = Map.of();
     private final Map<Class<? extends FullRealmDefinition>, AppConfig> realmDefinitionConfigs = new ConcurrentHashMap<>();
     private final T10Databases databases;
     private final KeyService keyService;
@@ -96,6 +98,11 @@ public class AppContext {
      * (applyStoredSettings).
      */
     private volatile boolean storedSettingsApplied;
+    private boolean applyingStoredSettings;
+    /** What the last reading of the stored settings failed on, and when: not tried again at once. */
+    private DatabaseAccessException storedSettingsOutage;
+    private long storedSettingsOutageAt;
+    private static final long STORED_SETTINGS_RETRY_MS = 5_000;
     /**
      * Each realm as its class declared it, before any stored value: what a configId applies, and
      * what the configuration history compares the stored values with.
@@ -239,7 +246,10 @@ public class AppContext {
 
     /** Makes this the live configuration of its realm. */
     private void keep(AppConfig merged) {
-        this.realmConfigs.put(merged.getRealmId(), merged);
+        synchronized (this.realmConfigs) {
+            this.realmConfigs.put(merged.getRealmId(), merged);
+            this.allConfigs = Collections.unmodifiableMap(new LinkedHashMap<>(this.realmConfigs));
+        }
         if (merged.getRealmClass() != null) {
             this.realmDefinitionConfigs.put(merged.getRealmClass(), merged);
         }
@@ -363,17 +373,35 @@ public class AppContext {
     }
 
     private synchronized void applyStoredSettingsOnce() {
-        if (storedSettingsApplied) {
+        // What follows asks for the settings itself, on this thread: not again.
+        if (storedSettingsApplied || applyingStoredSettings) {
             return;
         }
-        storedSettingsApplied = true;
-        settleChosenDefaultRealm();
-        for (AppConfig live : List.copyOf(realmConfigs.values())) {
-            AppConfig declared = declaredConfigs.getOrDefault(live.getRealmId(), live);
-            applyDeclaredConfiguration(declared);
-            keep(mergeRealmOverride(declared));
+        if (storedSettingsOutage != null
+                && System.currentTimeMillis() - storedSettingsOutageAt < STORED_SETTINGS_RETRY_MS) {
+            // Each request waiting its turn for a database out of reach would only pile them up.
+            throw storedSettingsOutage;
         }
-        this.defaultRealmIdCache = null;
+        applyingStoredSettings = true;
+        try {
+            settleChosenDefaultRealm();
+            for (AppConfig live : List.copyOf(realmConfigs.values())) {
+                AppConfig declared = declaredConfigs.getOrDefault(live.getRealmId(), live);
+                applyDeclaredConfiguration(declared);
+                keep(mergeRealmOverride(declared));
+            }
+            this.defaultRealmIdCache = null;
+            // Only once read: a database silent just then is asked again at the next request, rather than
+            // leaving open until a restart what an administrator closed.
+            storedSettingsApplied = true;
+            storedSettingsOutage = null;
+        } catch (DatabaseAccessException outage) {
+            storedSettingsOutage = outage;
+            storedSettingsOutageAt = System.currentTimeMillis();
+            throw outage;
+        } finally {
+            applyingStoredSettings = false;
+        }
     }
 
     /**
@@ -575,8 +603,9 @@ public class AppContext {
     }
 
     /** Read-only snapshot of all registered realm configs, in registration order. */
-    public synchronized Map<String, AppConfig> getAllConfigs() {
-        return Collections.unmodifiableMap(new LinkedHashMap<>(realmConfigs));
+    /** Every realm's live configuration, in registration order — as it is now, unmoved by what changes later. */
+    public Map<String, AppConfig> getAllConfigs() {
+        return allConfigs;
     }
 
     public boolean isRealmRegistered(String realmId) {

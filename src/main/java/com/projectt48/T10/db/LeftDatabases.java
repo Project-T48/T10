@@ -45,7 +45,7 @@ public final class LeftDatabases {
         }
 
         public DbStore store() {
-            return T10Databases.STORES.stream().filter(store -> store.name().equals(storeName)).findFirst()
+            return T10Databases.STORES.stream().filter(store -> store.id().equals(storeName)).findFirst()
                     .orElseThrow(() -> new IllegalStateException("[T10] Unknown database '" + storeName + "'."));
         }
     }
@@ -105,7 +105,7 @@ public final class LeftDatabases {
             if (was.seal() != null && was.seal().equals(sealNow)) {
                 continue;
             }
-            left.add(new Left(UUID.randomUUID().toString(), store.name(), was, now));
+            left.add(new Left(UUID.randomUUID().toString(), store.id(), was, now));
         }
         DbStructureStore.recordLeft(left);
         LogAPI.info("LeftDatabases", "[T10] Databases left by the move, to delete from the DevCenter when wanted: "
@@ -204,9 +204,9 @@ public final class LeftDatabases {
         if (config.type() == DatabaseType.H2_LOCAL) {
             // Not open in this JVM: the structure in force is elsewhere (checked: not in use).
             Path dir = Path.of(getPath(dbConf, null));
-            Files.deleteIfExists(dir.resolve(store.name() + ".mv.db"));
-            Files.deleteIfExists(dir.resolve(store.name() + ".trace.db"));
-            Files.deleteIfExists(dir.resolve(store.name() + ".lock.db"));
+            Files.deleteIfExists(dir.resolve(store.id() + ".mv.db"));
+            Files.deleteIfExists(dir.resolve(store.id() + ".trace.db"));
+            Files.deleteIfExists(dir.resolve(store.id() + ".lock.db"));
             return;
         }
         Connection connection = DbManager.peekConnection(store, config, false)
