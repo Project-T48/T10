@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -229,6 +230,19 @@ class MailServerTest extends MailTestBase {
     @Test
     @DisplayName("Texts change by realm and language, all or none, and go back to the delivered ones")
     void texts() {
+        // Delivered in five languages: each names what it must, and nothing that would come out empty.
+        for (Locale language : List.of(Locale.FRENCH, Locale.ENGLISH, Locale.GERMAN, Locale.ITALIAN)) {
+            for (String one : MailTexts.keys()) {
+                assertEquals(java.util.Optional.empty(),
+                        MailTexts.problem(one, MailTexts.delivered(MAIL_REALM, one, language)), language + " " + one);
+            }
+        }
+        assertEquals(MailTexts.Problem.UNKNOWN_VARIABLE, MailTexts.problem("T10MailPasswordChangedBody", "{count}").orElseThrow());
+        assertEquals(MailTexts.Problem.UNKNOWN_VARIABLE, MailTexts.problem("T10MailConfirmAddressBody", "{name}").orElseThrow());
+        assertEquals(MailTexts.Problem.MISSING_VARIABLE, MailTexts.problem("T10MailFailedLoginsBody", "Refus.").orElseThrow());
+        assertEquals(MailTexts.Problem.MISSING_VARIABLE, MailTexts.problem("T10MailAlertDetail", "{date}").orElseThrow());
+        assertEquals(java.util.Optional.empty(), MailTexts.problem("T10MailFailedLoginsBody", "{count} refus, {device}."));
+
         String key = "T10MailConfirmAddressBody";
         assertEquals(Map.of(key, MailTexts.Problem.MARKUP), MailActions.saveTexts(HOST_REALM, MAIL_REALM, Locale.FRENCH,
                 Map.of(key, "<b>gras</b>", "T10MailFooter", "Bon")));

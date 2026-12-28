@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public final class MailTexts {
 
     /** What a changed text may not be. */
-    public enum Problem { EMPTY, TOO_LONG, MARKUP, CONTROL_CHARACTER, UNKNOWN_VARIABLE }
+    public enum Problem { EMPTY, TOO_LONG, MARKUP, CONTROL_CHARACTER, UNKNOWN_VARIABLE, MISSING_VARIABLE }
 
     /** The words every message with a code, or every alert, shares. */
     static final String GREETING = "T10MailGreeting";
@@ -40,7 +40,7 @@ public final class MailTexts {
             ALERT_NOT_YOU, FOOTER);
     private static final int MAX_LENGTH = 1500;
     private static final int MAX_SUBJECT = 150;
-    /** What a text may name, in braces. */
+    /** What T10 fills in, in braces. The list is T10's alone: nobody adds to it. */
     static final Set<String> VARIABLES = Set.of("realm", "name", "minutes", "date", "device", "count");
     private static final Pattern VARIABLE = Pattern.compile("\\{([^{}]*)}");
 
@@ -84,12 +84,66 @@ public final class MailTexts {
         return keys;
     }
 
-    private static boolean isSubject(String key) {
+    /** A variable a text may name; {@code required} when the text says nothing useful without it. */
+    public record Variable(String name, boolean required) {
+    }
+
+    /** The variables that mean something in this text — elsewhere they would be empty, or a zero. */
+    public static List<Variable> variables(String key) {
+        Variable realm = new Variable("realm", false);
+        return switch (key) {
+            case GREETING -> List.of(new Variable("name", true), realm);
+            case CODE_VALIDITY -> List.of(new Variable("minutes", true), realm);
+            case ALERT_DETAIL -> List.of(new Variable("date", true), new Variable("device", true), realm);
+            case ALERT_NOT_YOU -> List.of(realm, new Variable("name", false), new Variable("date", false),
+                    new Variable("device", false));
+            case CODE_PAGE, CODE_IGNORE, FOOTER -> List.of(realm);
+            default -> ofMessage(key);
+        };
+    }
+
+    /** Those of a message's own subject or body. */
+    private static List<Variable> ofMessage(String key) {
+        MailType type = MailType.ofT10().stream()
+                .filter(one -> key.equals(subjectKey(one)) || key.equals(bodyKey(one))).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("[T10] Unknown mail text: " + key + "."));
+        List<Variable> variables = new ArrayList<>(List.of(new Variable("realm", false)));
+        if (type != MailType.CONFIRM_ADDRESS) {
+            // An address may be confirmed before there is an account, hence a name.
+            variables.add(new Variable("name", false));
+        }
+        if (type.carriesCode()) {
+            variables.add(new Variable("minutes", false));
+        } else {
+            variables.add(new Variable("date", false));
+            variables.add(new Variable("device", false));
+        }
+        if (type == MailType.FAILED_LOGINS) {
+            variables.add(new Variable("count", key.equals(bodyKey(type))));
+        }
+        return List.copyOf(variables);
+    }
+
+    public static boolean isSubject(String key) {
         return key.endsWith("Subject");
     }
 
     /** Why this text is refused, empty when it is good. */
     public static Optional<Problem> problem(String key, String value) {
+        Optional<Problem> shape = shapeProblem(key, value);
+        if (shape.isPresent()) {
+            return shape;
+        }
+        List<String> named = namedIn(value);
+        List<Variable> variables = variables(key);
+        if (!variables.stream().map(Variable::name).toList().containsAll(named)) {
+            return Optional.of(Problem.UNKNOWN_VARIABLE);
+        }
+        return variables.stream().allMatch(variable -> !variable.required() || named.contains(variable.name()))
+                ? Optional.empty() : Optional.of(Problem.MISSING_VARIABLE);
+    }
+
+    private static Optional<Problem> shapeProblem(String key, String value) {
         if (value == null || value.isBlank()) {
             return Optional.of(Problem.EMPTY);
         }
@@ -103,13 +157,20 @@ public final class MailTexts {
         if (value.chars().anyMatch(c -> Character.isISOControl(c) && !(lines && (c == '\n' || c == '\r')))) {
             return Optional.of(Problem.CONTROL_CHARACTER);
         }
-        Matcher variables = VARIABLE.matcher(value);
-        while (variables.find()) {
-            if (!VARIABLES.contains(variables.group(1))) {
-                return Optional.of(Problem.UNKNOWN_VARIABLE);
-            }
-        }
         return Optional.empty();
+    }
+
+    /** The names written between braces, in order. */
+    private static List<String> namedIn(String value) {
+        return VARIABLE.matcher(value).results().map(found -> found.group(1)).toList();
+    }
+
+    /**
+     * Whether a recorded text can go out. Less strict than {@link #problem}: one recorded before each text
+     * had its own variables stays the developer's.
+     */
+    private static boolean canBeSent(String key, String value) {
+        return shapeProblem(key, value).isEmpty() && VARIABLES.containsAll(namedIn(value));
     }
 
     /** The text delivered: the realm's own bundle's when it has the key, T10's otherwise. */
@@ -134,7 +195,7 @@ public final class MailTexts {
     /** One text in force, its variables filled; a text recorded that is no longer good is left aside. */
     static String fill(String realmId, String key, Locale language, Map<String, String> changed,
                        Map<String, String> values) {
-        String text = Optional.ofNullable(changed.get(key)).filter(own -> problem(key, own).isEmpty())
+        String text = Optional.ofNullable(changed.get(key)).filter(own -> canBeSent(key, own))
                 .orElseGet(() -> delivered(realmId, key, language));
         Matcher variables = VARIABLE.matcher(text);
         // One pass: a value holding braces is never read as a variable.

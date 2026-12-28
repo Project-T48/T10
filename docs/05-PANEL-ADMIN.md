@@ -229,8 +229,21 @@ n'est réglé et, au besoin, quelle bibliothèque ajouter.
   Sans essai accepté, rien n'est enregistré. Un mot de passe laissé vide garde l'actuel.
 - **Un realm n'a qu'un serveur** : coché ici, il quitte le précédent ; l'écran le demande avant.
 - **Exiger une adresse confirmée**, realm par realm.
-- **Les textes des messages**, par realm et par langue, en texte simple avec `{realm}`, `{name}`,
-  `{minutes}`, `{date}`, `{device}`, `{count}` ; retour aux textes fournis ; aperçu, et envoi de l'aperçu.
+- **Les textes des messages**, par realm et par langue, en texte simple ; retour aux textes fournis ; aperçu,
+  et envoi de l'aperçu. Chaque texte propose **ses** variables (0.0.194) : un clic ou `{` les insère. La liste
+  est celle de T10, personne n'y ajoute.
+
+  | Variable | Où | Obligatoire dans |
+  |---|---|---|
+  | `{realm}` | partout | — |
+  | `{name}` | salutation, « Si ce n'est pas vous », objet et texte (sauf confirmation d'adresse : pas encore de compte) | la salutation |
+  | `{minutes}` | messages à code | la durée du code |
+  | `{date}`, `{device}` | alertes | le détail des alertes |
+  | `{count}` | « Tentatives refusées » | son texte |
+
+  Un texte enregistré avant la 0.0.194 continue de partir tel quel, même s'il ne suit pas ce tableau :
+  l'écran le signale, et le demande au prochain changement. Le code n'est pas une variable : T10 l'ajoute
+  lui-même, aucun texte ne peut l'oublier.
 - **Retirer un serveur** ramène ses realms au fonctionnement sans mail ; l'écran le dit avant.
 
 Chaque changement va au journal d'audit et à l'historique de configuration, sans le mot de passe.

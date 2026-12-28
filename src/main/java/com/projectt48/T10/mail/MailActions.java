@@ -273,17 +273,21 @@ public final class MailActions {
     public static Map<String, MailTexts.Problem> saveTexts(String fromRealmId, String realmId, Locale language,
                                                            Map<String, String> texts) {
         require(fromRealmId, "Changing the mail texts");
+        Map<String, String> before = texts(fromRealmId, realmId, language);
         Map<String, MailTexts.Problem> problems = new LinkedHashMap<>();
         texts.forEach((key, value) -> {
             if (!MailTexts.keys().contains(key)) {
                 throw new IllegalArgumentException("[T10] Unknown mail text: " + key + ".");
+            }
+            if (value != null && (value.equals(before.get(key)) || value.equals(MailTexts.delivered(realmId, key, language)))) {
+                // Left as it was, or as the application delivers it: nothing to judge.
+                return;
             }
             MailTexts.problem(key, value).ifPresent(problem -> problems.put(key, problem));
         });
         if (!problems.isEmpty()) {
             return problems;
         }
-        Map<String, String> before = texts(fromRealmId, realmId, language);
         Set<String> written = new TreeSet<>();
         texts.forEach((key, value) -> {
             String clean = value.strip().replace("\r\n", "\n");
