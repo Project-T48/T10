@@ -2,6 +2,7 @@ package com.projectt48.T10.interfaces;
 
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.BlockDuration;
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.records.CaptchaSettings;
 import com.projectt48.T10.records.T10DbTargets;
@@ -127,6 +128,14 @@ public interface RealmSettingsSupport {
     /** How long a session signed in to this realm lives without activity. */
     default SessionTimeout sessionTimeout() {
         return SessionTimeout.DEFAULT;
+    }
+
+    /**
+     * What the codes of this realm's new second factors are computed with; those already set up keep
+     * theirs. SHA-1, the default, is what every authenticator application computes (OtpAlgorithm).
+     */
+    default OtpAlgorithm otpAlgorithm() {
+        return OtpAlgorithm.SHA1;
     }
 
     /** Whether a registration becomes an account only once somebody validates it. */

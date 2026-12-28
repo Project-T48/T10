@@ -240,8 +240,11 @@ public final class Auth {
 
             String newDeviceToken = issueDeviceToken(pending.idUser(), realmId, deviceToken, device);
             // The password's own verdict, marked when it was accepted.
+            // Here and nowhere else: only a login by code asks about what gave it.
+            boolean secondFactorDue = AppContext.get().getSecondFactorRenewalService()
+                    .isDue(realmId, pending.idUser(), secret);
             return openRealm(realmId, pending.idUser(), ApiSupport.isPasswordExpired(session, realmId),
-                    newDeviceToken, session);
+                    secondFactorDue, newDeviceToken, session);
 
         } catch (TooManyAttemptsException e) {
             // A renewal waiting for this code: its lineage, spent already, renews nothing any more.
@@ -262,7 +265,13 @@ public final class Auth {
      */
     static AuthResult openRealm(String realmId, String idUser, boolean passwordExpired, String deviceToken,
                                 HttpSession session) {
+        return openRealm(realmId, idUser, passwordExpired, false, deviceToken, session);
+    }
+
+    private static AuthResult openRealm(String realmId, String idUser, boolean passwordExpired,
+                                        boolean secondFactorDue, String deviceToken, HttpSession session) {
         ApiSupport.markPasswordExpired(session, realmId, passwordExpired);
+        ApiSupport.markSecondFactorDue(session, realmId, secondFactorDue);
         notePendingAccountRequests(realmId, idUser, session);
         AddressConfirmation.markOwed(realmId, session, addressOwed(realmId, idUser));
         boolean owed = Arrival.owedAtLogin(realmId, idUser, session);

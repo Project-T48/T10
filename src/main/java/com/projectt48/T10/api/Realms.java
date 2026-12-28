@@ -5,6 +5,7 @@ import com.projectt48.T10.context.RealmConfigValidator;
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
 import com.projectt48.T10.enums.HandOffStep;
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.functions.ConfigChanges;
 import com.projectt48.T10.functions.ConfigHistory;
@@ -210,6 +211,15 @@ public final class Realms {
     }
 
     /**
+     * Replaces what the second factors set up on this realm from now on are computed with; those already
+     * set up keep theirs (Otp#demandRenewalOfRealm has them set up again) — stored over what its class
+     * declares.
+     */
+    public static void setOtpAlgorithm(String realmId, OtpAlgorithm algorithm) {
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setOtpAlgorithm(realmId, algorithm));
+    }
+
+    /**
      * Makes this image the realm's icon, in place of whatever was.
      *
      * @throws IllegalArgumentException empty, too large, or neither a PNG, a JPEG nor a WebP
@@ -251,8 +261,7 @@ public final class Realms {
     public static Map<HandOffStep, String> handOffPages(String realmId) {
         return getRealmConfig(realmId)
                 .map(AppConfig::getRealmClass)
-                .map(realmClass -> Definitions.of(realmClass).handOffPages())
-                .map(pages -> pages == null ? Map.<HandOffStep, String>of() : Map.copyOf(pages))
+                .map(Definitions::handOffPagesOf)
                 .orElse(Map.of());
     }
 }

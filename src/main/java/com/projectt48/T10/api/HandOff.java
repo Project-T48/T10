@@ -34,7 +34,7 @@ public final class HandOff {
     private static final String ATTR_FINISHED = "T10_HAND_OFF_FINISHED";
 
     /** The steps done in the browser on the client's account rather than for its session. */
-    private static final Set<HandOffStep> ARRIVAL = Set.of(HandOffStep.PASSWORD_ROTATION,
+    private static final Set<HandOffStep> ARRIVAL = Set.of(HandOffStep.PASSWORD_ROTATION, HandOffStep.SECOND_FACTOR_RENEWAL,
             HandOffStep.REGISTRATION_STEPS, HandOffStep.PENDING_ORDERS, HandOffStep.CONFIRM_ADDRESS);
     /** What a browser going through an arrival for a client holds. */
     private record Lent(String code, boolean signedInHere) implements Serializable {

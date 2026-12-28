@@ -478,6 +478,24 @@ final class ApiSupport {
         return session != null && session.getAttribute(PASSWORD_EXPIRED + "_" + realmId) != null;
     }
 
+    /** Session attribute, per realm: signed in with a second factor that has to be replaced. */
+    private static final String SECOND_FACTOR_DUE = "T10_SECOND_FACTOR_DUE_";
+
+    static void markSecondFactorDue(HttpSession session, String realmId, boolean due) {
+        if (session == null) {
+            return;
+        }
+        if (due) {
+            session.setAttribute(SECOND_FACTOR_DUE + realmId, Boolean.TRUE);
+        } else {
+            session.removeAttribute(SECOND_FACTOR_DUE + realmId);
+        }
+    }
+
+    static boolean isSecondFactorDue(HttpSession session, String realmId) {
+        return session != null && session.getAttribute(SECOND_FACTOR_DUE + realmId) != null;
+    }
+
     /** Set once a rescue key was spent on this session's password change: one key, not one per try. */
     private static final String ROTATION_KEY_GIVEN = "T10_ROTATION_KEY_GIVEN";
 

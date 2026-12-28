@@ -1,5 +1,6 @@
 package com.projectt48.T10.context;
 
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.exceptions.GlobalSettingRefusedException;
 import com.projectt48.T10.exceptions.OidcVerificationException;
 import com.projectt48.T10.enums.DefaultRealmRefusal;
@@ -83,6 +84,7 @@ public class AppContext {
     private final RealmConfigOverrideService realmConfigOverrideService;
     private final RealmIconFileService realmIconFileService;
     private final PasswordPolicyOverrideService passwordPolicyOverrideService;
+    private final SecondFactorRenewalService secondFactorRenewalService;
     private final RestAccessService restAccessService;
     private final SessionRenewalService sessionRenewalService;
     private final DefaultRealmService defaultRealmService;
@@ -124,6 +126,7 @@ public class AppContext {
         this.realmConfigOverrideService = new RealmConfigOverrideService(configuration);
         this.realmIconFileService = new RealmIconFileService(configuration);
         this.passwordPolicyOverrideService = new PasswordPolicyOverrideService(configuration);
+        this.secondFactorRenewalService = new SecondFactorRenewalService(configuration, accounts, vault);
         this.restAccessService = new RestAccessService(configuration);
         this.defaultRealmService = new DefaultRealmService(configuration);
         this.bootstrapAdminService = new BootstrapAdminService(configuration);
@@ -326,6 +329,7 @@ public class AppContext {
         settings.put("selfRegistration", realm.isSelfRegistrationAllowed());
         settings.put("login", realm.isLoginAllowed());
         settings.put("sessionTimeout", realm.getSessionTimeout());
+        settings.put("otpAlgorithm", realm.getOtpAlgorithm());
         settings.put("accountVerification", realm.isAccountVerificationRequired());
         settings.put("accountRequestMaxKeep", realm.getAccountRequestMaxKeep());
         settings.put("password.minLength", Password.effectiveMinLength(password));
@@ -379,6 +383,7 @@ public class AppContext {
      */
     public synchronized void reloadStoredSettings() {
         passwordPolicyOverrideService.forgetCache();
+        secondFactorRenewalService.forgetCache();
         realmIconFileService.forgetCache();
         sessionRenewalService.forgetCache();
         storedSettingsApplied = false;
@@ -427,6 +432,10 @@ public class AppContext {
         }
         merged = override.allowSelfRegistration() ? merged.withSelfRegistrationEnabled() : merged.withSelfRegistrationDisabled();
         merged = override.loginDisabled() ? merged.withLoginDisabled() : merged.withLoginEnabled();
+        // Same for the second factor's algorithm: never set here, the code's declaration holds.
+        if (override.otpAlgorithm() != null) {
+            merged = merged.withOtpAlgorithm(OtpAlgorithm.ofName(override.otpAlgorithm()));
+        }
         // Not the default realm: the code declares it, and an administrator's choice applies at a
         // start, for the whole installation (resolveDefaultRealm) — never a flag of each realm's
         // override, which two realms could hold at once, or none.
@@ -709,7 +718,8 @@ public class AppContext {
                 (int) maxKeep.getMinutes(),
                 stored.map(RealmConfigOverride::icon).orElse(null),
                 stored.map(RealmConfigOverride::compactDisplay).orElse(null),
-                stored.map(RealmConfigOverride::accent).orElse(null)));
+                stored.map(RealmConfigOverride::accent).orElse(null),
+                stored.map(RealmConfigOverride::otpAlgorithm).orElse(null)));
         // Live on the registered AppConfig immediately.
         refresh(realmId);
     }
@@ -761,6 +771,16 @@ public class AppContext {
     public synchronized void setRealmDisplay(String realmId, RealmDisplay display) {
         applyStoredSettings();
         realmConfigOverrideService.setOverride(storedOrLive(realmId).withDisplay(display));
+        refresh(realmId);
+    }
+
+    /**
+     * Admin-facing: what the second factors set up on this realm from now on are computed with — stored
+     * over what its class declares, and live at once.
+     */
+    public synchronized void setOtpAlgorithm(String realmId, OtpAlgorithm algorithm) {
+        applyStoredSettings();
+        realmConfigOverrideService.setOverride(storedOrLive(realmId).withOtpAlgorithm(algorithm));
         refresh(realmId);
     }
 
@@ -934,7 +954,7 @@ public class AppContext {
                 config.getSessionTimeout().getMinutes(),
                 RealmConfigOverride.accountVerificationOf(config.isAccountVerificationRequired()),
                 (int) config.getAccountRequestMaxKeep().getMinutes(), config.getIcon(),
-                config.getDisplay().compact(), config.getDisplay().accent());
+                config.getDisplay().compact(), config.getDisplay().accent(), config.getOtpAlgorithm().name());
     }
 
     /** T10's three databases: accounts, vault, configuration. */
@@ -991,6 +1011,10 @@ public class AppContext {
      * The password rules administrators added, in the configuration database: reached only once its
      * target is known, so asking for it applies the stored settings first (applyStoredSettings).
      */
+    public SecondFactorRenewalService getSecondFactorRenewalService() {
+        return secondFactorRenewalService;
+    }
+
     public PasswordPolicyOverrideService getPasswordPolicyOverrideService() {
         applyStoredSettings();
         return passwordPolicyOverrideService;

@@ -1,7 +1,9 @@
 package com.projectt48.T10.functions;
 
+import com.projectt48.T10.enums.HandOffStep;
 import com.projectt48.T10.interfaces.FullRealmDefinition;
 
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,6 +22,24 @@ public final class Definitions {
 
     public static String idOf(Class<? extends FullRealmDefinition> realmClass) {
         return of(realmClass).getRealmId();
+    }
+
+    /**
+     * The page taking each browser step of this realm's REST clients (RestSupport#handOffPages). The
+     * second factor's renewal, which realms written before it do not name, is served by the page of the
+     * password's.
+     */
+    public static Map<HandOffStep, String> handOffPagesOf(Class<? extends FullRealmDefinition> realmClass) {
+        Map<HandOffStep, String> declared = of(realmClass).handOffPages();
+        if (declared == null || declared.isEmpty()) {
+            return Map.of();
+        }
+        Map<HandOffStep, String> pages = new EnumMap<>(declared);
+        String password = pages.get(HandOffStep.PASSWORD_ROTATION);
+        if (password != null) {
+            pages.putIfAbsent(HandOffStep.SECOND_FACTOR_RENEWAL, password);
+        }
+        return Map.copyOf(pages);
     }
 
     private static FullRealmDefinition instantiateAndCheck(Class<? extends FullRealmDefinition> realmClass) {

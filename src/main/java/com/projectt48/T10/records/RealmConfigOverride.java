@@ -1,6 +1,7 @@
 package com.projectt48.T10.records;
 
 import com.projectt48.T10.enums.AutomaticDeleteVerifiedAccount;
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.SessionTimeout;
 
 import java.io.Serializable;
@@ -20,12 +21,13 @@ import java.io.Serializable;
  * code declares — and {@link #NO_ICON} when an administrator removed it
  * @param compactDisplay whether the realm starts in the compact look, null when never set
  * @param accent the name of the realm's accent colour, empty for the application's, null when never set
+ * @param otpAlgorithm the name of an OtpAlgorithm, null when never set
  */
 public record RealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                    boolean allowSelfRegistration, boolean loginDisabled, boolean defaultRealm,
                                    int sessionTimeoutMinutes, int accountVerification,
                                    int accountRequestMaxKeepMinutes, String icon,
-                                   Boolean compactDisplay, String accent)
+                                   Boolean compactDisplay, String accent, String otpAlgorithm)
         implements Serializable {
 
     /** {@code sessionTimeoutMinutes} value meaning "the administrator never set this". */
@@ -70,6 +72,9 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
         if (!RealmDisplay.isAccentName(accent)) {
             accent = null;
         }
+        if (OtpAlgorithm.ofName(otpAlgorithm) == null) {
+            otpAlgorithm = null;
+        }
     }
 
     /** The settings before the look could be set here: left unset. */
@@ -77,7 +82,7 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
                                boolean loginDisabled, boolean defaultRealm, int sessionTimeoutMinutes,
                                int accountVerification, int accountRequestMaxKeepMinutes, String icon) {
         this(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm, sessionTimeoutMinutes,
-                accountVerification, accountRequestMaxKeepMinutes, icon, null, null);
+                accountVerification, accountRequestMaxKeepMinutes, icon, null, null, null);
     }
 
     /** The settings before registration validation could be set here: both left unset. */
@@ -98,14 +103,22 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
     /** Returns a NEW instance with this icon — other fields unchanged. */
     public RealmConfigOverride withIcon(String newIcon) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
-                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon, compactDisplay, accent);
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon, compactDisplay, accent,
+                otpAlgorithm);
     }
 
     /** Returns a NEW instance with this look — other fields unchanged. */
     public RealmConfigOverride withDisplay(RealmDisplay display) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
                 sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon,
-                display.compact(), display.accent());
+                display.compact(), display.accent(), otpAlgorithm);
+    }
+
+    /** Returns a NEW instance with this algorithm for second factors — other fields unchanged. */
+    public RealmConfigOverride withOtpAlgorithm(OtpAlgorithm algorithm) {
+        return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon, compactDisplay, accent,
+                algorithm.name());
     }
 
     /** The look set here, over the one the code declares for what never was. */

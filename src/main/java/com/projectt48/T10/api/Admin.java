@@ -388,6 +388,49 @@ public final class Admin {
         return AppContext.get().getUserService().demandPasswordChangeOfRealm(realmId);
     }
 
+    /**
+     * Demands a new second factor of this account (Otp#demandRenewal): its connections on this realm
+     * close now, and its next login by code goes through the set-up of another.
+     *
+     * @return false when the account has no second factor on this realm
+     * @throws IllegalArgumentException the session is not an administrator of this realm
+     */
+    public static boolean demandSecondFactorRenewal(String realmId, String idUser, HttpSession session) {
+        requirePermission(realmId, session, T10Permissions.ACCOUNTS_MANAGE, "Second factor renewal demand");
+        boolean demanded = Otp.demandRenewal(realmId, idUser);
+        if (demanded) {
+            AdminAuditLogger.record(session, realmId, "user.secondFactorRenewal", "idUser=" + idUser);
+        }
+        return demanded;
+    }
+
+    /**
+     * The same of every account of this realm that has a second factor — the caller's included, whose
+     * connection closes with the others.
+     *
+     * @return how many accounts it reached
+     * @throws IllegalArgumentException the session is not an administrator of this realm
+     */
+    public static int emergencySecondFactorRenewal(String realmId, HttpSession session) {
+        requirePermission(realmId, session, T10Permissions.REALM_SECURITY, "Emergency second factor renewal");
+        // First: the caller loses the session that names them.
+        AdminAuditLogger.record(session, realmId, "security.secondFactorEmergency", "realm");
+        return Otp.demandRenewalOfRealm(realmId);
+    }
+
+    /**
+     * The same on every realm of the installation, from its default realm.
+     *
+     * @return how many accounts it reached
+     * @throws IllegalArgumentException the session does not manage the installation's realms
+     */
+    public static int emergencySecondFactorRenewalEverywhere(HttpSession session) {
+        String realmId = Realms.getDefaultRealmId();
+        requirePermission(realmId, session, T10Permissions.INSTALLATION_REALMS, "Second factor renewal of the installation");
+        AdminAuditLogger.record(session, realmId, "security.secondFactorEmergency", "installation");
+        return Otp.demandRenewalEverywhere();
+    }
+
     private static void requirePermission(String realmId, HttpSession session, String permission, String action) {
         if (!Permissions.has(realmId, session, permission)) {
             LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): permission " + permission + " missing.");

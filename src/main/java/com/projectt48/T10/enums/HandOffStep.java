@@ -16,6 +16,11 @@ public enum HandOffStep {
     /** A password that has to go, replaced at the login (PasswordPolicySupport#passwordRotation). */
     PASSWORD_ROTATION,
     /**
+     * A second factor that has to go, set up again at the login that has just used it (Otp#renew). A realm
+     * naming no page for it is served by the one it names for PASSWORD_ROTATION: T10's arrival is both.
+     */
+    SECOND_FACTOR_RENEWAL,
+    /**
      * An address the realm asks to have confirmed (MailSupport): a client may do it itself as well, the code
      * read in the mailbox (T10-rest, address/request and address/confirm).
      */

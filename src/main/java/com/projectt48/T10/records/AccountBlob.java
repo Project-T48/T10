@@ -19,9 +19,14 @@ import java.util.List;
  * when it never did; the identity's address changed since, it proves nothing any more
  * @param knownDevices digests of what the account signed in with, the latest last — null for an account
  * nothing was recorded of yet, whose first one is not news
+ * @param secondFactorSetAt when the second factor was last set up, epoch milliseconds, {@link #UNKNOWN}
+ * for one older than this memory
+ * @param secondFactorDemandedAt when a new second factor was last demanded of this account, epoch
+ * milliseconds, {@link #UNKNOWN} when it never was: one set up before that is to be replaced
  */
 public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt, @Nullable String confirmedAddress,
-                          @Nullable List<String> knownDevices) implements Serializable {
+                          @Nullable List<String> knownDevices, long secondFactorSetAt,
+                          long secondFactorDemandedAt) implements Serializable {
 
     /** A date nothing was recorded for. */
     public static final long UNKNOWN = 0L;
@@ -30,12 +35,14 @@ public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt,
     private static final int MAX_DEVICES = 20;
 
     /** An account nothing is remembered about yet. */
-    public static final AccountBlob EMPTY = new AccountBlob(UNKNOWN, UNKNOWN, null, null);
+    public static final AccountBlob EMPTY = new AccountBlob(UNKNOWN, UNKNOWN, null, null, UNKNOWN, UNKNOWN);
 
     public AccountBlob {
         passwordChangedAt = Math.max(passwordChangedAt, UNKNOWN);
         passwordChangeDemandedAt = Math.max(passwordChangeDemandedAt, UNKNOWN);
         knownDevices = knownDevices == null ? null : List.copyOf(knownDevices);
+        secondFactorSetAt = Math.max(secondFactorSetAt, UNKNOWN);
+        secondFactorDemandedAt = Math.max(secondFactorDemandedAt, UNKNOWN);
     }
 
     public boolean knowsPasswordAge() {
@@ -43,15 +50,18 @@ public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt,
     }
 
     public AccountBlob withPasswordChangedAt(long at) {
-        return new AccountBlob(at, passwordChangeDemandedAt, confirmedAddress, knownDevices);
+        return new AccountBlob(at, passwordChangeDemandedAt, confirmedAddress, knownDevices, secondFactorSetAt,
+                secondFactorDemandedAt);
     }
 
     public AccountBlob withPasswordChangeDemandedAt(long at) {
-        return new AccountBlob(passwordChangedAt, at, confirmedAddress, knownDevices);
+        return new AccountBlob(passwordChangedAt, at, confirmedAddress, knownDevices, secondFactorSetAt,
+                secondFactorDemandedAt);
     }
 
     public AccountBlob withConfirmedAddress(@Nullable String address) {
-        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, address, knownDevices);
+        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, address, knownDevices, secondFactorSetAt,
+                secondFactorDemandedAt);
     }
 
     /** Whether this address is the one the account proved to be its own. */
@@ -68,6 +78,17 @@ public record AccountBlob(long passwordChangedAt, long passwordChangeDemandedAt,
         devices.remove(digest);
         devices.add(digest);
         return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, confirmedAddress,
-                devices.subList(Math.max(0, devices.size() - MAX_DEVICES), devices.size()));
+                devices.subList(Math.max(0, devices.size() - MAX_DEVICES), devices.size()), secondFactorSetAt,
+                secondFactorDemandedAt);
+    }
+
+    public AccountBlob withSecondFactorSetAt(long at) {
+        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, confirmedAddress, knownDevices, at,
+                secondFactorDemandedAt);
+    }
+
+    public AccountBlob withSecondFactorDemandedAt(long at) {
+        return new AccountBlob(passwordChangedAt, passwordChangeDemandedAt, confirmedAddress, knownDevices,
+                secondFactorSetAt, at);
     }
 }

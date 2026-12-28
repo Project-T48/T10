@@ -250,9 +250,9 @@ public final class RealmConfigValidator {
                     + " but T10-rest is not installed: no REST client reaches it.");
             return;
         }
-        Map<HandOffStep, String> pages = Definitions.of(realmClass).handOffPages();
+        Map<HandOffStep, String> pages = Definitions.handOffPagesOf(realmClass);
         for (HandOffStep step : HandOffStep.values()) {
-            String page = (pages == null) ? null : pages.get(step);
+            String page = pages.get(step);
             if (page == null || page.isBlank()) {
                 LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "]: no page for the browser step "
                         + step + " (handOffPages()) — refused to its REST clients when it is needed.");

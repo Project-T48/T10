@@ -2,6 +2,7 @@ package com.projectt48.T10.records;
 
 import com.projectt48.T10.testing.T10TestInstance;
 import com.projectt48.T10.enums.CaptchaProvider;
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.realm.DefaultRealm;
 import com.projectt48.T10.realm.T11;
@@ -40,6 +41,7 @@ class AppConfigTest {
                 // below impossible to observe.
                 .withAdminEmail("admin@mon-entreprise.example")
                 .withSessionTimeout(SessionTimeout.FIVE_MINUTES)
+                .withOtpAlgorithm(OtpAlgorithm.SHA256)
                 .withConfigId("v1");
     }
 
@@ -67,6 +69,7 @@ class AppConfigTest {
 
                 new Case("withAdminEmail", c -> c.withAdminEmail("autre@example.com"), "adminEmail"),
                 new Case("withSessionTimeout", c -> c.withSessionTimeout(SessionTimeout.SIXTY_MINUTES), "sessionTimeout"),
+                new Case("withOtpAlgorithm", c -> c.withOtpAlgorithm(OtpAlgorithm.SHA512), "otpAlgorithm"),
                 new Case("withConfigId", c -> c.withConfigId("v2"), "configId"));
 
         for (Case testCase : cases) {
@@ -115,6 +118,9 @@ class AppConfigTest {
             if (!testCase.mutates().equals("sessionTimeout")) {
                 // Losing it would silently hand a realm the default thirty minutes
                 assertEquals(base.getSessionTimeout(), result.getSessionTimeout(), where + "sessionTimeout");
+            }
+            if (!testCase.mutates().equals("otpAlgorithm")) {
+                assertEquals(base.getOtpAlgorithm(), result.getOtpAlgorithm(), where + "otpAlgorithm");
             }
             if (!testCase.mutates().equals("configId")) {
                 // Losing it would apply the class's values again, or never.

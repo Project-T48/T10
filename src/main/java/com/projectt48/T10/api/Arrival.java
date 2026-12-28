@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 
 /**
  * What a login leaves to hand over or to ask before the application is used: rescue keys to note,
- * a password to replace, an address to confirm, an export or erasure ready, a registration step owed. T10 shows it on its own page — the arrival
- * view, CompleteAccountView — rather than on whatever page the login leads to, which may be the
+ * a password to replace, a second factor to set up again, an address to confirm, an export or erasure
+ * ready, a registration step owed. T10 shows it on its own page — the arrival view, CompleteAccountView — rather than on whatever page the login leads to, which may be the
  * host's and cannot be relied on to show it.
  *
  * <p>Owed, the realm is signed into but not usable: the session's state is
@@ -40,6 +40,7 @@ public final class Arrival {
     static boolean owedAtLogin(String realmId, String idUser, HttpSession session) {
         try {
             return ApiSupport.isPasswordExpired(session, realmId)
+                    || ApiSupport.isSecondFactorDue(session, realmId)
                     || AddressConfirmation.isMarked(realmId, session)
                     || !ApiSupport.ordersReady(session, realmId).isEmpty()
                     || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
@@ -89,7 +90,7 @@ public final class Arrival {
 
     /**
      * The browser step this realm's arrival needs, for a session without a browser (T10-rest): the
-     * password first, then the address, then the orders; empty when nothing is owed.
+     * password first, then the second factor, the address, the orders; empty when nothing is owed.
      */
     public static Optional<HandOffStep> dueStep(String realmId, HttpSession session) {
         if (!isDue(realmId, session)) {
@@ -123,6 +124,9 @@ public final class Arrival {
         if (ApiSupport.isPasswordExpired(session, realmId)) {
             return HandOffStep.PASSWORD_ROTATION;
         }
+        if (Otp.isRenewalDue(realmId, session)) {
+            return HandOffStep.SECOND_FACTOR_RENEWAL;
+        }
         if (AddressConfirmation.isOwed(realmId, session)) {
             return HandOffStep.CONFIRM_ADDRESS;
         }
@@ -133,12 +137,17 @@ public final class Arrival {
     /**
      * Gone through: the realm becomes usable, the application is free to be used.
      *
-     * @throws IllegalStateException the password has still to be replaced, or the address to be confirmed
+     * @throws IllegalStateException the password or the second factor has still to be replaced, or the
+     * address to be confirmed
      */
     public static void done(String realmId, HttpSession session) {
         if (isDue(realmId, session) && ApiSupport.isPasswordExpired(session, realmId)) {
             throw new IllegalStateException("[T10] Arrival on " + realmId + " not over: the password of the account "
                     + "is still to be replaced.");
+        }
+        if (Otp.isRenewalDue(realmId, session)) {
+            throw new IllegalStateException("[T10] Arrival on " + realmId + " not over: the second factor of the "
+                    + "account is still to be set up again (Otp#renew).");
         }
         if (AddressConfirmation.isOwed(realmId, session)) {
             throw new IllegalStateException("[T10] Arrival on " + realmId + " not over: the address of the account "

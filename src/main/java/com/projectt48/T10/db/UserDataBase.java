@@ -197,7 +197,7 @@ public class UserDataBase {
         executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + user.idUser(),
                 realmId, user.idUser(), user.username(), passwordIdHash,
                 encryptedSecret, encryptedSecret != null ? secretLevel.name() : null, encryptedSecret != null ? secretAlgo.name() : null,
-                seal(AccountBlob.EMPTY.withPasswordChangedAt(System.currentTimeMillis())));
+                seal(newAccountBlob()));
     }
 
     /**
@@ -213,7 +213,7 @@ public class UserDataBase {
         executeUpdate(dbManager, sql, "Error saving the realm link for idUser: " + idUser,
                 realmId, idUser, username, passwordIdHash,
                 encryptedSecret, encryptedSecret != null ? secretLevel : null, encryptedSecret != null ? secretAlgo : null,
-                seal(AccountBlob.EMPTY.withPasswordChangedAt(System.currentTimeMillis())));
+                seal(newAccountBlob()));
     }
 
     /** password is stored as an idHash — see PasswordHasher/HashVaultDataBase. */
@@ -289,6 +289,12 @@ public class UserDataBase {
         }
     }
 
+    /** What is remembered of an account being created: its password and its second factor are of now. */
+    private static AccountBlob newAccountBlob() {
+        long now = System.currentTimeMillis();
+        return AccountBlob.EMPTY.withPasswordChangedAt(now).withSecondFactorSetAt(now);
+    }
+
     private static String seal(AccountBlob blob) {
         return SecretCipher.seal(GlobalModel.exportModel(ParameterExport.builder(blob)
                 .format(ExportFormat.JSON)
@@ -314,6 +320,7 @@ public class UserDataBase {
         executeUpdate(dbManager, sql, "Error updating the 2FA secret",
                 encryptedSecret, encryptedSecret != null ? level.name() : null, encryptedSecret != null ? algo.name() : null,
                 realmId, idUser);
+        updateAccountBlob(realmId, idUser, blob -> blob.withSecondFactorSetAt(System.currentTimeMillis()));
 
         previousSecret.ifPresent(rawSecret -> GlobalEncryptCipher.deleteVaultEntry(vault, rawSecret));
     }

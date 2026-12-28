@@ -1,13 +1,12 @@
 package com.projectt48.T10.service;
 
-import com.bastiaanjansen.otp.HMACAlgorithm;
-import com.bastiaanjansen.otp.SecretGenerator;
-import com.bastiaanjansen.otp.TOTPGenerator;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import com.projectt48.T10.enums.OtpAlgorithm;
 import com.projectt48.T10.enums.PasswordRotation;
+import com.projectt48.T10.functions.TotpSecret;
 import com.projectt48.T10.records.AccountBlob;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.db.DbManager;
@@ -39,17 +38,14 @@ import com.projectt48.logFacility.LogAPI;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpSession;
-import org.apache.commons.codec.binary.Base32;
-
 import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class UserService {
@@ -60,9 +56,6 @@ public class UserService {
     /** What the login page of a connection cut by an administrator's demand for a new password says. */
     public static final String CLOSED_BY_PASSWORD_DEMAND = "T10ConnectionClosedPasswordDemanded";
 
-    private static final Base32 BASE32 = new Base32();
-    private static final int TOTP_CODE_LENGTH = 6;
-    private static final int TOTP_PERIOD_SECONDS = 30;
     private static final int QR_CODE_DIMENSION = 250;
 
     /**
@@ -82,7 +75,7 @@ public class UserService {
     // --- Internal utility ---
 
     private static String normalizeGuardKey(String value) {
-        return value == null ? "" : value.trim().toLowerCase();
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     // --- 2FA / QR code generation & validation ---
@@ -91,18 +84,16 @@ public class UserService {
         return AppContext.get().getConfig(realmId);
     }
 
+    /** A secret for the applications of every kind: SHA-1. */
     public String generateNew2FaSecret() {
-        return BASE32.encodeAsString(SecretGenerator.generate(20));
+        return TotpSecret.generate(OtpAlgorithm.SHA1).text();
     }
 
     public byte[] generateQrCodePng(String realmId, String username, String secret) {
         AppConfig config = getConfig(realmId);
         try {
-            TOTPGenerator totp = buildTotpGenerator(secret);
-
             String appName = config.getRealmId();
-            String otpAuthUrl = totp.getURI(appName, username).toString();
-
+            String otpAuthUrl = TotpSecret.parse(secret).generator().getURI(appName, username).toString();
             QRCodeWriter qrCodeWriter = new QRCodeWriter();
             BitMatrix bitMatrix = qrCodeWriter.encode(otpAuthUrl, BarcodeFormat.QR_CODE, QR_CODE_DIMENSION, QR_CODE_DIMENSION);
 
@@ -117,35 +108,17 @@ public class UserService {
         }
     }
 
-    private boolean validateCode(String secret, String codeSaisi) {
-        return validateCode(secret, codeSaisi, Instant.now());
-    }
-
-    /** Whether the code is the one this secret gives for the time step containing {@code at}. */
-    private boolean validateCode(String secret, String codeSaisi, Instant at) {
+    /** The time step this code is the one of, now or a step away from it; empty for a wrong code. */
+    private static OptionalLong stepOf(String secret, String codeSaisi) {
         if (secret == null || secret.isBlank() || codeSaisi == null || codeSaisi.isBlank()) {
-            return false;
+            return OptionalLong.empty();
         }
-
         try {
-            TOTPGenerator totp = buildTotpGenerator(secret);
-            return MessageDigest.isEqual(totp.at(at).getBytes(StandardCharsets.UTF_8),
-                    codeSaisi.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception e) {
+            return TotpSecret.parse(secret).stepOf(codeSaisi, Instant.now());
+        } catch (RuntimeException e) {
             LogAPI.warn("User", "[T10] TOTP code validation failed: " + e);
-            return false;
+            return OptionalLong.empty();
         }
-    }
-
-    private TOTPGenerator buildTotpGenerator(String secret) {
-        byte[] decodedSecret = BASE32.decode(secret);
-        return new TOTPGenerator.Builder(decodedSecret)
-                .withHOTPGenerator(builder -> {
-                    builder.withPasswordLength(TOTP_CODE_LENGTH);
-                    builder.withAlgorithm(HMACAlgorithm.SHA1);
-                })
-                .withPeriod(Duration.ofSeconds(TOTP_PERIOD_SECONDS))
-                .build();
     }
 
     public boolean update2FaActivation(String realmId, @Nonnull UserUpdateAccount updateAccount) {
@@ -171,9 +144,9 @@ public class UserService {
             BruteForceGuard.assertNotBlocked(guardKey);
 
             Optional<String> userOpt = userRepository.findTwoFactorByIdUser(config.getRealmId(), idUser);
-            // One instant for both checks, so the step the code is judged in is the step recorded.
-            Instant now = Instant.now();
-            if (userOpt.isPresent() && validateCode(userOpt.get(), codeSaisi, now) && acceptStepOnce(guardKey, now)) {
+            // The step the code is the one of, which is the one recorded.
+            OptionalLong step = userOpt.isPresent() ? stepOf(userOpt.get(), codeSaisi) : OptionalLong.empty();
+            if (step.isPresent() && acceptStepOnce(guardKey, step.getAsLong())) {
                 BruteForceGuard.recordSuccess(guardKey);
                 return userOpt.get();
             }
@@ -183,15 +156,14 @@ public class UserService {
     }
 
     /** Records the time step a code was accepted in, refusing a step already used. */
-    private static boolean acceptStepOnce(String guardKey, Instant at) {
-        long step = at.getEpochSecond() / TOTP_PERIOD_SECONDS;
+    private static boolean acceptStepOnce(String guardKey, long step) {
         Long previous = LAST_ACCEPTED_STEP.get(guardKey);
         if (previous != null && previous >= step) {
             return false;
         }
         LAST_ACCEPTED_STEP.put(guardKey, step);
         if (LAST_ACCEPTED_STEP.size() > STEP_MEMORY_PURGE_THRESHOLD) {
-            LAST_ACCEPTED_STEP.values().removeIf(accepted -> accepted < step - 1);
+            LAST_ACCEPTED_STEP.values().removeIf(accepted -> accepted < step - 3);
         }
         return true;
     }
@@ -199,7 +171,7 @@ public class UserService {
     // --- Authentication & accounts ---
 
     public boolean verifyTemporary2FaCode(String secret, String codeSaisi) {
-        return validateCode(secret, codeSaisi);
+        return stepOf(secret, codeSaisi).isPresent();
     }
 
     /** Email + password authentication on a given realm. */
