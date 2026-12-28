@@ -654,6 +654,10 @@ comprises : un secret ne passe jamais par un état lisible par tous.
   administrateur initial, dépôt de restauration. Sans sa clé maîtresse ou les identifiants d'une base, T10 ne
   démarre pas ; les deux autres refus sont journalisés. L'erreur donne les commandes qui referment le fichier. Cela
   arrive surtout après une copie à la main du dossier.
+- **Windows : à la main, puis en service.** Un compte précis (une personne, un service) que le dossier nomme déjà peut
+  aussi lire ses secrets : l'application lancée à la main par un administrateur, puis installée comme service, garde
+  ses fichiers, et l'inverse. Le journal nomme ce compte une fois. Un groupe, ou un compte ajouté à un seul fichier,
+  reste refusé. Pour retirer un compte : `icacls "<dossier>" /remove:g "<compte>" /T /C /Q`.
 - **Si les droits ne peuvent pas être posés** (système de fichiers sans droits, dossier d'un autre compte),
   un secret n'est pas écrit ; le reste l'est, et le journal le dit une fois.
 
