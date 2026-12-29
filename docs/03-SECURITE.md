@@ -305,6 +305,21 @@ Pendant les 2 premières minutes, le contenu caché reste dans la mémoire du na
 rendre. La surveillance n'envoie pas le cookie de session et ne compte pas comme une activité. Un proxy qui
 exige sa propre authentification sur `/t10-status` la désactive. Les clients REST et leurs jetons ne changent pas.
 
+### Le cookie de session porte le nom de l'application
+
+Un navigateur garde les cookies par nom d'hôte, **sans tenir compte du port**. Jusqu'à la 0.0.199, deux applications
+ouvertes sur `localhost` posaient toutes deux `JSESSIONID` : chacune effaçait la session de l'autre, et leurs pages
+(connexion comprise) se rechargeaient seules, déconnectées.
+
+Depuis la 0.0.200, T10 nomme ce cookie `T10_SESSION_<empreinte>` au démarrage, et le rend illisible par les scripts
+de la page (`HttpOnly`). L'empreinte vient du dossier de lancement, du programme, de `T10_DATA_DIR`, du chemin
+de l'application et des packages de ses pages : elle ne change pas d'un démarrage à l'autre. Si l'un d'eux
+change, les visiteurs se reconnectent une fois.
+
+Un nom choisi par l'application passe avant, qu'il vienne du `web.xml`, de `Context.setSessionCookieName` (Tomcat)
+ou de `getSessionCookieConfig().setName` dans un `ServletContextListener`. Choisissez-en un si un répartiteur de
+charge lit `JSESSIONID`, ou pour lancer deux fois la même application sur la même machine depuis le même dossier.
+
 ---
 
 ## Deux preuves, et elles ne s'échangent pas

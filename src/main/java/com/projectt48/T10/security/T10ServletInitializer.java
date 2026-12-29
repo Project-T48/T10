@@ -34,6 +34,7 @@ public class T10ServletInitializer implements ServletContainerInitializer {
             return;
         }
         servletContext = context;
+        SessionCookie.name(context, classes);
         warnOfUnguarded(classes);
         // Whatever the filter's fate below: a session the container ends takes its connections out
         // of Mon compte's list (ConnectionRegistry).
