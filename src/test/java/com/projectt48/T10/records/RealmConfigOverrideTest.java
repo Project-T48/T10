@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RealmConfigOverrideTest {
 
     private static RealmConfigOverride with(int sessionTimeoutMinutes) {
-        return new RealmConfigOverride("realm-x", "App", false, true, false, false, sessionTimeoutMinutes, 0, 0, null, null, null, null);
+        return new RealmConfigOverride("realm-x", "App", false, true, false, false, sessionTimeoutMinutes, 0, 0, null, null, null, null, null);
     }
 
     @Test
@@ -62,8 +62,8 @@ class RealmConfigOverrideTest {
     @DisplayName("A blank realmId is refused: an override that names no realm applies to nothing")
     void realmIdIsMandatory() {
         assertThrows(IllegalArgumentException.class,
-                () -> new RealmConfigOverride(null, "App", false, true, false, false, 30, 0, 0, null, null, null, null));
+                () -> new RealmConfigOverride(null, "App", false, true, false, false, 30, 0, 0, null, null, null, null, null));
         assertThrows(IllegalArgumentException.class,
-                () -> new RealmConfigOverride("  ", "App", false, true, false, false, 30, 0, 0, null, null, null, null));
+                () -> new RealmConfigOverride("  ", "App", false, true, false, false, 30, 0, 0, null, null, null, null, null));
     }
 }

@@ -1,6 +1,7 @@
 package com.projectt48.T10.context;
 
 import com.projectt48.T10.internal.ConnectionChannel;
+import com.projectt48.T10.internal.ServerStart;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.security.ConnectionRegistry;
@@ -357,6 +358,7 @@ public class SecurityContext implements Serializable {
     private void save(HttpSession session) {
         session.setAttribute(getSessionAttributeKey(), this);
         updateRegistry(session, realmId, this.status);
+        ServerStart.mark(session);
         // Logging in
         RealmIdleExpiry.recordActivity(session, realmId, System.currentTimeMillis());
     }

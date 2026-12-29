@@ -24,7 +24,7 @@ formulaires qu'il garde ; le démarrage le signale pour chaque realm qui en déc
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-vaadin</artifactId>
-    <version>0.0.198</version>
+    <version>0.0.199</version>
 </dependency>
 ```
 
@@ -749,8 +749,23 @@ VaadinTheme.setAccentPickerInMenu(false);  // une marque dont la couleur ne chan
   `chosenAccent()` servent à une application qui dessine
   les siens ; `addListener` la prévient d'un choix fait ailleurs.
 
-### Dessiner son propre menu des comptes
+### La page « système hors ligne »
 
+Depuis la 0.0.199, un onglet ouvert ne garde plus à l'écran les données d'une application arrêtée. Dès que
+celle-ci ne répond plus, la page d'accueil de T10, sous un bandeau « Système hors ligne », remplace tout. Il n'y
+a rien à écrire. Le détail est dans [Sécurité](03-SECURITE.md#arrêt-de-lapplication).
+
+Une application qui a déjà sa propre page hors ligne retire celle de T10 à son démarrage :
+
+```java
+VaadinPages.setOfflinePage(false);
+```
+
+Le navigateur interroge `/t10-status`, un servlet public de T10-vaadin. Avec un Tomcat embarqué, il arrive avec le
+jar de T10-vaadin monté dans `/WEB-INF/lib`, comme `/logout`. S'il n'est pas joignable, T10 ne surveille rien
+et les pages se comportent comme avant.
+
+### Dessiner son propre menu des comptes
 Une application qui ne veut pas du menu de T10 — ni flottant, ni intégré — lit ce qu'il contiendrait et
 le dessine à sa manière. T10 fournit les lignes et ce que chaque choix fait ; l'application fournit
 le dessin :
@@ -879,7 +894,7 @@ l'artefact, aucune adresse REST n'existe.
 <dependency>
     <groupId>com.projectt48</groupId>
     <artifactId>T10-rest</artifactId>
-    <version>0.0.198</version>
+    <version>0.0.199</version>
 </dependency>
 ```
 

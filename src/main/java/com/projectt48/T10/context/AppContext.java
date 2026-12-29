@@ -339,6 +339,7 @@ public class AppContext {
         settings.put("selfRegistration", realm.isSelfRegistrationAllowed());
         settings.put("login", realm.isLoginAllowed());
         settings.put("sessionTimeout", realm.getSessionTimeout());
+        settings.put("sessionKeptOnRestart", realm.isSessionKeptOnRestart());
         settings.put("otpAlgorithm", realm.getOtpAlgorithm());
         settings.put("accountVerification", realm.isAccountVerificationRequired());
         settings.put("accountRequestMaxKeep", realm.getAccountRequestMaxKeep());
@@ -463,6 +464,9 @@ public class AppContext {
         // Same for the second factor's algorithm: never set here, the code's declaration holds.
         if (override.otpAlgorithm() != null) {
             merged = merged.withOtpAlgorithm(OtpAlgorithm.ofName(override.otpAlgorithm()));
+        }
+        if (override.sessionKeptOnRestart() != null) {
+            merged = merged.withSessionKeptOnRestart(override.sessionKeptOnRestart());
         }
         // Not the default realm: the code declares it, and an administrator's choice applies at a
         // start, for the whole installation (resolveDefaultRealm) — never a flag of each realm's
@@ -761,7 +765,8 @@ public class AppContext {
                 stored.map(RealmConfigOverride::icon).orElse(null),
                 stored.map(RealmConfigOverride::compactDisplay).orElse(null),
                 stored.map(RealmConfigOverride::accent).orElse(null),
-                stored.map(RealmConfigOverride::otpAlgorithm).orElse(null)));
+                stored.map(RealmConfigOverride::otpAlgorithm).orElse(null),
+                stored.map(RealmConfigOverride::sessionKeptOnRestart).orElse(null)));
         // Live on the registered AppConfig immediately.
         refresh(realmId);
     }
@@ -826,6 +831,15 @@ public class AppContext {
         refresh(realmId);
     }
 
+    /**
+     * Admin-facing: whether sessions of this realm outlive a restart of under two minutes — stored over what
+     * its class declares, and read at the next start.
+     */
+    public synchronized void setSessionKeptOnRestart(String realmId, boolean kept) {
+        applyStoredSettings();
+        realmConfigOverrideService.setOverride(storedOrLive(realmId).withSessionKeptOnRestart(kept));
+        refresh(realmId);
+    }
     /**
      * Admin-facing: removes what the panel stored for realmId — its configuration override, the
      * password rule an administrator tightened (PasswordPolicyOverrideService), the REST opening and
@@ -996,7 +1010,8 @@ public class AppContext {
                 config.getSessionTimeout().getMinutes(),
                 RealmConfigOverride.accountVerificationOf(config.isAccountVerificationRequired()),
                 (int) config.getAccountRequestMaxKeep().getMinutes(), config.getIcon(),
-                config.getDisplay().compact(), config.getDisplay().accent(), config.getOtpAlgorithm().name());
+                config.getDisplay().compact(), config.getDisplay().accent(), config.getOtpAlgorithm().name(),
+                config.isSessionKeptOnRestart());
     }
 
     /** T10's three databases: accounts, vault, configuration. */

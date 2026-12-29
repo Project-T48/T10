@@ -3,6 +3,9 @@ package com.projectt48.T10.testing;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpSession;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.OutputStream;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Map;
@@ -27,10 +30,22 @@ public class FakeHttpSession implements HttpSession {
         if (value == null) {
             attributes.remove(name);
         } else {
+            requireWritable(name, value);
             attributes.put(name, value);
         }
     }
 
+    /**
+     * A container that keeps sessions through a restart writes them all in one file: a single value it cannot
+     * write makes every session of the application unreadable (Tomcat). What T10 keeps there must be written.
+     */
+    private static void requireWritable(String name, Object value) {
+        try (ObjectOutputStream out = new ObjectOutputStream(OutputStream.nullOutputStream())) {
+            out.writeObject(value);
+        } catch (IOException unwritable) {
+            throw new AssertionError("Session attribute " + name + " cannot be written to disk: " + unwritable, unwritable);
+        }
+    }
     @Override
     public void removeAttribute(String name) {
         attributes.remove(name);

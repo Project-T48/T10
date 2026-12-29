@@ -117,6 +117,9 @@ est noté, affiché « en attente », et prend effet **au prochain démarrage** 
 L'expiration de session ne concerne que ce realm : un visiteur connecté aussi à d'autres realms
 les garde. Le changement prend effet à la requête suivante, sans déconnexion générale.
 
+*Garder les sessions après un redémarrage* est désactivé par défaut : un arrêt de l'application déconnecte tout le
+monde. Activé, il garde les sessions de ce realm si l'arrêt a duré moins de 2 minutes et si le serveur les
+a conservées ([Sécurité](03-SECURITE.md#arrêt-de-lapplication)).
 ### Politique de mot de passe
 
 Sous la configuration du realm : longueur minimale, classes de caractères exigées, niveau de

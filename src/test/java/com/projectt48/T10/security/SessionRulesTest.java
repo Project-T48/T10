@@ -10,6 +10,7 @@ import com.projectt48.T10.enums.SessionTimeout;
 import com.projectt48.T10.interfaces.AuthResult;
 import com.projectt48.T10.records.UserId;
 import com.projectt48.T10.testing.AppContextTestBase;
+import com.projectt48.T10.internal.ServerStartTest;
 import com.projectt48.T10.testing.FakeHttpSession;
 import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
@@ -53,6 +54,54 @@ class SessionRulesTest extends AppContextTestBase {
     private static void openTechnicalRealm(HttpSession session) {
         SecurityContext.getHttp(session, AppContext.get().getConfig(TECHNICAL_REALM), TECHNICAL_REALM)
                 .login(new UserId("u-" + UUID.randomUUID()), session);
+    }
+
+    @Test
+    @DisplayName("A restart signs everybody out, and the login page says why")
+    void restartSignsOut() {
+        HttpSession session = new FakeHttpSession();
+        loginOnHost(session);
+        assertEquals(Set.of(), SessionRules.closeRealmsOfEarlierStart(session), "Same start");
+
+        ServerStartTest.openedBeforeAStopOf(session, Duration.ofSeconds(20));
+        SessionRules.enforce(session, System.currentTimeMillis());
+
+        assertFalse(Auth.isAuthenticated(HOST_REALM, session));
+        assertEquals("T10ConnectionClosedByRestart", Auth.consumeConnectionClosed(HOST_REALM, session).orElseThrow());
+
+        loginOnHost(session);
+        SessionRules.enforce(session, System.currentTimeMillis());
+        assertTrue(Auth.isAuthenticated(HOST_REALM, session), "Signed in again: this start's session");
+    }
+
+    @Test
+    @DisplayName("A second factor still waited for does not outlive a restart")
+    void restartClosesAnAwaitedSecondFactor() {
+        HttpSession session = new FakeHttpSession();
+        SecurityContext context = SecurityContext.getHttp(session, AppContext.get().getConfig(HOST_REALM), HOST_REALM);
+        context.setAwaiting2Fa(new UserId("u-" + UUID.randomUUID()), session);
+        ServerStartTest.openedBeforeAStopOf(session, Duration.ofSeconds(20));
+
+        assertEquals(Set.of(HOST_REALM), SessionRules.closeRealmsOfEarlierStart(session));
+    }
+
+    @Test
+    @DisplayName("A realm that keeps its sessions keeps them through a short stop, and only a short one")
+    void realmKeepsItsSessions() {
+        Realms.setSessionKeptOnRestart(HOST_REALM, true);
+        try {
+            HttpSession session = new FakeHttpSession();
+            loginOnHost(session);
+            openTechnicalRealm(session);
+            ServerStartTest.openedBeforeAStopOf(session, Duration.ofSeconds(20));
+            assertEquals(Set.of(TECHNICAL_REALM), SessionRules.closeRealmsOfEarlierStart(session));
+            assertTrue(Auth.isAuthenticated(HOST_REALM, session));
+
+            ServerStartTest.openedBeforeAStopOf(session, Duration.ofHours(1));
+            assertEquals(Set.of(HOST_REALM), SessionRules.closeRealmsOfEarlierStart(session));
+        } finally {
+            Realms.setSessionKeptOnRestart(HOST_REALM, false);
+        }
     }
 
     @Test

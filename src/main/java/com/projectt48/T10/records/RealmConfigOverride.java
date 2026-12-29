@@ -25,12 +25,14 @@ import java.io.Serializable;
  * @param compactDisplay whether the realm starts in the compact look, null when never set
  * @param accent the name of the realm's accent colour, empty for the application's, null when never set
  * @param otpAlgorithm the name of an OtpAlgorithm, null when never set
+ * @param sessionKeptOnRestart whether sessions outlive a short restart, null when never set
  */
 public record RealmConfigOverride(String realmId, String appName, boolean darkTheme,
                                    boolean allowSelfRegistration, boolean loginDisabled, boolean defaultRealm,
                                    int sessionTimeoutMinutes, int accountVerification,
                                    int accountRequestMaxKeepMinutes, String icon,
-                                   Boolean compactDisplay, String accent, String otpAlgorithm)
+                                   Boolean compactDisplay, String accent, String otpAlgorithm,
+                                   Boolean sessionKeptOnRestart)
         implements Serializable {
 
     /** {@code sessionTimeoutMinutes} value meaning "the administrator never set this". */
@@ -84,21 +86,28 @@ public record RealmConfigOverride(String realmId, String appName, boolean darkTh
     public RealmConfigOverride withIcon(String newIcon) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
                 sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, newIcon, compactDisplay, accent,
-                otpAlgorithm);
+                otpAlgorithm, sessionKeptOnRestart);
     }
 
     /** Returns a NEW instance with this look — other fields unchanged. */
     public RealmConfigOverride withDisplay(RealmDisplay display) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
                 sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon,
-                display.compact(), display.accent(), otpAlgorithm);
+                display.compact(), display.accent(), otpAlgorithm, sessionKeptOnRestart);
     }
 
     /** Returns a NEW instance with this algorithm for second factors — other fields unchanged. */
     public RealmConfigOverride withOtpAlgorithm(OtpAlgorithm algorithm) {
         return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
                 sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon, compactDisplay, accent,
-                algorithm.name());
+                algorithm.name(), sessionKeptOnRestart);
+    }
+
+    /** Returns a NEW instance whose sessions outlive a short restart, or not — other fields unchanged. */
+    public RealmConfigOverride withSessionKeptOnRestart(boolean kept) {
+        return new RealmConfigOverride(realmId, appName, darkTheme, allowSelfRegistration, loginDisabled, defaultRealm,
+                sessionTimeoutMinutes, accountVerification, accountRequestMaxKeepMinutes, icon, compactDisplay, accent,
+                otpAlgorithm, kept);
     }
 
     /** The look set here, over the one the code declares for what never was. */

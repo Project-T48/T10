@@ -131,6 +131,15 @@ public interface RealmSettingsSupport {
     }
 
     /**
+     * Whether a session signed in to this realm outlives a restart of the application, where the container
+     * keeps sessions (Tomcat may) and the stop lasted under two minutes. No, the default: a stop signs
+     * everybody out.
+     */
+    default boolean sessionKeptOnRestart() {
+        return false;
+    }
+
+    /**
      * What the codes of this realm's new second factors are computed with; those already set up keep
      * theirs. SHA-1, the default, is what every authenticator application computes (OtpAlgorithm).
      */

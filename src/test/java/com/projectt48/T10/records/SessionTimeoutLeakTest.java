@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SessionTimeoutLeakTest {
 
     private static RealmConfigOverride with(int minutes) {
-        return new RealmConfigOverride("realm-x", "App", false, true, false, false, minutes, 0, 0, null, null, null, null);
+        return new RealmConfigOverride("realm-x", "App", false, true, false, false, minutes, 0, 0, null, null, null, null, null);
     }
 
     @Test

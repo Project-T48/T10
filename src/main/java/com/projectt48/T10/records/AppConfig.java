@@ -85,6 +85,9 @@ public final class AppConfig {
     // What the codes of its new second factors are computed with (OtpAlgorithm).
     private final OtpAlgorithm otpAlgorithm;
 
+    // Whether its sessions outlive a short restart (internal.ServerStart).
+    private final boolean sessionKeptOnRestart;
+
     /**
      * The realm as its class declares it (RealmSettingsSupport) — the one way a realm is declared:
      * the host writes its realm class, T10 builds this. The with…() below are T10's own, to apply
@@ -121,7 +124,7 @@ public final class AppConfig {
         private @Nullable String icon;
         private RealmDisplay display;
         private OtpAlgorithm otpAlgorithm;
-
+        private boolean sessionKeptOnRestart;
         private Draft(Class<? extends FullRealmDefinition> realmClass, RealmSettingsSupport declared) {
             this.realmClass = realmClass;
             this.appName = declared.appName();
@@ -147,6 +150,7 @@ public final class AppConfig {
             this.icon = declared.icon();
             this.display = new RealmDisplay(declared.compactDisplay(), declared.accent());
             this.otpAlgorithm = declared.otpAlgorithm();
+            this.sessionKeptOnRestart = declared.sessionKeptOnRestart();
         }
 
         private Draft(AppConfig from) {
@@ -171,6 +175,7 @@ public final class AppConfig {
             this.icon = from.icon;
             this.display = from.display;
             this.otpAlgorithm = from.otpAlgorithm;
+            this.sessionKeptOnRestart = from.sessionKeptOnRestart;
         }
     }
 
@@ -241,6 +246,7 @@ public final class AppConfig {
         this.display = draft.display;
         // Never null: what a realm that chose nothing asks of an authenticator application.
         this.otpAlgorithm = (draft.otpAlgorithm != null) ? draft.otpAlgorithm : OtpAlgorithm.SHA1;
+        this.sessionKeptOnRestart = draft.sessionKeptOnRestart;
     }
 
     /**
@@ -496,6 +502,17 @@ public final class AppConfig {
     /** What a second factor set up from now on uses — never null; those already set up keep theirs. */
     public OtpAlgorithm getOtpAlgorithm() {
         return (otpAlgorithm != null) ? otpAlgorithm : OtpAlgorithm.SHA1;
+    }
+
+    /** Returns a NEW instance whose sessions outlive a short restart, or not — other fields unchanged. */
+    @Contract(pure = true)
+    public AppConfig withSessionKeptOnRestart(boolean kept) {
+        return copy(draft -> draft.sessionKeptOnRestart = kept);
+    }
+
+    /** Whether a session signed in to this realm outlives a restart of under two minutes. */
+    public boolean isSessionKeptOnRestart() {
+        return sessionKeptOnRestart;
     }
 
     /** What stands for the realm next to its name, null when nothing does. */

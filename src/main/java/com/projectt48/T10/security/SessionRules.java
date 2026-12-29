@@ -3,10 +3,12 @@ package com.projectt48.T10.security;
 import com.projectt48.T10.api.Auth;
 import com.projectt48.T10.context.AppContext;
 import com.projectt48.T10.context.SecurityContext;
+import com.projectt48.T10.internal.ServerStart;
 import com.projectt48.T10.records.AppConfig;
 import com.projectt48.logFacility.LogAPI;
 import jakarta.servlet.http.HttpSession;
 
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -34,12 +36,48 @@ public final class SessionRules {
             if (KillSwitch.isEngaged()) {
                 closeEveryRealm(session);
             }
+            closeRealmsOfEarlierStart(session);
             RealmIdleExpiry.expireIdleRealms(session, now);
             closeBlockedRealms(session);
             SessionPolicy.apply(session, TargetUrlCache.requestedRealmConfig(session));
         } catch (IllegalStateException invalidated) {
             // Invalidated by a concurrent request (a logout in another tab): nothing left to apply.
         }
+    }
+
+    /**
+     * A stop of the application signs everybody out, even where the container kept their session: every realm
+     * signed in to before this start is closed, one waiting for its second factor included. A realm may keep
+     * its own through a short stop (RealmSettingsSupport#sessionKeptOnRestart).
+     *
+     * @return ids of the realms closed, empty when none
+     */
+    static Set<String> closeRealmsOfEarlierStart(HttpSession session) {
+        Set<String> closed = new LinkedHashSet<>();
+        // One request decides for the session: another tab's, at the same moment, waits for it.
+        synchronized (session) {
+            Duration stopped = ServerStart.stoppedFor(session);
+            if (stopped == null) {
+                return closed;
+            }
+            boolean shortStop = stopped.compareTo(ServerStart.SHORT_STOP) < 0;
+            for (AppConfig realm : AppContext.get().getAllConfigs().values()) {
+                String realmId = realm.getRealmId();
+                if (SecurityContext.getHttp(session, realm, realmId).getStatus() == SecurityContext.AuthStatus.ANONYMOUS
+                        || (shortStop && realm.isSessionKeptOnRestart())) {
+                    continue;
+                }
+                Auth.logout(realmId, session);
+                TargetUrlCache.markConnectionClosed(session, realmId, CLOSED_BY_RESTART);
+                closed.add(realmId);
+            }
+            ServerStart.mark(session);
+        }
+        if (!closed.isEmpty()) {
+            LogAPI.info("SessionRules", "[T10] Session closed on " + String.join(", ", closed)
+                    + ": opened before the application restarted.");
+        }
+        return closed;
     }
 
     /** The kill switch is engaged. */
@@ -119,4 +157,7 @@ public final class SessionRules {
 
     /** What the login page of a connection closed by a cut says — it does not know which one. */
     static final String CLOSED_BY_CUT = "T10ConnectionClosedByHolder";
+
+    /** What the login page says after a restart. */
+    static final String CLOSED_BY_RESTART = "T10ConnectionClosedByRestart";
 }

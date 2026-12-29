@@ -221,6 +221,14 @@ public final class Realms {
     }
 
     /**
+     * Whether the sessions signed in to this realm outlive a restart of the application, where the container
+     * keeps them and the stop lasted under two minutes — stored over what its class declares. Without it, a
+     * stop signs everybody out.
+     */
+    public static void setSessionKeptOnRestart(String realmId, boolean kept) {
+        ConfigHistory.changeRealm(realmId, () -> AppContext.get().setSessionKeptOnRestart(realmId, kept));
+    }
+    /**
      * Makes this image the realm's icon, in place of whatever was.
      *
      * @throws IllegalArgumentException empty, too large, or neither a PNG, a JPEG nor a WebP

@@ -82,6 +82,7 @@ public class MonRealm implements FullRealmDefinition {
 | `selfRegistrationAllowed()` | `true` | inscription publique | oui |
 | `loginAllowed()` | `true` | connexion sur ce realm | oui |
 | `sessionTimeout()` | 30 min | expiration par inactivité | oui |
+| `sessionKeptOnRestart()` | `false` | garder les sessions après un redémarrage de moins de 2 minutes, si le conteneur les a conservées ([Sécurité](03-SECURITE.md#arrêt-de-lapplication)) | oui (DevCenter) |
 | `accountVerificationRequired()` / `accountRequestMaxKeep()` | non / un jour | validation des inscriptions, conservation d'une demande | oui (DevCenter) |
 | `emergencyLock()` | `ONE_DAY` | durée du verrou d'urgence que le titulaire pose depuis *Mon compte* → *Connexions* ; `UNBLOCK` refusé au démarrage | **non** |
 | `captcha()` | aucun | captcha des formulaires anonymes (`CaptchaSettings`) | oui (écran dédié) |

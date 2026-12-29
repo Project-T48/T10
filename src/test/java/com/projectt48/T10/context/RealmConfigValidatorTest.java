@@ -143,7 +143,7 @@ class RealmConfigValidatorTest extends AppContextTestBase {
         // the code from then on, so a realm that gave up withDefaultRealm(String) stayed default and a
         // rename never took.
         AppContext.get().getRealmConfigOverrideService().setOverride(new RealmConfigOverride(
-                UNREGISTERED_REALM, "Old name", true, false, true, true, 15, 0, 0, null, null, null, null));
+                UNREGISTERED_REALM, "Old name", true, false, true, true, 15, 0, 0, null, null, null, null, null));
 
         AppContext.registerRealm(new AppConfig(T12.class)
                         .withAppName("New name")

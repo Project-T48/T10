@@ -284,6 +284,27 @@ d'une clé de secours depuis une session déjà connectée ; le code qui tourne 
 HTTP. Un servlet appelé par un programme incapable de résoudre un captcha le déclare :
 `@AccountRealm(captchaExempt = true)`.
 
+### Arrêt de l'application
+
+Depuis la 0.0.199, un arrêt déconnecte tout le monde et cache ce qui était à l'écran.
+
+- **À l'écran.** Chaque onglet demande à l'application, toutes les 3 secondes, si elle répond. Sans réponse, le
+  navigateur remplace la page par la page d'accueil de T10 et son bandeau « Système hors ligne ». Elle est
+  envoyée d'avance avec chaque page, puisque plus personne ne pourrait la servir à ce moment-là. Le navigateur
+  ralentit les onglets cachés : ceux-ci vérifient dès qu'on les regarde.
+- **Au retour, sans redémarrage** (coupure réseau, veille). Avant 2 minutes, la page est rendue telle quelle,
+  saisie comprise. Ensuite, son contenu a été retiré du navigateur : elle est rechargée, et le serveur décide
+  entre la page et la connexion.
+- **Au retour, après un redémarrage.** La page se recharge et la connexion est redemandée, même si le conteneur
+  avait conservé les sessions. La page de connexion en donne la raison et ramène ensuite à la page demandée.
+- **Garder les sessions**, par realm : `sessionKeptOnRestart()`, puis l'écran *Configuration globale du domaine*. Cela
+  ne vaut que si l'arrêt a duré moins de 2 minutes **et** si le conteneur conserve les sessions (Tomcat le
+  fait si on le lui demande, au cours d'un arrêt propre).
+
+Pendant les 2 premières minutes, le contenu caché reste dans la mémoire du navigateur : c'est ce qui permet de le
+rendre. La surveillance n'envoie pas le cookie de session et ne compte pas comme une activité. Un proxy qui
+exige sa propre authentification sur `/t10-status` la désactive. Les clients REST et leurs jetons ne changent pas.
+
 ---
 
 ## Deux preuves, et elles ne s'échangent pas

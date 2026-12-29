@@ -42,6 +42,7 @@ class AppConfigTest {
                 .withAdminEmail("admin@mon-entreprise.example")
                 .withSessionTimeout(SessionTimeout.FIVE_MINUTES)
                 .withOtpAlgorithm(OtpAlgorithm.SHA256)
+                .withSessionKeptOnRestart(true)
                 .withConfigId("v1");
     }
 
@@ -70,6 +71,7 @@ class AppConfigTest {
                 new Case("withAdminEmail", c -> c.withAdminEmail("autre@example.com"), "adminEmail"),
                 new Case("withSessionTimeout", c -> c.withSessionTimeout(SessionTimeout.SIXTY_MINUTES), "sessionTimeout"),
                 new Case("withOtpAlgorithm", c -> c.withOtpAlgorithm(OtpAlgorithm.SHA512), "otpAlgorithm"),
+                new Case("withSessionKeptOnRestart", c -> c.withSessionKeptOnRestart(false), "sessionKeptOnRestart"),
                 new Case("withConfigId", c -> c.withConfigId("v2"), "configId"));
 
         for (Case testCase : cases) {
@@ -121,6 +123,9 @@ class AppConfigTest {
             }
             if (!testCase.mutates().equals("otpAlgorithm")) {
                 assertEquals(base.getOtpAlgorithm(), result.getOtpAlgorithm(), where + "otpAlgorithm");
+            }
+            if (!testCase.mutates().equals("sessionKeptOnRestart")) {
+                assertEquals(base.isSessionKeptOnRestart(), result.isSessionKeptOnRestart(), where + "sessionKeptOnRestart");
             }
             if (!testCase.mutates().equals("configId")) {
                 // Losing it would apply the class's values again, or never.
