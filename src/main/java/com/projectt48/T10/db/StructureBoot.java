@@ -88,7 +88,7 @@ public final class StructureBoot {
                 resolved = resolve();
             } catch (IllegalStateException e) {
                 refusal = e;
-                LogAPI.error("StructureBoot", e.getMessage(), e);
+                LogAPI.errorFor("T10", "StructureBoot", e.getMessage(), e);
                 throw e;
             }
         }
@@ -156,7 +156,7 @@ public final class StructureBoot {
             if (applied != null) {
                 DbStructureStore.forgetPrevious();
                 DbStructureStore.cancelMove();
-                LogAPI.info("StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::id).toList()
+                LogAPI.infoFor("T10", "StructureBoot", "[T10] Move applied: " + applied.moved().stream().map(DbStore::id).toList()
                         + " moved.");
                 noteLeft();
             }
@@ -169,7 +169,7 @@ public final class StructureBoot {
                 reason = reason + " The move is undone: the next start opens the structure before it.";
             }
             refusal = new IllegalStateException("[T10] Start refused — " + reason, e);
-            LogAPI.error("StructureBoot", refusal.getMessage(), e);
+            LogAPI.errorFor("T10", "StructureBoot", refusal.getMessage(), e);
             throw refusal;
         }
     }
@@ -196,7 +196,7 @@ public final class StructureBoot {
             return established;
         } catch (RuntimeException mismatch) {
             refusal = new IllegalStateException("[T10] Start refused — " + mismatch.getMessage(), mismatch);
-            LogAPI.error("StructureBoot", refusal.getMessage(), mismatch);
+            LogAPI.errorFor("T10", "StructureBoot", refusal.getMessage(), mismatch);
             throw refusal;
         }
     }
@@ -234,7 +234,7 @@ public final class StructureBoot {
             if (applied != null) {
                 throw outage;
             }
-            LogAPI.warn("StructureBoot", "[T10] Installation of the databases not checked at this start: "
+            LogAPI.warnFor("T10", "StructureBoot", "[T10] Installation of the databases not checked at this start: "
                     + outage.getMessage() + " The vault's cleanup waits until the three can be read.");
             return null;
         }
@@ -248,7 +248,7 @@ public final class StructureBoot {
         try {
             LeftDatabases.noteMove(before, resolved, applied, System.currentTimeMillis());
         } catch (RuntimeException e) {
-            LogAPI.error("StructureBoot", "[T10] What the move left behind is not listed: " + e.getMessage()
+            LogAPI.errorFor("T10", "StructureBoot", "[T10] What the move left behind is not listed: " + e.getMessage()
                     + " Remove the old databases by hand.", e);
         }
     }
@@ -257,7 +257,7 @@ public final class StructureBoot {
         try {
             DbStructureStore.restorePrevious();
         } catch (IllegalStateException e) {
-            LogAPI.error("StructureBoot", e.getMessage(), e);
+            LogAPI.errorFor("T10", "StructureBoot", e.getMessage(), e);
         }
         DbStructureStore.setMoveAside(reason);
         PendingRestore.setAside(reason);
@@ -276,7 +276,7 @@ public final class StructureBoot {
             String reason = "The start that applied the move did not complete.";
             undoMove(reason);
             current = DbStructureStore.recorded().orElse(current);
-            LogAPI.error("StructureBoot", "[T10] " + reason + " The structure before the move is back in force.", null);
+            LogAPI.errorFor("T10", "StructureBoot", "[T10] " + reason + " The structure before the move is back in force.", null);
         }
         Optional<DbMove> move = DbStructureStore.pendingMove();
         if (move.isPresent()) {
@@ -287,13 +287,13 @@ public final class StructureBoot {
                 current = move.get().applyTo(current);
                 DbStructureStore.record(current);
                 applied = move.get();
-                LogAPI.info("StructureBoot", "[T10] Move validated from the DevCenter applied at this start: "
+                LogAPI.infoFor("T10", "StructureBoot", "[T10] Move validated from the DevCenter applied at this start: "
                         + move.get().moved().stream().map(DbStore::id).toList() + ".");
             } else {
                 String reason = "Move refused at this start: " + problem;
                 DbStructureStore.setMoveAside(reason);
                 PendingRestore.setAside(reason);
-                LogAPI.error("StructureBoot", "[T10] " + reason + " T10 starts on the structure in force.", null);
+                LogAPI.errorFor("T10", "StructureBoot", "[T10] " + reason + " T10 starts on the structure in force.", null);
             }
         } else if (!PendingRestore.deposited().isEmpty()) {
             String reason = "A restore without the move it belonged to.";
@@ -339,7 +339,7 @@ public final class StructureBoot {
                     + ". Fix what the default realm gives in databases(), then start again.");
         }
         DbStructureStore.record(seed);
-        LogAPI.info("StructureBoot", "[T10] Structure recorded at the first start: " + seed.places()
+        LogAPI.infoFor("T10", "StructureBoot", "[T10] Structure recorded at the first start: " + seed.places()
                 + ". The application's code no longer changes it: the DevCenter's structure screen does.");
         return seed;
     }
@@ -601,7 +601,7 @@ public final class StructureBoot {
             }
             if (difference != null) {
                 hostDifferences.add(difference);
-                LogAPI.warn("StructureBoot", "[T10] Database '" + store.id() + "': "
+                LogAPI.warnFor("T10", "StructureBoot", "[T10] Database '" + store.id() + "': "
                         + (difference.givesItsOwnPool() ? "the application gives its own pool"
                         : "the application's code describes " + difference.declared())
                         + ", T10 uses " + place + " — the structure recorded since the first start. The application's "

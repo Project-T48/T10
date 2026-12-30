@@ -43,7 +43,7 @@ public final class AccountRequestPurge {
         try {
             realmIds.addAll(service.realmIdsWithRequests());
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of account creation requests postponed: "
+            LogAPI.warnFor("T10", "AccountRequestPurge", "[T10] Deletion of account creation requests postponed: "
                     + failure.getMessage());
             return 0;
         }
@@ -57,7 +57,7 @@ public final class AccountRequestPurge {
                 service.releaseAbandonedVaultMaterial(realmId);
             } catch (RuntimeException failure) {
                 // One realm's failure must not stop the others from being swept.
-                LogAPI.warn("AccountRequestPurge", "[T10] Deletion of account creation requests"
+                LogAPI.warnFor("T10", "AccountRequestPurge", "[T10] Deletion of account creation requests"
                         + " failed on " + realmId + ": " + failure.getMessage());
             }
         }
@@ -67,7 +67,7 @@ public final class AccountRequestPurge {
         try {
             AppContext.get().getPendingOrderService().deleteExpired();
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of expired orders postponed: "
+            LogAPI.warnFor("T10", "AccountRequestPurge", "[T10] Deletion of expired orders postponed: "
                     + failure.getMessage());
         }
         // A move refused at a start, the same way: it blocks the next move until read and cleared,
@@ -80,7 +80,7 @@ public final class AccountRequestPurge {
                         System.currentTimeMillis());
             }
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountRequestPurge", "[T10] Deletion of the refused move postponed: "
+            LogAPI.warnFor("T10", "AccountRequestPurge", "[T10] Deletion of the refused move postponed: "
                     + failure.getMessage());
         }
         return deleted;

@@ -186,7 +186,7 @@ public final class MailTexts {
         try {
             return store.texts(realmId, language.getLanguage());
         } catch (DatabaseAccessException unreadable) {
-            LogAPI.warn("MailTexts", "[T10] Mail texts of the realm " + realmId + " unreadable: the delivered ones "
+            LogAPI.warnFor("T10", "MailTexts", "[T10] Mail texts of the realm " + realmId + " unreadable: the delivered ones "
                     + "are used.");
             return Map.of();
         }

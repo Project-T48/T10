@@ -101,7 +101,7 @@ public final class AdminAccountBootstrap {
                 .isPresent();
         String email = existing ? legacy : derivedAdminEmail(defaultRealmId);
         service.keep(email);
-        LogAPI.info("AdminAccountBootstrap", "[T10] Address of the installation's administrator kept: " + email
+        LogAPI.infoFor("T10", "AdminAccountBootstrap", "[T10] Address of the installation's administrator kept: " + email
                 + (existing ? " (the administrator the default realm " + defaultRealmId + " already has)." : "."));
     }
 
@@ -201,7 +201,7 @@ public final class AdminAccountBootstrap {
                 .filter(roleId -> !AppContext.get().getRoleService().anyHolds(realmId, roleId))
                 .forEach(roleId -> {
                     Roles.addRoleId(realmId, idUser, roleId);
-                    LogAPI.info("AdminAccountBootstrap", "[T10] Initial role [" + roleId + "] of realm ["
+                    LogAPI.infoFor("T10", "AdminAccountBootstrap", "[T10] Initial role [" + roleId + "] of realm ["
                             + realmId + "] given to the administrator account " + idUser + ": no account held it.");
                 });
     }
@@ -219,7 +219,7 @@ public final class AdminAccountBootstrap {
                 .filter(idUser -> !Roles.hasRole(realmId, idUser, Role.DEV))
                 .ifPresent(idUser -> {
                     Roles.addRole(realmId, idUser, Role.DEV);
-                    LogAPI.info("AdminAccountBootstrap", "[T10] DEV role granted to the primary account of realm ["
+                    LogAPI.infoFor("T10", "AdminAccountBootstrap", "[T10] DEV role granted to the primary account of realm ["
                             + realmId + "] — access to the developer panel (database target, transfer, "
                             + "realm declaration).");
                 });
@@ -252,7 +252,7 @@ public final class AdminAccountBootstrap {
         try {
             writeAdminAccountInfo(realmId, new BootstrapAdminInfo("", realmId, adminEmail, initialPassword));
         } catch (IllegalStateException e) {
-            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId + " not created: "
+            LogAPI.errorFor("T10", "AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId + " not created: "
                     + "its password could not be written to its file (" + e.getMessage() + "). Fix the folder and "
                     + "restart.", e);
             return;
@@ -262,12 +262,12 @@ public final class AdminAccountBootstrap {
         try {
             Optional<String> registered = Admin.registerAdminAccount(realmId, adminEmail, ADMIN_USERNAME, initialPassword);
             if (registered.isEmpty()) {
-                LogAPI.warn("AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: unexpected registration failure.");
+                LogAPI.warnFor("T10", "AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: unexpected registration failure.");
                 return;
             }
             idUser = registered.get();
         } catch (IllegalArgumentException e) {
-            LogAPI.warn("AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: " + e.getMessage());
+            LogAPI.warnFor("T10", "AdminAccountBootstrap", "[T10] Admin account bootstrap skipped for realm [" + realmId + "]: " + e.getMessage());
             return;
         }
         Roles.addRole(realmId, idUser, Role.USER);
@@ -286,7 +286,7 @@ public final class AdminAccountBootstrap {
         try {
             writeAdminAccountInfo(realmId, info);
         } catch (IllegalStateException e) {
-            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId
+            LogAPI.errorFor("T10", "AdminAccountBootstrap", "[T10] Administrator account of realm " + realmId
                     + " not saved to its file: " + e.getMessage(), e);
         }
     }
@@ -299,7 +299,7 @@ public final class AdminAccountBootstrap {
         try {
             return T10Instance.files().secrets().read(CommonDir.adminAccountConf, realmId, BootstrapAdminInfo.class);
         } catch (IllegalStateException e) {
-            LogAPI.error("AdminAccountBootstrap", "[T10] Administrator account file of realm " + realmId
+            LogAPI.errorFor("T10", "AdminAccountBootstrap", "[T10] Administrator account file of realm " + realmId
                     + " unreadable: " + e.getMessage(), e);
             return null;
         }

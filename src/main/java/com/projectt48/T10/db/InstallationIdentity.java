@@ -172,7 +172,7 @@ public final class InstallationIdentity {
                 write(databases.get(store), row);
                 seals.put(store, row.seal());
             }
-            LogAPI.info("InstallationIdentity", "[T10] New databases of instance " + instance + ".");
+            LogAPI.infoFor("T10", "InstallationIdentity", "[T10] New databases of instance " + instance + ".");
             return seals;
         }
         String found = installations.iterator().next();
@@ -219,7 +219,7 @@ public final class InstallationIdentity {
             }
         }
         if (!found.equals(instance)) {
-            LogAPI.info("InstallationIdentity", "[T10] The databases of " + (former ? "installation " : "instance ")
+            LogAPI.infoFor("T10", "InstallationIdentity", "[T10] The databases of " + (former ? "installation " : "instance ")
                     + found + " are now instance " + instance + "'s.");
         }
         return seals;
@@ -240,7 +240,7 @@ public final class InstallationIdentity {
             }
             return true;
         } catch (RuntimeException e) {
-            LogAPI.warn("InstallationIdentity", "[T10] Instance of the databases unreadable: " + e.getMessage());
+            LogAPI.warnFor("T10", "InstallationIdentity", "[T10] Instance of the databases unreadable: " + e.getMessage());
             return false;
         }
     }

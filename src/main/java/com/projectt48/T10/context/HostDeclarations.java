@@ -40,10 +40,10 @@ public final class HostDeclarations {
     /** Adds a realm, once — false when it is there already. */
     public static synchronized boolean add(AppConfig config) {
         if (REALMS.putIfAbsent(config.getRealmId(), config) != null) {
-            LogAPI.info("HostDeclarations", "[T10] Realm already registered: " + config.getRealmId() + " (duplicate ignored).");
+            LogAPI.infoFor("T10", "HostDeclarations", "[T10] Realm already registered: " + config.getRealmId() + " (duplicate ignored).");
             return false;
         }
-        LogAPI.info("HostDeclarations", "[T10] Realm registered: " + config.getRealmId() + " (RealmDefinition: "
+        LogAPI.infoFor("T10", "HostDeclarations", "[T10] Realm registered: " + config.getRealmId() + " (RealmDefinition: "
                 + config.getRealmClass().getSimpleName() + ")");
         return true;
     }

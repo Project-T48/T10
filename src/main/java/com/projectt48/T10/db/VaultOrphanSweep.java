@@ -47,7 +47,7 @@ public final class VaultOrphanSweep {
                 () -> {
                     Result result = sweep.pass(databases.get(), System.currentTimeMillis());
                     if (result.total() > 0) {
-                        LogAPI.info("VaultOrphanSweep", "[T10] Vault cleanup: " + result.hashes() + " hash(es), "
+                        LogAPI.infoFor("T10", "VaultOrphanSweep", "[T10] Vault cleanup: " + result.hashes() + " hash(es), "
                                 + result.keys() + " key(s) and " + result.strayParameters()
                                 + " orphan parameter(s) deleted.");
                     }
@@ -59,7 +59,7 @@ public final class VaultOrphanSweep {
         // An entry is an orphan only if the databases that name entries are the vault's own: an empty
         // accounts database, or another installation's, would have the whole vault swept.
         if (!InstallationIdentity.consistent(databases)) {
-            LogAPI.warn("VaultOrphanSweep", "[T10] Vault cleanup skipped: the three databases do not carry the "
+            LogAPI.warnFor("T10", "VaultOrphanSweep", "[T10] Vault cleanup skipped: the three databases do not carry the "
                     + "same installation (InstallationIdentity). Nothing is deleted until they do.");
             return new Result(0, 0, 0);
         }
@@ -136,7 +136,7 @@ public final class VaultOrphanSweep {
     private static String keyOf(String encrypted, VaultReference reference) {
         String key = GlobalEncryptCipher.vaultRefOrNull(encrypted);
         if (key == null) {
-            LogAPI.warn("VaultOrphanSweep", "[T10] Encrypted value unreadable in " + reference.table() + "."
+            LogAPI.warnFor("T10", "VaultOrphanSweep", "[T10] Encrypted value unreadable in " + reference.table() + "."
                     + reference.column() + ": no vault key is deleted until the value can be read again.");
         }
         return key;

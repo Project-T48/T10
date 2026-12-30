@@ -41,14 +41,14 @@ public class T10ServletInitializer implements ServletContainerInitializer {
         try {
             context.addListener(new ConnectionSessionListener());
         } catch (RuntimeException e) {
-            LogAPI.warn("T10ServletInitializer", "[T10] End-of-session listener not registered: " + e
+            LogAPI.warnFor("T10", "T10ServletInitializer", "[T10] End-of-session listener not registered: " + e
                     + ". An expired session will stay listed in My account → Connections until it is read.");
         }
 
         // Already there: a host that declared it explicitly in web.xml keeps its own declaration,
         // rather than getting a second copy of the filter running on every request.
         if (context.getFilterRegistration(FILTER_NAME) != null) {
-            LogAPI.info("T10ServletInitializer", "[T10] Servlet filter already declared by the host: kept as is.");
+            LogAPI.infoFor("T10", "T10ServletInitializer", "[T10] Servlet filter already declared by the host: kept as is.");
             return;
         }
 
@@ -56,13 +56,13 @@ public class T10ServletInitializer implements ServletContainerInitializer {
         if (registration == null) {
             // Never expected, but a guard that failed to install must say so loudly: the
             // alternative is protected endpoints answering unguarded in silence.
-            LogAPI.error("T10ServletInitializer",
+            LogAPI.errorFor("T10", "T10ServletInitializer",
                     "[T10] The servlet security filter could not be registered — PRIVATE servlets are NOT protected.");
             return;
         }
         registration.setAsyncSupported(true);
         registration.addMappingForUrlPatterns(EnumSet.of(DispatcherType.REQUEST), false, "/*");
-        LogAPI.info("T10ServletInitializer", "[T10] Servlet security filter registered on /*.");
+        LogAPI.infoFor("T10", "T10ServletInitializer", "[T10] Servlet security filter registered on /*.");
     }
 
     /**
@@ -81,7 +81,7 @@ public class T10ServletInitializer implements ServletContainerInitializer {
                 .filter(type -> frontEnd.isEmpty() || !frontEnd.get().isPage(type))
                 .map(Class::getName).sorted().toList();
         for (String type : unguarded) {
-            LogAPI.warn("T10ServletInitializer", "[T10] @AccountRealm guards nothing on " + type + ": it is neither a "
+            LogAPI.warnFor("T10", "T10ServletInitializer", "[T10] @AccountRealm guards nothing on " + type + ": it is neither a "
                     + "servlet nor a view. Check the caller in its own code (Auth.isAuthenticated, "
                     + "Permissions.has), or serve it from a servlet.");
         }

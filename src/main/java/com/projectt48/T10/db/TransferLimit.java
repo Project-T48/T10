@@ -77,7 +77,7 @@ public final class TransferLimit {
         Map<String, Long> limits = read();
         limits.put(key(realmId), bytes);
         write(limits);
-        LogAPI.info("TransferLimit", "[T10] Transfer limit of realm [" + key(realmId) + "] set to " + bytes
+        LogAPI.infoFor("T10", "TransferLimit", "[T10] Transfer limit of realm [" + key(realmId) + "] set to " + bytes
                 + " bytes.");
     }
 
@@ -98,7 +98,7 @@ public final class TransferLimit {
             try {
                 Files.deleteIfExists(folder().resolve(LEGACY_FILE));
             } catch (IOException e) {
-                LogAPI.warn("TransferLimit", "[T10] Former transfer limit not erased: " + e.getMessage());
+                LogAPI.warnFor("T10", "TransferLimit", "[T10] Former transfer limit not erased: " + e.getMessage());
             }
         }
     }
@@ -152,7 +152,7 @@ public final class TransferLimit {
                 }
             }
         } catch (IOException e) {
-            LogAPI.warn("TransferLimit", "[T10] Transfer limits unreadable in " + file + " (" + e.getMessage()
+            LogAPI.warnFor("T10", "TransferLimit", "[T10] Transfer limits unreadable in " + file + " (" + e.getMessage()
                     + "): the default applies.");
         }
         return limits;
@@ -179,7 +179,7 @@ public final class TransferLimit {
         } catch (NumberFormatException ignored) {
             // said below
         }
-        LogAPI.warn("TransferLimit", "[T10] Transfer limit out of range or unreadable in " + file + " (" + text
+        LogAPI.warnFor("T10", "TransferLimit", "[T10] Transfer limit out of range or unreadable in " + file + " (" + text
                 + "): the default applies.");
         return null;
     }

@@ -144,7 +144,7 @@ public class RegistrationStepService {
     /** Records a step as finished — called when its view reports done. */
     public void markCompleted(String realmId, String idUser, RegistrationStep step) {
         repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
-        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+        LogAPI.configFor("T10", "RegistrationStepService", "[T10] Registration step " + step.id()
                 + " completed on " + realmId + " for identity " + idUser + ".");
     }
 
@@ -159,7 +159,7 @@ public class RegistrationStepService {
             throw new IllegalArgumentException("[T10] The step " + step.id() + " is required: it cannot be skipped.");
         }
         repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
-        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+        LogAPI.configFor("T10", "RegistrationStepService", "[T10] Registration step " + step.id()
                 + " skipped on " + realmId + " for identity " + idUser + ".");
     }
 
@@ -177,7 +177,7 @@ public class RegistrationStepService {
                 .orElseThrow(() -> new IllegalArgumentException("[T10] " + id
                         + " is not a registration step of the realm " + realmId + "."));
         repository.markCompleted(realmId, idUser, step.id(), System.currentTimeMillis());
-        LogAPI.config("RegistrationStepService", "[T10] Registration step " + step.id()
+        LogAPI.configFor("T10", "RegistrationStepService", "[T10] Registration step " + step.id()
                 + " declared done elsewhere on " + realmId + " for identity " + idUser + ".");
     }
 
@@ -196,7 +196,7 @@ public class RegistrationStepService {
             }
         }
         if (recorded > 0) {
-            LogAPI.config("RegistrationStepService", "[T10] " + recorded + " registration step(s) declared done elsewhere on "
+            LogAPI.configFor("T10", "RegistrationStepService", "[T10] " + recorded + " registration step(s) declared done elsewhere on "
                     + realmId + " for identity " + idUser + ".");
         }
         return recorded;

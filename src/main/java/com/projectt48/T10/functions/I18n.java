@@ -125,14 +125,14 @@ public class I18n {
         boolean declaredPath = urlOrFile.indexOf('/') >= 0 || urlOrFile.indexOf('\\') >= 0;
         if (external == null && embedded != null && declaredPath) {
             if (DIVERGENCE_REPORTED.add(urlOrFile + "_" + locale + "_missing")) {
-                LogAPI.warn("I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") not found: the one "
+                LogAPI.warnFor("T10", "I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") not found: the one "
                         + "embedded is used in its place.");
             }
             return;
         }
         Set<String> lacking = keysLacking(external, embedded);
         if (!lacking.isEmpty() && DIVERGENCE_REPORTED.add(urlOrFile + "_" + locale + "_keys")) {
-            LogAPI.warn("I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") used in place of the one "
+            LogAPI.warnFor("T10", "I18n", "[T10] Translation file " + urlOrFile + " (" + locale + ") used in place of the one "
                     + "embedded, but it lacks " + lacking.size() + " of its keys — they show as [file: key]: "
                     + String.join(", ", lacking.stream().sorted().limit(10).toList())
                     + (lacking.size() > 10 ? "…" : "."));
@@ -188,7 +188,7 @@ public class I18n {
             try {
                 loader.close();
             } catch (java.io.IOException e) {
-                LogAPI.warn("I18n", "[T10] Unable to close the resource class loader for " + baseName + ": " + e.getMessage());
+                LogAPI.warnFor("T10", "I18n", "[T10] Unable to close the resource class loader for " + baseName + ": " + e.getMessage());
             }
         }
     }
@@ -303,7 +303,7 @@ public class I18n {
             try {
                 return java.util.Optional.of(Definitions.of(realmClass.asSubclass(FullRealmDefinition.class)));
             } catch (RuntimeException e) {
-                LogAPI.warn("I18n", "[T10] Unable to instantiate the realm class [" + realmClass.getName()
+                LogAPI.warnFor("T10", "I18n", "[T10] Unable to instantiate the realm class [" + realmClass.getName()
                         + "] for LocaleSupport: " + e.getMessage());
                 return java.util.Optional.empty();
             }
@@ -312,7 +312,7 @@ public class I18n {
             try {
                 return java.util.Optional.of((LocaleSupport) cls.getDeclaredConstructor().newInstance());
             } catch (Exception e) {
-                LogAPI.warn("I18n", "[T10] Unable to instantiate the realm class [" + cls.getName() + "] for LocaleSupport: " + e.getMessage());
+                LogAPI.warnFor("T10", "I18n", "[T10] Unable to instantiate the realm class [" + cls.getName() + "] for LocaleSupport: " + e.getMessage());
                 return java.util.Optional.empty();
             }
         });
@@ -416,11 +416,11 @@ public class I18n {
             ResourceBundle resourceBundle = internaliseByProp(nameFile, resolvedLocale);
             return resourceBundle.getString(key);
         } catch (MissingResourceException e) {
-            LogAPI.warn("I18n", String.format("[T10] Missing key: '%s' in file '%s_%s.properties'",
+            LogAPI.warnFor("T10", "I18n", String.format("[T10] Missing key: '%s' in file '%s_%s.properties'",
                     key, nameFile, resolvedLocale));
             return String.format("[%s: %s]", nameFile, key);
         } catch (Exception e) {
-            LogAPI.error("I18n", "[T10] Critical error on " + nameFile + " -> " + key);
+            LogAPI.errorFor("T10", "I18n", "[T10] Critical error on " + nameFile + " -> " + key);
             return "[Error]";
         }
     }

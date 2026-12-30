@@ -57,7 +57,7 @@ final class SmtpTransport {
         } catch (MessagingException | IOException | RuntimeException failure) {
             MailProblem problem = problemOf(failure, connected);
             // The server's own words, never the message: a code could be in it.
-            LogAPI.warn("SmtpTransport", "[T10] Mail not accepted by " + server.host() + ":" + server.port() + " ("
+            LogAPI.warnFor("T10", "SmtpTransport", "[T10] Mail not accepted by " + server.host() + ":" + server.port() + " ("
                     + problem + "): " + firstLine(failure));
             return MailResult.of(problem);
         } finally {

@@ -86,7 +86,7 @@ public final class AddressConfirmation {
         }
         AppContext.get().getUserService().updateAccountBlob(realmId, idUser, blob -> blob.withConfirmedAddress(address));
         session.removeAttribute(ATTR_OWED + realmId);
-        LogAPI.info("AddressConfirmation", "[T10] Address of the account " + idUser + " confirmed on " + realmId + ".");
+        LogAPI.infoFor("T10", "AddressConfirmation", "[T10] Address of the account " + idUser + " confirmed on " + realmId + ".");
         return true;
     }
 
@@ -142,7 +142,7 @@ public final class AddressConfirmation {
             return false;
         }
         session.removeAttribute(ATTR_OWED + realmId);
-        LogAPI.warn("AddressConfirmation", "[T10] The account "
+        LogAPI.warnFor("T10", "AddressConfirmation", "[T10] The account "
                 + ApiSupport.securityContext(realmId, session).getUserId() + " enters " + realmId
                 + " without its address confirmed: the message could not be sent.");
         return true;

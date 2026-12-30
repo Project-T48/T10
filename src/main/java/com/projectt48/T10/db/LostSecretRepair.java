@@ -44,7 +44,7 @@ public final class LostSecretRepair {
         try {
             return ON.equals(Files.readString(file, StandardCharsets.UTF_8).strip());
         } catch (IOException e) {
-            LogAPI.warn("LostSecretRepair", "[T10] Lost secret repair setting unreadable in " + file + " ("
+            LogAPI.warnFor("T10", "LostSecretRepair", "[T10] Lost secret repair setting unreadable in " + file + " ("
                     + e.getMessage() + "): repair off.");
             return false;
         }
@@ -79,6 +79,6 @@ public final class LostSecretRepair {
         } catch (ProjectFilesException e) {
             throw new IllegalStateException("[T10] Lost secret repair setting not saved: " + e.getMessage(), e);
         }
-        LogAPI.info("LostSecretRepair", "[T10] Lost secret repair " + (enabled ? "on" : "off") + ".");
+        LogAPI.infoFor("T10", "LostSecretRepair", "[T10] Lost secret repair " + (enabled ? "on" : "off") + ".");
     }
 }

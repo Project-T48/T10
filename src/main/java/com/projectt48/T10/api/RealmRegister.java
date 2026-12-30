@@ -126,7 +126,7 @@ public final class RealmRegister {
         }
         List<AppConfig> added = declared.stream().filter(HostDeclarations::add).toList();
         if (!T10Instance.isGiven()) {
-            LogAPI.info("RealmRegister", "[T10] Realm(s) " + declared.stream().map(AppConfig::getRealmId).toList()
+            LogAPI.infoFor("T10", "RealmRegister", "[T10] Realm(s) " + declared.stream().map(AppConfig::getRealmId).toList()
                     + " wait: T10 starts when its default realm registers, the one whose class gives an instance().");
             return;
         }

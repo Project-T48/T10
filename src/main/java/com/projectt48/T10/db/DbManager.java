@@ -302,7 +302,7 @@ public class DbManager {
         this.engineDescription = engine.description();
         this.ownsDataSource = false;
         this.dataSource = supplied;
-        LogAPI.info("DbManager", "[T10] Database supplied by the application: " + engine.description() + ".");
+        LogAPI.infoFor("T10", "DbManager", "[T10] Database supplied by the application: " + engine.description() + ".");
     }
 
     private void buildDescribed(DbConfig config) {
@@ -390,7 +390,7 @@ public class DbManager {
     private static DatabaseAccessException unreachable(DbStore store, Throwable failure) {
         String message = "[T10] Database '" + store.id() + "' unreachable (" + outageKind(failure) + "): "
                 + failure.getMessage() + " Retrying in a few seconds.";
-        LogAPI.error("DbManager", message, failure);
+        LogAPI.errorFor("T10", "DbManager", message, failure);
         return new DatabaseAccessException(message, failure);
     }
 
@@ -661,7 +661,7 @@ public class DbManager {
 
         if (config.type() == DatabaseType.H2_LOCAL) {
             if (!config.parameters().isEmpty()) {
-                LogAPI.warn("DbManager", "[T10] Connection parameters ignored for H2_LOCAL: "
+                LogAPI.warnFor("T10", "DbManager", "[T10] Connection parameters ignored for H2_LOCAL: "
                         + config.parameters().keySet() + ". Its URL carries the file encryption, which a "
                         + "parameter could disable.");
             }
@@ -696,11 +696,11 @@ public class DbManager {
         try (Connection connection = local.getConnection()) {
             String version = connection.getMetaData().getDatabaseProductVersion();
             if (losesWrites(version)) {
-                LogAPI.error("DbManager", "[T10] Database '" + store.id() + "': H2 " + version + " can lose the last "
+                LogAPI.errorFor("T10", "DbManager", "[T10] Database '" + store.id() + "': H2 " + version + " can lose the last "
                         + "committed writes when the application is killed. Move the application to H2 2.6.260 or later.");
             }
         } catch (SQLException unreadable) {
-            LogAPI.warn("DbManager", "[T10] H2 version unreadable: " + unreadable.getMessage());
+            LogAPI.warnFor("T10", "DbManager", "[T10] H2 version unreadable: " + unreadable.getMessage());
         }
     }
 
@@ -719,7 +719,7 @@ public class DbManager {
         // Exact key: it is the one the driver reads, so a misspelt one is rightly warned about.
         String sslMode = config.parameters().get("sslmode");
         if (sslMode == null || !VERIFIED_SSL_MODES.contains(sslMode.trim().toLowerCase(Locale.ROOT))) {
-            LogAPI.warn("DbManager", "[T10] PostgreSQL connection without server certificate verification (sslmode="
+            LogAPI.warnFor("T10", "DbManager", "[T10] PostgreSQL connection without server certificate verification (sslmode="
                     + (sslMode == null ? "absent" : sslMode) + "): account credentials and data exposed to "
                     + "interception. Add withParameter(\"sslmode\", \"verify-full\") to the DbConfig.");
         }

@@ -306,7 +306,7 @@ public class UserDataBase {
                     ParameterImport.builder(SecretCipher.unseal(sealed), AccountBlob.class).build());
             return blob == null ? AccountBlob.EMPTY : blob;
         } catch (RuntimeException unreadable) {
-            LogAPI.warn("UserDataBase", "[T10] Document of the account " + idUser + " unreadable on " + realmId
+            LogAPI.warnFor("T10", "UserDataBase", "[T10] Document of the account " + idUser + " unreadable on " + realmId
                     + " (" + unreadable.getMessage() + "): kept as empty.");
             return AccountBlob.EMPTY;
         }

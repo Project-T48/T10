@@ -67,7 +67,7 @@ public final class LostSecrets {
      */
     public static void start(Supplier<T10Databases> databases, @Nullable Boolean seed) {
         if (seed != null && LostSecretRepair.seed(seed)) {
-            LogAPI.info("LostSecrets", "[T10] Lost secret repair " + (seed ? "on" : "off")
+            LogAPI.infoFor("T10", "LostSecrets", "[T10] Lost secret repair " + (seed ? "on" : "off")
                     + ", as the application's code gives it; from now on, the DevCenter decides.");
         }
         LostSecrets repair = new LostSecrets();
@@ -75,7 +75,7 @@ public final class LostSecrets {
                 () -> {
                     Result result = repair.pass(databases.get());
                     if (result.total() > 0) {
-                        LogAPI.warn("LostSecrets", "[T10] Lost secrets repaired: " + result.marked()
+                        LogAPI.warnFor("T10", "LostSecrets", "[T10] Lost secrets repaired: " + result.marked()
                                 + " row(s) marked, " + result.deleted() + " row(s) deleted.");
                     }
                 });
@@ -135,7 +135,7 @@ public final class LostSecrets {
             return new Result(0, 0);
         }
         if (!InstallationIdentity.consistent(databases)) {
-            LogAPI.warn("LostSecrets", "[T10] Lost secret repair skipped: the three databases do not carry the "
+            LogAPI.warnFor("T10", "LostSecrets", "[T10] Lost secret repair skipped: the three databases do not carry the "
                     + "same installation (InstallationIdentity). Nothing is repaired until they do.");
             suspects = Set.of();
             return new Result(0, 0);
@@ -182,7 +182,7 @@ public final class LostSecrets {
             return null;
         }
         String what = reference.table() + "." + reference.column() + (row.who() != null ? " (" + row.who() + ")" : "");
-        LogAPI.warn("LostSecrets", "[T10] Secret lost from the vault, " + (onLost == VaultReference.OnLost.MARK
+        LogAPI.warnFor("T10", "LostSecrets", "[T10] Secret lost from the vault, " + (onLost == VaultReference.OnLost.MARK
                 ? "marked as lost" : "row deleted") + ": " + what + ", realm " + row.realmId() + ".");
         AdminAuditLogger.log(AUDIT_ACTOR, row.realmId(),
                 onLost == VaultReference.OnLost.MARK ? "vault.lost.mark" : "vault.lost.delete", what);

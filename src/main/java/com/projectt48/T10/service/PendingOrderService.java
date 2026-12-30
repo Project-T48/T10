@@ -38,7 +38,7 @@ public class PendingOrderService {
         if (type.isErasure()) {
             repository.deleteForAccount(realmId, idUser);
         } else if (current.stream().anyMatch(PendingOrderType::isErasure)) {
-            LogAPI.config("PendingOrderService", "[T10] Order " + type + " refused on " + realmId + " for " + idUser
+            LogAPI.configFor("T10", "PendingOrderService", "[T10] Order " + type + " refused on " + realmId + " for " + idUser
                     + ": a deletion is pending.");
             return false;
         } else if (type == PendingOrderType.resetKey) {
@@ -47,7 +47,7 @@ public class PendingOrderService {
             return true;
         }
         repository.place(realmId, idUser, type, System.currentTimeMillis());
-        LogAPI.config("PendingOrderService", "[T10] Order " + type + " placed on " + realmId + " for " + idUser + ".");
+        LogAPI.configFor("T10", "PendingOrderService", "[T10] Order " + type + " placed on " + realmId + " for " + idUser + ".");
         return true;
     }
 
@@ -69,7 +69,7 @@ public class PendingOrderService {
             return false;
         }
         repository.consume(realmId, idUser, type);
-        LogAPI.config("PendingOrderService", "[T10] Order " + type + " withdrawn on " + realmId + " for " + idUser + ".");
+        LogAPI.configFor("T10", "PendingOrderService", "[T10] Order " + type + " withdrawn on " + realmId + " for " + idUser + ".");
         return true;
     }
 
@@ -134,7 +134,7 @@ public class PendingOrderService {
                         ParameterImport.builder(SecretCipher.unseal(sealed), PendingOrderBlob.class).build());
                 return blob == null ? PendingOrderBlob.EMPTY : blob;
             } catch (RuntimeException unreadable) {
-                LogAPI.warn("PendingOrderService", "[T10] Document of the order " + type + " unreadable on " + realmId
+                LogAPI.warnFor("T10", "PendingOrderService", "[T10] Document of the order " + type + " unreadable on " + realmId
                         + " for " + idUser + " (" + unreadable.getMessage() + "): kept as empty.");
                 return PendingOrderBlob.EMPTY;
             }
@@ -170,7 +170,7 @@ public class PendingOrderService {
 
     public void consume(String realmId, String idUser, PendingOrderType type) {
         repository.consume(realmId, idUser, type);
-        LogAPI.config("PendingOrderService", "[T10] Order " + type + " executed on " + realmId + " for " + idUser + ".");
+        LogAPI.configFor("T10", "PendingOrderService", "[T10] Order " + type + " executed on " + realmId + " for " + idUser + ".");
     }
 
     /** Called by the sweep. */

@@ -41,7 +41,7 @@ public final class StartupGate {
         try {
             boolean ready = READY.await(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS);
             if (!ready) {
-                LogAPI.warn("StartupGate", "[T10] Request received while T10 is still not initialized after "
+                LogAPI.warnFor("T10", "StartupGate", "[T10] Request received while T10 is still not initialized after "
                         + MAX_WAIT.toSeconds() + "s — startup page displayed."
                         + (T10Instance.isGiven() ? "" : " T10 waits for its default realm: no realm whose class "
                         + "gives an instance() has registered."));

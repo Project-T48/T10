@@ -60,7 +60,7 @@ public final class InstallationActions {
      */
     public static void exportFailed(String fromRealmId, Exception e) {
         String failure = reasonOf(e);
-        LogAPI.error("InstallationActions", "[T10] Export of a set failed: " + failure, e);
+        LogAPI.errorFor("T10", "InstallationActions", "[T10] Export of a set failed: " + failure, e);
         AdminAuditLogger.record(fromRealmId, "db.export.failed", failure);
     }
 
@@ -117,7 +117,7 @@ public final class InstallationActions {
         require(fromRealmId, "Moving the databases");
         StructureMoves.abandon();
         String failure = reasonOf(why);
-        LogAPI.error("InstallationActions", "[T10] Move abandoned: " + failure, why);
+        LogAPI.errorFor("T10", "InstallationActions", "[T10] Move abandoned: " + failure, why);
         AdminAuditLogger.record(fromRealmId, "db.structure.abandon", failure);
     }
 

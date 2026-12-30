@@ -173,22 +173,22 @@ public final class Auth {
             return false;
         }
         if (KillSwitch.isEngaged()) {
-            LogAPI.config("Auth", "[T10] Session refused after registration on " + realmId
+            LogAPI.configFor("T10", "Auth", "[T10] Session refused after registration on " + realmId
                     + ": installation shut down by its operator.");
             return false;
         }
         if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
-            LogAPI.config("Auth", "[T10] Session refused after registration on " + realmId
+            LogAPI.configFor("T10", "Auth", "[T10] Session refused after registration on " + realmId
                     + ": this realm does not allow login.");
             return false;
         }
         if (blockedResult(realmId, idUser).isPresent()) {
-            LogAPI.warn("Auth", "[T10] Session refused after registration on " + realmId
+            LogAPI.warnFor("T10", "Auth", "[T10] Session refused after registration on " + realmId
                     + " for identity " + idUser + ": account blocked.");
             return false;
         }
         AuthResult opened = openRealm(realmId, idUser, false, null, session);
-        LogAPI.config("Auth", "[T10] Session opened following the registration on " + realmId
+        LogAPI.configFor("T10", "Auth", "[T10] Session opened following the registration on " + realmId
                 + " for identity " + idUser + (opened instanceof AuthResult.ArrivalRequired
                 ? ", held at its arrival." : "."));
         return true;
@@ -270,7 +270,7 @@ public final class Auth {
             return new AuthResult.Success(idUser, deviceToken);
         }
         HandOffStep step = Arrival.firstOwed(realmId, session);
-        LogAPI.info("Auth", "[T10] Login of identity " + idUser + " on " + realmId
+        LogAPI.infoFor("T10", "Auth", "[T10] Login of identity " + idUser + " on " + realmId
                 + " held at its arrival: " + step + " owed first.");
         return new AuthResult.ArrivalRequired(idUser, step, deviceToken);
     }
@@ -280,7 +280,7 @@ public final class Auth {
         try {
             return AddressRule.holds(realmId, idUser);
         } catch (RuntimeException failure) {
-            LogAPI.warn("Auth", "[T10] Whether the address of " + idUser + " is confirmed on " + realmId
+            LogAPI.warnFor("T10", "Auth", "[T10] Whether the address of " + idUser + " is confirmed on " + realmId
                     + " could not be read: " + failure.getMessage());
             return false;
         }
@@ -293,7 +293,7 @@ public final class Auth {
         }
         if (ApiSupport.isDisabledBootstrapAdmin(realmId, idUser)) {
             // Permanent by construction: only the host's own code can re-enable it.
-            LogAPI.warn("Auth", "[T10] Login refused on " + realmId
+            LogAPI.warnFor("T10", "Auth", "[T10] Login refused on " + realmId
                     + ": the bootstrap admin account is disabled by the host.");
             return Optional.of(new AuthResult.Blocked(-1));
         }
@@ -313,7 +313,7 @@ public final class Auth {
             int waiting = AppContext.get().getAccountVerifiedService().getAwaitingUserForEmail(email).size();
             TargetUrlCache.markPendingAccountRequests(session, waiting);
         } catch (RuntimeException failure) {
-            LogAPI.config("Auth", "[T10] Account creation requests not counted for the session on "
+            LogAPI.configFor("T10", "Auth", "[T10] Account creation requests not counted for the session on "
                     + realmId + ": " + failure.getMessage());
         }
         noteWaitingOrders(realmId, idUser, session);
@@ -336,7 +336,7 @@ public final class Auth {
         } catch (RuntimeException failure) {
             // A login that otherwise succeeded must not fail over this: the order stays in the
             // table and the next connection offers it again.
-            LogAPI.config("Auth", "[T10] Pending orders not collected for the session on "
+            LogAPI.configFor("T10", "Auth", "[T10] Pending orders not collected for the session on "
                     + realmId + ": " + failure.getMessage());
         }
     }

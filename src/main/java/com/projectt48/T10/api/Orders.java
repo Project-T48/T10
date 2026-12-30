@@ -90,7 +90,7 @@ public final class Orders {
             return keysToNoteNow(realmId, session);
         } catch (RuntimeException failure) {
             // The order stays: the next login offers them again. Said here, once.
-            LogAPI.warn("Orders", "[T10] Rescue keys not prepared on " + realmId + ": " + failure.getMessage());
+            LogAPI.warnFor("T10", "Orders", "[T10] Rescue keys not prepared on " + realmId + ": " + failure.getMessage());
             throw failure;
         }
     }

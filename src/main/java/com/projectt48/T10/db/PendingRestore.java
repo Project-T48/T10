@@ -91,7 +91,7 @@ public final class PendingRestore {
         } catch (ProjectFilesException e) {
             throw new IllegalStateException("[T10] Deposit of database '" + store.id() + "' failed: " + e.getMessage(), e);
         }
-        LogAPI.info("PendingRestore", "[T10] Restore: database '" + store.id() + "' deposited.");
+        LogAPI.infoFor("T10", "PendingRestore", "[T10] Restore: database '" + store.id() + "' deposited.");
     }
 
     /**
@@ -129,7 +129,7 @@ public final class PendingRestore {
             }
             deleteQuietly(work);
         }
-        LogAPI.info("PendingRestore", "[T10] Restore: vault deposited.");
+        LogAPI.infoFor("T10", "PendingRestore", "[T10] Restore: vault deposited.");
     }
 
     /**
@@ -232,7 +232,7 @@ public final class PendingRestore {
                     + "' refused: " + e.getMessage(), e);
         }
         deleteTree(dir);
-        LogAPI.info("PendingRestore", "[T10] Restore applied: " + stores.stream().map(DbStore::id).toList()
+        LogAPI.infoFor("T10", "PendingRestore", "[T10] Restore applied: " + stores.stream().map(DbStore::id).toList()
                 + " replaced.");
     }
 
@@ -254,7 +254,7 @@ public final class PendingRestore {
             StoredFile.at(refused.resolve(REFUSED_REASON)).write(reason);
         } catch (IOException | ProjectFilesException e) {
             // Not set aside: removed, rather than replayed at every start.
-            LogAPI.error("PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
+            LogAPI.errorFor("T10", "PendingRestore", "[T10] Refused deposit not set aside, deleted: " + e.getMessage(), e);
             deleteTree(dir);
         }
     }
@@ -301,7 +301,7 @@ public final class PendingRestore {
                 Files.deleteIfExists(path);
             }
         } catch (IOException e) {
-            LogAPI.warn("PendingRestore", "[T10] Incomplete deletion of " + root + ": " + e.getMessage());
+            LogAPI.warnFor("T10", "PendingRestore", "[T10] Incomplete deletion of " + root + ": " + e.getMessage());
         }
     }
 

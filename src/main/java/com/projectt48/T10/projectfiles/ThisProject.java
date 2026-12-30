@@ -16,6 +16,6 @@ final class ThisProject {
 
     /** Where these classes say what they could not do, without stopping for it. */
     static void warn(String message) {
-        LogAPI.warn("ProjectFiles", "[T10] " + message);
+        LogAPI.warnFor("T10", "ProjectFiles", "[T10] " + message);
     }
 }

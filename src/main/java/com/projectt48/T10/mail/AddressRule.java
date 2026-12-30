@@ -30,12 +30,12 @@ public final class AddressRule {
             return false;
         }
         if (mail.isDown(realmId)) {
-            LogAPI.warn("AddressRule", "[T10] The account " + idUser + " enters " + realmId + " without its address "
+            LogAPI.warnFor("T10", "AddressRule", "[T10] The account " + idUser + " enters " + realmId + " without its address "
                     + "confirmed: the mail server is down.");
             return false;
         }
         if (Permissions.has(realmId, idUser, T10Permissions.INSTALLATION_REALMS)) {
-            LogAPI.info("AddressRule", "[T10] The account " + idUser + " enters " + realmId + " without its address "
+            LogAPI.infoFor("T10", "AddressRule", "[T10] The account " + idUser + " enters " + realmId + " without its address "
                     + "confirmed: it may change the mail settings.");
             return false;
         }

@@ -84,7 +84,7 @@ public final class T10Instance {
         }
         refuseFormerFolders(id);
         given = id;
-        LogAPI.info("T10Instance", "[T10] Instance " + id + ": " + folder(id) + ".");
+        LogAPI.infoFor("T10", "T10Instance", "[T10] Instance " + id + ": " + folder(id) + ".");
     }
 
     /** Whether the default realm has given the instance yet. */

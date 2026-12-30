@@ -506,8 +506,10 @@ ne l'appelle pas si l'écran est global (`dbSystem`, `dbStructure`).
 ## Journalisation
 
 `LogAPI` (bibliothèque **logFacility**) — file d'attente asynchrone, lignes typées en JSON,
-rotation et purge des fichiers. Tout passe par `LogAPI.info/warn/error(canal, message)`, où le
-canal est le nom de la classe émettrice. `LogAPI.setIdApp("T10")` est posé une fois, au démarrage.
+rotation et purge des fichiers. Tout passe par `LogAPI.infoFor/warnFor/errorFor/configFor("T10", canal, message)`,
+où le canal est le nom de la classe émettrice. `LogAPI.setIdApp` n'est **jamais** appelé par T10 : ce réglage vaut
+pour tout le processus et appartient à l'application hôte, dont les journaux partiraient sinon dans le dossier de T10
+(c'était le cas jusqu'à la 0.0.201). `LogIdentityTest` refuse le retour de l'ancienne forme.
 
 **Un événement, une ligne, écrite où il se produit** : les connexions, refus, échecs d'une action
 (export, déplacement de base, retour OIDC, déconnexion chez le fournisseur…) sont journalisés dans

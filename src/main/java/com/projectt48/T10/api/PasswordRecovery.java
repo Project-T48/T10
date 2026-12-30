@@ -114,7 +114,7 @@ public final class PasswordRecovery {
         AppContext.get().getUserService().updateConnectAccount(realmId, update, null);
         session.removeAttribute(ATTR + realmId);
         MailCodeActions.endRecovery(session, realmId);
-        LogAPI.info("PasswordRecovery", "[T10] Forgotten password of the account " + started.guardId()
+        LogAPI.infoFor("T10", "PasswordRecovery", "[T10] Forgotten password of the account " + started.guardId()
                 + " replaced on " + realmId + ".");
         return RecoveryResult.CHANGED;
     }
@@ -135,14 +135,14 @@ public final class PasswordRecovery {
             return false;
         }
         if (!proven) {
-            LogAPI.info("PasswordRecovery", "[T10] Forgotten password refused on " + realmId + ": wrong code or key.");
+            LogAPI.infoFor("T10", "PasswordRecovery", "[T10] Forgotten password refused on " + realmId + ": wrong code or key.");
             if (started.known()) {
                 SecurityAlerts.loginFailed(realmId, started.guardId());
             }
             return false;
         }
         if (spend && withoutCode != null && usesCode(realmId)) {
-            LogAPI.warn("PasswordRecovery", "[T10] The account " + started.guardId() + " of " + realmId
+            LogAPI.warnFor("T10", "PasswordRecovery", "[T10] The account " + started.guardId() + " of " + realmId
                     + " recovers its password with a rescue key alone: " + withoutCode + ".");
         }
         return true;

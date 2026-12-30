@@ -41,7 +41,7 @@ public final class MailSeed {
                 settle(realmId);
             } catch (RuntimeException failure) {
                 // Tried again at the next start: nothing says it was done.
-                LogAPI.warn("MailSeed", "[T10] The mail server given by the class of the realm " + realmId
+                LogAPI.warnFor("T10", "MailSeed", "[T10] The mail server given by the class of the realm " + realmId
                         + " was not recorded: " + failure.getMessage());
             }
         }
@@ -65,7 +65,7 @@ public final class MailSeed {
             store.requireAddress(realmId, support.confirmedAddressRequired());
             ConfigHistory.record(realmId, ConfigChanges.of().field("mail", "", given.host() + ":" + given.port())
                     .field("mail.addressRequired", false, support.confirmedAddressRequired()));
-            LogAPI.info("MailSeed", "[T10] Realm " + realmId + ": mail sent through " + given.host() + ":" + given.port()
+            LogAPI.infoFor("T10", "MailSeed", "[T10] Realm " + realmId + ": mail sent through " + given.host() + ":" + given.port()
                     + ", as its class gives it; from now on, the DevCenter decides."
                     + (MailLibrary.isPresent() ? "" : " The mail library is missing: add " + MailLibrary.COORDINATES
                     + " to the application, nothing is sent until then."));

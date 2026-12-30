@@ -53,7 +53,7 @@ public class RealmSettingDataBase {
         try {
             return Optional.ofNullable(GSON.fromJson(json.get(), type));
         } catch (JsonParseException | IllegalArgumentException unreadable) {
-            LogAPI.warn("RealmSettingDataBase", "[T10] Setting " + settingName + " of the realm " + realmId
+            LogAPI.warnFor("T10", "RealmSettingDataBase", "[T10] Setting " + settingName + " of the realm " + realmId
                     + " unreadable, ignored: the realm's code decides. " + unreadable.getMessage());
             return Optional.empty();
         }

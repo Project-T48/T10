@@ -76,7 +76,7 @@ public final class Extensions {
         if (found.isEmpty() && threadLoader != Extensions.class.getClassLoader()) {
             found = first(service, ServiceLoader.load(service, Extensions.class.getClassLoader()));
         }
-        LogAPI.info("Extensions", "[T10] " + service.getSimpleName() + ": "
+        LogAPI.infoFor("T10", "Extensions", "[T10] " + service.getSimpleName() + ": "
                 + found.map(s -> s.getClass().getName()).orElse("none installed") + ".");
         return found;
     }
@@ -86,7 +86,7 @@ public final class Extensions {
             Iterator<S> providers = loader.iterator();
             return providers.hasNext() ? Optional.of(providers.next()) : Optional.empty();
         } catch (ServiceConfigurationError e) {
-            LogAPI.error("Extensions", "[T10] " + service.getSimpleName() + " could not be loaded: " + e.getMessage());
+            LogAPI.errorFor("T10", "Extensions", "[T10] " + service.getSimpleName() + " could not be loaded: " + e.getMessage());
             return Optional.empty();
         }
     }

@@ -39,7 +39,7 @@ public final class PeriodicTask {
                 } catch (RuntimeException | Error failure) {
                     // An exception would cancel every later run of a scheduled task: logged, and
                     // the next run tries again.
-                    LogAPI.warn("PeriodicTask", "[T10] Task " + key + " failed, retrying at the next run: "
+                    LogAPI.warnFor("T10", "PeriodicTask", "[T10] Task " + key + " failed, retrying at the next run: "
                             + failure.getMessage());
                 }
             }, initialDelay, interval, unit);

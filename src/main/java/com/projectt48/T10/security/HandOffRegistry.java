@@ -166,7 +166,7 @@ public final class HandOffRegistry {
             BY_POLL_ID.put(created.pollId, created);
             BY_CODE.put(created.code, created);
             target.setAttribute(ATTR_HAND_OFF, created.pollId);
-            LogAPI.info("HandOffRegistry", "[T10] Step " + step + " of a REST client of " + realmId
+            LogAPI.infoFor("T10", "HandOffRegistry", "[T10] Step " + step + " of a REST client of " + realmId
                     + " handed over to a browser.");
             return created;
         }

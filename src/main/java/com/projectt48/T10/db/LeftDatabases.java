@@ -108,7 +108,7 @@ public final class LeftDatabases {
             left.add(new Left(UUID.randomUUID().toString(), store.id(), was, now));
         }
         DbStructureStore.recordLeft(left);
-        LogAPI.info("LeftDatabases", "[T10] Databases left by the move, to delete from the DevCenter when wanted: "
+        LogAPI.infoFor("T10", "LeftDatabases", "[T10] Databases left by the move, to delete from the DevCenter when wanted: "
                 + left.size() + ".");
     }
 
@@ -162,7 +162,7 @@ public final class LeftDatabases {
         List<Checked> blocking = checked.stream()
                 .filter(c -> c.state().blocksDeletion()).toList();
         if (!blocking.isEmpty()) {
-            LogAPI.warn("LeftDatabases", "[T10] Deletion of the left databases refused: " + describe(blocking));
+            LogAPI.warnFor("T10", "LeftDatabases", "[T10] Deletion of the left databases refused: " + describe(blocking));
             return new Outcome(List.of(), List.of(), blocking, List.of());
         }
         List<Checked> deleted = new ArrayList<>();
@@ -175,12 +175,12 @@ public final class LeftDatabases {
                     try {
                         drop(one.left());
                         deleted.add(one);
-                        LogAPI.info("LeftDatabases", "[T10] Left database deleted: " + one.left().storeName() + " — "
+                        LogAPI.infoFor("T10", "LeftDatabases", "[T10] Left database deleted: " + one.left().storeName() + " — "
                                 + one.left().place() + ".");
                     } catch (SQLException | IOException | RuntimeException e) {
                         failed.add(new Checked(one.left(), one.state(), e.getMessage()));
                         remaining.add(one.left());
-                        LogAPI.error("LeftDatabases", "[T10] Left database not deleted: " + one.left().storeName()
+                        LogAPI.errorFor("T10", "LeftDatabases", "[T10] Left database not deleted: " + one.left().storeName()
                                 + " — " + one.left().place() + ": " + e.getMessage(), e);
                     }
                 }

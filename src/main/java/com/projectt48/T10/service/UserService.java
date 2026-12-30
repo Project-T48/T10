@@ -115,7 +115,7 @@ public class UserService {
             }
 
         } catch (Exception e) {
-            LogAPI.error("User", "[T10] Error generating the 2FA QR code for user: " + username, e);
+            LogAPI.errorFor("T10", "User", "[T10] Error generating the 2FA QR code for user: " + username, e);
             throw new IllegalStateException("Error generating the 2FA QR code", e);
         }
     }
@@ -128,7 +128,7 @@ public class UserService {
         try {
             return TotpSecret.parse(secret).stepOf(codeSaisi, Instant.now());
         } catch (RuntimeException e) {
-            LogAPI.warn("User", "[T10] TOTP code validation failed: " + e);
+            LogAPI.warnFor("T10", "User", "[T10] TOTP code validation failed: " + e);
             return OptionalLong.empty();
         }
     }
@@ -414,7 +414,7 @@ public class UserService {
     public void reportNamesAlike(String realmId) {
         List<String> alike = userRepository.findNamesAlike(realmId);
         if (!alike.isEmpty()) {
-            LogAPI.warn("UserService", "[T10] Realm " + realmId + ": several accounts bear the same name but for its "
+            LogAPI.warnFor("T10", "UserService", "[T10] Realm " + realmId + ": several accounts bear the same name but for its "
                     + "capitals: " + alike + ". They keep working; no new one can be made.");
         }
     }

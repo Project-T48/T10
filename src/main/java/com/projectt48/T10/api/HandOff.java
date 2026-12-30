@@ -147,7 +147,7 @@ public final class HandOff {
         try {
             return clientOidcCallback(browser, providerId, authorizationCode, state);
         } catch (RuntimeException e) {
-            LogAPI.warn("HandOff", "[T10] OIDC return for a REST client refused for provider " + providerId
+            LogAPI.warnFor("T10", "HandOff", "[T10] OIDC return for a REST client refused for provider " + providerId
                     + ": " + e.getMessage());
             throw e;
         }
@@ -206,7 +206,7 @@ public final class HandOff {
             here.login(account, browser, true);
         }
         browser.setAttribute(ATTR_LENT + realmId, new Lent(handOff.get().code(), signedInHere));
-        LogAPI.info("HandOff", "[T10] Arrival of a REST client of " + realmId + " gone through in a browser.");
+        LogAPI.infoFor("T10", "HandOff", "[T10] Arrival of a REST client of " + realmId + " gone through in a browser.");
         return signedInHere ? Lending.LENT : Lending.ALREADY_SIGNED_IN;
     }
 

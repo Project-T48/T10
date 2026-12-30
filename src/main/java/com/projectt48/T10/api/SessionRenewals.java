@@ -130,11 +130,11 @@ public final class SessionRenewals {
             // The code, as at a login: Auth#verifyOtp opens the realm, and the session its next token.
             ApiSupport.securityContext(realmId, session).setAwaiting2Fa(new UserId(idUser), session);
             ApiSupport.markPasswordExpired(session, realmId, passwordExpired);
-            LogAPI.info("SessionRenewals", "[T10] Renewal of identity " + idUser + " on " + realmId
+            LogAPI.infoFor("T10", "SessionRenewals", "[T10] Renewal of identity " + idUser + " on " + realmId
                     + " (lineage " + row.publicId() + "): second factor asked.");
             return new AuthResult.AwaitingOtp(idUser);
         }
-        LogAPI.info("SessionRenewals", "[T10] Session of identity " + idUser + " on " + realmId
+        LogAPI.infoFor("T10", "SessionRenewals", "[T10] Session of identity " + idUser + " on " + realmId
                 + " renewed by token (lineage " + row.publicId() + ").");
         return Auth.openRealm(realmId, idUser, passwordExpired, null, session);
     }
@@ -148,7 +148,7 @@ public final class SessionRenewals {
         if (lineage != null) {
             service().revoke(lineage);
             session.removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
-            LogAPI.warn("SessionRenewals", "[T10] Renewal lineage " + lineage + " on " + realmId
+            LogAPI.warnFor("T10", "SessionRenewals", "[T10] Renewal lineage " + lineage + " on " + realmId
                     + " revoked: too many second-factor codes refused.");
         }
     }
@@ -162,7 +162,7 @@ public final class SessionRenewals {
         if (lineage != null) {
             service().revoke(lineage);
             session.removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
-            LogAPI.info("SessionRenewals", "[T10] Renewal lineage " + lineage + " on " + realmId
+            LogAPI.infoFor("T10", "SessionRenewals", "[T10] Renewal lineage " + lineage + " on " + realmId
                     + " revoked by its client's logout.");
         }
     }
@@ -214,7 +214,7 @@ public final class SessionRenewals {
         }
         int[] revoked = {0};
         ConfigHistory.changeRealm(realmId, () -> revoked[0] = service().setPolicy(realmId, policy));
-        LogAPI.info("SessionRenewals", "[T10] Renewal policy of realm [" + realmId + "]: " + policy
+        LogAPI.infoFor("T10", "SessionRenewals", "[T10] Renewal policy of realm [" + realmId + "]: " + policy
                 + (revoked[0] > 0 ? " — " + revoked[0] + " lineage(s) revoked." : "."));
     }
 
@@ -233,7 +233,7 @@ public final class SessionRenewals {
     private static void revokeLineage(Row row, String why) {
         service().revoke(row.publicId());
         ConnectionRegistry.closeHolding(row.idUser(), row.idRealm(), row.publicId(), Connections.CLOSED_BY_HOLDER);
-        LogAPI.warn("SessionRenewals", "[T10] Renewal lineage " + row.publicId() + " of identity " + row.idUser()
+        LogAPI.warnFor("T10", "SessionRenewals", "[T10] Renewal lineage " + row.publicId() + " of identity " + row.idUser()
                 + " on " + row.idRealm() + " revoked: " + why + ".");
     }
 

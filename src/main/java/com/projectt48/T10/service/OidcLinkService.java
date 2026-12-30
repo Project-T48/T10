@@ -43,7 +43,7 @@ public class OidcLinkService {
     /** Links the identity to this account, unless it already signs in to one of the realm. */
     public Outcome link(String realmId, String idUser, OidcIdentity identity) {
         if (repository.insert(realmId, idUser, identity, System.currentTimeMillis())) {
-            LogAPI.info("OidcLinkService", "[T10] OIDC identity of " + identity.issuer() + " (via "
+            LogAPI.infoFor("T10", "OidcLinkService", "[T10] OIDC identity of " + identity.issuer() + " (via "
                     + identity.providerId() + ") linked to " + idUser + " on " + realmId + ".");
             return Outcome.LINKED;
         }
@@ -59,7 +59,7 @@ public class OidcLinkService {
     public boolean unlink(String realmId, String idUser, String issuer, String subject) {
         boolean removed = repository.delete(realmId, idUser, issuer, subject);
         if (removed) {
-            LogAPI.info("OidcLinkService", "[T10] OIDC identity of " + issuer + " unlinked from " + idUser
+            LogAPI.infoFor("T10", "OidcLinkService", "[T10] OIDC identity of " + issuer + " unlinked from " + idUser
                     + " on " + realmId + ".");
         }
         return removed;

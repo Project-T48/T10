@@ -80,7 +80,7 @@ public final class Connections {
         ApiSupport.requireRescueKey(realmId, session, rescueKey, "Closing a connection");
         if (connectionId.startsWith(ConnectionInfo.DORMANT_PREFIX)) {
             String lineage = connectionId.substring(ConnectionInfo.DORMANT_PREFIX.length());
-            LogAPI.warn("Connections", "[T10] Renewal lineage " + lineage + " revoked by " + idUser + " on "
+            LogAPI.warnFor("T10", "Connections", "[T10] Renewal lineage " + lineage + " revoked by " + idUser + " on "
                     + realmId + ".");
             return AppContext.get().getSessionRenewalService().revoke(lineage);
         }
@@ -103,7 +103,7 @@ public final class Connections {
         // reaches.
         AppContext.get().getUserBlockService().setBlock(idUser, realmId, idUser, duration.getMillis());
         int closed = AppContext.get().getConnectionCutService().cutAll(idUser, realmId, null, CLOSED_BY_EMERGENCY_LOCK);
-        LogAPI.warn("Connections", "[T10] Emergency lock set by " + idUser + " on " + realmId + " ("
+        LogAPI.warnFor("T10", "Connections", "[T10] Emergency lock set by " + idUser + " on " + realmId + " ("
                 + duration.name() + "): " + closed + " connection(s) closed on this server.");
     }
 

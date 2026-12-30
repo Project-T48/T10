@@ -127,7 +127,7 @@ public final class ClientAddress {
                 }
             }
             if (address == null || bits < 0 || bits > length) {
-                LogAPI.error("ClientAddress", "[T10] -D" + PROPERTY + ": \"" + trimmed + "\" is neither an address nor "
+                LogAPI.errorFor("T10", "ClientAddress", "[T10] -D" + PROPERTY + ": \"" + trimmed + "\" is neither an address nor "
                         + "a CIDR block — ignored, this proxy is not trusted.");
                 continue;
             }

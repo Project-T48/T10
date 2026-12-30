@@ -32,7 +32,7 @@ public final class UnguardedServlets {
             if (declaredClasses != null) {
                 for (Class<?> servletClass : declaredClasses) {
                     if (servletClass != null && CLASSES.add(servletClass.getName())) {
-                        LogAPI.warn("UnguardedServlets", "[T10] Servlet exempted from @AccountRealm by realm ["
+                        LogAPI.warnFor("T10", "UnguardedServlets", "[T10] Servlet exempted from @AccountRealm by realm ["
                                 + realmId + "]: " + servletClass.getName()
                                 + " — reachable with no T10 verification applying.");
                     }
@@ -46,7 +46,7 @@ public final class UnguardedServlets {
                         continue;
                     }
                     if (PACKAGES.add(packageName.trim())) {
-                        LogAPI.warn("UnguardedServlets", "[T10] Whole package exempted from @AccountRealm by realm ["
+                        LogAPI.warnFor("T10", "UnguardedServlets", "[T10] Whole package exempted from @AccountRealm by realm ["
                                 + realmId + "]: " + packageName.trim()
                                 + ".* — all its servlets, present and future, are reachable without T10 verification.");
                     }
@@ -57,13 +57,13 @@ public final class UnguardedServlets {
             if (declaredNames != null) {
                 for (String name : declaredNames) {
                     if (name != null && !name.isBlank() && NAMES.add(name)) {
-                        LogAPI.warn("UnguardedServlets", "[T10] Servlet exempted from @AccountRealm by realm ["
+                        LogAPI.warnFor("T10", "UnguardedServlets", "[T10] Servlet exempted from @AccountRealm by realm ["
                                 + realmId + "], by its name: " + name + " — reachable with no T10 verification applying.");
                     }
                 }
             }
         } catch (RuntimeException e) {
-            LogAPI.warn("UnguardedServlets", "[T10] Declaring the servlet exemptions failed for realm ["
+            LogAPI.warnFor("T10", "UnguardedServlets", "[T10] Declaring the servlet exemptions failed for realm ["
                     + realmId + "]: " + e.getMessage()
                     + " — its exemptions are ignored, the servlets concerned will have to carry @AccountRealm.");
         }

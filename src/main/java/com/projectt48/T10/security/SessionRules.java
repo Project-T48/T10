@@ -74,7 +74,7 @@ public final class SessionRules {
             ServerStart.mark(session);
         }
         if (!closed.isEmpty()) {
-            LogAPI.info("SessionRules", "[T10] Session closed on " + String.join(", ", closed)
+            LogAPI.infoFor("T10", "SessionRules", "[T10] Session closed on " + String.join(", ", closed)
                     + ": opened before the application restarted.");
         }
         return closed;
@@ -84,7 +84,7 @@ public final class SessionRules {
     static void closeEveryRealm(HttpSession session) {
         for (AppConfig realm : SecurityContext.getSignedInRealms(session)) {
             SecurityContext.getHttp(session, realm, realm.getRealmId()).logout(session);
-            LogAPI.warn("SessionRules", "[T10] Session closed on " + realm.getRealmId()
+            LogAPI.warnFor("T10", "SessionRules", "[T10] Session closed on " + realm.getRealmId()
                     + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
         }
     }
@@ -131,19 +131,19 @@ public final class SessionRules {
             if (blocked) {
                 Auth.logout(realmId, session);
                 TargetUrlCache.markAccountBlocked(session, realmId);
-                LogAPI.warn("SessionRules", "[T10] Session closed on " + realmId
+                LogAPI.warnFor("T10", "SessionRules", "[T10] Session closed on " + realmId
                         + ": account blocked by an administrator.");
                 closed.add(realmId);
             } else if (deleted) {
                 Auth.logout(realmId, session);
                 TargetUrlCache.markSessionExpired(session, realmId);
-                LogAPI.warn("SessionRules", "[T10] Session closed on " + realmId
+                LogAPI.warnFor("T10", "SessionRules", "[T10] Session closed on " + realmId
                         + ": the account no longer exists on this realm.");
                 closed.add(realmId);
             } else if (ConnectionRegistry.openedAt(session, realmId) < cutAt) {
                 Auth.logout(realmId, session);
                 TargetUrlCache.markConnectionClosed(session, realmId, CLOSED_BY_CUT);
-                LogAPI.warn("SessionRules", "[T10] Session closed on " + realmId
+                LogAPI.warnFor("T10", "SessionRules", "[T10] Session closed on " + realmId
                         + ": opened before all the account's connections were cut.");
                 closed.add(realmId);
             } else {

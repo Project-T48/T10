@@ -58,7 +58,7 @@ public final class KillSwitch {
         String banner = "T10 " + T10Version.version() + " DISABLED by -D" + PROPERTY
                 + ": " + REASON + ". No authentication will be accepted "
                 + "(public routes are still served). Remove the flag and restart to lift it.";
-        LogAPI.error("KillSwitch", "[T10] " + banner);
+        LogAPI.errorFor("T10", "KillSwitch", "[T10] " + banner);
         System.out.println("\n========================================================");
         System.out.println("   " + banner);
         System.out.println("========================================================\n");

@@ -86,7 +86,7 @@ public class ServletSecurityFilter implements Filter {
                 throw failure;
             }
             // Logged in full where it happened (JdbcSupport)
-            LogAPI.warn("ServletSecurityFilter", "[T10] Database failure during " + req.getMethod() + " "
+            LogAPI.warnFor("T10", "ServletSecurityFilter", "[T10] Database failure during " + req.getMethod() + " "
                     + req.getRequestURI() + ": response 503. " + outage.getMessage());
             resp.reset();
             // What the screens say too (ViewErrorHandler): unavailable for now, not broken — a client
@@ -181,7 +181,7 @@ public class ServletSecurityFilter implements Filter {
         if (annotation == null && ServletRealmScanner.hostRealmRegistered()
                 && !UnguardedServlets.isNameExcluded(ServletTarget.nameOf(req))) {
             if (UNDECLARED.add(String.valueOf(ServletTarget.nameOf(req)))) {
-                LogAPI.error("ServletSecurityFilter", "[T10] Servlet \"" + ServletTarget.nameOf(req) + "\" ("
+                LogAPI.errorFor("T10", "ServletSecurityFilter", "[T10] Servlet \"" + ServletTarget.nameOf(req) + "\" ("
                         + (servletClass == null ? "class unknown" : servletClass.getName()) + ") refused: nothing says "
                         + "who may reach it. Annotate it with @AccountRealm, or name it in a realm's "
                         + "unguardedServlets(), unguardedServletPackages() or unguardedServletNames().");
@@ -212,7 +212,7 @@ public class ServletSecurityFilter implements Filter {
 
         AppConfig config = resolveRealm(annotation);
         if (config == null) {
-            LogAPI.error("ServletSecurityFilter", "[T10] Realm not found for servlet ["
+            LogAPI.errorFor("T10", "ServletSecurityFilter", "[T10] Realm not found for servlet ["
                     + servletClass.getName() + "] — access denied.");
             deny(resp, ServletDenial.MISCONFIGURED, null);
             return;
@@ -220,7 +220,7 @@ public class ServletSecurityFilter implements Filter {
         String realmId = config.getRealmId();
 
         if (!annotation.allowCrossSite() && CrossSite.isSuspect(req)) {
-            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
+            LogAPI.warnFor("T10", "ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
                     + "]: made by another site with its visitor's session.");
             deny(resp, ServletDenial.CROSS_SITE, config);
             return;
@@ -240,7 +240,7 @@ public class ServletSecurityFilter implements Filter {
         // API is not a way around that: a token minted before the step, or a Basic call, would
         // otherwise reach what the browser is being kept out of.
         if (!AppContext.get().getRegistrationStepService().isUsable(realmId, caller.idUser())) {
-            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
+            LogAPI.warnFor("T10", "ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName()
                     + "] for idUser [" + caller.idUser() + "]: registration not finished on realm ["
                     + realmId + "].");
             // Its own answer, not a missing role: the caller has proved who they are, and knowing
@@ -252,7 +252,7 @@ public class ServletSecurityFilter implements Filter {
         // @RequiredPermission, or being a member of the realm (t10.acces): for a token as for a session.
         String requiredPermission = RoleCatalogs.requiredPermission(servletClass);
         if (!caller.holdsPermission(realmId, requiredPermission)) {
-            LogAPI.warn("ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName() + "] for idUser ["
+            LogAPI.warnFor("T10", "ServletSecurityFilter", "[T10] Access denied to [" + servletClass.getName() + "] for idUser ["
                     + caller.idUser() + "]: permission [" + requiredPermission + "] required on realm ["
                     + realmId + "]" + (caller.isToken() ? " (reduced-scope API token)." : "."));
             deny(resp, ServletDenial.FORBIDDEN, config);
@@ -510,7 +510,7 @@ public class ServletSecurityFilter implements Filter {
         } catch (RuntimeException e) {
             // An error response must not be able to fail: this path is already handling a refusal,
             // and letting a host method throw here would turn a clean 401 into a 500 stack trace.
-            LogAPI.warn("ServletSecurityFilter", "[T10] errorBody(" + denial + ") failed for realm ["
+            LogAPI.warnFor("T10", "ServletSecurityFilter", "[T10] errorBody(" + denial + ") failed for realm ["
                     + config.getRealmId() + "]: " + e.getMessage() + " — default body used.");
             return null;
         }

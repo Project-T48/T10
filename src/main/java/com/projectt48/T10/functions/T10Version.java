@@ -29,7 +29,7 @@ public final class T10Version {
             }
         } catch (IOException e) {
             // Not fatal: an unknown version degrades diagnostics, it does not break authentication.
-            LogAPI.warn("T10Version", "[T10] Build version unreadable: " + e.getMessage());
+            LogAPI.warnFor("T10", "T10Version", "[T10] Build version unreadable: " + e.getMessage());
         }
         return properties;
     }

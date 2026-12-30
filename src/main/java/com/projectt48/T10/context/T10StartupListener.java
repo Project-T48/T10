@@ -15,11 +15,11 @@ public class T10StartupListener {
     /** Initialises T10 as early as a startup observer can run. */
     void onStart(@Observes @Priority(Interceptor.Priority.PLATFORM_BEFORE) StartupEvent ev) {
         try {
-            LogAPI.info("T10StartupListener", "[T10] Quarkus startup detected: initializing the internal AppContext...");
+            LogAPI.infoFor("T10", "T10StartupListener", "[T10] Quarkus startup detected: initializing the internal AppContext...");
             // Runs inside the Quarkus ClassLoader.
             AppLifecycleObserver.initialize();
         } catch (SQLException e) {
-            LogAPI.error("T10StartupListener", "[T10] Unable to initialize AppContext at Quarkus startup", e);
+            LogAPI.errorFor("T10", "T10StartupListener", "[T10] Unable to initialize AppContext at Quarkus startup", e);
             throw new RuntimeException(e);
         }
     }

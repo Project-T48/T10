@@ -108,13 +108,13 @@ public final class VaultProtection {
         if (seed != null) {
             try {
                 if (KeyServerStore.seed(seed.checked())) {
-                    LogAPI.info("VaultProtection", "[T10] Key server " + seed.endpoint() + " recorded, as the application's "
+                    LogAPI.infoFor("T10", "VaultProtection", "[T10] Key server " + seed.endpoint() + " recorded, as the application's "
                             + "code gives it; from now on, T10's screen decides. The vault is protected once an operator "
                             + "turns it on.");
                 }
             } catch (IllegalArgumentException | IllegalStateException refused) {
                 // Never a reason not to start: the screen where it is corrected would not open.
-                LogAPI.error("VaultProtection", "[T10] Key server given by the application's code not recorded: "
+                LogAPI.errorFor("T10", "VaultProtection", "[T10] Key server given by the application's code not recorded: "
                         + refused.getMessage(), refused);
             }
         }
@@ -159,7 +159,7 @@ public final class VaultProtection {
             return Optional.of(new String(decipher(key, idTransaction, Base64.getDecoder().decode(stored.substring(end + 1))),
                     StandardCharsets.UTF_8));
         } catch (GeneralSecurityException | IllegalArgumentException altered) {
-            LogAPI.warn("VaultProtection", "[T10] Vault entry " + idTransaction + " does not open with the key that "
+            LogAPI.warnFor("T10", "VaultProtection", "[T10] Vault entry " + idTransaction + " does not open with the key that "
                     + "sealed it: altered, or moved from another entry.");
             return Optional.empty();
         }
@@ -389,7 +389,7 @@ public final class VaultProtection {
         for (Row row : keys) {
             if (!open.containsKey(row.keyId())) {
                 open.put(row.keyId(), server.open(Base64.getDecoder().decode(row.sealedByServer())));
-                LogAPI.info("VaultProtection", "[T10] Vault key " + row.keyId() + " opened by the key server.");
+                LogAPI.infoFor("T10", "VaultProtection", "[T10] Vault key " + row.keyId() + " opened by the key server.");
             }
         }
     }
@@ -406,7 +406,7 @@ public final class VaultProtection {
 
     private void served() {
         if (lastProblem != null) {
-            LogAPI.info("VaultProtection", "[T10] The key server serves again.");
+            LogAPI.infoFor("T10", "VaultProtection", "[T10] The key server serves again.");
         }
         lastProblem = null;
         retry = FIRST_RETRY_MILLIS;
@@ -416,7 +416,7 @@ public final class VaultProtection {
         KeyServerException before = lastProblem;
         // Once per problem: a server down for the night is not said every minute.
         if (before == null || before.problem() != problem.problem()) {
-            LogAPI.warn("VaultProtection", problem.getMessage() + " " + (open.isEmpty()
+            LogAPI.warnFor("T10", "VaultProtection", problem.getMessage() + " " + (open.isEmpty()
                     ? "The secrets it protects (second factors, identity providers, captcha) are unavailable, not lost."
                     : "T10 goes on with the key in memory.") + " Asked again by itself.");
         }
@@ -460,7 +460,7 @@ public final class VaultProtection {
             }
         }
         if (changed > 0) {
-            LogAPI.info("VaultProtection", "[T10] " + changed + " vault entries "
+            LogAPI.infoFor("T10", "VaultProtection", "[T10] " + changed + " vault entries "
                     + (active.isPresent() ? "sealed." : "back in clear."));
         }
         forgetRetired(keys, now);
@@ -477,7 +477,7 @@ public final class VaultProtection {
                 if (key != null) {
                     Arrays.fill(key, (byte) 0);
                 }
-                LogAPI.info("VaultProtection", "[T10] Retired vault key " + row.keyId() + " deleted: nothing is sealed "
+                LogAPI.infoFor("T10", "VaultProtection", "[T10] Retired vault key " + row.keyId() + " deleted: nothing is sealed "
                         + "with it any more.");
             }
         }

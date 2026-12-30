@@ -34,7 +34,7 @@ public final class ServletRealmScanner {
             return;
         }
         if (!hostRealmRegistered()) {
-            LogAPI.config("ServletRealmScanner", "[T10] Servlet scan deferred: no host realm "
+            LogAPI.configFor("T10", "ServletRealmScanner", "[T10] Servlet scan deferred: no host realm "
                     + "registered, the list of exemptions would be incomplete.");
             return;
         }
@@ -59,7 +59,7 @@ public final class ServletRealmScanner {
         if (context == null) {
             // No servlet container (unit tests, or an embedding that never registered T10's
             // initializer).
-            LogAPI.config("ServletRealmScanner", "[T10] No ServletContext: servlet scan skipped.");
+            LogAPI.configFor("T10", "ServletRealmScanner", "[T10] No ServletContext: servlet scan skipped.");
             return;
         }
 
@@ -79,14 +79,14 @@ public final class ServletRealmScanner {
             // class the application loader cannot see is not one the host can annotate either.
             if (servletClass == null) {
                 if (!UnguardedServlets.isNameExcluded(entry.getKey())) {
-                    LogAPI.warn("ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] cannot be resolved to a "
+                    LogAPI.warnFor("T10", "ServletRealmScanner", "[T10] Servlet [" + entry.getKey() + "] cannot be resolved to a "
                             + "class: it is refused to everybody, unless a realm names it in unguardedServletNames().");
                 }
                 continue;
             }
 
             if (UnguardedServlets.isExcluded(servletClass)) {
-                LogAPI.config("ServletRealmScanner", "[T10] Servlet exempted from @AccountRealm: "
+                LogAPI.configFor("T10", "ServletRealmScanner", "[T10] Servlet exempted from @AccountRealm: "
                         + servletClass.getName() + " — reachable without T10 verification.");
                 continue;
             }
@@ -106,7 +106,7 @@ public final class ServletRealmScanner {
             String refusal = "[T10] Startup refused: " + badPermissions.size() + " servlet(s) with a permission "
                     + "T10 cannot check (docs/PLAN-PERMISSIONS.md)." + System.lineSeparator()
                     + String.join(System.lineSeparator(), badPermissions);
-            LogAPI.error("ServletRealmScanner", refusal);
+            LogAPI.errorFor("T10", "ServletRealmScanner", refusal);
             throw new IllegalStateException(refusal);
         }
 
@@ -114,11 +114,11 @@ public final class ServletRealmScanner {
             String refusal = refusal(missing);
             // Logged by T10 before being thrown: a container may keep only its own line on the
             // console ("One or more listeners failed to start") and the cause in another file.
-            LogAPI.error("ServletRealmScanner", refusal);
+            LogAPI.errorFor("T10", "ServletRealmScanner", refusal);
             throw new IllegalStateException(refusal);
         }
 
-        LogAPI.info("ServletRealmScanner", "[T10] Servlet scan: " + checked
+        LogAPI.infoFor("T10", "ServletRealmScanner", "[T10] Servlet scan: " + checked
                 + " servlet(s) checked, all annotated @AccountRealm.");
     }
 

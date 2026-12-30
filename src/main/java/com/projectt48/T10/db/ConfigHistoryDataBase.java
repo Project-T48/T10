@@ -77,7 +77,7 @@ public class ConfigHistoryDataBase {
             List<ConfigChange> read = GSON.fromJson(json, CHANGES);
             return read == null ? List.of() : read;
         } catch (JsonParseException unreadable) {
-            LogAPI.warn("ConfigHistoryDataBase", "[T10] A row of the configuration history is unreadable: "
+            LogAPI.warnFor("T10", "ConfigHistoryDataBase", "[T10] A row of the configuration history is unreadable: "
                     + unreadable.getMessage());
             return List.of();
         }

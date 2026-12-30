@@ -43,14 +43,14 @@ public final class RealmConfigValidator {
     public static void validateAtStartup() {
         if (!T10Instance.isGiven()) {
             // Not thrown: a host may still register its realms after the platform's startup.
-            LogAPI.error("RealmConfigValidator", "[T10] Startup finished and T10 has not started: no default realm "
+            LogAPI.errorFor("T10", "RealmConfigValidator", "[T10] Startup finished and T10 has not started: no default realm "
                     + "registered. Declare it: a realm class whose instance() returns it, "
                     + "registered with new RealmRegister().realm(YourRealm.class).register().", null);
             return;
         }
         validateRealms();
         if (!hostRealmRegistered()) {
-            LogAPI.config("RealmConfigValidator", "[T10] Default realm check deferred: "
+            LogAPI.configFor("T10", "RealmConfigValidator", "[T10] Default realm check deferred: "
                     + "no host realm registered, its absence would prove nothing.");
             return;
         }
@@ -90,7 +90,7 @@ public final class RealmConfigValidator {
                     + " realm configuration problem(s)." + System.lineSeparator()
                     + String.join(System.lineSeparator(), problems);
             // Logged before being thrown, as ServletRealmScanner does: the container may not show it.
-            LogAPI.error("RealmConfigValidator", refusal);
+            LogAPI.errorFor("T10", "RealmConfigValidator", refusal);
             throw new IllegalStateException(refusal);
         }
     }
@@ -114,25 +114,25 @@ public final class RealmConfigValidator {
         // refusal would lock them out of the screen where they would undo it.
 
         // A label of the realm's own roles missing from a language: the id shows instead, nothing breaks
-        RoleCatalogs.missingLabels(config).forEach(line -> LogAPI.warn("RealmConfigValidator", line));
+        RoleCatalogs.missingLabels(config).forEach(line -> LogAPI.warnFor("T10", "RealmConfigValidator", line));
 
         if (config.isTechnicalRealm() && config.getRealmClass() != T10.class) {
             // Legitimate, and not T10's alone: a module can ship views and translations without
             // owning any account
-            LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "] declared technical by the host: "
+            LogAPI.configFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "] declared technical by the host: "
                     + "no administrator account will be created for it and it will appear in no "
                     + "realm selector.");
         }
 
         if (isDefaultRealm(context, config) && !config.isLoginAllowed()) {
-            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "]: default realm with login "
+            LogAPI.warnFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "]: default realm with login "
                     + "disabled — any fallback (unknown realmId, session without context) leads to a realm where "
                     + "authentication is refused.");
         }
 
         String adminEmail = config.getAdminEmail();
         if (adminEmail != null && (!adminEmail.contains("@") || adminEmail.chars().anyMatch(Character::isWhitespace))) {
-            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "]: administrator address ["
+            LogAPI.warnFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "]: administrator address ["
                     + adminEmail + "] malformed — AdminAccountBootstrap will nonetheless make it the global identity "
                     + "of the administrator account it creates.");
         }
@@ -162,7 +162,7 @@ public final class RealmConfigValidator {
         if (!context.hasCaptchaComponent()) {
             // Said, not refused: the realm still works, only without the captcha it asked for.
             if (config.hasCaptcha()) {
-                LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] declares a captcha ("
+                LogAPI.warnFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "] declares a captcha ("
                         + config.getCaptchaProvider() + ") but no captcha component is installed (T10-vaadin):"
                         + " the rule does not apply.");
             }
@@ -192,7 +192,7 @@ public final class RealmConfigValidator {
         String detail = "Realm [" + realmId + "]: captcha " + provider + " configured without "
                 + String.join(" or ", missing) + " — protected forms will refuse every submission.";
         if (fromAdminOverride) {
-            LogAPI.warn("RealmConfigValidator", "[T10] " + detail
+            LogAPI.warnFor("T10", "RealmConfigValidator", "[T10] " + detail
                     + " Values coming from the administration screen: fix them from that screen.");
         } else {
             problems.add("- " + detail + " Complete withCaptcha(...) or remove it.");
@@ -246,7 +246,7 @@ public final class RealmConfigValidator {
             return;
         }
         if (Extensions.restFront().isEmpty()) {
-            LogAPI.warn("RealmConfigValidator", "[T10] Realm [" + realmId + "] declares REST (restCapable())"
+            LogAPI.warnFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "] declares REST (restCapable())"
                     + " but T10-rest is not installed: no REST client reaches it.");
             return;
         }
@@ -254,7 +254,7 @@ public final class RealmConfigValidator {
         for (HandOffStep step : HandOffStep.values()) {
             String page = pages.get(step);
             if (page == null || page.isBlank()) {
-                LogAPI.config("RealmConfigValidator", "[T10] Realm [" + realmId + "]: no page for the browser step "
+                LogAPI.configFor("T10", "RealmConfigValidator", "[T10] Realm [" + realmId + "]: no page for the browser step "
                         + step + " (handOffPages()) — refused to its REST clients when it is needed.");
             }
         }

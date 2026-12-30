@@ -132,7 +132,7 @@ public final class Accounts {
         }
         boolean present = AppContext.get().getUserService().realmIds(idUser).contains(realmId);
         if (!present) {
-            LogAPI.warn("Accounts", "[T10] No registration step recorded: identity " + idUser
+            LogAPI.warnFor("T10", "Accounts", "[T10] No registration step recorded: identity " + idUser
                     + " has no account on the realm " + realmId + ".");
         }
         return present;
@@ -259,7 +259,7 @@ public final class Accounts {
             AppContext.get().getAccountVerifiedService().delete(idRequest, email);
         } catch (RuntimeException failure) {
             // Already gone, or settled meanwhile: said here, once.
-            LogAPI.config("Accounts", "[T10] Registration document already removed: " + failure.getMessage());
+            LogAPI.configFor("T10", "Accounts", "[T10] Registration document already removed: " + failure.getMessage());
             throw failure;
         }
     }
@@ -368,7 +368,7 @@ public final class Accounts {
         if (!KillSwitch.isEngaged()) {
             return false;
         }
-        LogAPI.warn("Accounts", "[T10] Registration refused on " + realmId
+        LogAPI.warnFor("T10", "Accounts", "[T10] Registration refused on " + realmId
                 + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY
                 + ") — reason: " + KillSwitch.reason());
         return true;
@@ -391,7 +391,7 @@ public final class Accounts {
         }
         StoredAccountRequest request = requireRequestOf(realmId, email, idRequest);
         if (request.awaitsUser() && !request.awaitsAdmin()) {
-            LogAPI.warn("Accounts", "[T10] Validation refused for request " + idRequest
+            LogAPI.warnFor("T10", "Accounts", "[T10] Validation refused for request " + idRequest
                     + ": it is only waiting for the owner of the identity.");
             throw new AddressHasIdentityException("[T10] This address already belongs to an account: "
                     + "only the person who holds it can validate this request.");
@@ -525,7 +525,7 @@ public final class Accounts {
         }
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveConsumed(consumed.document());
         idUser.ifPresent(created -> {
-            LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + consumed.realmId()
+            LogAPI.infoFor("T10", "Accounts", "[T10] Identity [" + created + "] present on " + consumed.realmId()
                     + " at its owner's request, validated from " + realmId + ".");
             ApiSupport.fireUserRegistered(consumed.realmId(), created);
         });
@@ -560,7 +560,7 @@ public final class Accounts {
         requireRescueKey(realmId, session, rescueKey);
         Optional<String> idUser = AppContext.get().getAccountVerifiedService().approveByUser(idRequest, email);
         idUser.ifPresent(created -> {
-            LogAPI.info("Accounts", "[T10] Identity [" + created + "] present on " + request.realmId()
+            LogAPI.infoFor("T10", "Accounts", "[T10] Identity [" + created + "] present on " + request.realmId()
                     + " at its owner's request, validated from " + realmId + ".");
             ApiSupport.fireUserRegistered(request.realmId(), created);
         });
@@ -647,7 +647,7 @@ public final class Accounts {
                 AccountRequest filed = AppContext.get().getAccountVerifiedService().fileApprovedByUser(targetRealmId,
                         AppContext.get().getUserService().email(ownIdUser), username, password, twoFactorSecret,
                         BrowserContext.current());
-                LogAPI.info("Accounts", "[T10] Identity [" + ownIdUser + "]: request " + filed.idRequest()
+                LogAPI.infoFor("T10", "Accounts", "[T10] Identity [" + ownIdUser + "]: request " + filed.idRequest()
                         + " filed on " + targetRealmId + " from " + fromRealmId
                         + ", awaiting the approval of an administrator of the realm.");
             } catch (SelfRegistrationDisabledException e) {
@@ -659,7 +659,7 @@ public final class Accounts {
         try {
             String idUser = AppContext.get().getUserService()
                     .addRealmToIdentity(targetRealmId, ownIdUser, username, password, twoFactorSecret, null);
-            LogAPI.info("Accounts", "[T10] Identity [" + idUser + "] present on " + targetRealmId
+            LogAPI.infoFor("T10", "Accounts", "[T10] Identity [" + idUser + "] present on " + targetRealmId
                     + " at its own request, from " + fromRealmId + ".");
             ApiSupport.fireUserRegistered(targetRealmId, idUser);
             return Optional.of(idUser);
@@ -838,7 +838,7 @@ public final class Accounts {
             throw new IllegalArgumentException("[T10] The password and its confirmation differ.");
         }
         ApiSupport.markPasswordExpired(session, realmId, false);
-        LogAPI.info("Accounts", "[T10] Password replaced at the login of identity [" + idUser + "] on " + realmId + ".");
+        LogAPI.infoFor("T10", "Accounts", "[T10] Password replaced at the login of identity [" + idUser + "] on " + realmId + ".");
     }
 
     private static void requirePasswordChangeDue(String realmId, HttpSession session) {

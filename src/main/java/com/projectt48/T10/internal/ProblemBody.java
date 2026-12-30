@@ -64,7 +64,7 @@ public final class ProblemBody {
             return text;
         } catch (RuntimeException failure) {
             // A refusal must not fail on its wording: T10 may not even be up (STARTING).
-            LogAPI.warn("ProblemBody", "[T10] Title of refusal " + code + " unavailable: " + failure.getMessage());
+            LogAPI.warnFor("T10", "ProblemBody", "[T10] Title of refusal " + code + " unavailable: " + failure.getMessage());
             return code;
         }
     }

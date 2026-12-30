@@ -211,7 +211,7 @@ public class OidcService {
             requireSecure(endpoint, "end_session_endpoint", providerId);
             return endpoint;
         } catch (OidcVerificationException inClear) {
-            LogAPI.warn("OidcService", inClear.getMessage() + " Signing out of T10 leaves the provider's session open.");
+            LogAPI.warnFor("T10", "OidcService", inClear.getMessage() + " Signing out of T10 leaves the provider's session open.");
             return null;
         }
     }
@@ -497,7 +497,7 @@ public class OidcService {
             throw new OidcVerificationException("[T10] " + action + " interrupted for provider " + providerId, e);
         }
         if (response.statusCode() != 200) {
-            LogAPI.warn("OidcService", "[T10] " + action + " refused by " + providerId
+            LogAPI.warnFor("T10", "OidcService", "[T10] " + action + " refused by " + providerId
                     + " (HTTP " + response.statusCode() + "): " + response.body());
             throw new OidcVerificationException("[T10] " + action + " refused (HTTP " + response.statusCode()
                     + ") by provider " + providerId);

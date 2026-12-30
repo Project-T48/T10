@@ -52,7 +52,7 @@ public final class AdminAuditLogger {
         try {
             journal().append(GSON.toJson(entry));
         } catch (ProjectFilesException e) {
-            LogAPI.error("AdminAuditLogger", "[T10] Audit entry not written (" + action + "): " + e.getMessage(), e);
+            LogAPI.errorFor("T10", "AdminAuditLogger", "[T10] Audit entry not written (" + action + "): " + e.getMessage(), e);
         }
     }
 
@@ -148,7 +148,7 @@ public final class AdminAuditLogger {
         try {
             lines = journal(full).lines();
         } catch (ProjectFilesException e) {
-            LogAPI.error("AdminAuditLogger", "[T10] Audit trail unreadable: " + e.getMessage(), e);
+            LogAPI.errorFor("T10", "AdminAuditLogger", "[T10] Audit trail unreadable: " + e.getMessage(), e);
             return entries;
         }
         for (String line : lines) {

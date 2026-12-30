@@ -248,7 +248,7 @@ public class SecurityContext implements Serializable {
             // Listed in Mon compte → Connexions, where its holder may cut it.
             ConnectionRegistry.opened(session, realmId, user.idUser());
             // Said here, once, whichever front-end the login came through.
-            LogAPI.info("SecurityContext", "[T10] Login on " + realmId + " for identity " + user.idUser()
+            LogAPI.infoFor("T10", "SecurityContext", "[T10] Login on " + realmId + " for identity " + user.idUser()
                     + (session.getAttribute(ConnectionChannel.ATTRIBUTE) instanceof ConnectionChannel channel
                     ? " (" + channel.name() + (channel.client() != null ? " — " + channel.client() : "") + ")"
                     : "") + ".");
@@ -257,7 +257,7 @@ public class SecurityContext implements Serializable {
             realmOpenedListener.accept(session, realmId);
         } catch (RuntimeException e) {
             // The login is done
-            LogAPI.warn("SecurityContext", "[T10] Post-login step for realm " + realmId
+            LogAPI.warnFor("T10", "SecurityContext", "[T10] Post-login step for realm " + realmId
                     + " failed: " + e);
         }
     }
@@ -277,7 +277,7 @@ public class SecurityContext implements Serializable {
             this.status = AuthStatus.AUTHENTICATED;
             this.save(session);
         }
-        LogAPI.info("SecurityContext", "[T10] Arrival gone through on " + realmId + " for identity "
+        LogAPI.infoFor("T10", "SecurityContext", "[T10] Arrival gone through on " + realmId + " for identity "
                 + getUserId() + ": the realm is usable.");
         return true;
     }
@@ -333,7 +333,7 @@ public class SecurityContext implements Serializable {
                 realmClosedListener.accept(session);
             } catch (RuntimeException e) {
                 // The logout is done
-                LogAPI.warn("SecurityContext", "[T10] Post-logout step for realm " + realmId
+                LogAPI.warnFor("T10", "SecurityContext", "[T10] Post-logout step for realm " + realmId
                         + " failed: " + e);
             }
         }

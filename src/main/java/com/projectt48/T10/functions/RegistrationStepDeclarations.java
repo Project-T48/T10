@@ -44,7 +44,7 @@ public final class RegistrationStepDeclarations {
                 if (first.required() != step.required()) {
                     faults.add(step.id() + " is declared twice, once required and once optional: say which it is");
                 } else {
-                    LogAPI.warn("RegistrationStepDeclarations", "[T10] Realm " + realmId + " declares the step "
+                    LogAPI.warnFor("T10", "RegistrationStepDeclarations", "[T10] Realm " + realmId + " declares the step "
                             + step.id() + " twice: the second declaration is ignored.");
                 }
                 continue;

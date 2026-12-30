@@ -84,7 +84,7 @@ final class ApiSupport {
                 try {
                     call.accept(listener);
                 } catch (Exception e) {
-                    LogAPI.warn("ApiSupport", "[T10] Callback " + callback + " failed (ignored): " + e);
+                    LogAPI.warnFor("T10", "ApiSupport", "[T10] Callback " + callback + " failed (ignored): " + e);
                 }
             });
         }
@@ -118,7 +118,7 @@ final class ApiSupport {
             }
             return true;
         } catch (Exception refused) {
-            LogAPI.warn("ApiSupport", "[T10] Order " + type + " refused by the application on " + realmId
+            LogAPI.warnFor("T10", "ApiSupport", "[T10] Order " + type + " refused by the application on " + realmId
                     + " for " + idUser + ": " + refused + ". Kept for the next sign-in.");
             return false;
         }
@@ -183,7 +183,7 @@ final class ApiSupport {
         String idUser = securityContext(realmId, session).getUserId();
         if (rescueKey == null || rescueKey.isBlank()
                 || !AppContext.get().getKeyService().verifyRescueKey(idUser, realmId, rescueKey, true)) {
-            LogAPI.warn("ApiSupport", "[T10] " + operation + " refused on " + realmId
+            LogAPI.warnFor("T10", "ApiSupport", "[T10] " + operation + " refused on " + realmId
                     + ": invalid rescue key.");
             throw new IdentityProofRefusedException();
         }
@@ -208,9 +208,9 @@ final class ApiSupport {
             return result;
         }
         if (result instanceof AuthResult.Blocked || result instanceof AuthResult.Locked) {
-            LogAPI.warn("Auth", line);
+            LogAPI.warnFor("T10", "Auth", line);
         } else {
-            LogAPI.info("Auth", line);
+            LogAPI.infoFor("T10", "Auth", line);
         }
         return result;
     }
@@ -251,7 +251,7 @@ final class ApiSupport {
     }
 
     static AuthResult refuseBecauseDisabled(String realmId, String operation) {
-        LogAPI.warn("ApiSupport", "[T10] " + operation + " refused on " + realmId
+        LogAPI.warnFor("T10", "ApiSupport", "[T10] " + operation + " refused on " + realmId
                 + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY
                 + ") — reason: " + KillSwitch.reason());
         return new AuthResult.SystemDisabled();

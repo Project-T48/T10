@@ -56,7 +56,7 @@ public class AppLifecycleObserver {
             return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(),
                     SecretCipher.seal(secret));
         } catch (RuntimeException e) {
-            LogAPI.warn("AppLifecycleObserver", "[T10] Captcha secret of realm [" + config.getRealmId()
+            LogAPI.warnFor("T10", "AppLifecycleObserver", "[T10] Captcha secret of realm [" + config.getRealmId()
                     + "] cannot be encrypted for the reload copy: left out of this copy. " + e.getMessage());
             return config.withCaptcha(config.getCaptchaProvider(), config.getCaptchaSiteKey(), null);
         }
@@ -131,7 +131,7 @@ public class AppLifecycleObserver {
         boolean restored = STRUCTURE.settle(AppContext.get().getDatabases(), AppContext.get()::getDatabaseTransferService);
         startBackgroundTasks();
         if (!completeStart(restored)) {
-            LogAPI.warn("AppLifecycleObserver", "[T10] A database is out of reach at this start: the settings, the "
+            LogAPI.warnFor("T10", "AppLifecycleObserver", "[T10] A database is out of reach at this start: the settings, the "
                     + "check of the three databases and the administrator accounts wait for it, and are seen to as "
                     + "soon as it answers.");
             Thread waiting = new Thread(() -> completeStartWhenBack(restored), "t10-start-completion");
@@ -187,13 +187,13 @@ public class AppLifecycleObserver {
             do {
                 Thread.sleep(RETRY_MS);
             } while (!completeStart(restored));
-            LogAPI.info("AppLifecycleObserver", "[T10] Database back: this start is complete.");
+            LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] Database back: this start is complete.");
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException failure) {
             // A refusal, said where it was decided: every request is refused from now on. Anything else is
             // left to the next start.
-            LogAPI.error("AppLifecycleObserver", "[T10] This start could not be completed: " + failure.getMessage(),
+            LogAPI.errorFor("T10", "AppLifecycleObserver", "[T10] This start could not be completed: " + failure.getMessage(),
                     failure);
         }
     }
@@ -201,7 +201,7 @@ public class AppLifecycleObserver {
     public static void initialize() throws SQLException {
         if (!T10Instance.isGiven() && !restoreInstance()) {
             // Requests wait meanwhile (StartupGate): T10 has no folder and no databases yet.
-            LogAPI.info("AppLifecycleObserver", "[T10] T10 waits for its default realm: it starts when the realm "
+            LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] T10 waits for its default realm: it starts when the realm "
                     + "whose class gives an instance() registers.");
             return;
         }
@@ -219,12 +219,14 @@ public class AppLifecycleObserver {
 
     private static void doInitialize() throws SQLException {
         // Single entry point reached by every init path (Quarkus startup via T10StartupListener,
-        // and the System-Properties/direct-registration branches below) —
-        LogAPI.setIdApp("T10");
+        // and the System-Properties/direct-registration branches below).
+        // Never LogAPI.setIdApp here: it is one setting for the whole process, and the host's own logs
+        // would land in T10's folder. T10 names itself on each line; this only records its log preferences.
+        LogAPI.savePreferences("T10", null, false);
 
         // Which build is actually running: the one thing an operator needs in order to decide
         // whether a published advisory concerns this installation (see T10Version).
-        LogAPI.info("AppLifecycleObserver", "[T10] Starting "
+        LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] Starting "
                 + T10Version.name() + " version " + T10Version.version());
         KillSwitch.announceIfEngaged();
 
@@ -234,7 +236,7 @@ public class AppLifecycleObserver {
         // back holding T10's own realm only.
         int realmCount = Integer.parseInt(System.getProperty("t10.cfg.realmCount", "0"));
         if (realmCount > 0 && !HostDeclarations.hasHostRealm()) {
-            LogAPI.info("AppLifecycleObserver", "[T10] Retrieving " + realmCount + " T10 realm(s) via System Properties...");
+            LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] Retrieving " + realmCount + " T10 realm(s) via System Properties...");
             if (loadFromSystemProperties(realmCount)) {
                 return;
             }
@@ -255,7 +257,7 @@ public class AppLifecycleObserver {
             }
         }
 
-        LogAPI.info("AppLifecycleObserver", "[T10] " + AppContext.get().getAllConfigs().size() + " active realm(s).");
+        LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] " + AppContext.get().getAllConfigs().size() + " active realm(s).");
         // No administrator created here: the databases are not settled yet (whenDatabasesKnown).
     }
 
@@ -288,7 +290,7 @@ public class AppLifecycleObserver {
                     return true;
                 }
             } catch (RuntimeException e) {
-                LogAPI.warn("AppLifecycleObserver", "[T10] Realm " + i + " of the System Properties unreadable: "
+                LogAPI.warnFor("T10", "AppLifecycleObserver", "[T10] Realm " + i + " of the System Properties unreadable: "
                         + e.getMessage());
             }
         }
@@ -326,7 +328,7 @@ public class AppLifecycleObserver {
             for (int i = 0; i < realmCount; i++) {
                 String appConfigJson = System.getProperty("t10.cfg.initialiseApp." + i);
                 if (appConfigJson == null || appConfigJson.isBlank()) {
-                    LogAPI.warn("AppLifecycleObserver", "[T10] Missing JSON configuration for index " + i + ", ignored.");
+                    LogAPI.warnFor("T10", "AppLifecycleObserver", "[T10] Missing JSON configuration for index " + i + ", ignored.");
                     continue;
                 }
 
@@ -337,11 +339,11 @@ public class AppLifecycleObserver {
 
                     AppContext.registerRealm(config, databases, keyService);
                     restored++;
-                    LogAPI.info("AppLifecycleObserver", "[T10] Realm restored from System Properties: " + config.getRealmId()
+                    LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] Realm restored from System Properties: " + config.getRealmId()
                             + " (RealmDefinition: " + (config.getRealmClass() != null ? config.getRealmClass().getSimpleName() : "DefaultRealm") + ")");
                 } catch (RuntimeException e) {
                     // One realm that cannot be rebuilt must not take the application down with it.
-                    LogAPI.error("AppLifecycleObserver", "[T10] Realm not restored from System Properties (index "
+                    LogAPI.errorFor("T10", "AppLifecycleObserver", "[T10] Realm not restored from System Properties (index "
                             + i + ") — ignored, the host will register it again: " + e.getMessage(), e);
                 }
             }
@@ -349,18 +351,18 @@ public class AppLifecycleObserver {
             if (restored == 0) {
                 // Nothing usable in the properties: say so, and let the caller fall through to the
                 // in-memory branch rather than come up with no realms at all.
-                LogAPI.warn("AppLifecycleObserver", "[T10] No realm restored from System Properties out of "
+                LogAPI.warnFor("T10", "AppLifecycleObserver", "[T10] No realm restored from System Properties out of "
                         + realmCount + " announced — falling back to the host's registration.");
                 return false;
             }
 
-            LogAPI.info("AppLifecycleObserver", "[T10] " + restored + " realm(s) out of " + realmCount
+            LogAPI.infoFor("T10", "AppLifecycleObserver", "[T10] " + restored + " realm(s) out of " + realmCount
                     + " initialized from System Properties.");
             return true;
 
         } catch (Exception e) {
             // Same reasoning one level up: the restore path is best-effort by nature.
-            LogAPI.error("AppLifecycleObserver", "[T10] Cannot restore from System Properties — "
+            LogAPI.errorFor("T10", "AppLifecycleObserver", "[T10] Cannot restore from System Properties — "
                     + "falling back to the host's registration.", e);
             return false;
         }

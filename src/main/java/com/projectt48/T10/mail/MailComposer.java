@@ -98,7 +98,7 @@ final class MailComposer {
         } catch (RuntimeException | LinkageError failure) {
             // Not the exception's own text in the log: a template's error may quote the code.
             String why = failure instanceof RefusedVersion ? failure.getMessage() : failure.getClass().getName();
-            LogAPI.warn("MailComposer", "[T10] The realm " + realmId + "'s own version of the message " + type
+            LogAPI.warnFor("T10", "MailComposer", "[T10] The realm " + realmId + "'s own version of the message " + type
                     + " cannot be sent (" + why + "): T10's is used.");
             return new Composed(own, why);
         }
@@ -122,7 +122,7 @@ final class MailComposer {
             return new OutgoingMail(to, subject, words, version.before()
                     + (html != null ? html : MailHtml.paragraphs(words)) + version.after());
         } catch (RuntimeException | LinkageError failure) {
-            LogAPI.warn("MailComposer", "[T10] The realm " + realmId + "'s wrapping failed ("
+            LogAPI.warnFor("T10", "MailComposer", "[T10] The realm " + realmId + "'s wrapping failed ("
                     + failure.getClass().getName() + "): the message goes as it was given.");
             return plain;
         }
@@ -180,7 +180,7 @@ final class MailComposer {
         } catch (IllegalArgumentException unreadable) {
             // Said below.
         }
-        LogAPI.warn("MailComposer", "[T10] codePage() of the realm " + realmId + " is not a full https address: the "
+        LogAPI.warnFor("T10", "MailComposer", "[T10] codePage() of the realm " + realmId + " is not a full https address: the "
                 + "message goes without a link.");
         return null;
     }

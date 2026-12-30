@@ -107,7 +107,7 @@ public final class DbConnectivityTester {
             if (postgres && PostgresDatabases.isMissing(e)) {
                 return missingDatabase(host, port, database, properties);
             }
-            LogAPI.warn("DbConnectivityTester", "[T10] Connection test to " + host + ":" + port + "/" + database
+            LogAPI.warnFor("T10", "DbConnectivityTester", "[T10] Connection test to " + host + ":" + port + "/" + database
                     + " failed — SQLState " + e.getSQLState() + ": " + e.getMessage());
             return new Result(checkOf(e.getSQLState()), failureKind(e.getSQLState()));
         }

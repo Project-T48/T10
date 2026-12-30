@@ -79,7 +79,7 @@ public final class MailService {
         if (!MailAddress.isValid(recipient) || to.chars().anyMatch(Character::isISOControl)
                 || subject == null || subject.isBlank() || subject.chars().anyMatch(Character::isISOControl)
                 || (text == null || text.isBlank()) && (html == null || html.isBlank())) {
-            LogAPI.warn("MailService", "[T10] Message of the application refused on " + realmId
+            LogAPI.warnFor("T10", "MailService", "[T10] Message of the application refused on " + realmId
                     + ": address, subject or content missing, or a line break in the address or the subject.");
             return MailResult.of(MailProblem.INVALID);
         }
@@ -99,7 +99,7 @@ public final class MailService {
         if (!MailAddress.isValid(mail.to())) {
             result = MailResult.of(MailProblem.INVALID);
         } else if (!server.get().passwordReads()) {
-            LogAPI.warn("MailService", "[T10] The password of the mail server of " + realmId + " cannot be read ("
+            LogAPI.warnFor("T10", "MailService", "[T10] The password of the mail server of " + realmId + " cannot be read ("
                     + server.get().password() + "): nothing is sent until it is, or is entered again.");
             result = MailResult.of(MailProblem.PASSWORD_UNREADABLE);
         } else {

@@ -63,13 +63,13 @@ public final class OidcConnectivityTester {
             return CredentialCheck.ACCEPTED;
 
         } catch (IOException e) {
-            LogAPI.warn("OidcConnectivityTester", "[T10] Token endpoint unreachable: " + e.getMessage());
+            LogAPI.warnFor("T10", "OidcConnectivityTester", "[T10] Token endpoint unreachable: " + e.getMessage());
             return CredentialCheck.UNREACHABLE;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return CredentialCheck.UNREACHABLE;
         } catch (RuntimeException e) {
-            LogAPI.warn("OidcConnectivityTester", "[T10] Unreadable answer of the token endpoint: " + e.getMessage());
+            LogAPI.warnFor("T10", "OidcConnectivityTester", "[T10] Unreadable answer of the token endpoint: " + e.getMessage());
             return CredentialCheck.UNREADABLE;
         }
     }

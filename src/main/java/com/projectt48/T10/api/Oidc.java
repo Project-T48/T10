@@ -195,7 +195,7 @@ public final class Oidc {
      */
     public static String buildOidcProbeUrl(String realmId, String providerId, String redirectUri, HttpSession session) {
         if (!Permissions.has(realmId, session, T10Permissions.REALM_SECURITY)) {
-            LogAPI.warn("Oidc", "[T10] OIDC probe refused on " + realmId + ": permission " + T10Permissions.REALM_SECURITY + " missing.");
+            LogAPI.warnFor("T10", "Oidc", "[T10] OIDC probe refused on " + realmId + ": permission " + T10Permissions.REALM_SECURITY + " missing.");
             throw new IllegalArgumentException("[T10] Probing a provider requires the permission "
                     + T10Permissions.REALM_SECURITY + " on this realm.");
         }
@@ -204,7 +204,7 @@ public final class Oidc {
         session.setAttribute(ApiSupport.oidcStateKey(realmId, providerId), authRequest);
         session.removeAttribute(ApiSupport.oidcLinkingKey(realmId, providerId));
         session.setAttribute(ApiSupport.oidcProbeKey(realmId, providerId), Boolean.TRUE);
-        LogAPI.info("Oidc", "[T10] OIDC probe launched on " + realmId + "/" + providerId
+        LogAPI.infoFor("T10", "Oidc", "[T10] OIDC probe launched on " + realmId + "/" + providerId
                 + ": this return will open no session.");
         return authRequest.url();
     }
@@ -309,7 +309,7 @@ public final class Oidc {
                     oidcCallback(realmId, providerId, code, state, session), null, session);
         } catch (RuntimeException e) {
             // A realm or provider in the address that does not exist here: said here, once.
-            LogAPI.warn("Oidc", "[T10] OIDC return refused for " + realmId + "/" + providerId + ": " + e.getMessage());
+            LogAPI.warnFor("T10", "Oidc", "[T10] OIDC return refused for " + realmId + "/" + providerId + ": " + e.getMessage());
             throw e;
         }
     }
@@ -320,7 +320,7 @@ public final class Oidc {
         }
         Object storedRequest = session.getAttribute(ApiSupport.oidcStateKey(realmId, providerId));
         if (!(storedRequest instanceof OidcService.AuthorizationRequest authRequest) || !authRequest.state().equals(state)) {
-            LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+            LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                     + ": state missing or expired (invalid session on return from the provider)");
             return new AuthResult.InvalidCredentials();
         }
@@ -328,7 +328,7 @@ public final class Oidc {
 
         if (!AppContext.get().getConfig(realmId).isLoginAllowed()) {
             // As for a password: a provider is one more way in, not a way around the switch.
-            LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+            LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                     + ": this realm does not allow login.");
             return new AuthResult.LoginDisabled();
         }
@@ -366,7 +366,7 @@ public final class Oidc {
                 if (existing.isEmpty()
                         && (email == null || email.isBlank() || !ApiSupport.emailTrustedEnough(config, claims))) {
                     // Names both sides: what T10 looked for, and what the provider actually sent.
-                    LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                    LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                             + ": no usable address. Names looked for " + config.emailClaims()
                             + ", verification looked for under " + config.emailVerifiedClaims()
                             + " (requireEmailVerified=" + config.requireEmailVerified()
@@ -380,7 +380,7 @@ public final class Oidc {
                     // verified proves it is the same person; otherwise its holder links it, password
                     // in hand.
                     if (!ApiSupport.isEmailVerified(config, claims)) {
-                        LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                        LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                                 + ": the address has an account here and the provider does not say it verified"
                                 + " it — to be linked from Mon compte.");
                         ApiSupport.fireLoginFailure(realmId,
@@ -396,14 +396,14 @@ public final class Oidc {
                     Optional<ApiSupport.FederatedArrival> arrival = ApiSupport.resolveOrCreateFederatedAccount(
                             realmId, email, claims, config, verified.identity());
                     if (arrival.isEmpty()) {
-                        LogAPI.warn("Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
+                        LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused for " + realmId + "/" + providerId
                                 + ": unable to resolve/create the account for " + email + " (open registration disabled?)");
                         ApiSupport.fireLoginFailure(realmId, LoginAttempt.oidc(providerId, null, email));
                         return new AuthResult.InvalidCredentials();
                     }
                     if (arrival.get().waiting()) {
                         // The identity travels with the request: linked when the account is created.
-                        LogAPI.info("Oidc", "[T10] OIDC arrival on " + realmId + " via " + providerId
+                        LogAPI.infoFor("T10", "Oidc", "[T10] OIDC arrival on " + realmId + " via " + providerId
                                 + ": registration filed, awaiting validation — no session opened.");
                         return new AuthResult.AwaitingValidation();
                     }
@@ -418,7 +418,7 @@ public final class Oidc {
             }
 
             if (ApiSupport.isDisabledBootstrapAdmin(realmId, idUser)) {
-                LogAPI.warn("Oidc", "[T10] OIDC login refused on " + realmId
+                LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login refused on " + realmId
                         + ": the bootstrap admin account is disabled by the host.");
                 return new AuthResult.Blocked(-1);
             }
@@ -442,7 +442,7 @@ public final class Oidc {
             return Auth.openRealm(realmId, idUser, false, null, session);
 
         } catch (OidcVerificationException | IllegalArgumentException e) {
-            LogAPI.warn("Oidc", "[T10] OIDC login failed via " + providerId + ": " + e);
+            LogAPI.warnFor("T10", "Oidc", "[T10] OIDC login failed via " + providerId + ": " + e);
             ApiSupport.fireLoginFailure(realmId, LoginAttempt.oidc(providerId, null, email));
             return new AuthResult.InvalidCredentials();
         }
@@ -529,7 +529,7 @@ public final class Oidc {
             return endSession(signIns, postLogoutRedirectUri);
         } catch (RuntimeException unavailable) {
             // T10's own sign-out never depends on the provider's: skipped, said here once.
-            LogAPI.warn("Oidc", "[T10] Sign-out at the provider skipped: " + unavailable.getMessage());
+            LogAPI.warnFor("T10", "Oidc", "[T10] Sign-out at the provider skipped: " + unavailable.getMessage());
             return Optional.empty();
         }
     }
@@ -545,7 +545,7 @@ public final class Oidc {
             OidcProviderConfig config = AppContext.get().completeOidcDiscovery(signIn.realmId(), stored.get().config());
             String url = oidcService.buildEndSessionUrl(config, signIn.idToken(), postLogoutRedirectUri);
             if (url != null) {
-                LogAPI.info("Oidc", "[T10] Sign-out continued at provider " + signIn.realmId() + "/"
+                LogAPI.infoFor("T10", "Oidc", "[T10] Sign-out continued at provider " + signIn.realmId() + "/"
                         + signIn.providerId() + ".");
                 return Optional.of(new EndSession(signIn, url));
             }
@@ -597,7 +597,7 @@ public final class Oidc {
         }
         String idUser = secContext.getUserId();
         if (!Accounts.verifyPassword(realmId, AppContext.get().getUserService().email(idUser), rawPassword)) {
-            LogAPI.warn("Oidc", "[T10] Linking of provider " + realmId + "/" + providerId + " refused for "
+            LogAPI.warnFor("T10", "Oidc", "[T10] Linking of provider " + realmId + "/" + providerId + " refused for "
                     + idUser + ": wrong password.");
             return Optional.empty();
         }
@@ -631,7 +631,7 @@ public final class Oidc {
         if (!(asking instanceof String idUser) || !secContext.isAuthenticated() || !idUser.equals(secContext.getUserId())
                 || !(storedRequest instanceof OidcService.AuthorizationRequest authRequest)
                 || !authRequest.state().equals(state)) {
-            LogAPI.warn("Oidc", "[T10] Linking of provider " + realmId + "/" + providerId
+            LogAPI.warnFor("T10", "Oidc", "[T10] Linking of provider " + realmId + "/" + providerId
                     + " refused: not the attempt, or not the account, that left from here.");
             return storeLinkResult(session, realmId, OidcLinkResult.FAILED);
         }
@@ -645,7 +645,7 @@ public final class Oidc {
             };
             return storeLinkResult(session, realmId, result);
         } catch (OidcVerificationException | IllegalStateException | IllegalArgumentException e) {
-            LogAPI.warn("Oidc", "[T10] Linking of provider " + realmId + "/" + providerId + " failed: " + e.getMessage());
+            LogAPI.warnFor("T10", "Oidc", "[T10] Linking of provider " + realmId + "/" + providerId + " failed: " + e.getMessage());
             return storeLinkResult(session, realmId, OidcLinkResult.FAILED);
         }
     }

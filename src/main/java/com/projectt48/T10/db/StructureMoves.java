@@ -276,7 +276,7 @@ public final class StructureMoves {
             return false;
         }
         DbStructureStore.forgetRefusal();
-        LogAPI.info("StructureMoves", "[T10] Refused move forgotten after the delay of the default realm, "
+        LogAPI.infoFor("T10", "StructureMoves", "[T10] Refused move forgotten after the delay of the default realm, "
                 + "with the deposit set aside beside it.");
         return true;
     }

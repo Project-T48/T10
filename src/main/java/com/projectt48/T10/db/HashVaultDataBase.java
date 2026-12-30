@@ -129,7 +129,7 @@ public class HashVaultDataBase {
                 }
             });
         } catch (DatabaseAccessException notRehashed) {
-            LogAPI.warn("HashVaultDataBase", "[T10] Hash " + output.idHash() + " kept as it was: "
+            LogAPI.warnFor("T10", "HashVaultDataBase", "[T10] Hash " + output.idHash() + " kept as it was: "
                     + notRehashed.getMessage());
         }
     }

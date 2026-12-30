@@ -48,7 +48,7 @@ public final class KnownDevices {
                 SecurityAlerts.tell(realmId, idUser, MailType.NEW_DEVICE);
             }
         } catch (RuntimeException failure) {
-            LogAPI.warn("KnownDevices", "[T10] Device of a login not looked at on " + realmId + ": " + failure.getMessage());
+            LogAPI.warnFor("T10", "KnownDevices", "[T10] Device of a login not looked at on " + realmId + ": " + failure.getMessage());
         }
     }
 

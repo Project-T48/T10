@@ -52,9 +52,9 @@ final class SessionCookie {
             }
             String name = PREFIX + fingerprint(ingredients(context.getContextPath(), classes));
             cookie.setName(name);
-            LogAPI.info("SessionCookie", "[T10] Session cookie: " + name + ", unless the application names its own.");
+            LogAPI.infoFor("T10", "SessionCookie", "[T10] Session cookie: " + name + ", unless the application names its own.");
         } catch (IllegalStateException | UnsupportedOperationException refused) {
-            LogAPI.warn("SessionCookie", "[T10] Session cookie left with the container's name: " + refused.getMessage()
+            LogAPI.warnFor("T10", "SessionCookie", "[T10] Session cookie left with the container's name: " + refused.getMessage()
                     + ". Another application on the same host name may then sign its visitors out.");
         }
     }

@@ -171,7 +171,7 @@ public class AccountVerifiedService {
                 StatusAccountInVerify.noVerified, userApproval, adminApproval, null, username, browserContext,
                 now, expiryOf(config, now), false);
         if (joinsExistingIdentity || config.isAccountVerificationRequired()) {
-            LogAPI.info("AccountVerifiedService", "[T10] Account creation request " + idRequest
+            LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Account creation request " + idRequest
                     + " on " + config.getRealmId() + " is waiting for the approval of "
                     + (joinsExistingIdentity && config.isAccountVerificationRequired()
                     ? "the identity owner and a realm administrator."
@@ -341,7 +341,7 @@ public class AccountVerifiedService {
             StoredAccountRequest now = accountVerifiedRepository.findRecordNoBlob(normalizedEmail, idRequest)
                     .orElseThrow(AccountVerifiedService::alreadyProcessed);
             if (now.awaitsUser() || now.awaitsAdmin()) {
-                LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + ": approval by "
+                LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Request " + idRequest + ": approval by "
                         + (byUser ? "the identity owner" : "a realm administrator")
                         + " recorded, waiting for the approval of "
                         + (now.awaitsUser() ? "the identity owner." : "a realm administrator."));
@@ -394,12 +394,12 @@ public class AccountVerifiedService {
                     .filter(row -> refused.pending.passwordIdHash().equals(row.passwordHashRef()))
                     .filter(accountVerifiedRepository::deleteAsRead)
                     .ifPresent(row -> releaseVaultEntries(refused.pending));
-            LogAPI.warn("AccountVerifiedService", "[T10] Request " + idRequest + " deleted: the account could not be"
+            LogAPI.warnFor("T10", "AccountVerifiedService", "[T10] Request " + idRequest + " deleted: the account could not be"
                     + " created on " + refused.pending.realmId() + " (" + refused.reason.getMessage() + ").");
             throw refused.reason;
         }
         created.ifPresent(account -> {
-            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest + " validated: account created on "
+            LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Request " + idRequest + " validated: account created on "
                     + account.pending().realmId() + " for identity " + account.idUser() + ".");
             linkFederatedIdentity(account.pending(), account.idUser());
         });
@@ -445,7 +445,7 @@ public class AccountVerifiedService {
         // Refused and emptied in one statement: see the repository
         String blob = accountVerifiedRepository.selectAndRefuseByUser(idRequest, normalizedEmail)
                 .orElseThrow(() -> new IllegalArgumentException("This account creation request has already been processed."));
-        LogAPI.info("AccountVerifiedService", "[T10] Details of request " + idRequest
+        LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Details of request " + idRequest
                 + " handed to its recipient: request refused until it is explicitly validated.");
         return new ConsumedDocument(request, unseal(blob));
     }
@@ -469,7 +469,7 @@ public class AccountVerifiedService {
                     passwordHashRef)) {
                 throw alreadyProcessed();
             }
-            LogAPI.info("AccountVerifiedService", "[T10] Request " + idRequest
+            LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Request " + idRequest
                     + ": approval by the identity owner recorded after the details were read, waiting for"
                     + " the approval of a realm administrator.");
             return Optional.empty();
@@ -523,7 +523,7 @@ public class AccountVerifiedService {
             return pending;
         });
         releaseVaultEntries(refused);
-        LogAPI.info("AccountVerifiedService", "[T10] Account creation request " + idRequest + " refused by "
+        LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Account creation request " + idRequest + " refused by "
                 + (byUser ? "the identity owner." : "a realm administrator."));
     }
 
@@ -551,11 +551,11 @@ public class AccountVerifiedService {
         try {
             if (AppContext.get().getOidcLinkService().link(pending.realmId(), idUser, identity)
                     == OidcLinkService.Outcome.OTHER_ACCOUNT) {
-                LogAPI.warn("AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
+                LogAPI.warnFor("T10", "AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
                         + " without its provider identity: " + identity.issuer() + " already signs in to another account.");
             }
         } catch (RuntimeException failure) {
-            LogAPI.warn("AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
+            LogAPI.warnFor("T10", "AccountVerifiedService", "[T10] Account " + idUser + " created on " + pending.realmId()
                     + " without its provider identity (" + failure.getMessage() + ").");
         }
     }
@@ -596,7 +596,7 @@ public class AccountVerifiedService {
         } else {
             accountVerifiedRepository.updateApprovalAdmin(idRequest, normalizedEmail, StatusAccountInVerify.reopened);
         }
-        LogAPI.info("AccountVerifiedService", "[T10] Refusal lifted on request " + idRequest + " by "
+        LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] Refusal lifted on request " + idRequest + " by "
                 + (byUser ? "the identity owner" : "a realm administrator")
                 + ": the address can register again on " + row.realmId() + ".");
     }
@@ -669,7 +669,7 @@ public class AccountVerifiedService {
             }
         }
         if (deleted > 0) {
-            LogAPI.info("AccountVerifiedService", "[T10] " + deleted + " account creation request(s) deleted on "
+            LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] " + deleted + " account creation request(s) deleted on "
                     + realmId + ": maximum retention period reached.");
         }
         return deleted;
@@ -697,7 +697,7 @@ public class AccountVerifiedService {
             released++;
         }
         if (released > 0) {
-            LogAPI.info("AccountVerifiedService", "[T10] " + released + " request(s) settled on " + realmId
+            LogAPI.infoFor("T10", "AccountVerifiedService", "[T10] " + released + " request(s) settled on " + realmId
                     + ": abandoned vault material deleted.");
         }
         return released;

@@ -71,7 +71,7 @@ public final class Otp {
     public static boolean demandRenewal(String realmId, String idUser) {
         boolean demanded = AppContext.get().getSecondFactorRenewalService().demand(realmId, idUser);
         if (demanded) {
-            LogAPI.info("Otp", "[T10] New second factor demanded of " + idUser + " on " + realmId + ".");
+            LogAPI.infoFor("T10", "Otp", "[T10] New second factor demanded of " + idUser + " on " + realmId + ".");
         }
         return demanded;
     }
@@ -84,7 +84,7 @@ public final class Otp {
      */
     public static int demandRenewalOfRealm(String realmId) {
         int reached = AppContext.get().getSecondFactorRenewalService().demandOfRealm(realmId);
-        LogAPI.warn("Otp", "[T10] New second factor demanded of every account of " + realmId + ": " + reached + ".");
+        LogAPI.warnFor("T10", "Otp", "[T10] New second factor demanded of every account of " + realmId + ": " + reached + ".");
         return reached;
     }
 
@@ -134,7 +134,7 @@ public final class Otp {
             return false;
         }
         ApiSupport.markSecondFactorDue(session, realmId, false);
-        LogAPI.info("Otp", "[T10] Second factor of " + idUser + " replaced on " + realmId + ".");
+        LogAPI.infoFor("T10", "Otp", "[T10] Second factor of " + idUser + " replaced on " + realmId + ".");
         return true;
     }
 }

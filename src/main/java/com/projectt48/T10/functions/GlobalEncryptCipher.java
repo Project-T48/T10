@@ -115,7 +115,7 @@ public final class GlobalEncryptCipher {
         }
         encryptOutput output = importBlob(storedValue);
         if (output == null) {
-            LogAPI.warn("GlobalEncryptCipher", "[T10] Encrypted value unreadable: read as a lost secret.");
+            LogAPI.warnFor("T10", "GlobalEncryptCipher", "[T10] Encrypted value unreadable: read as a lost secret.");
             return Read.LOST;
         }
         String idTransaction = output.getIdTransactionCallEncrypt();
@@ -136,7 +136,7 @@ public final class GlobalEncryptCipher {
         try {
             return new Read(SecretState.PRESENT, globalEncrypt.decryptData(reassembledModel));
         } catch (globalEncryptException e) {
-            LogAPI.warn("GlobalEncryptCipher", "[T10] Decryption failed for transaction " + idTransaction + " ("
+            LogAPI.warnFor("T10", "GlobalEncryptCipher", "[T10] Decryption failed for transaction " + idTransaction + " ("
                     + e.getMessage() + "): read as a lost secret.");
             return Read.LOST;
         }

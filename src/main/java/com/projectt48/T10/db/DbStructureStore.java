@@ -143,7 +143,7 @@ public final class DbStructureStore {
             StoredFile.at(refused.resolve(REFUSED_REASON)).write(reason);
         } catch (IOException | ProjectFilesException e) {
             // Not set aside: removed, rather than replayed at every start.
-            LogAPI.error("DbStructureStore", "[T10] Refused move not set aside, deleted: " + e.getMessage(), e);
+            LogAPI.errorFor("T10", "DbStructureStore", "[T10] Refused move not set aside, deleted: " + e.getMessage(), e);
             deleteQuietly(CommonDir.dbTargetConf, MOVE);
         }
     }
@@ -294,7 +294,7 @@ public final class DbStructureStore {
                 Files.deleteIfExists(path);
             }
         } catch (IOException e) {
-            LogAPI.warn("DbStructureStore", "[T10] Incomplete deletion of " + root + ": " + e.getMessage());
+            LogAPI.warnFor("T10", "DbStructureStore", "[T10] Incomplete deletion of " + root + ": " + e.getMessage());
         }
     }
 
@@ -302,7 +302,7 @@ public final class DbStructureStore {
         try {
             T10Instance.files().delete(dir, name);
         } catch (ProjectFilesException e) {
-            LogAPI.warn("DbStructureStore", "[T10] " + fileOf(dir, name) + " not deleted: " + e.getMessage());
+            LogAPI.warnFor("T10", "DbStructureStore", "[T10] " + fileOf(dir, name) + " not deleted: " + e.getMessage());
         }
     }
 }

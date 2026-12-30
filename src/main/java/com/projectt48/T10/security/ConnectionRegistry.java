@@ -270,7 +270,7 @@ public final class ConnectionRegistry {
                 AppContext.get().getSessionRenewalService().revoke(lineage);
                 session.removeAttribute(SessionRenewalService.SESSION_ATTRIBUTE);
             }
-            LogAPI.warn("ConnectionRegistry", "[T10] Connection " + live.stamp().connectionId() + " closed on "
+            LogAPI.warnFor("T10", "ConnectionRegistry", "[T10] Connection " + live.stamp().connectionId() + " closed on "
                     + live.realmId() + " (" + messageKey + ").");
         } catch (IllegalStateException invalidated) {
             // Ended meanwhile: nothing left to close.

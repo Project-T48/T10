@@ -65,7 +65,7 @@ public final class PostgresDatabases {
                     // The name is checked above: never text that could end the statement.
                     statement.execute("CREATE DATABASE \"" + database + "\"");
                 }
-                LogAPI.info("PostgresDatabases", "[T10] Database '" + database + "' created on " + host + ":" + port
+                LogAPI.infoFor("T10", "PostgresDatabases", "[T10] Database '" + database + "' created on " + host + ":" + port
                         + ": the server had none of that name.");
                 return;
             } catch (SQLException e) {

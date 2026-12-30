@@ -45,7 +45,7 @@ public final class Arrival {
                     || !ApiSupport.ordersReady(session, realmId).isEmpty()
                     || AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser);
         } catch (RuntimeException failure) {
-            LogAPI.warn("Arrival", "[T10] What the login of " + idUser + " owes on " + realmId
+            LogAPI.warnFor("T10", "Arrival", "[T10] What the login of " + idUser + " owes on " + realmId
                     + " could not be read (" + failure.getMessage() + "): held at the arrival.");
             return true;
         }
@@ -66,7 +66,7 @@ public final class Arrival {
             return AppContext.get().getRegistrationStepService().hasUnansweredStep(realmId, idUser)
                     ? Optional.of(HandOffStep.REGISTRATION_STEPS) : Optional.empty();
         } catch (RuntimeException failure) {
-            LogAPI.warn("Arrival", "[T10] What " + idUser + " owes on " + realmId + " could not be read ("
+            LogAPI.warnFor("T10", "Arrival", "[T10] What " + idUser + " owes on " + realmId + " could not be read ("
                     + failure.getMessage() + "): the request is refused.");
             return Optional.of(HandOffStep.REGISTRATION_STEPS);
         }

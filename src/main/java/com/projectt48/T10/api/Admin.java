@@ -108,7 +108,7 @@ public final class Admin {
                     case LIMITED -> {
                         return AdminEmailChange.CODE_LIMITED;
                     }
-                    default -> LogAPI.warn("Admin", "[T10] Address of the installation's administrator taken as typed "
+                    default -> LogAPI.warnFor("T10", "Admin", "[T10] Address of the installation's administrator taken as typed "
                             + "on " + realmId + ": the message could not be sent.");
                 }
             } else if (MailCodeActions.spend(session, realmId, MailCodes.Purpose.ADMIN_ADDRESS, email, code)) {
@@ -144,7 +144,7 @@ public final class Admin {
      */
     public static Optional<String> registerAdminAccount(String realmId, String email, String username, String rawPassword) {
         if (KillSwitch.isEngaged()) {
-            LogAPI.warn("Admin", "[T10] Bootstrap admin refused on " + realmId
+            LogAPI.warnFor("T10", "Admin", "[T10] Bootstrap admin refused on " + realmId
                     + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
             return Optional.empty();
         }
@@ -158,13 +158,13 @@ public final class Admin {
         // The realm's agreement is the host's own, given by this very call
         Optional<String> created = requests.approveByHost(filed.idRequest(), filed.email(), !joins || StartupWindow.isOpen());
         if (created.isEmpty()) {
-            LogAPI.warn("Admin", "[T10] Administrator account requested on " + realmId + " for an address that "
+            LogAPI.warnFor("T10", "Admin", "[T10] Administrator account requested on " + realmId + " for an address that "
                     + "already belongs to an identity, after startup: request " + filed.idRequest()
                     + " left waiting for its holder.");
             return Optional.empty();
         }
         String idUser = created.get();
-        LogAPI.info("Admin", "[T10] Administrator account provisioned on " + realmId + ": request "
+        LogAPI.infoFor("T10", "Admin", "[T10] Administrator account provisioned on " + realmId + ": request "
                 + filed.idRequest() + " validated"
                 + (joins ? " silently at startup, attached to the existing identity " + idUser + "." : "."));
         // The realm's initial roles no one holds yet (RolesSupport#initialRoles): a host that provisions
@@ -278,7 +278,7 @@ public final class Admin {
                 ? canBlockGlobally(idUser, session)
                 : Permissions.has(realmId, session, T10Permissions.ACCOUNTS_MANAGE);
         if (!allowed) {
-            LogAPI.warn("Admin", "[T10] Block refused for idUser [" + idUser + "] — scope "
+            LogAPI.warnFor("T10", "Admin", "[T10] Block refused for idUser [" + idUser + "] — scope "
                     + (realmId == null ? "global" : realmId) + ": permission " + T10Permissions.ACCOUNTS_MANAGE + " missing.");
             throw new IllegalArgumentException(realmId == null
                     ? "[T10] Blocking an account on all realms requires the permission " + T10Permissions.ACCOUNTS_MANAGE
@@ -364,7 +364,7 @@ public final class Admin {
      */
     private static void requireRequestOnRealm(String realmId, String email, String idRequest) {
         if (Accounts.getAccountRequest(realmId, email, idRequest).isEmpty()) {
-            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + ": no request " + idRequest
+            LogAPI.warnFor("T10", "Admin", "[T10] Action refused on " + realmId + ": no request " + idRequest
                     + " filed there on this address.");
             throw new IllegalArgumentException("[T10] Account creation request not found on this realm.");
         }
@@ -400,7 +400,7 @@ public final class Admin {
      */
     public static List<ConfigHistoryEntry> allConfigHistory(HttpSession session) {
         if (!Permissions.hasOnAnyRealm(session, T10Permissions.INSTALLATION_LOGS)) {
-            LogAPI.warn("Admin", "[T10] Reading every configuration history refused: permission "
+            LogAPI.warnFor("T10", "Admin", "[T10] Reading every configuration history refused: permission "
                     + T10Permissions.INSTALLATION_LOGS + " missing (on the default realm).");
             throw new IllegalArgumentException("[T10] Reading every configuration history requires the permission "
                     + T10Permissions.INSTALLATION_LOGS + ", held on the default realm.");
@@ -503,7 +503,7 @@ public final class Admin {
         theirs.removeIf(permission -> !permission.startsWith(T10Permissions.PREFIX));
         theirs.removeAll(Permissions.of(realmId, ApiSupport.securityContext(realmId, session).getUserId()));
         if (!theirs.isEmpty()) {
-            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + ") for idUser [" + idUser
+            LogAPI.warnFor("T10", "Admin", "[T10] Action refused on " + realmId + " (" + action + ") for idUser [" + idUser
                     + "]: the account holds " + theirs + ", its author does not.");
             throw new StrongerAccountException("[T10] " + action + " refused: this account holds permissions its "
                     + "author does not.");
@@ -512,7 +512,7 @@ public final class Admin {
 
     private static void requirePermission(String realmId, HttpSession session, String permission, String action) {
         if (!Permissions.has(realmId, session, permission)) {
-            LogAPI.warn("Admin", "[T10] Action refused on " + realmId + " (" + action + "): permission " + permission + " missing.");
+            LogAPI.warnFor("T10", "Admin", "[T10] Action refused on " + realmId + " (" + action + "): permission " + permission + " missing.");
             throw new IllegalArgumentException("[T10] " + action + " requires the permission " + permission + " on this realm.");
         }
     }
@@ -558,7 +558,7 @@ public final class Admin {
         granted.removeAll(current);
         for (String roleId : granted) {
             if (!Permissions.canGrant(realmId, session, roleId)) {
-                LogAPI.warn("Admin", "[T10] Role change refused on " + realmId + " for idUser [" + idUser + "]: role ["
+                LogAPI.warnFor("T10", "Admin", "[T10] Role change refused on " + realmId + " for idUser [" + idUser + "]: role ["
                         + roleId + "] gives permissions the actor does not hold.");
                 throw new IllegalArgumentException("[T10] Role [" + roleId + "] can only be granted by an account "
                         + "holding every permission it gives, on this realm.");

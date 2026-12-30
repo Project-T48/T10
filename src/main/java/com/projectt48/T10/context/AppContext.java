@@ -187,7 +187,7 @@ public class AppContext {
             instance = new AppContext(null, new HashMap<>(), databases, keyService);
         } else if (!databases.equals(instance.databases) || keyService != instance.keyService) {
             // Every call after the first silently ignores its own databases/keyService
-            LogAPI.warn("AppContext", "[T10] registerRealm() called with databases/keyService different from "
+            LogAPI.warnFor("T10", "AppContext", "[T10] registerRealm() called with databases/keyService different from "
                     + "the ones already in place — ignored: AppContext stays on the first "
                     + "registered configuration. Check the initialization order.");
         }
@@ -287,7 +287,7 @@ public class AppContext {
         forgetStoredSettings(realmId);
         configHistoryService.recordCode(realmId, configId, application,
                 ConfigChanges.between(before, settingsDeclared(declared)).list());
-        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "]: configuration " + configId
+        LogAPI.infoFor("T10", "AppContext", "[T10] Realm [" + realmId + "]: configuration " + configId
                 + " of its class applied — the values in code replace the stored ones, once"
                 + (application != null ? " (application " + application + ")." : "."));
     }
@@ -874,7 +874,7 @@ public class AppContext {
                     + "] cannot be opened to REST clients: login is impossible there.");
         }
         restAccessService.set(realmId, open);
-        LogAPI.info("AppContext", "[T10] Realm [" + realmId + "] " + (open ? "opened to" : "closed to")
+        LogAPI.infoFor("T10", "AppContext", "[T10] Realm [" + realmId + "] " + (open ? "opened to" : "closed to")
                 + " REST clients.");
     }
 
@@ -985,7 +985,7 @@ public class AppContext {
             return;
         }
         defaultRealmService.choose(targetRealmId);
-        LogAPI.info("AppContext", "[T10] Realm [" + targetRealmId
+        LogAPI.infoFor("T10", "AppContext", "[T10] Realm [" + targetRealmId
                 + "] chosen as the default realm from the next start (asked from [" + fromRealmId + "]).");
     }
 
@@ -1138,12 +1138,12 @@ public class AppContext {
         try {
             OidcDiscovery discovery = getOidcService().rediscover(config);
             oidcProviderService.updateDiscovery(realmId, config.providerId(), discovery);
-            LogAPI.info("AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
+            LogAPI.infoFor("T10", "AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
                     + " discovered again: secret sent as " + discovery.tokenEndpointAuthMethod()
                     + ", ID tokens signed with " + discovery.idTokenSigningAlgorithms() + ".");
             return config.withDiscovery(discovery);
         } catch (RuntimeException unreachable) {
-            LogAPI.warn("AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
+            LogAPI.warnFor("T10", "AppContext", "[T10] OIDC provider " + realmId + "/" + config.providerId()
                     + " could not be discovered again, used as before until the next start: " + unreachable.getMessage());
             return config;
         }

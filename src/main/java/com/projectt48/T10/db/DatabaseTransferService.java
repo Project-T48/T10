@@ -211,7 +211,7 @@ public class DatabaseTransferService {
         } catch (SQLException e) {
             throw new IllegalStateException("[T10] Failed to restore database '" + store().id() + "': " + e.getMessage(), e);
         }
-        LogAPI.info("DatabaseTransferService", "[T10] Database '" + store().id() + "' restored: "
+        LogAPI.infoFor("T10", "DatabaseTransferService", "[T10] Database '" + store().id() + "' restored: "
                 + written[0] + " row(s).");
         return written[0];
     }
@@ -582,7 +582,7 @@ public class DatabaseTransferService {
             for (String table : exportOrder) {
                 if (!hasTable(connection, table)) {
                     // Absent from this installation: an older schema, or one this database never created.
-                    LogAPI.warn("DatabaseTransferService", "[T10] Table absent, not exported: " + table);
+                    LogAPI.warnFor("T10", "DatabaseTransferService", "[T10] Table absent, not exported: " + table);
                     continue;
                 }
                 if (exportTable(connection, table, writer)) {
@@ -595,7 +595,7 @@ public class DatabaseTransferService {
             connection.setTransactionIsolation(isolation);
 
             writer.write("\nCOMMIT;\n");
-            LogAPI.info("DatabaseTransferService", "[T10] Export of database '" + store().id() + "' written to "
+            LogAPI.infoFor("T10", "DatabaseTransferService", "[T10] Export of database '" + store().id() + "' written to "
                     + target);
         } catch (IOException | SQLException e) {
             throw new IllegalStateException("[T10] Export of database '" + store().id() + "' failed: "

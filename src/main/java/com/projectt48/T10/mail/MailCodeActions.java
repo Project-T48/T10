@@ -54,7 +54,7 @@ public final class MailCodeActions {
                                         String address, @Nullable String clientIp) {
         MailCodes.Purpose purpose = MailCodes.Purpose.FORGOTTEN_PASSWORD;
         if (!MailQuota.take(realmId, address, clientIp, false)) {
-            LogAPI.warn("MailCodeActions", "[T10] Code not sent on " + realmId
+            LogAPI.warnFor("T10", "MailCodeActions", "[T10] Code not sent on " + realmId
                     + " (forgotten password): too many asked for within the hour.");
             if (MailCodes.of(session, realmId, purpose).filter(asked -> asked.isFor(guardId)).isEmpty()) {
                 MailCodes.open(session, realmId, purpose, guardId, MailCodes.Standing.LIMITED);
@@ -75,7 +75,7 @@ public final class MailCodeActions {
                             com.projectt48.T10.functions.I18n.getLocale(realmId, idUser));
                 }
             } catch (RuntimeException failure) {
-                LogAPI.warn("MailCodeActions", "[T10] Message of a forgotten password not sent on " + realmId + ": "
+                LogAPI.warnFor("T10", "MailCodeActions", "[T10] Message of a forgotten password not sent on " + realmId + ": "
                         + failure.getMessage());
             }
         });

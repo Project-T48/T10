@@ -135,7 +135,7 @@ public class WebAuthnService {
             // it): this JSON comes straight from the browser, so it is untrusted input, and
             // webauthn4j lets a raw Jackson parse failure escape for malformed content instead of
             // wrapping it.
-            LogAPI.warn("WebAuthnService", "[T10] WebAuthn registration response unreadable: " + e);
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] WebAuthn registration response unreadable: " + e);
             return false;
         }
 
@@ -145,7 +145,7 @@ public class WebAuthnService {
         try {
             webAuthnManager.verify(registrationData, registrationParameters);
         } catch (VerificationException e) {
-            LogAPI.warn("WebAuthnService", "[T10] WebAuthn registration verification failed for idUser: " + idUser + ": " + e);
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] WebAuthn registration verification failed for idUser: " + idUser + ": " + e);
             return false;
         }
 
@@ -188,7 +188,7 @@ public class WebAuthnService {
         } catch (RuntimeException e) {
             // See finishRegistration: untrusted browser input must fail the ceremony, never surface
             // a parse exception to the login flow.
-            LogAPI.warn("WebAuthnService", "[T10] WebAuthn authentication response unreadable: " + e);
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] WebAuthn authentication response unreadable: " + e);
             return Optional.empty();
         }
 
@@ -198,13 +198,13 @@ public class WebAuthnService {
             return Optional.empty();
         }
         if (stored.isRevoked()) {
-            LogAPI.warn("WebAuthnService", "[T10] Revoked passkey presented on " + idRealm + ": " + credentialIdBase64 + ".");
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] Revoked passkey presented on " + idRealm + ": " + credentialIdBase64 + ".");
             return Optional.empty();
         }
 
         Optional<CredentialRecord> readable = fromStorageJson(stored.credentialJson());
         if (readable.isEmpty()) {
-            LogAPI.warn("WebAuthnService", "[T10] Unreadable passkey for credential " + credentialIdBase64
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] Unreadable passkey for credential " + credentialIdBase64
                     + ": registered by an earlier version of T10, it must be deleted and then added again.");
             return Optional.empty();
         }
@@ -217,7 +217,7 @@ public class WebAuthnService {
         try {
             webAuthnManager.verify(authenticationData, authenticationParameters);
         } catch (VerificationException e) {
-            LogAPI.warn("WebAuthnService", "[T10] WebAuthn authentication verification failed for credential: " + credentialIdBase64 + ": " + e);
+            LogAPI.warnFor("T10", "WebAuthnService", "[T10] WebAuthn authentication verification failed for credential: " + credentialIdBase64 + ": " + e);
             return Optional.empty();
         }
 

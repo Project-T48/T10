@@ -40,7 +40,7 @@ public final class Tokens {
         if (KillSwitch.isEngaged()) {
             // A switch that only blocked login would still let an installation hand out durable
             // credentials that outlive whatever it was engaged for.
-            LogAPI.warn("Tokens", "[T10] Token issuance refused on " + realmId
+            LogAPI.warnFor("T10", "Tokens", "[T10] Token issuance refused on " + realmId
                     + ": installation disabled by its operator (-D" + KillSwitch.PROPERTY + ").");
             throw new IllegalStateException("[T10] Installation disabled: no token can be issued.");
         }
@@ -64,7 +64,7 @@ public final class Tokens {
         Optional<AccountBlock> block = AppContext.get().getUserBlockService()
                 .getActiveBlock(info.idUser(), info.realmId());
         if (block.isPresent()) {
-            LogAPI.warn("Tokens", "[T10] API token refused — publicId [" + info.publicId()
+            LogAPI.warnFor("T10", "Tokens", "[T10] API token refused — publicId [" + info.publicId()
                     + "]: account blocked on realm [" + info.realmId() + "].");
             return ApiTokenCheck.blocked(info, block.get().timestampEnd());
         }

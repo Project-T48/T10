@@ -74,7 +74,7 @@ public class ApiTokenService {
                 System.currentTimeMillis(), -1, expiresAt, -1);
         repository.insert(info, secretHash);
 
-        LogAPI.info("ApiTokenService", "[T10] API token issued for idUser [" + idUser + "] on realm ["
+        LogAPI.infoFor("T10", "ApiTokenService", "[T10] API token issued for idUser [" + idUser + "] on realm ["
                 + realmId + "] — publicId [" + publicId + "], permissions " + granted
                 + (expiresAt == -1 ? ", no expiry." : "."));
 
@@ -94,7 +94,7 @@ public class ApiTokenService {
         if (!notHeld.isEmpty()) {
             // Refused, not quietly narrowed: an account must not be able to declare a right it does
             // not have, even one that would have been dropped from the token.
-            LogAPI.warn("ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
+            LogAPI.warnFor("T10", "ApiTokenService", "[T10] Token issuance refused for idUser [" + idUser
                     + "] on realm [" + realmId + "]: permissions requested but not held: " + notHeld + ".");
             throw new IllegalArgumentException("[T10] API token refused: the account does not hold the permissions "
                     + notHeld + " on realm " + realmId + ".");
@@ -150,7 +150,7 @@ public class ApiTokenService {
             return false;
         }
         repository.revoke(publicId, System.currentTimeMillis());
-        LogAPI.info("ApiTokenService", "[T10] API token revoked — publicId [" + publicId
+        LogAPI.infoFor("T10", "ApiTokenService", "[T10] API token revoked — publicId [" + publicId
                 + "], idUser [" + idUser + "], realm [" + realmId + "].");
         return true;
     }
@@ -159,7 +159,7 @@ public class ApiTokenService {
     public int revokeAll(String realmId, String idUser) {
         int revoked = repository.revokeAllForUser(idUser, realmId, System.currentTimeMillis());
         if (revoked > 0) {
-            LogAPI.warn("ApiTokenService", "[T10] " + revoked + " API token(s) revoked at once for idUser ["
+            LogAPI.warnFor("T10", "ApiTokenService", "[T10] " + revoked + " API token(s) revoked at once for idUser ["
                     + idUser + "] on realm [" + realmId + "].");
         }
         return revoked;

@@ -63,7 +63,7 @@ public final class SecurityAlerts {
             }
             SENDER.submit(() -> send(mail, realmId, idUser, type, device, failures));
         } catch (RuntimeException failure) {
-            LogAPI.warn("SecurityAlerts", "[T10] Alert " + type + " not sent on " + realmId + ": " + failure.getMessage());
+            LogAPI.warnFor("T10", "SecurityAlerts", "[T10] Alert " + type + " not sent on " + realmId + ": " + failure.getMessage());
         }
     }
 
@@ -75,7 +75,7 @@ public final class SecurityAlerts {
                     .filter(realmId -> AppContext.get().isRealmRegistered(realmId) && mail.isAvailable(realmId))
                     .findFirst().ifPresent(realmId -> tell(realmId, idUser, type));
         } catch (RuntimeException failure) {
-            LogAPI.warn("SecurityAlerts", "[T10] Alert " + type + " not sent: " + failure.getMessage());
+            LogAPI.warnFor("T10", "SecurityAlerts", "[T10] Alert " + type + " not sent: " + failure.getMessage());
         }
     }
 
@@ -89,11 +89,11 @@ public final class SecurityAlerts {
             String name = AppContext.get().getUserService().username(realmId, idUser);
             if (!mail.send(realmId, type, address, I18n.getLocale(realmId, idUser),
                     MailData.alert(name, device, failures)).isAccepted()) {
-                LogAPI.warn("SecurityAlerts", "[T10] Alert " + type + " to the account " + idUser + " not sent on "
+                LogAPI.warnFor("T10", "SecurityAlerts", "[T10] Alert " + type + " to the account " + idUser + " not sent on "
                         + realmId + ".");
             }
         } catch (RuntimeException failure) {
-            LogAPI.warn("SecurityAlerts", "[T10] Alert " + type + " to the account " + idUser + " not sent on "
+            LogAPI.warnFor("T10", "SecurityAlerts", "[T10] Alert " + type + " to the account " + idUser + " not sent on "
                     + realmId + ": " + failure.getMessage());
         }
     }
